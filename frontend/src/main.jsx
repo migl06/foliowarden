@@ -17,6 +17,14 @@ if (window.DepotBg) {
   if (wantLocal) {
     installLocalApi()
     startLocalServices()
+  } else {
+    // PC version: tell the server this tab is open, so it can stop itself after the last tab closes
+    const tab = (crypto.randomUUID?.() || String(Math.random())).slice(0, 36)
+    const beat = () => fetch('/api/heartbeat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ id: tab }) }).catch(() => {})
+    beat()
+    setInterval(beat, 10000)
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat() })
+    window.addEventListener('pagehide', () => navigator.sendBeacon('/api/heartbeat', new Blob([JSON.stringify({ id: tab, bye: true })], { type: 'application/json' })))
   }
   createRoot(document.getElementById('root')).render(
     <StrictMode>

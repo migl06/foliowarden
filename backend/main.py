@@ -2,7 +2,7 @@ import os
 import asyncio
 import socket
 from typing import Any, Optional
-from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File
+from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -54,6 +54,56 @@ async def startup_event():
     # Start background schedulers (price sync + advisor/alerts)
     asyncio.create_task(background_sync_worker())
     asyncio.create_task(advisor_worker())
+    if AUTO_EXIT:
+        asyncio.create_task(auto_exit_watcher())
+
+
+# ---------------------------------------------------------------- auto exit when the last browser tab closes
+
+AUTO_EXIT = os.environ.get("DEPOTLIVE_AUTO_EXIT", "0") == "1"
+TAB_TIMEOUT_S = 180      # background tabs may be throttled to ~1 heartbeat/minute
+EXIT_GRACE_S = 20        # survives a page reload
+_TABS: dict = {}
+_TABS_SEEN = {"any": False, "empty_since": None}
+
+
+@app.post("/api/heartbeat")
+async def heartbeat(request: Request):
+    import time
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    tab = str(data.get("id") or "")[:64]
+    if tab:
+        if data.get("bye"):
+            _TABS.pop(tab, None)
+        else:
+            _TABS[tab] = time.time()
+            _TABS_SEEN["any"] = True
+    return {"tabs": len(_TABS)}
+
+
+async def auto_exit_watcher():
+    """Stops the server once every DepotLive tab has been closed (only after a tab was open at all)."""
+    import time
+    import signal
+    import logging
+    while True:
+        await asyncio.sleep(5)
+        now = time.time()
+        for k, t in list(_TABS.items()):
+            if now - t > TAB_TIMEOUT_S:
+                _TABS.pop(k, None)
+        if not _TABS_SEEN["any"] or _TABS:
+            _TABS_SEEN["empty_since"] = None
+            continue
+        if _TABS_SEEN["empty_since"] is None:
+            _TABS_SEEN["empty_since"] = now
+        elif now - _TABS_SEEN["empty_since"] >= EXIT_GRACE_S:
+            logging.getLogger(__name__).info("Alle DepotLive-Tabs geschlossen – beende Server.")
+            os.kill(os.getpid(), signal.SIGTERM)
+            return
 
 # Pydantic Schemas
 class PositionCreate(BaseModel):
