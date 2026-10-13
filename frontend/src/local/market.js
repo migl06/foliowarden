@@ -194,11 +194,11 @@ export function swingSetup(rows, px, eurRate, { marketCapEur = null, pe = null, 
   const bt = stats?.swing_status?.[status] || null;
   const hasEdge = model.edge_vs_hold_pct > 0 && (!bt || bt.edge_vs_hold_pct > 0);
   const n2 = (v) => (v >= 0 ? '+' : '') + v.toFixed(2).replace('.', ',');
-  let edgeTxt = `Erwarteter Ertrag des Trades ${n2(model.expected_return_pct)} % (nach Kosten) vs. ${n2(model.hold_return_pct)} % fürs einfache Halten über ${SWING_HORIZON_DAYS} Handelstage.`;
-  if (bt) edgeTxt += ` Historisch (Backtest, n=${bt.n}): Ziel zuerst in ${bt.hit_rate_pct} %, Ø ${n2(bt.avg_return_pct)} % pro Trade vs. ${n2(bt.hold_return_pct)} % Halten.`;
+  let edgeTxt = `Im Schnitt bringt ein 4-Wochen-Trade hier voraussichtlich ${n2(model.expected_return_pct)} % (nach Kosten), einfaches Halten ${n2(model.hold_return_pct)} %.`;
+  if (bt) edgeTxt += ` Früher brachten solche Trades im Schnitt ${n2(bt.avg_return_pct)} %, Halten ${n2(bt.hold_return_pct)} %.`;
   const actionHint = hasEdge
-    ? `Statistischer Vorteil gegenüber Halten. Stop ${stop} € (-${stopPct} %), Ziel ${t1} € (+${t1Pct} %). ${edgeTxt}`
-    : `Kein nachweisbarer Vorteil gegenüber Halten – nur als Orientierung für Limits/Stops nutzen. ${edgeTxt}`;
+    ? `Kaufsignal: Ein kurzfristiger Trade schneidet hier besser ab als Halten. Stop ${stop} € (-${stopPct} %), Ziel ${t1} € (+${t1Pct} %). ${edgeTxt}`
+    : `Kein Kaufsignal: Ein kurzfristiger Trade lohnt sich hier nicht mehr als einfach zu halten. Die Kursmarken taugen nur als Orientierung für Limit- und Stop-Orders. ${edgeTxt}`;
 
   const profitable = pe && pe > 0 && pe < 95;
   const quality = (marketCapEur || 0) > 80e9 && profitable ? 'Mega-Cap, profitabel' : (marketCapEur || 0) > 15e9 && profitable ? 'Large-Cap, profitabel'
