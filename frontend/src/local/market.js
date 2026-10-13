@@ -1,7 +1,7 @@
 // Quotes, symbol resolution, stock analysis, swing setup and radars (port of backend/market_data.py).
 import * as Y from './yahoo';
 import { raw } from './yahoo';
-import { features, barrierModel, SWING_HORIZON_DAYS, round } from './quant';
+import { features, barrierModel, touchProbability, SWING_HORIZON_DAYS, round } from './quant';
 import { getStats } from './stats';
 import { getPositions, updatePositionPrices, kvGet, kvUpdate } from './db';
 import S from './staticData.json';
@@ -190,6 +190,7 @@ export function swingSetup(rows, px, eurRate, { marketCapEur = null, pe = null, 
   else [status, statusLabel, statusColor] = ['WAIT_FOR_DIP', 'Kanalmitte', 'amber'];
 
   const model = barrierModel(t1Pct, stopPct, f.vol_daily, mcPaths ? { paths: mcPaths } : undefined);
+  const modelT2 = mcPaths ? null : barrierModel(t2Pct, stopPct, f.vol_daily);
   const bt = stats?.swing_status?.[status] || null;
   const hasEdge = model.edge_vs_hold_pct > 0 && (!bt || bt.edge_vs_hold_pct > 0);
   const n2 = (v) => (v >= 0 ? '+' : '') + v.toFixed(2).replace('.', ',');
@@ -203,6 +204,15 @@ export function swingSetup(rows, px, eurRate, { marketCapEur = null, pe = null, 
   const quality = (marketCapEur || 0) > 80e9 && profitable ? 'Mega-Cap, profitabel' : (marketCapEur || 0) > 15e9 && profitable ? 'Large-Cap, profitabel'
     : profitable ? 'Profitabel' : 'Ohne stabile Gewinne / unbekannt';
   const lt3 = consensusUpside ? r2(px * (1 + consensusUpside / 100)) : null;
+  const targets = [
+    { key: 't1', label: '1. Kursziel', source: 'Widerstand', price: t1, percent: t1Pct, horizon: `bis ${SWING_HORIZON_DAYS} Handelstage`, probability: model.p_target, probability_note: 'erreicht, bevor der Stop greift' },
+    { key: 't2', label: '2. Kursziel', source: 'Ausbruch / nächster Widerstand', price: t2, percent: t2Pct, horizon: `bis ${SWING_HORIZON_DAYS} Handelstage`, probability: modelT2?.p_target ?? null, probability_note: 'erreicht, bevor der Stop greift' },
+  ];
+  if (lt3 && consensusUpside > 0) {
+    targets.push({ key: 't3', label: 'Analysten-Kursziel', source: 'Ø Analysten-Konsens', price: lt3, percent: round(consensusUpside, 1), horizon: '12 Monate',
+      probability: touchProbability(consensusUpside, f.vol_daily, 252), probability_note: 'mindestens einmal erreicht (ohne Stop)' });
+  }
+  const stopInfo = { price: stop, percent: stopPct, probability: model.p_stop, probability_note: 'Stop greift vor dem 1. Kursziel' };
 
   const shortStop = r2(Math.max(majorResistance, resistance + atr, px + 1.5 * atr));
   const shortStopPct = round(((shortStop - px) / px) * 100, 1);
@@ -220,6 +230,7 @@ export function swingSetup(rows, px, eurRate, { marketCapEur = null, pe = null, 
     momentum_12_1_percent: f.mom_12_1 != null ? round(f.mom_12_1 * 100, 1) : null, uptrend: f.uptrend,
     setup_type: setupType, status, status_label: statusLabel, status_color: statusColor, action_hint: actionHint,
     win_probability_percent: Math.round(model.p_target), model, backtest: bt, has_edge: hasEdge,
+    targets, stop_info: stopInfo,
     plan_a: {
       title: 'Plan A: Swing-Trade (Long)', time_horizon: `bis ${SWING_HORIZON_DAYS} Handelstage`,
       win_probability_percent: Math.round(model.p_target), stop_probability_percent: Math.round(model.p_stop), timeout_probability_percent: Math.round(model.p_timeout),
