@@ -36,7 +36,7 @@ export function BackupCard({ reloadAll }) {
         <div className="text-xs text-slate-300 font-medium flex items-center gap-1.5"><MonitorSmartphone size={13} />Einmalig vom PC übernehmen</div>
         <p className="text-[11px] text-slate-500">Nur nötig für den Umzug: PC-Version starten, Handy im selben WLAN, Adresse des PCs eintragen. Ersetzt die Daten auf dem Handy.</p>
         <div className="flex gap-2">
-          <input className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-100 flex-1 min-w-0" placeholder="z. B. 192.168.178.20:8000" value={pcUrl} onChange={(e) => setPcUrl(e.target.value)} />
+          <input className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-100 flex-1 min-w-0" placeholder="z. B. 192.168.178.20:8642" value={pcUrl} onChange={(e) => setPcUrl(e.target.value)} />
           <button className={btn} disabled={!!busy || !pcUrl.trim()} onClick={() => { localStorage.setItem('depot.pcUrl', pcUrl.trim()); run('pc', () => post('/api/backup/import-url', { url: pcUrl.trim() })); }}>
             {busy === 'pc' ? <Loader2 size={13} className="animate-spin" /> : <Download size={13} />}Übernehmen
           </button>

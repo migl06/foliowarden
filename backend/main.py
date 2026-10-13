@@ -35,6 +35,8 @@ import backtest
 class CodeSubmit(BaseModel):
     code: str
 
+PORT = int(os.environ.get("DEPOTLIVE_PORT", "8642"))
+
 app = FastAPI(title="DepotLive API", description="Live Portfolio Tracker für Beispielbank und musterbroker")
 
 app.add_middleware(
@@ -572,12 +574,12 @@ def get_network_info():
                 label = "WLAN / Lokales Netzwerk" if "172.24." in ip or "192.168." in ip or "10." in ip else "Netzwerk"
                 if ip.startswith("100."):
                     label = "Tailscale (Weltweit von überall)"
-                ips.append({"ip": ip, "label": label, "url": f"http://{ip}:8000"})
+                ips.append({"ip": ip, "label": label, "url": f"http://{ip}:{PORT}"})
     except Exception:
         pass
 
     return {
-        "local_url": "http://localhost:8000",
+        "local_url": f"http://localhost:{PORT}",
         "mobile_urls": ips
     }
 
