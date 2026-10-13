@@ -1,0 +1,5 @@
+{
+  "appId": "com.depotlive.app",
+  "appName": "DepotLive",
+  "webDir": "frontend/dist"
+}

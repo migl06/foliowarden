@@ -1,0 +1,229 @@
+import { useEffect, useRef, useState } from 'react';
+import { PALETTE, GAIN, LOSS, eur, compactEur } from './utils';
+
+function useWidth() {
+  const ref = useRef(null);
+  const [w, setW] = useState(400);
+  useEffect(() => {
+    if (!ref.current) return;
+    const ro = new ResizeObserver(([e]) => setW(Math.max(120, e.contentRect.width)));
+    ro.observe(ref.current);
+    return () => ro.disconnect();
+  }, []);
+  return [ref, w];
+}
+
+const niceTicks = (min, max, n = 4) => {
+  if (min === max) { max = min + 1; }
+  const step = (max - min) / n;
+  return Array.from({ length: n + 1 }, (_, i) => min + step * i);
+};
+
+/** Multi-series line/area chart with hover tooltip. series: [{key,label,color,area,dashed}] */
+export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFormat = compactEur, tipFormat = eur, zeroLine = false }) {
+  const [ref, width] = useWidth();
+  const [hover, setHover] = useState(null);
+  if (!data || data.length < 2) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">Noch nicht genug Daten</div>;
+  const pad = { l: 52, r: 10, t: 10, b: 24 };
+  const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
+  const vals = data.flatMap((d) => series.map((s) => d[s.key]).filter((v) => v != null));
+  let min = Math.min(...vals), max = Math.max(...vals);
+  if (zeroLine) { min = Math.min(min, 0); max = Math.max(max, 0); }
+  const span = max - min || 1;
+  min -= span * 0.06; max += span * 0.06;
+  const x = (i) => pad.l + (i / (data.length - 1)) * iw;
+  const y = (v) => pad.t + ih - ((v - min) / (max - min)) * ih;
+  const ticks = niceTicks(min, max);
+  const xt = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (data.length - 1)));
+  const onMove = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    const i = Math.round(((e.clientX - r.left - pad.l) / iw) * (data.length - 1));
+    setHover(Math.max(0, Math.min(data.length - 1, i)));
+  };
+  return (
+    <div ref={ref} className="relative select-none w-full min-w-0 overflow-hidden">
+      <svg width={width} height={height} onMouseMove={onMove} onMouseLeave={() => setHover(null)} onTouchMove={(e) => onMove(e.touches[0] && { currentTarget: e.currentTarget, clientX: e.touches[0].clientX })}>
+        <defs>
+          {series.map((s) => (
+            <linearGradient key={s.key} id={`g-${s.key}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={s.color} stopOpacity="0.35" />
+              <stop offset="100%" stopColor={s.color} stopOpacity="0" />
+            </linearGradient>
+          ))}
+        </defs>
+        {ticks.map((t, i) => (
+          <g key={i}>
+            <line x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} stroke="#1e293b" />
+            <text x={pad.l - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="#64748b">{yFormat(t)}</text>
+          </g>
+        ))}
+        {zeroLine && <line x1={pad.l} x2={width - pad.r} y1={y(0)} y2={y(0)} stroke="#475569" strokeDasharray="3 3" />}
+        {xt.map((i) => (
+          <text key={i} x={x(i)} y={height - 6} textAnchor={i === 0 ? 'start' : i === data.length - 1 ? 'end' : 'middle'} fontSize="10" fill="#64748b">{xFormat(data[i].date)}</text>
+        ))}
+        {series.map((s) => {
+          const pts = data.map((d, i) => (d[s.key] == null ? null : [x(i), y(d[s.key])])).filter(Boolean);
+          const path = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
+          return (
+            <g key={s.key}>
+              {s.area && <path d={`${path} L${pts[pts.length - 1][0]},${pad.t + ih} L${pts[0][0]},${pad.t + ih} Z`} fill={`url(#g-${s.key})`} />}
+              <path d={path} fill="none" stroke={s.color} strokeWidth="2" strokeDasharray={s.dashed ? '5 4' : undefined} strokeLinejoin="round" />
+            </g>
+          );
+        })}
+        {hover != null && (
+          <g>
+            <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + ih} stroke="#64748b" />
+            {series.map((s) => data[hover][s.key] != null && <circle key={s.key} cx={x(hover)} cy={y(data[hover][s.key])} r="4" fill={s.color} stroke="#0f172a" strokeWidth="2" />)}
+          </g>
+        )}
+      </svg>
+      {hover != null && (
+        <div className="absolute top-1 pointer-events-none rounded-lg bg-slate-800/95 border border-slate-700 px-3 py-2 text-xs shadow-xl"
+          style={{ left: Math.min(Math.max(x(hover) - 70, 0), width - 150) }}>
+          <div className="text-slate-400 mb-1">{xFormat(data[hover].date, true)}</div>
+          {series.map((s) => (
+            <div key={s.key} className="flex items-center gap-2">
+              <span className="w-2 h-2 rounded-full" style={{ background: s.color }} />
+              <span className="text-slate-300">{s.label}</span>
+              <span className="ml-auto pl-3 font-medium text-slate-100">{tipFormat(data[hover][s.key])}</span>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Vertical bar chart; colorByTone paints negatives red. data: [{label,value}] */
+export function BarChart({ data, height = 220, colorByTone = true, color = PALETTE[0], format = compactEur, tipFormat = eur }) {
+  const [ref, width] = useWidth();
+  const [hover, setHover] = useState(null);
+  if (!data || !data.length) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">Keine Daten</div>;
+  const pad = { l: 52, r: 8, t: 10, b: 24 };
+  const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
+  const vals = data.map((d) => d.value);
+  const min = Math.min(0, ...vals), max = Math.max(0, ...vals);
+  const span = (max - min) || 1;
+  const y = (v) => pad.t + ih - ((v - min) / span) * ih;
+  const bw = Math.min(46, (iw / data.length) * 0.65);
+  const cx = (i) => pad.l + (i + 0.5) * (iw / data.length);
+  const ticks = niceTicks(min, max);
+  return (
+    <div ref={ref} className="relative w-full min-w-0 overflow-hidden">
+      <svg width={width} height={height}>
+        {ticks.map((t, i) => (
+          <g key={i}>
+            <line x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} stroke="#1e293b" />
+            <text x={pad.l - 6} y={y(t) + 4} textAnchor="end" fontSize="10" fill="#64748b">{format(t)}</text>
+          </g>
+        ))}
+        <line x1={pad.l} x2={width - pad.r} y1={y(0)} y2={y(0)} stroke="#475569" />
+        {data.map((d, i) => {
+          const top = Math.min(y(d.value), y(0)), h = Math.max(2, Math.abs(y(d.value) - y(0)));
+          return (
+            <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+              <rect x={cx(i) - iw / data.length / 2} y={pad.t} width={iw / data.length} height={ih} fill="transparent" />
+              <rect x={cx(i) - bw / 2} y={top} width={bw} height={h} rx="4" fill={colorByTone ? (d.value >= 0 ? GAIN : LOSS) : color} opacity={hover == null || hover === i ? 1 : 0.5} />
+              <text x={cx(i)} y={height - 6} textAnchor="middle" fontSize="10" fill="#64748b">{d.label}</text>
+            </g>
+          );
+        })}
+      </svg>
+      {hover != null && (
+        <div className="absolute top-1 pointer-events-none rounded-lg bg-slate-800/95 border border-slate-700 px-3 py-2 text-xs shadow-xl"
+          style={{ left: Math.min(Math.max(cx(hover) - 50, 0), width - 120) }}>
+          <div className="text-slate-400">{data[hover].label}</div>
+          <div className="font-semibold text-slate-100">{tipFormat(data[hover].value)}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Donut with legend. slices: [{label,value,sub?}] */
+export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
+  const [hover, setHover] = useState(null);
+  const total = slices.reduce((s, x) => s + x.value, 0);
+  if (!total) return <div className="text-sm text-slate-500 py-10 text-center">Keine Daten</div>;
+  const r = size / 2 - 14, c = 2 * Math.PI * r;
+  let acc = 0;
+  return (
+    <div className="flex flex-col sm:flex-row items-center gap-5 min-w-0">
+      <div className="relative shrink-0" style={{ width: size, height: size }}>
+        <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+          <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1e293b" strokeWidth="18" />
+          {slices.map((s, i) => {
+            const len = (s.value / total) * c;
+            const el = (
+              <circle key={i} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={PALETTE[i % PALETTE.length]}
+                strokeWidth={hover === i ? 22 : 18} strokeDasharray={`${Math.max(len - 2, 0)} ${c - len + 2}`} strokeDashoffset={-acc}
+                onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} style={{ transition: 'stroke-width .15s' }} />
+            );
+            acc += len;
+            return el;
+          })}
+        </svg>
+        <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+          <div className="text-xs text-slate-400">{hover != null ? slices[hover].label : centerTop}</div>
+          <div className="text-lg font-semibold text-slate-100">{hover != null ? `${((slices[hover].value / total) * 100).toFixed(1)} %` : centerBottom}</div>
+        </div>
+      </div>
+      <ul className="w-full space-y-1.5 text-sm">
+        {slices.map((s, i) => (
+          <li key={i} className="flex items-center gap-2" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
+            <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
+            <span className="truncate text-slate-300">{s.label}</span>
+            <span className="ml-auto text-slate-400 tabular-nums">{((s.value / total) * 100).toFixed(1)} %</span>
+            <span className="w-24 text-right text-slate-200 tabular-nums">{eur(s.value, 0)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+/** Horizontal bars. rows: [{label,value,sub?}] */
+export function HBars({ rows, format = eur, colorByTone = true, max: maxProp }) {
+  if (!rows.length) return <div className="text-sm text-slate-500 py-6 text-center">Keine Daten</div>;
+  const max = maxProp || Math.max(...rows.map((r) => Math.abs(r.value))) || 1;
+  return (
+    <ul className="space-y-2.5">
+      {rows.map((r, i) => (
+        <li key={i}>
+          <div className="flex justify-between text-sm mb-1">
+            <span className="text-slate-300 truncate pr-2">{r.label}</span>
+            <span className="tabular-nums text-slate-200">{format(r.value)}{r.sub ? <span className="text-slate-500 ml-2">{r.sub}</span> : null}</span>
+          </div>
+          <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div className="h-full rounded-full" style={{ width: `${Math.max(2, (Math.abs(r.value) / max) * 100)}%`, background: colorByTone ? (r.value >= 0 ? GAIN : LOSS) : PALETTE[i % PALETTE.length] }} />
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function Ring({ value, max, label, sub, size = 150 }) {
+  const r = size / 2 - 12, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, max ? value / max : 0));
+  return (
+    <div className="relative" style={{ width: size, height: size }}>
+      <svg width={size} height={size} className="-rotate-90">
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1e293b" strokeWidth="12" />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#38bdf8" strokeWidth="12" strokeLinecap="round" strokeDasharray={`${f * c} ${c}`} />
+      </svg>
+      <div className="absolute inset-0 flex flex-col items-center justify-center">
+        <div className="text-xl font-semibold">{label}</div>
+        <div className="text-xs text-slate-400">{sub}</div>
+      </div>
+    </div>
+  );
+}
+
+export function Sparkline({ values, width = 80, height = 28 }) {
+  if (!values || values.length < 2) return null;
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  const pts = values.map((v, i) => `${(i / (values.length - 1)) * width},${height - 2 - ((v - min) / span) * (height - 4)}`).join(' ');
+  const up = values[values.length - 1] >= values[0];
+  return <svg width={width} height={height}><polyline points={pts} fill="none" stroke={up ? GAIN : LOSS} strokeWidth="1.8" strokeLinejoin="round" /></svg>;
+}

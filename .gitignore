@@ -1,0 +1,13 @@
+.venv/
+__pycache__/
+*.pyc
+node_modules/
+data/*.db
+data/*.db-journal
+pdf_uploads/*.pdf
+.env
+
+# personal data: depot DB, broker snapshots, cached prices, postbox documents
+data/
+pdf_uploads/
+*.apk

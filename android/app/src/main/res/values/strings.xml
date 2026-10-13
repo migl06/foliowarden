@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">DepotLive</string>
+    <string name="title_activity_main">DepotLive</string>
+    <string name="package_name">com.depotlive.app</string>
+    <string name="custom_url_scheme">com.depotlive.app</string>
+</resources>
