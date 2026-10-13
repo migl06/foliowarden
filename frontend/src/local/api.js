@@ -1,0 +1,152 @@
+// On-device replacement for the FastAPI server: intercepts fetch('/api/...') and answers locally.
+import * as db from './db';
+import * as M from './market';
+import * as P from './portfolio';
+import * as A from './advisor';
+import * as BT from './backtest';
+import { getStats } from './stats';
+import { realFetch } from './net';
+import * as SYNC from './sync';
+import * as BK from './backup';
+
+const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
+const fail = (status, detail) => json({ detail }, status);
+
+async function body(init) {
+  const b = init?.body;
+  if (!b) return {};
+  if (typeof b === 'string') { try { return JSON.parse(b); } catch { return {}; } }
+  return b; // FormData
+}
+
+const routes = [];
+const on = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pattern}$`), fn });
+
+/* portfolio */
+on('GET', '/api/portfolio', ({ q }) => P.portfolioSummary(q.get('broker')));
+on('GET', '/api/portfolio/analytics', ({ q }) => P.portfolioAnalytics(q.get('broker')));
+on('POST', '/api/portfolio/refresh-prices', async () => { await M.updateAllQuotes(); return P.portfolioSummary(); });
+on('GET', '/api/portfolio/analysis', () => M.portfolioAnalysis());
+on('GET', '/api/portfolio/health-check', () => A.healthCheck());
+on('GET', '/api/portfolio/history', () => P.portfolioHistory());
+on('GET', '/api/portfolio/stats', () => P.portfolioStats());
+on('GET', '/api/portfolio/closed-trades', ({ q }) => P.closedTrades(q.get('broker')));
+
+/* research */
+on('GET', '/api/search', async ({ q }) => ({ results: (q.get('q') || '').trim() ? await M.searchStocks(q.get('q'), Number(q.get('limit')) || 10) : [] }));
+on('GET', '/api/analysts/radar', async () => ({ radar: await M.analystRadar() }));
+on('GET', '/api/swing-trades', async () => ({ swings: await M.swingRadar() }));
+on('GET', '/api/stock-analysis/(.+)', async ({ m, q }) => {
+  try { return await M.stockAnalysis(decodeURIComponent(m[1]), q.get('period') || '1mo'); } catch { return fail(404, 'Aktie konnte nicht geladen werden'); }
+});
+
+/* positions & transactions */
+on('POST', '/api/positions', async ({ b }) => {
+  const isin = String(b.isin || '').trim().toUpperCase();
+  const symbol = (b.symbol || '').trim() || (await M.resolveSymbol(isin)) || isin;
+  const qt = await M.liveQuote(symbol || isin).catch(() => null);
+  await db.savePosition({ broker: b.broker, symbol, isin, wkn: b.wkn || '', name: b.name, shares: Number(b.shares), buy_price: Number(b.buy_price),
+    current_price: qt?.price ?? Number(b.buy_price), day_change_percent: qt?.day_change_percent ?? 0, day_change_amount: qt?.day_change_amount ?? 0, currency: 'EUR' });
+  return { success: true, message: 'Position erfolgreich angelegt' };
+});
+on('PUT', '/api/positions/(\\d+)', async ({ m, b }) => {
+  const pos = (await db.getPositions()).find((p) => p.id === Number(m[1]));
+  if (!pos) return fail(404, 'Position nicht gefunden');
+  for (const k of ['broker', 'shares', 'buy_price', 'name', 'symbol']) if (b[k] != null) pos[k] = ['shares', 'buy_price'].includes(k) ? Number(b[k]) : b[k];
+  await db.savePosition(pos);
+  return { success: true, message: 'Position aktualisiert' };
+});
+on('DELETE', '/api/positions/(\\d+)', async ({ m }) => { await db.deletePosition(m[1]); return { success: true, message: 'Position gelöscht' }; });
+on('POST', '/api/positions/clear-all', async () => { await db.clearAllPositions(); return { success: true, message: 'Portfolio geleert' }; });
+on('GET', '/api/transactions', ({ q }) => db.getTransactions(q.get('broker'), 500));
+on('POST', '/api/transactions/upload-pdf', ({ b }) => SYNC.importPdfFiles(b));
+
+/* broker sync */
+on('GET', '/api/sync/status', async () => ({ state: SYNC.STATE, logs: await db.getLatestSyncLogs(10), settings: { sync_mode: 'manual', bank_last_sync: await db.getSetting('bank_last_sync', 'Nie') } }));
+on('POST', '/api/sync/musterbroker/trigger', ({ b }) => SYNC.startmusterbroker(b));
+on('POST', '/api/sync/musterbroker/submit-2fa', () => ({ success: true }));
+on('POST', '/api/sync/musterbroker/cancel', () => SYNC.cancel('musterbroker'));
+on('POST', '/api/sync/bank/trigger', ({ b }) => SYNC.startBank(b));
+on('POST', '/api/sync/bank/confirm-2fa', () => ({ success: true }));
+on('POST', '/api/sync/bank/submit-2fa', () => ({ success: true }));
+on('POST', '/api/sync/bank/cancel', () => SYNC.cancel('bank'));
+
+/* settings & ui */
+on('GET', '/api/settings', async () => {
+  const s = await db.getSettings();
+  return { sync_mode: 'manual', bank_user: s.bank_user || '', bank_configured: s.bank_configured || 'false', bank_last_sync: s.bank_last_sync || 'Nie',
+    mb_user: s.mb_user || '', mb_last_sync: s.mb_last_sync || 'Nie', mb_postbox_from: s.mb_postbox_from || '01.01.2020', fints_product_id: '', local_mode: true };
+});
+on('POST', '/api/settings', async ({ b }) => {
+  const patch = {};
+  if (b.bank_user != null) { patch.bank_user = b.bank_user; patch.bank_configured = b.bank_user ? 'true' : 'false'; }
+  if (b.mb_user != null) patch.mb_user = b.mb_user;
+  await db.setSettings(patch);
+  return { success: true, message: 'Einstellungen gespeichert' };
+});
+on('GET', '/api/ui-config', async () => { try { return JSON.parse((await db.getSetting('ui_config', '')) || '{}'); } catch { return {}; } });
+on('POST', '/api/ui-config', async ({ b }) => { await db.setSetting('ui_config', JSON.stringify(b)); return { success: true }; });
+on('GET', '/api/network-info', () => ({ local_mode: true }));
+
+/* advisor & alerts */
+on('GET', '/api/advisor', async () => {
+  const alerts = await A.listAlerts(true);
+  const res = await A.lastResult();
+  const nxt = await A.nextRun();
+  return { alerts, unread: alerts.filter((a) => !a.read).length, holdings: res.holdings || [], candidates: res.candidates || [], backtest: await getStats(),
+    run: res.run || {}, next_run: nxt ? nxt.toISOString() : null, running: A.STATE.running, backtest_state: BT.STATE };
+});
+on('POST', '/api/advisor/run', () => {
+  if (A.STATE.running) return { started: false, message: 'Analyse läuft bereits' };
+  A.run('manual').catch(() => {});
+  return { started: true };
+});
+on('GET', '/api/alerts', async ({ q }) => { const alerts = await A.listAlerts(q.get('all') !== 'true', Number(q.get('limit')) || 100); return { alerts, unread: alerts.filter((a) => a.active && !a.read).length }; });
+on('POST', '/api/alerts/read-all', async () => { await A.markRead(null); return { success: true }; });
+on('POST', '/api/alerts/(\\d+)/read', async ({ m }) => { await A.markRead(m[1]); return { success: true }; });
+on('POST', '/api/alerts/(\\d+)/dismiss', async ({ m }) => { await A.dismiss(m[1]); return { success: true }; });
+on('GET', '/api/alerts/settings', () => A.alertSettings());
+on('POST', '/api/alerts/settings', async ({ b }) => {
+  const allowed = Object.keys(A.DEFAULTS);
+  await db.setSettings(Object.fromEntries(Object.entries(b).filter(([k]) => allowed.includes(k)).map(([k, v]) => [k, typeof v === 'boolean' ? String(v) : String(v ?? '').trim()])));
+  await SYNC.scheduleBackground();
+  return { success: true };
+});
+on('POST', '/api/alerts/test', () => A.testPush());
+on('GET', '/api/backtest', async () => ({ stats: await getStats(), state: BT.STATE }));
+on('POST', '/api/backtest/run', () => { if (BT.STATE.running) return { started: false }; BT.runBacktest().catch(() => {}); return { started: true }; });
+
+/* backup */
+on('GET', '/api/backup/export', () => BK.exportData());
+on('POST', '/api/backup/import', ({ b }) => BK.importData(b));
+on('POST', '/api/backup/import-url', ({ b }) => BK.importFromUrl(b.url));
+on('POST', '/api/backup/save-file', () => BK.saveBackupFile());
+
+export async function handle(url, init = {}) {
+  const u = new URL(url, 'https://localhost');
+  const method = (init.method || 'GET').toUpperCase();
+  for (const r of routes) {
+    if (r.method !== method) continue;
+    const m = u.pathname.match(r.re);
+    if (!m) continue;
+    try {
+      const out = await r.fn({ m, q: u.searchParams, b: await body(init) });
+      return out instanceof Response ? out : json(out ?? {});
+    } catch (e) {
+      console.error('local api', method, u.pathname, e);
+      return fail(500, String(e?.message || e));
+    }
+  }
+  return fail(404, `Nicht verfügbar in der Handy-Version: ${method} ${u.pathname}`);
+}
+
+/** Route /api/* to the on-device engine (everything else, e.g. /api/dev/proxy, goes to the network). */
+export function installLocalApi() {
+  window.fetch = (input, init) => {
+    const url = typeof input === 'string' ? input : input.url;
+    const path = url.startsWith('http') ? new URL(url).pathname : url;
+    const local = path.startsWith('/api/') && !path.startsWith('/api/dev/') && (!url.startsWith('http') || new URL(url).host === location.host);
+    return local ? handle(url, init) : realFetch(input, init);
+  };
+  window.__depotLocal = true;
+}

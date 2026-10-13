@@ -1,0 +1,232 @@
+package com.depotlive.app;
+
+import android.Manifest;
+import android.content.ContentValues;
+import android.content.Intent;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
+
+import androidx.work.Data;
+import androidx.work.OneTimeWorkRequest;
+import androidx.work.WorkManager;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
+
+import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+import com.getcapacitor.annotation.Permission;
+import com.getcapacitor.annotation.PermissionCallback;
+
+import java.util.HashMap;
+import java.util.Iterator;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+@CapacitorPlugin(name = "DepotNative", permissions = {
+        @Permission(strings = {Manifest.permission.POST_NOTIFICATIONS}, alias = "notifications")
+})
+public class DepotNativePlugin extends Plugin {
+    private final ExecutorService io = Executors.newFixedThreadPool(6);
+    private static DepotNativePlugin instance;
+
+    @Override
+    public void load() { instance = this; }
+
+    static void onBrokerCapture() {
+        if (instance != null) instance.notifyListeners("brokerCapture", new JSObject());
+    }
+
+    static void onBrokerClosed() {
+        if (instance != null) instance.notifyListeners("brokerClosed", new JSObject());
+    }
+
+    /* ------------------------------------------------------------ files */
+
+    @PluginMethod
+    public void saveFile(PluginCall call) {
+        String name = call.getString("name", "DepotLive.json");
+        String mime = call.getString("mime", "application/json");
+        byte[] bytes = call.getString("content", "").getBytes(StandardCharsets.UTF_8);
+        io.execute(() -> {
+            try {
+                String path;
+                if (Build.VERSION.SDK_INT >= 29) {
+                    ContentValues v = new ContentValues();
+                    v.put(MediaStore.Downloads.DISPLAY_NAME, name);
+                    v.put(MediaStore.Downloads.MIME_TYPE, mime);
+                    v.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    Uri uri = getContext().getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, v);
+                    try (OutputStream os = getContext().getContentResolver().openOutputStream(uri)) { os.write(bytes); }
+                    path = "Download/" + name;
+                } else {
+                    File f = new File(getContext().getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), name);
+                    try (FileOutputStream os = new FileOutputStream(f)) { os.write(bytes); }
+                    path = f.getAbsolutePath();
+                }
+                JSObject ret = new JSObject();
+                ret.put("path", path);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
+    /* ------------------------------------------------------------ background analysis */
+
+    @PluginMethod
+    public void scheduleBackground(PluginCall call) {
+        BackgroundJob.schedule(getContext(), call.getBoolean("enabled", true), call.getLong("nextRunAt", 0L));
+        call.resolve();
+    }
+
+    /** Runs the background job once right now (for testing). */
+    @PluginMethod
+    public void runBackgroundNow(PluginCall call) {
+        OneTimeWorkRequest req = new OneTimeWorkRequest.Builder(BackgroundJob.class)
+                .setInputData(new Data.Builder().putBoolean("force", true).build()).build();
+        WorkManager.getInstance(getContext()).enqueue(req);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void backgroundInfo(PluginCall call) {
+        android.content.SharedPreferences sp = getContext().getSharedPreferences(BackgroundJob.PREFS, android.content.Context.MODE_PRIVATE);
+        JSObject ret = new JSObject();
+        ret.put("enabled", sp.getBoolean("enabled", false));
+        ret.put("nextRunAt", sp.getLong("nextRunAt", 0));
+        ret.put("lastRun", sp.getLong("lastRun", 0));
+        call.resolve(ret);
+    }
+
+    /* ------------------------------------------------------------ broker login window */
+
+    @PluginMethod
+    public void brokerOpen(PluginCall call) {
+        Intent i = new Intent(getContext(), BrokerActivity.class);
+        i.putExtra("url", call.getString("url"));
+        i.putExtra("title", call.getString("title", "Anmelden"));
+        i.putExtra("capture", call.getBoolean("capture", false));
+        getActivity().startActivity(i);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void brokerState(PluginCall call) {
+        BrokerActivity a = BrokerActivity.current;
+        JSObject ret = new JSObject();
+        ret.put("open", a != null);
+        ret.put("url", a != null ? a.lastUrl : "");
+        ret.put("loading", a != null && a.pageLoading);
+        call.resolve(ret);
+    }
+
+    /** Evaluates JavaScript in the broker page; resolves with the JSON-encoded result. */
+    @PluginMethod
+    public void brokerEval(PluginCall call) {
+        BrokerActivity a = BrokerActivity.current;
+        if (a == null) { call.reject("closed"); return; }
+        String script = call.getString("script", "null");
+        a.runOnUiThread(() -> {
+            if (a.web == null) { call.reject("closed"); return; }
+            a.web.evaluateJavascript(script, v -> {
+                JSObject ret = new JSObject();
+                ret.put("json", v);
+                call.resolve(ret);
+            });
+        });
+    }
+
+    @PluginMethod
+    public void brokerLoad(PluginCall call) {
+        BrokerActivity a = BrokerActivity.current;
+        if (a == null) { call.reject("closed"); return; }
+        String url = call.getString("url");
+        a.runOnUiThread(() -> { a.pageLoading = true; a.web.loadUrl(url); call.resolve(); });
+    }
+
+    @PluginMethod
+    public void brokerStatus(PluginCall call) {
+        BrokerActivity a = BrokerActivity.current;
+        if (a != null) a.setStatus(call.getString("text", ""));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void brokerClose(PluginCall call) {
+        BrokerActivity a = BrokerActivity.current;
+        if (a != null) a.runOnUiThread(a::finish);
+        call.resolve();
+    }
+
+    /** Native HTTP GET (no CORS). */
+    @PluginMethod
+    public void httpGet(PluginCall call) {
+        String url = call.getString("url");
+        JSObject h = call.getObject("headers", new JSObject());
+        int timeout = call.getInt("timeoutMs", 20000);
+        io.execute(() -> {
+            try {
+                Map<String, String> headers = new HashMap<>();
+                Iterator<String> it = h.keys();
+                while (it.hasNext()) { String k = it.next(); headers.put(k, h.getString(k)); }
+                Net.Result r = Net.get(url, headers, timeout);
+                JSObject ret = new JSObject();
+                ret.put("status", r.status);
+                ret.put("body", r.body);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
+    /** Loads the URL in an invisible WebView (Chrome network stack) and returns the page text. */
+    @PluginMethod
+    public void webGet(PluginCall call) {
+        HiddenWeb.get(getContext(), call.getString("url"), call.getInt("timeoutMs", 25000), (status, body, error) -> {
+            if (error != null) { call.reject(error); return; }
+            JSObject ret = new JSObject();
+            ret.put("status", status);
+            ret.put("body", body);
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void notify(PluginCall call) {
+        boolean ok = Notifier.show(getContext(), call.getInt("id", (int) (System.currentTimeMillis() % 100000)),
+                call.getString("title", "DepotLive"), call.getString("body", ""), call.getBoolean("important", true));
+        JSObject ret = new JSObject();
+        ret.put("shown", ok);
+        call.resolve(ret);
+    }
+
+    @PluginMethod
+    public void requestNotificationPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("granted", true);
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notifPermCallback");
+    }
+
+    @PermissionCallback
+    private void notifPermCallback(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(ret);
+    }
+}

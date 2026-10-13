@@ -498,6 +498,43 @@ def backtest_run(background_tasks: BackgroundTasks):
     return {"started": True}
 
 
+# ---------------------------------------------------------------- phone app support
+
+@app.get("/api/backup/export")
+def backup_export():
+    """All depot data in the phone app's backup format (one-time move PC -> phone)."""
+    from database import get_connection
+    conn = get_connection()
+    positions = [dict(r) for r in conn.execute("SELECT * FROM positions").fetchall()]
+    transactions = [dict(r) for r in conn.execute("SELECT * FROM transactions").fetchall()]
+    logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
+    skip = {"backtest_stats", "advisor_last_result", "advisor_last_run"}
+    settings = {r[0]: r[1] for r in conn.execute("SELECT key, value FROM settings").fetchall() if r[0] not in skip}
+    conn.close()
+    alerts = advisor.list_alerts(active_only=False, limit=500)
+    return {"app": "DepotLive", "version": 1, "source": "pc", "positions": positions, "transactions": transactions,
+            "settings": settings, "alerts": alerts, "sync_logs": list(reversed(logs))}
+
+
+_PROXY_SESSION = None
+
+
+@app.get("/api/dev/proxy")
+def dev_proxy(url: str):
+    """Lets the on-device engine run in a desktop browser (?local=1): fetches Yahoo pages like a browser."""
+    from urllib.parse import urlparse
+    from fastapi.responses import Response
+    global _PROXY_SESSION
+    host = urlparse(url).hostname or ""
+    if not (host == "yahoo.com" or host.endswith(".yahoo.com")):
+        raise HTTPException(status_code=400, detail="Nur Yahoo-Adressen erlaubt")
+    if _PROXY_SESSION is None:
+        from curl_cffi import requests as creq
+        _PROXY_SESSION = creq.Session(impersonate="chrome")
+    r = _PROXY_SESSION.get(url, timeout=25)
+    return Response(content=r.content, status_code=r.status_code, media_type="text/plain; charset=utf-8")
+
+
 @app.get("/api/portfolio/history")
 def portfolio_history():
     return get_portfolio_history()

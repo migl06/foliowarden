@@ -218,7 +218,8 @@ def parse_broker_document(text, filename=""):
         m = re.search(pat, text, re.IGNORECASE)
         if m:
             clean_ord = m.group(1).strip()
-            if len(clean_ord) >= 4 and not clean_ord.lower().startswith("ausführung"):
+            # a real order/statement number contains digits ("Kauf" from "Abrechnung Kauf" is not one)
+            if len(clean_ord) >= 4 and re.search(r'\d', clean_ord) and not clean_ord.lower().startswith("ausführung"):
                 order_no = f"{broker}-{clean_ord}"
                 break
 
