@@ -205,8 +205,8 @@ export function swingSetup(rows, px, eurRate, { marketCapEur = null, pe = null, 
     : profitable ? 'Profitabel' : 'Ohne stabile Gewinne / unbekannt';
   const lt3 = consensusUpside ? r2(px * (1 + consensusUpside / 100)) : null;
   const targets = [
-    { key: 't1', label: '1. Kursziel', source: 'Widerstand', price: t1, percent: t1Pct, horizon: `bis ${SWING_HORIZON_DAYS} Handelstage`, probability: model.p_target, probability_note: 'erreicht, bevor der Stop greift' },
-    { key: 't2', label: '2. Kursziel', source: 'Ausbruch / nächster Widerstand', price: t2, percent: t2Pct, horizon: `bis ${SWING_HORIZON_DAYS} Handelstage`, probability: modelT2?.p_target ?? null, probability_note: 'erreicht, bevor der Stop greift' },
+    { key: 't1', label: '1. Kursziel', source: 'Widerstand', price: t1, percent: t1Pct, horizon: `bis ${SWING_HORIZON_DAYS} Handelstage`, probability: model.p_target, p_stop: model.p_stop, p_neither: model.p_timeout, probability_note: 'erreicht, bevor der Stop greift' },
+    { key: 't2', label: '2. Kursziel', source: 'Ausbruch / nächster Widerstand', price: t2, percent: t2Pct, horizon: `bis ${SWING_HORIZON_DAYS} Handelstage`, probability: modelT2?.p_target ?? null, p_stop: modelT2?.p_stop ?? null, p_neither: modelT2?.p_timeout ?? null, probability_note: 'erreicht, bevor der Stop greift' },
   ];
   if (lt3 && consensusUpside > 0) {
     targets.push({ key: 't3', label: 'Analysten-Kursziel', source: 'Ø Analysten-Konsens', price: lt3, percent: round(consensusUpside, 1), horizon: '12 Monate',
