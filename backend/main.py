@@ -9,12 +9,11 @@ from pydantic import BaseModel
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
 
 from database import (
-    init_db, get_positions, get_position_by_id, save_position,
-    delete_position, clear_all_positions, get_transactions,
+    init_db, get_positions, get_transactions,
     get_setting, set_setting, get_latest_sync_logs
 )
 from market_data import (
-    fetch_live_quote, update_all_positions_quotes, resolve_symbol_from_isin,
+    update_all_positions_quotes,
     get_stock_analysis, get_portfolio_analysis, search_stocks, get_analyst_radar,
     get_swing_trades_radar, get_portfolio_health_check
 )
@@ -106,22 +105,6 @@ async def auto_exit_watcher():
             return
 
 # Pydantic Schemas
-class PositionCreate(BaseModel):
-    broker: str # "Beispielbank" or "musterbroker"
-    isin: str
-    symbol: Optional[str] = ""
-    wkn: Optional[str] = ""
-    name: str
-    shares: float
-    buy_price: float
-
-class PositionUpdate(BaseModel):
-    broker: Optional[str] = None
-    shares: Optional[float] = None
-    buy_price: Optional[float] = None
-    name: Optional[str] = None
-    symbol: Optional[str] = None
-
 class SettingsUpdate(BaseModel):
     sync_mode: str # "manual", "15m", "1h", "4h"
     bank_user: Optional[str] = None
@@ -258,67 +241,18 @@ def get_portfolio_analysis_summary():
 def get_portfolio_health_check_summary():
     return get_portfolio_health_check()
 
+# Positions are read-only: they come exclusively from the broker sync and PDF statements.
+_READ_ONLY = "Positionen kommen nur aus dem Broker-Abgleich und lassen sich nicht manuell anlegen, ändern oder löschen."
+
+
 @app.post("/api/positions")
-def create_position(pos: PositionCreate):
-    isin = pos.isin.strip().upper()
-    symbol = pos.symbol.strip() if pos.symbol else (resolve_symbol_from_isin(isin) or isin)
-    
-    quote = fetch_live_quote(symbol or isin, force_refresh=True)
-    current_price = quote["price"] if quote else pos.buy_price
-    day_change_percent = quote["day_change_percent"] if quote else 0.0
-    day_change_amount = quote["day_change_amount"] if quote else 0.0
-
-    save_position({
-        "broker": pos.broker,
-        "symbol": symbol,
-        "isin": isin,
-        "wkn": pos.wkn or "",
-        "name": pos.name,
-        "shares": pos.shares,
-        "buy_price": pos.buy_price,
-        "current_price": current_price,
-        "day_change_percent": day_change_percent,
-        "day_change_amount": day_change_amount,
-        "currency": "EUR"
-    })
-    return {"success": True, "message": "Position erfolgreich angelegt"}
-
 @app.put("/api/positions/{position_id}")
-def update_position(position_id: int, update: PositionUpdate):
-    pos = get_position_by_id(position_id)
-    if not pos:
-        raise HTTPException(status_code=404, detail="Position nicht gefunden")
-    
-    if update.broker is not None:
-        pos["broker"] = update.broker
-    if update.shares is not None:
-        pos["shares"] = update.shares
-    if update.buy_price is not None:
-        pos["buy_price"] = update.buy_price
-    if update.name is not None:
-        pos["name"] = update.name
-    if update.symbol is not None:
-        pos["symbol"] = update.symbol
-
-    save_position(pos)
-    return {"success": True, "message": "Position aktualisiert"}
-
 @app.delete("/api/positions/{position_id}")
-def remove_position(position_id: int):
-    delete_position(position_id)
-    return {"success": True, "message": "Position gelöscht"}
-
 @app.post("/api/positions/clear-all")
-def clear_portfolio():
-    clear_all_positions()
-    return {"success": True, "message": "Portfolio geleert"}
-
 @app.post("/api/positions/reset-demo")
-def reset_demo_portfolio():
-    clear_all_positions()
-    from database import init_db
-    init_db()
-    return {"success": True, "message": "Demo-Daten wiederhergestellt"}
+def positions_read_only(position_id: Optional[int] = None):
+    raise HTTPException(status_code=403, detail=_READ_ONLY)
+
 
 @app.get("/api/transactions")
 def list_transactions(broker: Optional[str] = None):

@@ -41,23 +41,12 @@ on('GET', '/api/stock-analysis/(.+)', async ({ m, q }) => {
 });
 
 /* positions & transactions */
-on('POST', '/api/positions', async ({ b }) => {
-  const isin = String(b.isin || '').trim().toUpperCase();
-  const symbol = (b.symbol || '').trim() || (await M.resolveSymbol(isin)) || isin;
-  const qt = await M.liveQuote(symbol || isin).catch(() => null);
-  await db.savePosition({ broker: b.broker, symbol, isin, wkn: b.wkn || '', name: b.name, shares: Number(b.shares), buy_price: Number(b.buy_price),
-    current_price: qt?.price ?? Number(b.buy_price), day_change_percent: qt?.day_change_percent ?? 0, day_change_amount: qt?.day_change_amount ?? 0, currency: 'EUR' });
-  return { success: true, message: 'Position erfolgreich angelegt' };
-});
-on('PUT', '/api/positions/(\\d+)', async ({ m, b }) => {
-  const pos = (await db.getPositions()).find((p) => p.id === Number(m[1]));
-  if (!pos) return fail(404, 'Position nicht gefunden');
-  for (const k of ['broker', 'shares', 'buy_price', 'name', 'symbol']) if (b[k] != null) pos[k] = ['shares', 'buy_price'].includes(k) ? Number(b[k]) : b[k];
-  await db.savePosition(pos);
-  return { success: true, message: 'Position aktualisiert' };
-});
-on('DELETE', '/api/positions/(\\d+)', async ({ m }) => { await db.deletePosition(m[1]); return { success: true, message: 'Position gelöscht' }; });
-on('POST', '/api/positions/clear-all', async () => { await db.clearAllPositions(); return { success: true, message: 'Portfolio geleert' }; });
+// Positions are read-only: they come exclusively from the broker sync and PDF statements.
+const READ_ONLY = () => fail(403, 'Positionen kommen nur aus dem Broker-Abgleich und lassen sich nicht manuell anlegen, ändern oder löschen.');
+on('POST', '/api/positions', READ_ONLY);
+on('PUT', '/api/positions/(\\d+)', READ_ONLY);
+on('DELETE', '/api/positions/(\\d+)', READ_ONLY);
+on('POST', '/api/positions/clear-all', READ_ONLY);
 on('GET', '/api/transactions', ({ q }) => db.getTransactions(q.get('broker'), 500));
 on('POST', '/api/transactions/upload-pdf', ({ b }) => SYNC.importPdfFiles(b));
 

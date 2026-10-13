@@ -153,7 +153,7 @@ export default function App() {
         ) : (
           <>
             {tab === 'dashboard' && <Dashboard ctx={ctx} config={config} onChange={setConfig} />}
-            {tab === 'positions' && <PositionsView ctx={ctx} reload={loadData} />}
+            {tab === 'positions' && <PositionsView ctx={ctx} />}
             {tab === 'trades' && <TradesView ctx={ctx} />}
             {tab === 'structure' && (
               <StructureAndDividends portfolio={portfolio} tradeHistory={tradeHistory} portfolioAnalysis={analysis}
