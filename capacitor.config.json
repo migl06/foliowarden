@@ -1,5 +1,12 @@
 {
   "appId": "com.depotlive.app",
   "appName": "DepotLive",
-  "webDir": "frontend/dist"
+  "webDir": "frontend/dist",
+  "server": {
+    "url": "http://203.0.113.100:8000",
+    "cleartext": true
+  },
+  "android": {
+    "allowMixedContent": true
+  }
 }
