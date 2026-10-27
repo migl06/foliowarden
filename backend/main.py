@@ -811,12 +811,13 @@ def download_apk():
 
 
 @app.get("/api/portfolio/benchmark")
-def get_benchmark_endpoint(id: str = "sp500"):
+def get_benchmark_endpoint(id: str = "sp500", range: Optional[str] = None):
     """
-    Returns daily close points for benchmark indices/ETFs (sp500, msci_world, dax).
+    Returns close points for benchmark indices/ETFs (sp500, msci_world, dax).
+    Supports intraday range=1D, 1W, 1M or daily history.
     """
     from history import get_benchmark_history
-    return get_benchmark_history(benchmark_id=id)
+    return get_benchmark_history(benchmark_id=id, range_mode=range)
 
 
 @app.get("/api/tax/summary")

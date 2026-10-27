@@ -403,45 +403,66 @@ BENCHMARKS = {
     "msci_world": {"symbol": "EUNL.DE", "label": "MSCI World (EUR)"},
     "dax": {"symbol": "^GDAXI", "label": "DAX"},
 }
-_BENCHMARK_CACHE = {}  # benchmark_id -> {"time": ts, "points": [...]}
-BENCHMARK_TTL = 3600  # 1 hour
+INTRADAY_BM = {
+    "1D": ("2d", "5m"),
+    "1W": ("7d", "15m"),
+    "1M": ("1mo", "60m"),
+}
+_BENCHMARK_CACHE = {}  # cache_key -> {"time": ts, "points": [...]}
+BENCHMARK_TTL = 1800  # 30 min default
 
 
-def get_benchmark_history(benchmark_id="sp500", start_date=None):
+def get_benchmark_history(benchmark_id="sp500", range_mode=None, start_date=None):
     """
-    Fetches daily close points for a benchmark index/ETF:
+    Fetches close points for a benchmark index/ETF:
     - sp500: ^GSPC (S&P 500)
     - msci_world: EUNL.DE (iShares Core MSCI World UCITS ETF EUR)
     - dax: ^GDAXI (DAX)
+    Supports range_mode in ('1D', '1W', '1M') for intraday resolution.
     """
     b_id = (benchmark_id or "sp500").lower().replace("-", "_")
     bm = BENCHMARKS.get(b_id, BENCHMARKS["sp500"])
     sym = bm["symbol"]
     label = bm["label"]
 
-    now = time.time()
-    if b_id in _BENCHMARK_CACHE and (now - _BENCHMARK_CACHE[b_id]["time"]) < BENCHMARK_TTL:
-        return {"id": b_id, "symbol": sym, "label": label, "points": _BENCHMARK_CACHE[b_id]["points"]}
+    rng = (range_mode or "").upper()
+    cache_key = f"{b_id}_{rng}"
+    ttl = 60 if rng in INTRADAY_BM else BENCHMARK_TTL
 
-    start_str = "2024-01-01"
-    if start_date:
-        if hasattr(start_date, "strftime"):
-            start_str = start_date.strftime("%Y-%m-%d")
-        elif isinstance(start_date, str):
-            start_str = start_date[:10]
+    now = time.time()
+    if cache_key in _BENCHMARK_CACHE and (now - _BENCHMARK_CACHE[cache_key]["time"]) < ttl:
+        return {"id": b_id, "symbol": sym, "label": label, "points": _BENCHMARK_CACHE[cache_key]["points"]}
 
     try:
         t = yf.Ticker(sym)
-        hist = t.history(start=start_str, auto_adjust=False)
         points = []
-        for d, c in zip(hist.index, hist["Close"]):
-            points.append({
-                "date": d.strftime("%Y-%m-%d"),
-                "close": round(float(c), 2),
-            })
-        _BENCHMARK_CACHE[b_id] = {"time": now, "points": points}
+        if rng in INTRADAY_BM:
+            period, interval = INTRADAY_BM[rng]
+            hist = t.history(period=period, interval=interval, auto_adjust=False)
+            for d, c in zip(hist.index, hist["Close"]):
+                local_dt = d.to_pydatetime().astimezone().replace(tzinfo=None)
+                points.append({
+                    "date": local_dt.strftime("%Y-%m-%dT%H:%M"),
+                    "close": round(float(c), 2),
+                })
+        else:
+            start_str = "2024-01-01"
+            if start_date:
+                if hasattr(start_date, "strftime"):
+                    start_str = start_date.strftime("%Y-%m-%d")
+                elif isinstance(start_date, str):
+                    start_str = start_date[:10]
+
+            hist = t.history(start=start_str, auto_adjust=False)
+            for d, c in zip(hist.index, hist["Close"]):
+                points.append({
+                    "date": d.strftime("%Y-%m-%d"),
+                    "close": round(float(c), 2),
+                })
+
+        _BENCHMARK_CACHE[cache_key] = {"time": now, "points": points}
         return {"id": b_id, "symbol": sym, "label": label, "points": points}
     except Exception as e:
-        logger.warning(f"Benchmark fetch failed for {sym}: {e}")
+        logger.warning(f"Benchmark fetch failed for {sym} ({rng}): {e}")
         return {"id": b_id, "symbol": sym, "label": label, "points": []}
 

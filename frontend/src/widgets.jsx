@@ -93,7 +93,7 @@ const BENCHMARK_OPTIONS = [
   ['dax', 'DAX'],
 ];
 
-function useBenchmarkPoints(benchmarkId) {
+function useBenchmarkPoints(benchmarkId, range) {
   const [data, setData] = useState(null);
   useEffect(() => {
     if (!benchmarkId || benchmarkId === 'none') {
@@ -101,14 +101,15 @@ function useBenchmarkPoints(benchmarkId) {
       return;
     }
     let alive = true;
-    fetch(`/api/portfolio/benchmark?id=${benchmarkId}`)
+    const rng = range || '';
+    fetch(`/api/portfolio/benchmark?id=${benchmarkId}&range=${encodeURIComponent(rng)}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((d) => {
         if (alive && d) setData(d);
       })
       .catch(() => {});
     return () => { alive = false; };
-  }, [benchmarkId]);
+  }, [benchmarkId, range]);
   return data;
 }
 
@@ -117,46 +118,73 @@ function ValueChart({ ctx, opts, onOpts }) {
   const intraday = useIntradayHistory(opts.range, ctx.summary?.total_value);
   const isIntraday = INTRADAY_RANGES.includes(opts.range);
   const benchmarkId = opts.benchmark || 'none';
-  const bmData = useBenchmarkPoints(benchmarkId);
+  const bmData = useBenchmarkPoints(benchmarkId, opts.range);
 
   const data = useMemo(() => {
     // intraday ranges use their own fine-grained series; fall back to daily points until it has loaded
     const pts = isIntraday && intraday?.length ? intraday : sliceRange(ctx.history, opts);
     if (!pts.length) return [];
     // when the period starts at the very beginning of the history, the baseline is 0 (not the first day's close)
-    const base = pts[0] === ctx.history[0] ? { date: pts[0].date, profit: 0, twr: 0 } : pts[0];
+    const isBeginning = pts[0] === ctx.history[0];
+    const base = isBeginning ? { date: pts[0].date, profit: 0, twr: 0, net_invested: 0 } : pts[0];
 
-    // Map benchmark closes by date if active
-    let bmPoints = null;
-    if (bmData && bmData.points?.length) {
-      const bmByDate = new Map();
-      for (const bp of bmData.points) {
-        bmByDate.set(bp.date, bp.close);
+    // Map benchmark closes if active
+    let bmBaseClose = null;
+    const bmSorted = (bmData && bmData.points?.length) ? bmData.points : null;
+    if (bmSorted) {
+      const firstDate = pts[0].date;
+      const firstDay = firstDate.slice(0, 10);
+      const isIsoTime = firstDate.includes('T');
+      // Find baseline benchmark price: latest benchmark point on or before firstDate
+      for (const bp of bmSorted) {
+        const bpMatch = isIsoTime && bp.date.includes('T') ? bp.date <= firstDate : bp.date.slice(0, 10) <= firstDay;
+        if (bpMatch) {
+          bmBaseClose = bp.close;
+        } else if (bmBaseClose === null) {
+          bmBaseClose = bp.close;
+          break;
+        }
       }
-      const firstDate = pts[0].date.slice(0, 10);
-      let bmBaseClose = null;
-      for (const bp of bmData.points) {
-        if (bp.date <= firstDate) bmBaseClose = bp.close;
-        else if (bmBaseClose === null) { bmBaseClose = bp.close; break; }
+      if (bmBaseClose === null && bmSorted.length) {
+        bmBaseClose = bmSorted[0].close;
       }
-      bmPoints = { bmByDate, bmBaseClose };
     }
 
-    let runningBmClose = bmPoints?.bmBaseClose;
-    const firstVal = pts[0]?.value || 0;
+    let bmIdx = 0;
+    let runningBmClose = bmBaseClose;
+    const baseVal = isBeginning ? 0 : (pts[0].value || 0);
+    const baseNet = isBeginning ? 0 : (pts[0].net_invested ?? pts[0].cost ?? 0);
+
     return pts.map((p) => {
-      const dStr = p.date.slice(0, 10);
-      if (bmPoints?.bmByDate.has(dStr)) {
-        runningBmClose = bmPoints.bmByDate.get(dStr);
+      if (bmSorted && bmSorted.length) {
+        const pIsIso = p.date.includes('T');
+        while (bmIdx < bmSorted.length) {
+          const bp = bmSorted[bmIdx];
+          const match = pIsIso && bp.date.includes('T') ? bp.date <= p.date : bp.date.slice(0, 10) <= p.date.slice(0, 10);
+          if (match) {
+            runningBmClose = bp.close;
+            bmIdx++;
+          } else {
+            break;
+          }
+        }
       }
-      const bmPct = bmPoints?.bmBaseClose && runningBmClose
-        ? ((runningBmClose - bmPoints.bmBaseClose) / bmPoints.bmBaseClose) * 100
+
+      const bmPct = bmBaseClose && runningBmClose
+        ? ((runningBmClose - bmBaseClose) / bmBaseClose) * 100
         : null;
 
       const pGain = p.profit - base.profit;
       const pBmPct = bmPct != null ? Math.round(bmPct * 100) / 100 : null;
-      const bmGain = pBmPct != null ? Math.round(firstVal * (pBmPct / 100) * 100) / 100 : null;
-      const bmValue = bmGain != null ? Math.round(((p.value - pGain) + bmGain) * 100) / 100 : null;
+
+      // Effective working capital over the period
+      const curNet = p.net_invested != null ? p.net_invested : (p.cost || p.value || 0);
+      const capital = isBeginning
+        ? curNet
+        : Math.max(0, baseVal + (curNet - baseNet));
+
+      const bmGain = pBmPct != null ? Math.round(capital * (pBmPct / 100) * 100) / 100 : null;
+      const bmValue = bmGain != null ? Math.round((capital + bmGain) * 100) / 100 : null;
 
       return {
         ...p,
