@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import Dashboard from './Dashboard';
 import StructureAndDividends from './StructureAndDividends';
-import { PositionsView, TradesView, ResearchView, SyncView, StockModal } from './Views';
+import { PositionsView, TradesView, ResearchView, SyncView, StockDetailView } from './Views';
 import { DEFAULT_CONFIG, WIDGETS } from './widgets';
 import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts } from './Signals';
@@ -157,7 +157,7 @@ export default function App() {
           </div>
           <nav className="hidden md:flex gap-1 ml-4">
             {TABS.map(({ id, label, icon: Icon }) => (
-              <button key={id} onClick={() => setTab(id)} className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm transition ${tab === id ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
+              <button key={id} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
                 <Icon size={16} />{label}{id === 'sync' && syncing && <Loader2 size={12} className="animate-spin text-sky-400" />}
               </button>
             ))}
@@ -184,6 +184,8 @@ export default function App() {
       <main className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
         {loading ? (
           <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
+        ) : stock ? (
+          <StockDetailView stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />
         ) : (
           <>
             {tab === 'dashboard' && <Dashboard ctx={ctx} config={config} onChange={setConfig} />}
@@ -202,13 +204,12 @@ export default function App() {
 
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 grid grid-cols-7 pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ id, label, icon: Icon }) => (
-          <button key={id} onClick={() => setTab(id)} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === id ? 'text-sky-400' : 'text-slate-500'}`}>
+          <button key={id} onClick={() => { setStock(null); setTab(id); }} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === id && !stock ? 'text-sky-400' : 'text-slate-500'}`}>
             <Icon size={19} />{label}
           </button>
         ))}
       </nav>
 
-      {stock && <StockModal stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />}
       <AlertToasts adv={advisor} onOpen={showSignals} />
     </div>
   );

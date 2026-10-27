@@ -86,6 +86,8 @@ function StockSearch({ onPick }) {
   );
 }
 
+import { CompanyLogo } from './CompanyLogo';
+
 function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
   const [edit, setEdit] = useState(false);
   const [note, setNote] = useState(it.note || '');
@@ -99,6 +101,7 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
   return (
     <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3">
       <div className="flex items-start gap-3">
+        <CompanyLogo symbol={it.symbol} isin={it.isin} name={it.name} size={32} className="rounded-xl shadow-sm" />
         <button onClick={() => openStock({ symbol: it.symbol, name: it.name })} className="text-left min-w-0">
           <div className="text-sm font-medium text-slate-100 truncate flex items-center gap-1.5">
             {it.name || it.symbol}
