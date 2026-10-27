@@ -1,5 +1,17 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
-import { Crosshair, CandlestickChart, TrendingUp, Globe, Plus, Trash2, X, ExternalLink, Sliders } from 'lucide-react';
+import {
+  Crosshair,
+  CandlestickChart,
+  TrendingUp,
+  Globe,
+  Plus,
+  Trash2,
+  X,
+  ExternalLink,
+  Sliders,
+  Maximize2,
+  Minimize2,
+} from 'lucide-react';
 
 const CURRENCY_SYMBOLS = {
   EUR: '€',
@@ -40,9 +52,8 @@ export function resolveTradingViewSymbol(symbol) {
 }
 
 /** TradingView official Advanced Real-Time Chart iframe embed */
-export function TradingViewEmbed({ symbol }) {
+export function TradingViewEmbed({ symbol, isFullscreen = false, onToggleFullscreen }) {
   const tvSymbol = resolveTradingViewSymbol(symbol);
-  const containerRef = useRef(null);
 
   const config = useMemo(() => ({
     autosize: true,
@@ -63,8 +74,8 @@ export function TradingViewEmbed({ symbol }) {
   const iframeSrc = `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=de#${encodeURIComponent(JSON.stringify(config))}`;
 
   return (
-    <div className="relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950/80 mb-4 shadow-xl">
-      <div className="flex items-center justify-between px-3 py-2 bg-slate-800/80 border-b border-slate-700/80 text-xs">
+    <div className={`relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950/80 shadow-xl ${isFullscreen ? 'flex-1 flex flex-col min-h-0' : 'mb-4'}`}>
+      <div className="flex items-center justify-between px-3 py-2 bg-slate-800/80 border-b border-slate-700/80 text-xs shrink-0">
         <div className="flex items-center gap-2 text-slate-300">
           <Globe size={14} className="text-sky-400" />
           <span className="font-semibold">TradingView Advanced Chart</span>
@@ -72,17 +83,30 @@ export function TradingViewEmbed({ symbol }) {
             {tvSymbol}
           </span>
         </div>
-        <a
-          href={`https://www.tradingview.com/symbols/${encodeURIComponent(tvSymbol)}/`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="flex items-center gap-1 text-[11px] text-sky-400 hover:text-sky-300 transition"
-        >
-          <span>Vollbild auf TradingView</span>
-          <ExternalLink size={12} />
-        </a>
+        <div className="flex items-center gap-2">
+          {onToggleFullscreen && (
+            <button
+              onClick={onToggleFullscreen}
+              className="flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg bg-slate-700/80 hover:bg-slate-700 text-slate-200 transition"
+              title={isFullscreen ? 'Vollbild schließen' : 'Vollbild auf diesem PC'}
+            >
+              {isFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+              <span>{isFullscreen ? 'Verkleinern' : 'Vollbild (PC)'}</span>
+            </button>
+          )}
+          <a
+            href={`https://www.tradingview.com/symbols/${encodeURIComponent(tvSymbol)}/`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center gap-1 text-[11px] text-sky-400 hover:text-sky-300 transition px-1.5 py-1"
+            title="In neuem Tab auf TradingView.com öffnen"
+          >
+            <span>Auf TradingView.com</span>
+            <ExternalLink size={12} />
+          </a>
+        </div>
       </div>
-      <div className="w-full h-[450px]">
+      <div className={`w-full ${isFullscreen ? 'flex-1 min-h-[500px]' : 'h-[450px]'}`}>
         <iframe
           title={`TradingView-${tvSymbol}`}
           src={iframeSrc}
@@ -94,7 +118,7 @@ export function TradingViewEmbed({ symbol }) {
   );
 }
 
-/** Professional Interactive Stock Chart with Crosshair, Currency Switcher, Line/Candle Mode, and Custom Price Lines */
+/** Interactive Stock Chart with Crosshair, Currency Switcher, Line/Candle Mode, Custom Price Lines & Fullscreen Popup */
 export function StockProChart({ data, stock, period, onPeriodChange }) {
   const [viewMode, setViewMode] = useState('native'); // 'native' | 'tradingview'
   const [chartType, setChartType] = useState('area'); // 'area' | 'candles'
@@ -106,6 +130,17 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   const [newLinePrice, setNewLinePrice] = useState('');
   const [newLineLabel, setNewLineLabel] = useState('Support');
   const [newLineColor, setNewLineColor] = useState('#f59e0b');
+  const [isFullscreen, setIsFullscreen] = useState(false);
+
+  // Close fullscreen on Escape key
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') setIsFullscreen(false);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isFullscreen]);
 
   // Custom user horizontal lines (persisted in localStorage)
   const symbolKey = data?.symbol || stock?.symbol || stock?.isin || 'stock';
@@ -189,9 +224,9 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     const ro = new ResizeObserver(updateWidth);
     ro.observe(containerRef.current);
     return () => ro.disconnect();
-  }, []);
+  }, [isFullscreen]);
 
-  const chartHeight = 270;
+  const chartHeight = isFullscreen ? Math.max(400, Math.min(620, window.innerHeight - 260)) : 270;
   const pad = { l: 12, r: 64, t: 18, b: 24 };
   const iw = Math.max(10, containerWidth - pad.l - pad.r);
   const ih = Math.max(10, chartHeight - pad.t - pad.b);
@@ -250,7 +285,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   const priceFromY = (y) => minVal + ((pad.t + ih - y) / ih) * span;
 
   // Crosshair state
-  const [crosshair, setCrosshair] = useState(null); // { x, y, pointIndex, price }
+  const [crosshair, setCrosshair] = useState(null);
 
   const handleMouseMove = (e) => {
     if (!containerRef.current || !points.length) return;
@@ -279,9 +314,8 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     setCrosshair(null);
   };
 
-  const handleChartClick = (e) => {
+  const handleChartClick = () => {
     if (!crosshair) return;
-    // Set price input for fast adding
     setNewLinePrice(crosshair.price.toFixed(2));
     setIsAddingLine(true);
   };
@@ -295,10 +329,10 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
 
   // Grid tick marks
   const yTicks = useMemo(() => {
-    const count = 4;
+    const count = isFullscreen ? 6 : 4;
     const step = span / count;
     return Array.from({ length: count + 1 }, (_, i) => minVal + step * i);
-  }, [minVal, span]);
+  }, [minVal, span, isFullscreen]);
 
   // Reference lines definitions
   const refLines = useMemo(() => {
@@ -375,21 +409,443 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     const line = coords.join(' L ');
     const bottom = pad.t + ih;
     return `M ${coords[0]} L ${line} L ${xCoord(points.length - 1)},${bottom} L ${xCoord(0)},${bottom} Z`;
-  }, [points, minVal, span, containerWidth]);
+  }, [points, minVal, span, containerWidth, chartHeight]);
 
   const linePath = useMemo(() => {
     if (!points.length) return '';
     return 'M ' + points.map((p, i) => `${xCoord(i)},${yCoord(p.close)}`).join(' L ');
-  }, [points, minVal, span, containerWidth]);
+  }, [points, minVal, span, containerWidth, chartHeight]);
 
   // Candle width
-  const candleW = Math.max(3, Math.min(14, (iw / Math.max(1, points.length)) * 0.7));
+  const candleW = Math.max(3, Math.min(18, (iw / Math.max(1, points.length)) * 0.7));
+
+  // The Native Chart Card element
+  const renderNativeChart = () => (
+    <div className={`rounded-2xl border border-slate-700/80 bg-slate-900/90 p-3 sm:p-4 shadow-xl ${isFullscreen ? 'flex-1 flex flex-col min-h-0' : ''}`}>
+      {/* Chart Controls Bar: Style, Currency, Reference Lines, Add Line */}
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-800 shrink-0">
+        {/* Style & Currency Controls */}
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Line vs Candle Switcher */}
+          <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded-lg border border-slate-700">
+            <button
+              onClick={() => setChartType('area')}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition ${
+                chartType === 'area' ? 'bg-slate-700 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="Flächen-Linienchart"
+            >
+              <TrendingUp size={12} />
+              <span>Fläche</span>
+            </button>
+            <button
+              onClick={() => setChartType('candles')}
+              className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition ${
+                chartType === 'candles' ? 'bg-slate-700 text-sky-300' : 'text-slate-400 hover:text-slate-200'
+              }`}
+              title="Kerzenchart (Candlesticks)"
+            >
+              <CandlestickChart size={12} />
+              <span>Kerzen</span>
+            </button>
+          </div>
+
+          {/* Currency Switcher */}
+          {hasMultipleCurrencies && (
+            <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded-lg border border-slate-700">
+              <button
+                onClick={() => setCurrencyMode('EUR')}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
+                  currencyMode === 'EUR' ? 'bg-sky-500/25 text-sky-200 font-bold' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                EUR (€)
+              </button>
+              <button
+                onClick={() => setCurrencyMode('ORIG')}
+                className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
+                  currencyMode === 'ORIG' ? 'bg-sky-500/25 text-sky-200 font-bold' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                {origCurr} ({CURRENCY_SYMBOLS[origCurr] || origCurr})
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Reference Line Toggles & Custom Line Button */}
+        <div className="flex flex-wrap items-center gap-1 text-[11px]">
+          {stock?.buy_price && (
+            <button
+              onClick={() => setShowBuyPrice(!showBuyPrice)}
+              className={`px-2 py-0.5 rounded-lg border transition ${
+                showBuyPrice
+                  ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
+                  : 'text-slate-500 border-slate-800 hover:text-slate-300'
+              }`}
+            >
+              🎯 Einstand
+            </button>
+          )}
+          {data?.target_price && (
+            <button
+              onClick={() => setShowTarget(!showTarget)}
+              className={`px-2 py-0.5 rounded-lg border transition ${
+                showTarget
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  : 'text-slate-500 border-slate-800 hover:text-slate-300'
+              }`}
+            >
+              🎯 Kursziel
+            </button>
+          )}
+          {data?.fifty_two_week_high && (
+            <button
+              onClick={() => setShow52w(!show52w)}
+              className={`px-2 py-0.5 rounded-lg border transition ${
+                show52w
+                  ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                  : 'text-slate-500 border-slate-800 hover:text-slate-300'
+              }`}
+            >
+              📏 52W
+            </button>
+          )}
+          <button
+            onClick={() => setIsAddingLine(!isAddingLine)}
+            className={`px-2 py-0.5 rounded-lg border flex items-center gap-1 transition ${
+              isAddingLine
+                ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
+                : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
+            }`}
+          >
+            <Plus size={12} />
+            <span>Linie</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Inline Add-Line Bar */}
+      {isAddingLine && (
+        <div className="flex flex-wrap items-center gap-2 p-2 mb-3 rounded-xl bg-slate-950/60 border border-amber-500/30 text-xs shrink-0">
+          <span className="text-amber-400 font-semibold flex items-center gap-1">
+            <Sliders size={13} />
+            Neue Linie:
+          </span>
+          <div className="flex items-center gap-1">
+            <span className="text-slate-400">Kurs:</span>
+            <input
+              type="text"
+              placeholder="z.B. 210.50"
+              value={newLinePrice}
+              onChange={(e) => setNewLinePrice(e.target.value)}
+              className="bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-100 w-24 tabular-nums"
+              autoFocus
+            />
+            <span className="text-slate-400">{CURRENCY_SYMBOLS[activeCurrency] || activeCurrency}</span>
+          </div>
+          <div className="flex items-center gap-1">
+            <span className="text-slate-400">Name:</span>
+            <input
+              type="text"
+              placeholder="Support / Widerstand"
+              value={newLineLabel}
+              onChange={(e) => setNewLineLabel(e.target.value)}
+              className="bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-100 w-32"
+            />
+          </div>
+          <div className="flex items-center gap-1">
+            {['#f59e0b', '#38bdf8', '#10b981', '#ef4444', '#a855f7'].map((col) => (
+              <button
+                key={col}
+                onClick={() => setNewLineColor(col)}
+                className={`w-4 h-4 rounded-full border ${newLineColor === col ? 'border-white scale-110' : 'border-transparent'}`}
+                style={{ background: col }}
+              />
+            ))}
+          </div>
+          <button
+            onClick={handleAddLine}
+            className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold ml-auto text-xs"
+          >
+            Hinzufügen
+          </button>
+          <button
+            onClick={() => setIsAddingLine(false)}
+            className="p-1 text-slate-400 hover:text-slate-200"
+          >
+            <X size={14} />
+          </button>
+        </div>
+      )}
+
+      {/* Interactive OHLC HUD Bar (like TradingView) */}
+      <div className="flex flex-wrap items-center justify-between text-xs mb-2 px-1 text-slate-400 tabular-nums shrink-0">
+        <div className="flex items-center gap-3">
+          <span className="text-slate-300 font-medium">
+            {activePt?.full_date || activePt?.date || '–'}
+          </span>
+          {activePt?.open != null && (
+            <div className="flex items-center gap-2 text-[11px]">
+              <span>O: <strong className="text-slate-200">{formatCurrencyPrice(activePt.open, activeCurrency)}</strong></span>
+              <span>H: <strong className="text-emerald-400">{formatCurrencyPrice(activePt.high, activeCurrency)}</strong></span>
+              <span>L: <strong className="text-rose-400">{formatCurrencyPrice(activePt.low, activeCurrency)}</strong></span>
+              <span>C: <strong className="text-slate-100">{formatCurrencyPrice(activePt.close, activeCurrency)}</strong></span>
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`font-semibold ${periodChgPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            {periodChgPct >= 0 ? '+' : ''}{periodChgPct.toFixed(2)} %
+          </span>
+          <span className="text-[10px] text-slate-500">im Zeitraum</span>
+        </div>
+      </div>
+
+      {/* SVG Chart with Crosshair & Reference Lines */}
+      <div
+        ref={containerRef}
+        className="relative select-none cursor-crosshair overflow-hidden w-full flex-1"
+        style={{ height: chartHeight }}
+        onMouseMove={handleMouseMove}
+        onMouseLeave={handleMouseLeave}
+        onClick={handleChartClick}
+      >
+        <svg width={containerWidth} height={chartHeight} className="overflow-visible block">
+          <defs>
+            <linearGradient id="proAreaGrad" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.32" />
+              <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.0" />
+            </linearGradient>
+          </defs>
+
+          {/* Horizontal Grid lines & Y-axis labels */}
+          {yTicks.map((tick) => {
+            const y = yCoord(tick);
+            return (
+              <g key={tick}>
+                <line
+                  x1={pad.l}
+                  y1={y}
+                  x2={containerWidth - pad.r}
+                  y2={y}
+                  stroke="#334155"
+                  strokeDasharray="3 3"
+                  strokeOpacity="0.4"
+                />
+                <text
+                  x={containerWidth - pad.r + 6}
+                  y={y + 3}
+                  fill="#64748b"
+                  fontSize={isFullscreen ? "11" : "10"}
+                  fontFamily="monospace"
+                >
+                  {formatCurrencyPrice(tick, activeCurrency)}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Reference & Custom Lines (Dashed with labels) */}
+          {refLines.map((rl) => {
+            const y = yCoord(rl.price);
+            if (y < pad.t - 10 || y > pad.t + ih + 10) return null;
+            return (
+              <g key={rl.id}>
+                <line
+                  x1={pad.l}
+                  y1={y}
+                  x2={containerWidth - pad.r}
+                  y2={y}
+                  stroke={rl.color}
+                  strokeWidth="1.5"
+                  strokeDasharray="4 4"
+                  strokeOpacity="0.85"
+                />
+                {/* Badge on the right axis */}
+                <rect
+                  x={containerWidth - pad.r + 2}
+                  y={y - 8}
+                  width={pad.r - 4}
+                  height="16"
+                  rx="3"
+                  fill="#0f172a"
+                  stroke={rl.color}
+                  strokeWidth="1"
+                />
+                <text
+                  x={containerWidth - pad.r + 6}
+                  y={y + 3.5}
+                  fill={rl.color}
+                  fontSize="9"
+                  fontWeight="bold"
+                  fontFamily="sans-serif"
+                >
+                  {formatCurrencyPrice(rl.price, activeCurrency)}
+                </text>
+              </g>
+            );
+          })}
+
+          {/* Chart Series: Area or Candles */}
+          {chartType === 'area' ? (
+            <>
+              <path d={areaPath} fill="url(#proAreaGrad)" />
+              <path d={linePath} fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinejoin="round" />
+            </>
+          ) : (
+            /* Candlestick series */
+            points.map((p, i) => {
+              const cx = xCoord(i);
+              const isUp = p.close >= p.open;
+              const col = isUp ? '#10b981' : '#f43f5e';
+              const yO = yCoord(p.open);
+              const yC = yCoord(p.close);
+              const yH = yCoord(p.high);
+              const yL = yCoord(p.low);
+              const top = Math.min(yO, yC);
+              const bodyH = Math.max(1.5, Math.abs(yC - yO));
+
+              return (
+                <g key={i}>
+                  {/* High-Low Wick */}
+                  <line x1={cx} y1={yH} x2={cx} y2={yL} stroke={col} strokeWidth="1.2" />
+                  {/* Body */}
+                  <rect
+                    x={cx - candleW / 2}
+                    y={top}
+                    width={candleW}
+                    height={bodyH}
+                    fill={col}
+                    stroke={col}
+                    strokeWidth="0.5"
+                    rx="1"
+                  />
+                </g>
+              );
+            })
+          )}
+
+          {/* Fadenkreuz (Crosshair) */}
+          {crosshair && (
+            <g pointerEvents="none">
+              {/* Vertical line */}
+              <line
+                x1={crosshair.x}
+                y1={pad.t}
+                x2={crosshair.x}
+                y2={pad.t + ih}
+                stroke="#94a3b8"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+                strokeOpacity="0.85"
+              />
+              {/* Horizontal line */}
+              <line
+                x1={pad.l}
+                y1={crosshair.y}
+                x2={containerWidth - pad.r}
+                y2={crosshair.y}
+                stroke="#94a3b8"
+                strokeWidth="1"
+                strokeDasharray="3 3"
+                strokeOpacity="0.85"
+              />
+              {/* Highlight point circle on price */}
+              <circle
+                cx={crosshair.x}
+                y={yCoord(activePt?.close ?? crosshair.price)}
+                r="4.5"
+                fill="#38bdf8"
+                stroke="#0f172a"
+                strokeWidth="2"
+              />
+              {/* Y-Axis Price Badge */}
+              <rect
+                x={containerWidth - pad.r + 2}
+                y={crosshair.y - 10}
+                width={pad.r - 4}
+                height="20"
+                rx="4"
+                fill="#1e293b"
+                stroke="#38bdf8"
+                strokeWidth="1.5"
+              />
+              <text
+                x={containerWidth - pad.r + 6}
+                y={crosshair.y + 3.5}
+                fill="#f8fafc"
+                fontSize="10"
+                fontWeight="bold"
+                fontFamily="monospace"
+              >
+                {formatCurrencyPrice(crosshair.price, activeCurrency)}
+              </text>
+              {/* X-Axis Date Badge */}
+              <rect
+                x={Math.max(pad.l, Math.min(containerWidth - pad.r - 60, crosshair.x - 30))}
+                y={pad.t + ih + 3}
+                width="60"
+                height="18"
+                rx="3"
+                fill="#1e293b"
+                stroke="#64748b"
+                strokeWidth="1"
+              />
+              <text
+                x={Math.max(pad.l, Math.min(containerWidth - pad.r - 60, crosshair.x - 30)) + 30}
+                y={pad.t + ih + 15}
+                textAnchor="middle"
+                fill="#f8fafc"
+                fontSize="9"
+                fontWeight="medium"
+              >
+                {activePt?.date || ''}
+              </text>
+            </g>
+          )}
+        </svg>
+      </div>
+
+      {/* Reference and Custom Lines Pills / Chips */}
+      {refLines.length > 0 && (
+        <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-2.5 border-t border-slate-800/80 text-[11px] shrink-0">
+          <span className="text-slate-500 text-[10px] uppercase font-semibold mr-1 flex items-center gap-1">
+            <Crosshair size={12} />
+            Linien:
+          </span>
+          {refLines.map((rl) => (
+            <div
+              key={rl.id}
+              className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg border bg-slate-800/60"
+              style={{ borderColor: `${rl.color}50` }}
+            >
+              <span className="w-2 h-2 rounded-full shrink-0" style={{ background: rl.color }} />
+              <span className="text-slate-200">{rl.label}</span>
+              {rl.isCustom && (
+                <button
+                  onClick={() => handleDeleteLine(rl.id)}
+                  className="text-slate-400 hover:text-rose-400 p-0.5 ml-0.5 transition"
+                  title="Linie entfernen"
+                >
+                  <Trash2 size={11} />
+                </button>
+              )}
+            </div>
+          ))}
+          <span className="text-[10px] text-slate-500 ml-auto hidden sm:inline">
+            Tipp: Klick auf den Chart setzt Linie auf den Kurs
+          </span>
+        </div>
+      )}
+    </div>
+  );
 
   return (
     <div className="mb-4">
       {/* Top Toolbar: View switcher, Chart style, Currency toggle, Line toggles */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-        {/* Left: View Mode (Profi-Chart vs TradingView) */}
+        {/* Left: View Mode (Aktienchart vs TradingView) */}
         <div className="flex items-center gap-1 bg-slate-800/80 p-0.5 rounded-xl border border-slate-700/80">
           <button
             onClick={() => setViewMode('native')}
@@ -400,7 +856,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
             }`}
           >
             <TrendingUp size={13} />
-            <span>Profi-Chart</span>
+            <span>Aktienchart</span>
           </button>
           <button
             onClick={() => setViewMode('tradingview')}
@@ -415,8 +871,8 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
           </button>
         </div>
 
-        {/* Right: Period Buttons */}
-        <div className="flex gap-1">
+        {/* Right: Period Buttons & Fullscreen button */}
+        <div className="flex items-center gap-1">
           {[['1d', '1T'], ['5d', '5T'], ['1mo', '1M'], ['6mo', '6M'], ['1y', '1J'], ['5y', '5J']].map(([p, l]) => (
             <button
               key={p}
@@ -430,431 +886,126 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
               {l}
             </button>
           ))}
+          <button
+            onClick={() => setIsFullscreen(true)}
+            className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center gap-1.5 transition ml-1"
+            title="Chart im Vollbild-Popup öffnen"
+          >
+            <Maximize2 size={13} className="text-sky-400" />
+            <span className="hidden sm:inline">Vollbild</span>
+          </button>
         </div>
       </div>
 
-      {/* If TradingView embed mode is active, render the full TradingView widget */}
+      {/* Main inline view */}
       {viewMode === 'tradingview' ? (
-        <TradingViewEmbed symbol={data?.symbol || stock?.symbol || stock?.isin} />
+        <TradingViewEmbed
+          symbol={data?.symbol || stock?.symbol || stock?.isin}
+          onToggleFullscreen={() => setIsFullscreen(true)}
+        />
       ) : (
-        /* Native Pro Chart Mode */
-        <div className="rounded-2xl border border-slate-700/80 bg-slate-900/90 p-3 sm:p-4 shadow-xl">
-          {/* Chart Controls Bar: Style, Currency, Reference Lines, Add Line */}
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2.5 border-b border-slate-800">
-            {/* Style & Currency Controls */}
-            <div className="flex flex-wrap items-center gap-2">
-              {/* Line vs Candle Switcher */}
-              <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded-lg border border-slate-700">
-                <button
-                  onClick={() => setChartType('area')}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition ${
-                    chartType === 'area' ? 'bg-slate-700 text-sky-300' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                  title="Flächen-Linienchart"
-                >
-                  <TrendingUp size={12} />
-                  <span>Fläche</span>
-                </button>
-                <button
-                  onClick={() => setChartType('candles')}
-                  className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition ${
-                    chartType === 'candles' ? 'bg-slate-700 text-sky-300' : 'text-slate-400 hover:text-slate-200'
-                  }`}
-                  title="Kerzenchart (Candlesticks)"
-                >
-                  <CandlestickChart size={12} />
-                  <span>Kerzen</span>
-                </button>
-              </div>
+        renderNativeChart()
+      )}
 
-              {/* Currency Switcher */}
-              {hasMultipleCurrencies && (
-                <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded-lg border border-slate-700">
-                  <button
-                    onClick={() => setCurrencyMode('EUR')}
-                    className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
-                      currencyMode === 'EUR' ? 'bg-sky-500/25 text-sky-200 font-bold' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    EUR (€)
-                  </button>
-                  <button
-                    onClick={() => setCurrencyMode('ORIG')}
-                    className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
-                      currencyMode === 'ORIG' ? 'bg-sky-500/25 text-sky-200 font-bold' : 'text-slate-400 hover:text-slate-200'
-                    }`}
-                  >
-                    {origCurr} ({CURRENCY_SYMBOLS[origCurr] || origCurr})
-                  </button>
-                </div>
-              )}
-            </div>
-
-            {/* Reference Line Toggles & Custom Line Button */}
-            <div className="flex flex-wrap items-center gap-1 text-[11px]">
-              {stock?.buy_price && (
-                <button
-                  onClick={() => setShowBuyPrice(!showBuyPrice)}
-                  className={`px-2 py-0.5 rounded-lg border transition ${
-                    showBuyPrice
-                      ? 'bg-sky-500/15 text-sky-300 border-sky-500/30'
-                      : 'text-slate-500 border-slate-800 hover:text-slate-300'
-                  }`}
-                >
-                  🎯 Einstand
-                </button>
-              )}
-              {data?.target_price && (
-                <button
-                  onClick={() => setShowTarget(!showTarget)}
-                  className={`px-2 py-0.5 rounded-lg border transition ${
-                    showTarget
-                      ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                      : 'text-slate-500 border-slate-800 hover:text-slate-300'
-                  }`}
-                >
-                  🎯 Kursziel
-                </button>
-              )}
-              {data?.fifty_two_week_high && (
-                <button
-                  onClick={() => setShow52w(!show52w)}
-                  className={`px-2 py-0.5 rounded-lg border transition ${
-                    show52w
-                      ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                      : 'text-slate-500 border-slate-800 hover:text-slate-300'
-                  }`}
-                >
-                  📏 52W
-                </button>
-              )}
-              <button
-                onClick={() => setIsAddingLine(!isAddingLine)}
-                className={`px-2 py-0.5 rounded-lg border flex items-center gap-1 transition ${
-                  isAddingLine
-                    ? 'bg-amber-500/20 text-amber-300 border-amber-500/40'
-                    : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700'
-                }`}
-              >
-                <Plus size={12} />
-                <span>Linie</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Inline Add-Line Bar */}
-          {isAddingLine && (
-            <div className="flex flex-wrap items-center gap-2 p-2 mb-3 rounded-xl bg-slate-950/60 border border-amber-500/30 text-xs">
-              <span className="text-amber-400 font-semibold flex items-center gap-1">
-                <Sliders size={13} />
-                Neue Linie:
-              </span>
-              <div className="flex items-center gap-1">
-                <span className="text-slate-400">Kurs:</span>
-                <input
-                  type="text"
-                  placeholder="z.B. 210.50"
-                  value={newLinePrice}
-                  onChange={(e) => setNewLinePrice(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-100 w-24 tabular-nums"
-                  autoFocus
-                />
-                <span className="text-slate-400">{CURRENCY_SYMBOLS[activeCurrency] || activeCurrency}</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <span className="text-slate-400">Name:</span>
-                <input
-                  type="text"
-                  placeholder="Support / Widerstand"
-                  value={newLineLabel}
-                  onChange={(e) => setNewLineLabel(e.target.value)}
-                  className="bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-100 w-32"
-                />
-              </div>
-              <div className="flex items-center gap-1">
-                {['#f59e0b', '#38bdf8', '#10b981', '#ef4444', '#a855f7'].map((col) => (
-                  <button
-                    key={col}
-                    onClick={() => setNewLineColor(col)}
-                    className={`w-4 h-4 rounded-full border ${newLineColor === col ? 'border-white scale-110' : 'border-transparent'}`}
-                    style={{ background: col }}
-                  />
-                ))}
-              </div>
-              <button
-                onClick={handleAddLine}
-                className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold ml-auto text-xs"
-              >
-                Hinzufügen
-              </button>
-              <button
-                onClick={() => setIsAddingLine(false)}
-                className="p-1 text-slate-400 hover:text-slate-200"
-              >
-                <X size={14} />
-              </button>
-            </div>
-          )}
-
-          {/* Interactive OHLC HUD Bar (like TradingView) */}
-          <div className="flex flex-wrap items-center justify-between text-xs mb-2 px-1 text-slate-400 tabular-nums">
-            <div className="flex items-center gap-3">
-              <span className="text-slate-300 font-medium">
-                {activePt?.full_date || activePt?.date || '–'}
-              </span>
-              {activePt?.open != null && (
-                <div className="flex items-center gap-2 text-[11px]">
-                  <span>O: <strong className="text-slate-200">{formatCurrencyPrice(activePt.open, activeCurrency)}</strong></span>
-                  <span>H: <strong className="text-emerald-400">{formatCurrencyPrice(activePt.high, activeCurrency)}</strong></span>
-                  <span>L: <strong className="text-rose-400">{formatCurrencyPrice(activePt.low, activeCurrency)}</strong></span>
-                  <span>C: <strong className="text-slate-100">{formatCurrencyPrice(activePt.close, activeCurrency)}</strong></span>
-                </div>
-              )}
-            </div>
-            <div className="flex items-center gap-2">
-              <span className={`font-semibold ${periodChgPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                {periodChgPct >= 0 ? '+' : ''}{periodChgPct.toFixed(2)} %
-              </span>
-              <span className="text-[10px] text-slate-500">im Zeitraum</span>
-            </div>
-          </div>
-
-          {/* SVG Chart with Crosshair & Reference Lines */}
+      {/* Fullscreen Popup Modal on user's computer */}
+      {isFullscreen && (
+        <div
+          className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-2 sm:p-5"
+          onClick={() => setIsFullscreen(false)}
+        >
           <div
-            ref={containerRef}
-            className="relative select-none cursor-crosshair overflow-hidden"
-            style={{ height: chartHeight }}
-            onMouseMove={handleMouseMove}
-            onMouseLeave={handleMouseLeave}
-            onClick={handleChartClick}
+            className="w-full max-w-6xl max-h-[96vh] h-full flex flex-col rounded-2xl bg-slate-900 border border-slate-700 p-4 sm:p-6 shadow-2xl overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
           >
-            <svg width={containerWidth} height={chartHeight} className="overflow-visible block">
-              <defs>
-                <linearGradient id="proAreaGrad" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.32" />
-                  <stop offset="100%" stopColor="#38bdf8" stopOpacity="0.0" />
-                </linearGradient>
-              </defs>
+            {/* Fullscreen Modal Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-800 shrink-0">
+              <div className="flex items-center gap-2 sm:gap-3">
+                <h3 className="text-base sm:text-lg font-bold text-slate-100">
+                  {data?.name || stock?.name || symbolKey}
+                </h3>
+                <span className="text-xs text-slate-400 px-2 py-0.5 rounded bg-slate-800 border border-slate-700 font-mono">
+                  {data?.symbol || symbolKey}
+                </span>
+                <span className="text-base sm:text-lg font-bold tabular-nums text-slate-100 ml-1 sm:ml-2">
+                  {formatCurrencyPrice(activeCurrency === 'EUR' ? data?.price : (data?.price_orig || data?.price), activeCurrency)}
+                </span>
+                {data?.day_change_percent != null && (
+                  <span className={`text-xs font-semibold tabular-nums ${data.day_change_percent >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                    {data.day_change_percent >= 0 ? '+' : ''}{data.day_change_percent}% heute
+                  </span>
+                )}
+              </div>
 
-              {/* Horizontal Grid lines & Y-axis labels */}
-              {yTicks.map((tick) => {
-                const y = yCoord(tick);
-                return (
-                  <g key={tick}>
-                    <line
-                      x1={pad.l}
-                      y1={y}
-                      x2={containerWidth - pad.r}
-                      y2={y}
-                      stroke="#334155"
-                      strokeDasharray="3 3"
-                      strokeOpacity="0.4"
-                    />
-                    <text
-                      x={containerWidth - pad.r + 6}
-                      y={y + 3}
-                      fill="#64748b"
-                      fontSize="10"
-                      fontFamily="monospace"
-                    >
-                      {formatCurrencyPrice(tick, activeCurrency)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Reference & Custom Lines (Dashed with labels) */}
-              {refLines.map((rl) => {
-                const y = yCoord(rl.price);
-                if (y < pad.t - 10 || y > pad.t + ih + 10) return null;
-                return (
-                  <g key={rl.id}>
-                    <line
-                      x1={pad.l}
-                      y1={y}
-                      x2={containerWidth - pad.r}
-                      y2={y}
-                      stroke={rl.color}
-                      strokeWidth="1.5"
-                      strokeDasharray="4 4"
-                      strokeOpacity="0.85"
-                    />
-                    {/* Badge on the right axis */}
-                    <rect
-                      x={containerWidth - pad.r + 2}
-                      y={y - 8}
-                      width={pad.r - 4}
-                      height="16"
-                      rx="3"
-                      fill="#0f172a"
-                      stroke={rl.color}
-                      strokeWidth="1"
-                    />
-                    <text
-                      x={containerWidth - pad.r + 6}
-                      y={y + 3.5}
-                      fill={rl.color}
-                      fontSize="9"
-                      fontWeight="bold"
-                      fontFamily="sans-serif"
-                    >
-                      {formatCurrencyPrice(rl.price, activeCurrency)}
-                    </text>
-                  </g>
-                );
-              })}
-
-              {/* Chart Series: Area or Candles */}
-              {chartType === 'area' ? (
-                <>
-                  <path d={areaPath} fill="url(#proAreaGrad)" />
-                  <path d={linePath} fill="none" stroke="#38bdf8" strokeWidth="2" strokeLinejoin="round" />
-                </>
-              ) : (
-                /* Candlestick series */
-                points.map((p, i) => {
-                  const cx = xCoord(i);
-                  const isUp = p.close >= p.open;
-                  const col = isUp ? '#10b981' : '#f43f5e';
-                  const yO = yCoord(p.open);
-                  const yC = yCoord(p.close);
-                  const yH = yCoord(p.high);
-                  const yL = yCoord(p.low);
-                  const top = Math.min(yO, yC);
-                  const bodyH = Math.max(1.5, Math.abs(yC - yO));
-
-                  return (
-                    <g key={i}>
-                      {/* High-Low Wick */}
-                      <line x1={cx} y1={yH} x2={cx} y2={yL} stroke={col} strokeWidth="1.2" />
-                      {/* Body */}
-                      <rect
-                        x={cx - candleW / 2}
-                        y={top}
-                        width={candleW}
-                        height={bodyH}
-                        fill={col}
-                        stroke={col}
-                        strokeWidth="0.5"
-                        rx="1"
-                      />
-                    </g>
-                  );
-                })
-              )}
-
-              {/* Fadenkreuz (Crosshair) */}
-              {crosshair && (
-                <g pointerEvents="none">
-                  {/* Vertical line */}
-                  <line
-                    x1={crosshair.x}
-                    y1={pad.t}
-                    x2={crosshair.x}
-                    y2={pad.t + ih}
-                    stroke="#94a3b8"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                    strokeOpacity="0.85"
-                  />
-                  {/* Horizontal line */}
-                  <line
-                    x1={pad.l}
-                    y1={crosshair.y}
-                    x2={containerWidth - pad.r}
-                    y2={crosshair.y}
-                    stroke="#94a3b8"
-                    strokeWidth="1"
-                    strokeDasharray="3 3"
-                    strokeOpacity="0.85"
-                  />
-                  {/* Highlight point circle on price */}
-                  <circle
-                    cx={crosshair.x}
-                    y={yCoord(activePt?.close ?? crosshair.price)}
-                    r="4.5"
-                    fill="#38bdf8"
-                    stroke="#0f172a"
-                    strokeWidth="2"
-                  />
-                  {/* Y-Axis Price Badge */}
-                  <rect
-                    x={containerWidth - pad.r + 2}
-                    y={crosshair.y - 10}
-                    width={pad.r - 4}
-                    height="20"
-                    rx="4"
-                    fill="#1e293b"
-                    stroke="#38bdf8"
-                    strokeWidth="1.5"
-                  />
-                  <text
-                    x={containerWidth - pad.r + 6}
-                    y={crosshair.y + 3.5}
-                    fill="#f8fafc"
-                    fontSize="10"
-                    fontWeight="bold"
-                    fontFamily="monospace"
+              {/* Header Right: Mode switcher & Big Close 'X' Button */}
+              <div className="flex items-center gap-2">
+                {/* Switcher inside fullscreen */}
+                <div className="flex items-center gap-1 bg-slate-800/80 p-0.5 rounded-xl border border-slate-700/80 text-xs">
+                  <button
+                    onClick={() => setViewMode('native')}
+                    className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 transition ${
+                      viewMode === 'native'
+                        ? 'bg-sky-500 text-slate-950 shadow'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
                   >
-                    {formatCurrencyPrice(crosshair.price, activeCurrency)}
-                  </text>
-                  {/* X-Axis Date Badge */}
-                  <rect
-                    x={Math.max(pad.l, Math.min(containerWidth - pad.r - 60, crosshair.x - 30))}
-                    y={pad.t + ih + 3}
-                    width="60"
-                    height="18"
-                    rx="3"
-                    fill="#1e293b"
-                    stroke="#64748b"
-                    strokeWidth="1"
-                  />
-                  <text
-                    x={Math.max(pad.l, Math.min(containerWidth - pad.r - 60, crosshair.x - 30)) + 30}
-                    y={pad.t + ih + 15}
-                    textAnchor="middle"
-                    fill="#f8fafc"
-                    fontSize="9"
-                    fontWeight="medium"
+                    <TrendingUp size={12} />
+                    <span>Aktienchart</span>
+                  </button>
+                  <button
+                    onClick={() => setViewMode('tradingview')}
+                    className={`px-2.5 py-1 rounded-lg font-semibold flex items-center gap-1 transition ${
+                      viewMode === 'tradingview'
+                        ? 'bg-sky-500 text-slate-950 shadow'
+                        : 'text-slate-400 hover:text-slate-200'
+                    }`}
                   >
-                    {activePt?.date || ''}
-                  </text>
-                </g>
-              )}
-            </svg>
-          </div>
-
-          {/* Reference and Custom Lines Pills / Chips */}
-          {refLines.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-2.5 border-t border-slate-800/80 text-[11px]">
-              <span className="text-slate-500 text-[10px] uppercase font-semibold mr-1 flex items-center gap-1">
-                <Crosshair size={12} />
-                Linien:
-              </span>
-              {refLines.map((rl) => (
-                <div
-                  key={rl.id}
-                  className="flex items-center gap-1.5 px-2 py-0.5 rounded-lg border bg-slate-800/60"
-                  style={{ borderColor: `${rl.color}50` }}
-                >
-                  <span className="w-2 h-2 rounded-full shrink-0" style={{ background: rl.color }} />
-                  <span className="text-slate-200">{rl.label}</span>
-                  {rl.isCustom && (
-                    <button
-                      onClick={() => handleDeleteLine(rl.id)}
-                      className="text-slate-400 hover:text-rose-400 p-0.5 ml-0.5 transition"
-                      title="Linie entfernen"
-                    >
-                      <Trash2 size={11} />
-                    </button>
-                  )}
+                    <Globe size={12} />
+                    <span>TradingView</span>
+                  </button>
                 </div>
-              ))}
-              <span className="text-[10px] text-slate-500 ml-auto hidden sm:inline">
-                Tipp: Klick auf den Chart setzt Linie auf den Kurs
-              </span>
+
+                {/* Period switcher inside fullscreen */}
+                <div className="hidden md:flex gap-1">
+                  {[['1d', '1T'], ['5d', '5T'], ['1mo', '1M'], ['6mo', '6M'], ['1y', '1J'], ['5y', '5J']].map(([p, l]) => (
+                    <button
+                      key={p}
+                      onClick={() => onPeriodChange(p)}
+                      className={`px-2 py-1 rounded-lg text-xs font-medium transition ${
+                        period === p
+                          ? 'bg-sky-500/20 text-sky-200 border border-sky-500/40'
+                          : 'text-slate-400 hover:bg-slate-800'
+                      }`}
+                    >
+                      {l}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Close Button 'X' */}
+                <button
+                  onClick={() => setIsFullscreen(false)}
+                  className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-semibold transition ml-1"
+                  title="Vollbild-Popup schließen (Esc)"
+                >
+                  <X size={16} />
+                  <span>Schließen</span>
+                </button>
+              </div>
             </div>
-          )}
+
+            {/* Modal Body: Active Chart */}
+            <div className="flex-1 flex flex-col min-h-0">
+              {viewMode === 'tradingview' ? (
+                <TradingViewEmbed
+                  symbol={data?.symbol || stock?.symbol || stock?.isin}
+                  isFullscreen={true}
+                  onToggleFullscreen={() => setIsFullscreen(false)}
+                />
+              ) : (
+                renderNativeChart()
+              )}
+            </div>
+          </div>
         </div>
       )}
     </div>
