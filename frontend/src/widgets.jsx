@@ -143,6 +143,7 @@ function ValueChart({ ctx, opts, onOpts }) {
     }
 
     let runningBmClose = bmPoints?.bmBaseClose;
+    const firstVal = pts[0]?.value || 0;
     return pts.map((p) => {
       const dStr = p.date.slice(0, 10);
       if (bmPoints?.bmByDate.has(dStr)) {
@@ -152,12 +153,19 @@ function ValueChart({ ctx, opts, onOpts }) {
         ? ((runningBmClose - bmPoints.bmBaseClose) / bmPoints.bmBaseClose) * 100
         : null;
 
+      const pGain = p.profit - base.profit;
+      const pBmPct = bmPct != null ? Math.round(bmPct * 100) / 100 : null;
+      const bmGain = pBmPct != null ? Math.round(firstVal * (pBmPct / 100) * 100) / 100 : null;
+      const bmValue = bmGain != null ? Math.round(((p.value - pGain) + bmGain) * 100) / 100 : null;
+
       return {
         ...p,
-        gain: p.profit - base.profit,
+        gain: pGain,
         gainPct: ((1 + p.twr / 100) / (1 + base.twr / 100) - 1) * 100,
         openPct: p.cost > 0 ? ((p.value - p.cost) / p.cost) * 100 : 0,
-        bmPct: bmPct != null ? Math.round(bmPct * 100) / 100 : null,
+        bmPct: pBmPct,
+        bmGain,
+        bmValue,
       };
     });
   }, [ctx.history, opts, intraday, isIntraday, bmData]);
@@ -175,13 +183,43 @@ function ValueChart({ ctx, opts, onOpts }) {
   };
   const m = modes[opts.mode === 'growth' ? 'twr' : opts.mode] || modes.gain;
   const isPct = !!m.pct;
-  const bmSeries = (bmData && benchmarkId !== 'none' && (opts.mode === 'growth' || opts.mode === 'twr' || opts.mode === 'gain'))
-    ? [{ key: 'bmPct', label: bmData.label || 'Benchmark', color: '#f59e0b', dashed: true, pct: true }]
+
+  let bmKey = 'bmPct';
+  let bmLabelSuffix = '';
+  let bmTipFormat = pct;
+  let bmPctFlag = true;
+
+  if (opts.mode === 'value') {
+    bmKey = 'bmValue';
+    bmLabelSuffix = ' (simuliert)';
+    bmTipFormat = eur;
+    bmPctFlag = false;
+  } else if (opts.mode === 'gain') {
+    bmKey = 'bmGain';
+    bmLabelSuffix = ' (Gewinn)';
+    bmTipFormat = signedEur;
+    bmPctFlag = false;
+  } else {
+    bmKey = 'bmPct';
+    bmLabelSuffix = '';
+    bmTipFormat = pct;
+    bmPctFlag = true;
+  }
+
+  const bmSeries = (bmData && benchmarkId !== 'none')
+    ? [{
+        key: bmKey,
+        label: `${bmData.label}${bmLabelSuffix}`,
+        color: '#f59e0b',
+        dashed: true,
+        pct: bmPctFlag,
+        tipFormat: bmTipFormat,
+      }]
     : [];
+
   const series = [m, ...bmSeries, ...(opts.mode === 'value' && opts.showCost ? [{ key: 'net_invested', label: 'Eingezahlt (netto)', color: '#94a3b8', dashed: true }] : [])];
 
   const hasBm = bmData && benchmarkId !== 'none' && last?.bmPct != null;
-  const alpha = hasBm ? last.gainPct - last.bmPct : null;
 
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
   const inp = 'bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100';
@@ -210,8 +248,16 @@ function ValueChart({ ctx, opts, onOpts }) {
               sub={<span className="text-slate-500">ohne Einzahlungen</span>} />
             <Stat label="Rendite im Zeitraum" value={<span className={tone(last.gainPct)}>{pct(last.gainPct)}</span>}
               sub={<span className="text-slate-500">{perYear != null ? <>im Schnitt <span className={tone(perYear)}>{pct(perYear, 1)}</span> pro Jahr</> : <>seit {periodStart(first.date)} · insgesamt</>}</span>} />
-            {hasBm && (
-              <Stat label={`Alpha vs. ${bmData.label}`} value={<span className={tone(alpha)}>{signed(alpha, 1)} %</span>}
+            {hasBm && opts.mode === 'value' && (
+              <Stat label={`vs. ${bmData.label}`} value={<span className={tone(last.value - (last.bmValue ?? last.value))}>{signedEur(last.value - (last.bmValue ?? last.value))}</span>}
+                sub={<span className="text-slate-400">Benchmark: {eur(last.bmValue)}</span>} />
+            )}
+            {hasBm && opts.mode === 'gain' && (
+              <Stat label={`Mehrgewinn vs. ${bmData.label}`} value={<span className={tone(last.gain - (last.bmGain ?? 0))}>{signedEur(last.gain - (last.bmGain ?? 0))}</span>}
+                sub={<span className="text-slate-400">Benchmark: {signedEur(last.bmGain)}</span>} />
+            )}
+            {hasBm && opts.mode !== 'value' && opts.mode !== 'gain' && (
+              <Stat label={`Alpha vs. ${bmData.label}`} value={<span className={tone(last.gainPct - (last.bmPct ?? 0))}>{signed(last.gainPct - (last.bmPct ?? 0), 1)} %</span>}
                 sub={<span className="text-slate-400">Index: {signed(last.bmPct, 1)} %</span>} />
             )}
             <Stat label="Depotwert jetzt" value={eur(last.value)} sub={<span className="text-slate-500">am Anfang {eur(first.value)}</span>} />
@@ -221,7 +267,7 @@ function ValueChart({ ctx, opts, onOpts }) {
               ? new Date(d).toLocaleString('de-DE', opts.range === '1D' && !full ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
               : full ? new Date(d).toLocaleDateString('de-DE') : shortDate(d))}
             yFormat={isPct ? (v) => `${num(v, 1)} %` : compactEur}
-            tipFormat={isPct ? (v) => pct(v) : eur} />
+            tipFormat={opts.mode === 'gain' ? signedEur : isPct ? (v) => pct(v) : eur} />
           <p className="text-[11px] text-slate-500 mt-2">
             Alles gilt nur für den gewählten Zeitraum. Einzahlungen zählen nicht als Gewinn: Wenn du 1.000 € einzahlst, steigt der Depotwert, aber nicht Gewinn oder Rendite.
           </p>

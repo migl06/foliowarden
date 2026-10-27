@@ -321,7 +321,9 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
               <div key={s.key} className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ background: s.color }} />
                 <span className="text-slate-300">{s.label}</span>
-                <span className="ml-auto pl-3 font-medium text-slate-100">{tipFormat(data[hover][s.key])}</span>
+                <span className="ml-auto pl-3 font-medium text-slate-100">
+                  {s.tipFormat ? s.tipFormat(data[hover][s.key]) : tipFormat(data[hover][s.key])}
+                </span>
               </div>
             ))}
           </div>
