@@ -12,7 +12,7 @@ export function useRefreshSetting() {
   return [sec, set];
 }
 
-/** Calls fn every `sec` seconds while the page is visible; never overlaps a still-running call. */
+/** Calls fn every `sec` seconds (including in background tabs so tab title stays live); never overlaps a still-running call. */
 export function useLiveRefresh(sec, fn) {
   const fnRef = useRef(fn);
   useEffect(() => { fnRef.current = fn; });
@@ -20,11 +20,18 @@ export function useLiveRefresh(sec, fn) {
     if (!sec) return undefined;
     let busy = false;
     const tick = async () => {
-      if (busy || document.hidden) return;
+      if (busy) return;
       busy = true;
       try { await fnRef.current(); } catch { /* keep last data */ } finally { busy = false; }
     };
     const t = setInterval(tick, sec * 1000);
-    return () => clearInterval(t);
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') tick();
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      clearInterval(t);
+      document.removeEventListener('visibilitychange', onVisible);
+    };
   }, [sec]);
 }

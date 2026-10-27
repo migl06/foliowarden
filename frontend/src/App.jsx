@@ -119,6 +119,18 @@ export default function App() {
     refreshWidget();
   });
 
+  // update browser tab title with live day change (refreshed in the chosen interval)
+  useEffect(() => {
+    const s = portfolio?.summary;
+    if (!s || s.day_change_amount == null) {
+      document.title = 'DepotLive';
+      return;
+    }
+    const dayEur = signedEur(s.day_change_amount).replace(/\u00a0/g, ' ');
+    const dayPct = s.day_change_percent != null ? ` (${pct(s.day_change_percent).replace(/\u00a0/g, ' ')})` : '';
+    document.title = `DepotLive • ${dayEur}${dayPct}`;
+  }, [portfolio?.summary?.day_change_amount, portfolio?.summary?.day_change_percent]);
+
   const showSignals = () => {
     setTab('dashboard');
     setTimeout(() => document.getElementById('signals-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
