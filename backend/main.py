@@ -247,6 +247,11 @@ def search_endpoint(q: str = "", limit: int = 10):
         return {"results": []}
     return {"results": search_stocks(q.strip(), limit=limit)}
 
+@app.get("/api/market/hot-stocks")
+def hot_stocks_endpoint():
+    from market_data import get_hot_stocks
+    return get_hot_stocks()
+
 @app.get("/api/analysts/radar")
 def analyst_radar_endpoint():
     return {"radar": get_analyst_radar()}
