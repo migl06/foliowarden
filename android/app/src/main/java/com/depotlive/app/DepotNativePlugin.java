@@ -33,7 +33,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 @CapacitorPlugin(name = "DepotNative", permissions = {
-        @Permission(strings = {Manifest.permission.POST_NOTIFICATIONS}, alias = "notifications")
+        @Permission(strings = {Manifest.permission.POST_NOTIFICATIONS}, alias = "notifications"),
+        @Permission(strings = {Manifest.permission.CAMERA}, alias = "camera")
 })
 public class DepotNativePlugin extends Plugin {
     private final ExecutorService io = Executors.newFixedThreadPool(6);
@@ -191,6 +192,32 @@ public class DepotNativePlugin extends Plugin {
         });
     }
 
+    /** Native JSON POST (no CORS / mixed-content limits), used for the phone -> PC sync. */
+    @PluginMethod
+    public void httpPost(PluginCall call) {
+        String url = call.getString("url");
+        String body = call.getString("body", "{}");
+        int timeout = call.getInt("timeoutMs", 20000);
+        io.execute(() -> {
+            try {
+                Net.Result r = Net.postJson(url, body, timeout);
+                JSObject ret = new JSObject();
+                ret.put("status", r.status);
+                ret.put("body", r.body);
+                call.resolve(ret);
+            } catch (Exception e) {
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
+    /** Home-screen widget: store the latest depot snapshot (JSON) and redraw all widgets. */
+    @PluginMethod
+    public void updateWidget(PluginCall call) {
+        DepotWidget.save(getContext(), call.getString("data", "{}"));
+        call.resolve();
+    }
+
     /** Loads the URL in an invisible WebView (Chrome network stack) and returns the page text. */
     @PluginMethod
     public void webGet(PluginCall call) {
@@ -229,4 +256,23 @@ public class DepotNativePlugin extends Plugin {
         ret.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
         call.resolve(ret);
     }
+
+    @PluginMethod
+    public void requestCameraPermission(PluginCall call) {
+        if (getPermissionState("camera") == PermissionState.GRANTED) {
+            JSObject ret = new JSObject();
+            ret.put("granted", true);
+            call.resolve(ret);
+            return;
+        }
+        requestPermissionForAlias("camera", call, "cameraPermCallback");
+    }
+
+    @PermissionCallback
+    private void cameraPermCallback(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("granted", getPermissionState("camera") == PermissionState.GRANTED);
+        call.resolve(ret);
+    }
 }
+

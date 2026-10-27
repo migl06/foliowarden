@@ -27,9 +27,11 @@ from autosync import (
     run_musterbroker_autosync, submit_musterbroker_2fa, cancel_musterbroker_sync
 )
 from history import get_portfolio_history, get_portfolio_stats
-from scheduler import background_sync_worker, advisor_worker, next_advisor_run
+from scheduler import background_sync_worker, advisor_worker, next_advisor_run, alert_rules_worker
 import advisor
 import backtest
+import watchlists
+import alert_rules
 
 class CodeSubmit(BaseModel):
     code: str
@@ -53,6 +55,7 @@ async def startup_event():
     # Start background schedulers (price sync + advisor/alerts)
     asyncio.create_task(background_sync_worker())
     asyncio.create_task(advisor_worker())
+    asyncio.create_task(alert_rules_worker())
     if AUTO_EXIT:
         asyncio.create_task(auto_exit_watcher())
 
@@ -148,13 +151,28 @@ def calculate_portfolio_summary(positions, broker=None):
         by_broker[broker_name]["profit_loss"] += pos_pl_amount
         by_broker[broker_name]["count"] += 1
 
+        earnings_date = pos.get("next_earnings_date")
+        if not earnings_date and (pos.get("symbol") or pos.get("isin")):
+            try:
+                from universe import is_fund
+                from market_data import get_earnings_date
+                sym = pos.get("symbol") or pos.get("isin")
+                if not is_fund(sym, pos.get("name", "")):
+                    earnings_date = get_earnings_date(sym)
+                    if earnings_date:
+                        from database import update_position_earnings_date
+                        update_position_earnings_date(pos.get("isin"), earnings_date)
+            except Exception:
+                pass
+
         enriched_pos = dict(pos)
         enriched_pos.update({
             "total_cost": pos_cost,
             "total_value": pos_value,
             "profit_loss_amount": pos_pl_amount,
             "profit_loss_percent": pos_pl_percent,
-            "day_change_total": pos_day_change_total
+            "day_change_total": pos_day_change_total,
+            "earnings_date": earnings_date
         })
         enriched_positions.append(enriched_pos)
 
@@ -484,22 +502,149 @@ def backtest_run(background_tasks: BackgroundTasks):
     return {"started": True}
 
 
-# ---------------------------------------------------------------- phone app support
+# ---------------------------------------------------------------- phone app pairing & sync support
+
+_PAIRING_SESSION = {
+    "pin": None,
+    "token": None,
+    "created_at": 0.0,
+    "expires_at": 0.0,
+    "sync_completed_at": 0.0,
+    "client_ip": None,
+}
+
+def get_primary_lan_ip():
+    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    try:
+        s.connect(('8.8.8.8', 80))
+        return s.getsockname()[0]
+    except Exception:
+        return '127.0.0.1'
+    finally:
+        s.close()
+
+@app.post("/api/sync/pair/create")
+def sync_pair_create():
+    import random, secrets, time, json
+    pin = f"{random.randint(100000, 999999)}"
+    token = secrets.token_hex(16)
+    now = time.time()
+    _PAIRING_SESSION.update({
+        "pin": pin,
+        "token": token,
+        "created_at": now,
+        "expires_at": now + 600,  # 10 minutes
+        "sync_completed_at": 0.0,
+        "client_ip": None,
+    })
+    lan_ip = get_primary_lan_ip()
+    base_url = f"http://{lan_ip}:{PORT}"
+    qr_data = json.dumps({
+        "app": "DepotLive",
+        "url": base_url,
+        "pin": pin,
+        "token": token
+    })
+    return {
+        "success": True,
+        "pin": pin,
+        "token": token,
+        "expires_in": 600,
+        "lan_ip": lan_ip,
+        "port": PORT,
+        "base_url": base_url,
+        "qr_data": qr_data,
+    }
+
+@app.get("/api/sync/pair/status")
+def sync_pair_status():
+    import time
+    now = time.time()
+    active = _PAIRING_SESSION["expires_at"] > now
+    completed = _PAIRING_SESSION["sync_completed_at"] > 0
+    lan_ip = get_primary_lan_ip()
+    base_url = f"http://{lan_ip}:{PORT}"
+    return {
+        "active": active,
+        "pin": _PAIRING_SESSION["pin"] if active else None,
+        "expires_in": max(0, int(_PAIRING_SESSION["expires_at"] - now)) if active else 0,
+        "completed": completed,
+        "completed_at": _PAIRING_SESSION["sync_completed_at"],
+        "client_ip": _PAIRING_SESSION.get("client_ip"),
+        "base_url": base_url,
+    }
+
+@app.post("/api/sync/pair/cancel")
+def sync_pair_cancel():
+    _PAIRING_SESSION.update({
+        "pin": None,
+        "token": None,
+        "expires_at": 0.0,
+        "sync_completed_at": 0.0,
+    })
+    return {"success": True}
+
+def _check_pairing(request: Request, pin: Optional[str], token: Optional[str]):
+    """LAN clients need the current pairing PIN/token. Returns (client_host, valid_pair)."""
+    import time
+    client_host = getattr(request.client, "host", "")
+    is_local = client_host in ("127.0.0.1", "::1", "localhost")
+    valid_pair = False
+    if _PAIRING_SESSION["expires_at"] > time.time():
+        clean_pin = (pin or "").replace(" ", "").strip()
+        clean_token = (token or "").strip()
+        if clean_pin and clean_pin == _PAIRING_SESSION.get("pin"):
+            valid_pair = True
+        elif clean_token and clean_token == _PAIRING_SESSION.get("token"):
+            valid_pair = True
+    if not is_local and not valid_pair:
+        raise HTTPException(
+            status_code=401,
+            detail="Zugriff verweigert: Bitte auf dem PC 'Mit Smartphone synchronisieren' starten und den 6-stelligen PIN eingeben."
+        )
+    return client_host, valid_pair
+
+
+@app.post("/api/sync/merge")
+def sync_merge(request: Request, body: dict[str, Any], pin: Optional[str] = None, token: Optional[str] = None):
+    """Second half of the phone sync: the phone sends its watchlists + alert rules, the PC merges them two-way
+    (union, newer edit wins, explicit deletions win) and returns the merged state for the phone to store."""
+    _check_pairing(request, pin, token)
+    wl = watchlists.merge(watchlists.load(), body.get("watchlists"))
+    watchlists.save(wl)
+    ar = alert_rules.merge(alert_rules.load(), body.get("alert_rules"))
+    alert_rules.save(ar)
+    return {"watchlists": wl, "alert_rules": ar}
+
 
 @app.get("/api/backup/export")
-def backup_export():
-    """All depot data in the phone app's backup format (one-time move PC -> phone)."""
+def backup_export(request: Request, pin: Optional[str] = None, token: Optional[str] = None):
+    """All depot data in the phone app's backup format. Protected by pairing PIN/token for LAN clients."""
+    import time
+    now = time.time()
+    client_host, valid_pair = _check_pairing(request, pin, token)
+
+    if valid_pair:
+        _PAIRING_SESSION["sync_completed_at"] = now
+        _PAIRING_SESSION["client_ip"] = client_host
+        try:
+            from database import log_sync
+            log_sync("Handy-Sync", "success", f"Erfolgreich mit Smartphone ({client_host}) synchronisiert")
+        except Exception:
+            pass
+
     from database import get_connection
     conn = get_connection()
     positions = [dict(r) for r in conn.execute("SELECT * FROM positions").fetchall()]
     transactions = [dict(r) for r in conn.execute("SELECT * FROM transactions").fetchall()]
     logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
-    skip = {"backtest_stats", "advisor_last_result", "advisor_last_run"}
+    skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules"}
     settings = {r[0]: r[1] for r in conn.execute("SELECT key, value FROM settings").fetchall() if r[0] not in skip}
     conn.close()
     alerts = advisor.list_alerts(active_only=False, limit=500)
     return {"app": "DepotLive", "version": 1, "source": "pc", "positions": positions, "transactions": transactions,
-            "settings": settings, "alerts": alerts, "sync_logs": list(reversed(logs))}
+            "settings": settings, "alerts": alerts, "sync_logs": list(reversed(logs)),
+            "watchlists": watchlists.load(), "alert_rules": alert_rules.load()}
 
 
 _PROXY_SESSION = None
@@ -512,8 +657,8 @@ def dev_proxy(url: str):
     from fastapi.responses import Response
     global _PROXY_SESSION
     host = urlparse(url).hostname or ""
-    if not (host == "yahoo.com" or host.endswith(".yahoo.com")):
-        raise HTTPException(status_code=400, detail="Nur Yahoo-Adressen erlaubt")
+    if not (host == "yahoo.com" or host.endswith(".yahoo.com") or host == "www.tradegatebsx.com"):
+        raise HTTPException(status_code=400, detail="Nur Yahoo- und Tradegate-Adressen erlaubt")
     if _PROXY_SESSION is None:
         from curl_cffi import requests as creq
         _PROXY_SESSION = creq.Session(impersonate="chrome")
@@ -521,8 +666,86 @@ def dev_proxy(url: str):
     return Response(content=r.content, status_code=r.status_code, media_type="text/plain; charset=utf-8")
 
 
+# ---------------------------------------------------------------- watchlists (also writable via the MCP server)
+
+class WatchlistIn(BaseModel):
+    name: str = ""
+    private: Optional[bool] = None
+
+
+class WatchItemIn(BaseModel):
+    symbol: str
+    name: Optional[str] = None
+    note: Optional[str] = None
+    target_price: Optional[float] = None
+
+
+@app.get("/api/watchlists")
+def watchlists_get():
+    return watchlists.with_quotes()
+
+
+@app.post("/api/watchlists")
+def watchlists_create(body: WatchlistIn):
+    return watchlists.create(body.name, private=bool(body.private))
+
+
+@app.post("/api/watchlists/{wl_id}/update")
+def watchlists_rename(wl_id: str, body: WatchlistIn):
+    try:
+        return watchlists.update_list(wl_id, name=body.name, private=body.private)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@app.delete("/api/watchlists/{wl_id}")
+def watchlists_delete(wl_id: str):
+    return {"success": watchlists.delete(wl_id)}
+
+
+@app.post("/api/watchlists/{wl_id}/items")
+def watchlists_add(wl_id: str, body: WatchItemIn):
+    from market_data import fetch_live_quote, resolve_query_to_symbol
+    sym = resolve_query_to_symbol(body.symbol) or body.symbol
+    q = fetch_live_quote(sym) or {}
+    return watchlists.add_item(wl_id, sym, name=body.name, note=body.note, target_price=body.target_price,
+                               added_price=q.get("price"), added_by="app")
+
+
+@app.delete("/api/watchlists/{wl_id}/items/{symbol}")
+def watchlists_remove(wl_id: str, symbol: str):
+    return {"success": watchlists.remove_item(wl_id, symbol)}
+
+
+@app.get("/api/alert-rules")
+def alert_rules_get():
+    return {"rules": alert_rules.load()["rules"], "metrics": {k: {"label": v[0], "unit": v[1]} for k, v in alert_rules.METRICS.items()}}
+
+
+@app.post("/api/alert-rules")
+def alert_rules_upsert(rule: dict[str, Any]):
+    try:
+        return alert_rules.upsert(rule, created_by="app")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.delete("/api/alert-rules/{rule_id}")
+def alert_rules_delete(rule_id: str):
+    return {"success": alert_rules.delete(rule_id)}
+
+
+@app.post("/api/alert-rules/check")
+def alert_rules_check():
+    return {"fired": alert_rules.evaluate()}
+
+
 @app.get("/api/portfolio/history")
-def portfolio_history():
+def portfolio_history(range: Optional[str] = None):
+    """Daily history; range=1D|1W|1M returns intraday points (5 min / 15 min / hourly)."""
+    if range in ("1D", "1W", "1M"):
+        from history import get_portfolio_intraday
+        return get_portfolio_intraday(range)
     return get_portfolio_history()
 
 @app.get("/api/portfolio/stats")
@@ -591,6 +814,13 @@ if os.path.exists(DIST_DIR):
         if full_path.startswith("api/"):
             raise HTTPException(status_code=404, detail="Not Found")
         file_path = os.path.join(DIST_DIR, full_path)
+        no_cache = {
+            "Cache-Control": "no-cache, no-store, must-revalidate",
+            "Pragma": "no-cache",
+            "Expires": "0",
+        }
         if os.path.exists(file_path) and os.path.isfile(file_path):
+            if full_path.endswith(".html"):
+                return FileResponse(file_path, headers=no_cache)
             return FileResponse(file_path)
-        return FileResponse(os.path.join(DIST_DIR, "index.html"))
+        return FileResponse(os.path.join(DIST_DIR, "index.html"), headers=no_cache)

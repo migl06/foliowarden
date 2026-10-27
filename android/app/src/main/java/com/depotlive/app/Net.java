@@ -50,4 +50,26 @@ final class Net {
         c.disconnect();
         return new Result(status, out.toString(StandardCharsets.UTF_8.name()));
     }
+
+    /** JSON POST (phone -> PC sync on the home network). */
+    static Result postJson(String url, String json, int timeoutMs) throws Exception {
+        HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+        c.setConnectTimeout(timeoutMs);
+        c.setReadTimeout(timeoutMs);
+        c.setRequestMethod("POST");
+        c.setDoOutput(true);
+        c.setRequestProperty("Content-Type", "application/json; charset=utf-8");
+        c.setRequestProperty("Accept", "application/json");
+        try (java.io.OutputStream os = c.getOutputStream()) { os.write(json.getBytes(StandardCharsets.UTF_8)); }
+        int status = c.getResponseCode();
+        InputStream in = status >= 400 ? c.getErrorStream() : c.getInputStream();
+        if (in == null) return new Result(status, "");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        in.close();
+        c.disconnect();
+        return new Result(status, out.toString(StandardCharsets.UTF_8.name()));
+    }
 }

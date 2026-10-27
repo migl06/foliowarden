@@ -15,7 +15,9 @@ import android.webkit.WebViewClient;
 
 import androidx.annotation.NonNull;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.work.Constraints;
 import androidx.work.ExistingPeriodicWorkPolicy;
+import androidx.work.NetworkType;
 import androidx.work.PeriodicWorkRequest;
 import androidx.work.WorkManager;
 import androidx.work.Worker;
@@ -23,6 +25,8 @@ import androidx.work.WorkerParameters;
 
 import org.json.JSONObject;
 
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
@@ -42,8 +46,10 @@ public class BackgroundJob extends Worker {
         ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putBoolean("enabled", enabled).putLong("nextRunAt", nextRunAt).apply();
         WorkManager wm = WorkManager.getInstance(ctx);
         if (enabled) {
-            PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(BackgroundJob.class, 15, TimeUnit.MINUTES).build();
-            wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, req);
+            // without network there is nothing to fetch: don't even start the headless WebView
+            Constraints c = new Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build();
+            PeriodicWorkRequest req = new PeriodicWorkRequest.Builder(BackgroundJob.class, 15, TimeUnit.MINUTES).setConstraints(c).build();
+            wm.enqueueUniquePeriodicWork(WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, req);
         } else {
             wm.cancelUniqueWork(WORK_NAME);
         }
@@ -97,6 +103,7 @@ public class BackgroundJob extends Worker {
 
         void destroy() {
             if (wv != null) { wv.destroy(); wv = null; }
+            HiddenWeb.release();
         }
 
         final class Bridge {
@@ -110,6 +117,26 @@ public class BackgroundJob extends Worker {
                 }));
             }
 
+            /** Plain HTTP GET (Tradegate quotes), answered through the same callback as webGet. */
+            @JavascriptInterface
+            public void httpGet(int id, String url, int timeoutMs) {
+                new Thread(() -> {
+                    int status = 0; String body = null, error = null;
+                    try {
+                        Map<String, String> h = new HashMap<>();
+                        h.put("User-Agent", "Mozilla/5.0");
+                        Net.Result r = Net.get(url, h, timeoutMs);
+                        status = r.status; body = r.body;
+                    } catch (Exception e) { error = String.valueOf(e.getMessage()); }
+                    final int st = status; final String b = body, err = error;
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        if (wv == null) return;
+                        wv.evaluateJavascript("window.__depotBgCb(" + id + "," + st + "," + JSONObject.quote(b == null ? "" : b) + ","
+                                + (err == null ? "null" : JSONObject.quote(err)) + ")", null);
+                    });
+                }).start();
+            }
+
             @JavascriptInterface
             public void notify(int id, String title, String body, boolean important) {
                 Notifier.show(ctx, id, title, body, important);
@@ -117,6 +144,9 @@ public class BackgroundJob extends Worker {
 
             @JavascriptInterface
             public void log(String msg) { Log.i(TAG, msg); }
+
+            @JavascriptInterface
+            public void updateWidget(String json) { DepotWidget.save(ctx, json); }
 
             @JavascriptInterface
             public void done(double nextRunAt) {

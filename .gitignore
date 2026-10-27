@@ -11,3 +11,4 @@ pdf_uploads/*.pdf
 data/
 pdf_uploads/
 *.apk
+*.cpuprofile

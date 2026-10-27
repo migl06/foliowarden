@@ -25,6 +25,19 @@
 
         </activity>
 
+        <receiver android:name=".DepotWidget" android:exported="true" android:label="DepotLive">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/depot_widget_info" />
+        </receiver>
+        <receiver android:name=".DepotWidgetSmall" android:exported="true" android:label="DepotLive kompakt">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/depot_widget_small_info" />
+        </receiver>
+
         <activity android:name=".BrokerActivity" android:exported="false" android:theme="@style/AppTheme.NoActionBar" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|uiMode" />
 
         <provider
@@ -42,4 +55,9 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
 </manifest>
+

@@ -4,6 +4,7 @@ import { raw } from './yahoo';
 import { features, barrierModel, touchProbability, SWING_HORIZON_DAYS, round } from './quant';
 import { getStats } from './stats';
 import { getPositions, updatePositionPrices, kvGet, kvUpdate } from './db';
+import { httpGet } from './net';
 import S from './staticData.json';
 
 const r2 = (v) => round(v, 2);
@@ -57,13 +58,35 @@ export async function liveQuote(symbolOrIsin) {
   };
 }
 
+// Tradegate mixes floats and German number strings ("1.234,50")
+const tgNum = (v) => {
+  if (v == null || v === '') return null;
+  const n = typeof v === 'number' ? v : Number(String(v).replace(/\./g, '').replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+
+/** Real-time EUR quote from Tradegate (8-22 h, also during US hours); Yahoo's German quotes are 15 min delayed. */
+export async function tradegateQuote(isin) {
+  if (!isIsin(isin)) return null;
+  try {
+    const r = await httpGet(`https://www.tradegatebsx.com/refresh.php?isin=${isin}`, { timeoutMs: 8000 });
+    if (r.status !== 200 || !r.body?.trim()) return null;
+    const j = JSON.parse(r.body);
+    const bid = tgNum(j.bid), ask = tgNum(j.ask), prev = tgNum(j.close);
+    const last = tgNum(j.last) || (bid && ask ? round((bid + ask) / 2, 4) : null);
+    if (!last) return null;
+    return { symbol: isin, price: r2(last), currency: 'EUR',
+      day_change_percent: prev ? r2(((last - prev) / prev) * 100) : 0, day_change_amount: prev ? r2(last - prev) : 0,
+      raw_price: r2(last), raw_currency: 'EUR', time: Date.now(), source: 'tradegate' };
+  } catch { return null; }
+}
+
 export async function updateAllQuotes() {
   const positions = await getPositions();
   const out = [];
   await Promise.all(positions.map(async (p) => {
     try {
-      const sym = await positionSymbol(p);
-      const q = await liveQuote(sym);
+      const q = (await tradegateQuote(p.isin)) || (await liveQuote(await positionSymbol(p)));
       if (!q) return;
       await updatePositionPrices(p.isin, q.price, q.day_change_percent, q.day_change_amount);
       out.push({ isin: p.isin, symbol: q.symbol, price: q.price, change: q.day_change_percent });
@@ -334,6 +357,12 @@ export async function stockAnalysis(symbolOrIsin, period = '1mo') {
   const rawSector = ap.sector || (sm?.fundProfile ? 'ETF / Sonstige' : 'ETF / Sonstige');
   const summaryTxt = ap.longBusinessSummary || '';
 
+  const edRaw = raw(sm?.calendarEvents?.earnings?.earningsDate?.[0]);
+  let earningsDate = null;
+  if (edRaw) {
+    earningsDate = typeof edRaw === 'number' ? new Date(edRaw * 1000).toISOString().slice(0, 10) : String(edRaw).slice(0, 10);
+  }
+
   return {
     symbol, name: pr.shortName || pr.longName || q.name || symbol, price: pxEur, day_change_percent: dayPct, currency: 'EUR',
     pe_ratio: pe, market_cap: mcapEur, fifty_two_week_high: h52e, fifty_two_week_low: l52e, range_52_pct: range52,
@@ -342,7 +371,7 @@ export async function stockAnalysis(symbolOrIsin, period = '1mo') {
     sector: S.SECTOR_MAP[rawSector] || rawSector, industry: ap.industry || '', country: ap.country || '',
     payout_months: payoutMonths, description: summaryTxt ? `${summaryTxt.slice(0, 350)}...` : '',
     chart_points: chartPoints, analysts, swing_setup: swing,
-    earnings_date: raw(sm?.calendarEvents?.earnings?.earningsDate?.[0]) || null,
+    earnings_date: earningsDate,
   };
 }
 
@@ -362,6 +391,7 @@ export async function analystRadar() {
         symbol: a.symbol, name: a.name, sector, price: a.price, day_change_percent: a.day_change_percent,
         upside_percent: a.analysts?.consensus?.upside_percent ?? a.target_upside, mean_target: a.analysts?.consensus?.mean_target ?? a.target_price,
         high_target: a.analysts?.consensus?.high_target, recommendation: a.recommendation, total_ratings: a.analysts?.ratings_summary?.total,
+        earnings_date: a.earnings_date,
         top_analyst: best ? { firm: best.firm, date: best.date, target_price: best.target_price, upside_percent: best.upside_percent } : null,
       };
     } catch { return null; }
@@ -387,6 +417,7 @@ export async function swingRadar() {
       const a = await stockAnalysis(w.symbol, '6mo');
       if (!a.swing_setup) return null;
       return { symbol: a.symbol, name: a.name, sector: w.sector, price: a.price, day_change_percent: a.day_change_percent, swing: a.swing_setup,
+        earnings_date: a.earnings_date,
         is_dual_engine: Boolean(a.swing_setup.has_edge && a.swing_setup.uptrend), longterm_safety_percent: null, longterm_horizon: null };
     } catch { return null; }
   }))).filter(Boolean);

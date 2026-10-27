@@ -38,11 +38,28 @@ export async function getText(url, { timeoutMs = 25000 } = {}) {
   try {
     if (typeof window !== 'undefined' && window.DepotBg) return await viaBgBridge(url, timeoutMs);
     if (isNative) return await Native.webGet({ url, timeoutMs });
-    const r = await realFetch(`/api/dev/proxy?url=${encodeURIComponent(url)}`);
+    // desktop browser: Yahoo via the PC server's proxy, anything else (e.g. the PC sync) directly
+    const yahoo = /(^|\.)yahoo\.com$/.test(new URL(url).hostname);
+    const r = await realFetch(yahoo ? `/api/dev/proxy?url=${encodeURIComponent(url)}` : url);
     return { status: r.status, body: await r.text() };
   } finally {
     release();
   }
+}
+
+/** Plain HTTP GET without the WebView detour, for APIs that serve JSON to any client (Tradegate). */
+export async function httpGet(url, { timeoutMs = 10000 } = {}) {
+  if (typeof window !== 'undefined' && window.DepotBg) {
+    if (!window.DepotBg.httpGet) return getText(url, { timeoutMs });
+    return new Promise((resolve, reject) => {
+      const id = ++bgSeq;
+      bgPending.set(id, { resolve, reject });
+      window.DepotBg.httpGet(id, url, timeoutMs);
+    });
+  }
+  if (isNative) return Native.httpGet({ url, timeoutMs, headers: { 'User-Agent': 'Mozilla/5.0' } });
+  const r = await realFetch(`/api/dev/proxy?url=${encodeURIComponent(url)}`);
+  return { status: r.status, body: await r.text() };
 }
 
 export async function getJson(url, opts) {

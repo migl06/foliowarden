@@ -179,7 +179,7 @@ export default function Dashboard({ ctx, config, onChange }) {
       </div>
 
       {picker && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4" onClick={() => setPicker(false)}>
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setPicker(false)}>
           <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center mb-4"><h3 className="font-semibold">Widget hinzufügen</h3><button className="ml-auto p-1 hover:bg-slate-800 rounded-lg" onClick={() => setPicker(false)}><X size={18} /></button></div>
             <div className="grid sm:grid-cols-2 gap-3">

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, TrendingUp, Loader2
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, TrendingUp, Loader2, Eye, Timer
 } from 'lucide-react';
 import Dashboard from './Dashboard';
 import StructureAndDividends from './StructureAndDividends';
@@ -8,12 +8,16 @@ import { PositionsView, TradesView, ResearchView, SyncView, StockModal } from '.
 import { DEFAULT_CONFIG, WIDGETS } from './widgets';
 import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts } from './Signals';
+import WatchlistView from './Watchlists';
+import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
+import { refreshWidget } from './local/widget';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
   { id: 'positions', label: 'Positionen', icon: Table2 },
   { id: 'trades', label: 'Handel', icon: ArrowLeftRight },
   { id: 'structure', label: 'Struktur', icon: Layers },
+  { id: 'watchlist', label: 'Watchlist', icon: Eye },
   { id: 'research', label: 'Recherche', icon: Search },
   { id: 'sync', label: 'Sync', icon: CloudDownload },
 ];
@@ -30,7 +34,7 @@ const sanitizeConfig = (cfg) => {
 };
 
 export default function App() {
-  const [tab, setTab] = useState(() => localStorage.getItem('depot.tab') || 'dashboard');
+  const [tab, setTab] = useState('dashboard'); // app always opens on the dashboard
   const [portfolio, setPortfolio] = useState({ summary: {}, positions: [] });
   const [tradeHistory, setTradeHistory] = useState({ summary: {}, closed_trades: [] });
   const [transactions, setTransactions] = useState([]);
@@ -50,20 +54,20 @@ export default function App() {
   const [stock, setStock] = useState(null);
   const prevStatus = useRef('idle');
   const advisor = useAdvisor();
+  const [refreshSec, setRefreshSec] = useRefreshSetting();
 
+  // every part is shown as soon as it arrives: on the phone, charts and analysis need many Yahoo lookups
+  // (half a minute or more after a fresh sync) and must not hide the positions that are already there
   const loadData = useCallback(async () => {
-    const [pf, th, tx, an, ay, hi, st] = await Promise.allSettled([
-      getJson('/api/portfolio'), getJson('/api/portfolio/closed-trades'), getJson('/api/transactions'),
-      getJson('/api/portfolio/analysis'), getJson('/api/portfolio/analytics'), getJson('/api/portfolio/history'), getJson('/api/portfolio/stats'),
+    const part = (url, set) => getJson(url).then(set).catch(() => {});
+    await Promise.all([
+      part('/api/portfolio', (v) => { setPortfolio(v); setLoading(false); refreshWidget(); }),
+      part('/api/portfolio/closed-trades', setTradeHistory), part('/api/transactions', setTransactions),
+      part('/api/portfolio/analysis', setAnalysis), part('/api/portfolio/analytics', setAnalytics),
+      part('/api/portfolio/history', (v) => setHistory(v.points || [])), part('/api/portfolio/stats', setStats),
     ]);
-    if (pf.status === 'fulfilled') setPortfolio(pf.value);
-    if (th.status === 'fulfilled') setTradeHistory(th.value);
-    if (tx.status === 'fulfilled') setTransactions(tx.value);
-    if (an.status === 'fulfilled') setAnalysis(an.value);
-    if (ay.status === 'fulfilled') setAnalytics(ay.value);
-    if (hi.status === 'fulfilled') setHistory(hi.value.points || []);
-    if (st.status === 'fulfilled') setStats(st.value);
     setLoading(false);
+    refreshWidget();
   }, []);
 
   const loadSync = useCallback(async () => {
@@ -89,8 +93,6 @@ export default function App() {
     prevStatus.current = cur;
   }, [sync, loadData]);
 
-  useEffect(() => { localStorage.setItem('depot.tab', tab); }, [tab]);
-
   // persist layout (localStorage + server so phone and PC share it)
   useEffect(() => {
     localStorage.setItem('depot.config', JSON.stringify(config));
@@ -105,6 +107,17 @@ export default function App() {
     setRefreshing(true);
     try { await fetch('/api/portfolio/refresh-prices', { method: 'POST' }); await loadData(); } finally { setRefreshing(false); }
   };
+
+  // live mode: fresh quotes, then every number that depends on them (summary, analytics, chart, stats)
+  useLiveRefresh(refreshSec, async () => {
+    const pf = await fetch('/api/portfolio/refresh-prices', { method: 'POST' }).then((r) => (r.ok ? r.json() : Promise.reject()));
+    setPortfolio(pf);
+    const [ay, hi, st] = await Promise.allSettled([getJson('/api/portfolio/analytics'), getJson('/api/portfolio/history'), getJson('/api/portfolio/stats')]);
+    if (ay.status === 'fulfilled') setAnalytics(ay.value);
+    if (hi.status === 'fulfilled') setHistory(hi.value.points || []);
+    if (st.status === 'fulfilled') setStats(st.value);
+    refreshWidget();
+  });
 
   const showSignals = () => {
     setTab('dashboard');
@@ -121,7 +134,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24 md:pb-10">
       <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-sky-500/10 to-transparent" />
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-slate-950/80 border-b border-slate-800/80">
+      <header className="sticky top-0 z-40 backdrop-blur-xl bg-slate-950/80 border-b border-slate-800/80 pt-[env(safe-area-inset-top)]">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
           <div className="flex items-center gap-2 font-semibold tracking-tight">
             <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-emerald-400 flex items-center justify-center text-slate-950"><TrendingUp size={18} /></span>
@@ -134,11 +147,17 @@ export default function App() {
               </button>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-4">
+          <div className="ml-auto flex items-center gap-2 sm:gap-4">
             <div className="text-right leading-tight">
               <div className="text-sm font-semibold tabular-nums">{eur(s.total_value)}</div>
               <div className={`text-xs tabular-nums ${tone(s.day_change_amount)}`}>{signedEur(s.day_change_amount)} · {pct(s.day_change_percent)}</div>
             </div>
+            <label title="Automatisch aktualisieren" className="flex items-center gap-1 px-2 py-2 rounded-xl border border-slate-800 text-slate-300 text-xs">
+              <Timer size={14} className={refreshSec ? 'text-emerald-400' : 'text-slate-500'} />
+              <select value={refreshSec} onChange={(e) => setRefreshSec(Number(e.target.value))} className="bg-transparent outline-none tabular-nums">
+                {REFRESH_OPTIONS.map(([v, l]) => <option key={v} value={v} className="bg-slate-900">{l}</option>)}
+              </select>
+            </label>
             <AlertBell adv={advisor} onClick={showSignals} />
             <button title="Kurse aktualisieren" onClick={refreshPrices} className="p-2.5 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300">
               <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
@@ -159,13 +178,14 @@ export default function App() {
               <StructureAndDividends portfolio={portfolio} tradeHistory={tradeHistory} portfolioAnalysis={analysis}
                 onRefresh={loadData} loading={refreshing} openStockAnalysis={(sym) => setStock({ symbol: sym, name: sym })} />
             )}
+            {tab === 'watchlist' && <WatchlistView openStock={setStock} refreshSec={refreshSec} />}
             {tab === 'research' && <ResearchView ctx={ctx} />}
             {tab === 'sync' && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} />}
           </>
         )}
       </main>
 
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 grid grid-cols-6 pb-[env(safe-area-inset-bottom)]">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 grid grid-cols-7 pb-[env(safe-area-inset-bottom)]">
         {TABS.map(({ id, label, icon: Icon }) => (
           <button key={id} onClick={() => setTab(id)} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === id ? 'text-sky-400' : 'text-slate-500'}`}>
             <Icon size={19} />{label}
@@ -173,7 +193,7 @@ export default function App() {
         ))}
       </nav>
 
-      {stock && <StockModal stock={stock} onClose={() => setStock(null)} />}
+      {stock && <StockModal stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />}
       <AlertToasts adv={advisor} onOpen={showSignals} />
     </div>
   );

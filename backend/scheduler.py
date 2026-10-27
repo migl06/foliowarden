@@ -102,3 +102,18 @@ async def advisor_worker():
         except Exception as e:
             logger.error(f"Error in advisor worker: {e}")
             await asyncio.sleep(120)
+
+
+async def alert_rules_worker():
+    """Checks the user's/AI's own alert rules every 5 minutes."""
+    import alert_rules
+    await asyncio.sleep(30)
+    while True:
+        try:
+            await asyncio.to_thread(alert_rules.evaluate)
+            await asyncio.sleep(300)
+        except asyncio.CancelledError:
+            break
+        except Exception as e:
+            logger.error(f"Error in alert rules worker: {e}")
+            await asyncio.sleep(300)

@@ -49,17 +49,32 @@ def _baseline_transactions(txs, positions):
     Brokers that deliver holdings but no transactions (Beispielbank via FinTS) would appear out of nowhere on the
     last day and fake a profit. Instead their tracking starts on the day they were first seen: a synthetic
     BUY at the market value of that day, so only growth from then on counts.
+    Holdings from brokers with real transactions (e.g. musterbroker) or holdings that match recorded
+    transactions must never receive synthetic transactions.
     """
-    tx_isins = {t["isin"] for t in txs}
+    tx_isins = {t["isin"] for t in txs if t.get("isin")}
+    tx_names = {(t.get("name") or "").upper().strip() for t in txs if t.get("name")}
     try:
         base = json.loads(get_setting("hist_baseline", "") or "{}")
     except ValueError:
         base = {}
     today = datetime.now().strftime("%d.%m.%Y")
     changed = False
+
+    # Clean up stale/invalid baseline entries that now exist in real transactions or are invalid
+    for k in list(base.keys()):
+        if k in tx_isins or k.startswith("MB_") or any(k in name for name in tx_names):
+            del base[k]
+            changed = True
+
     synthetic = []
     for p in positions:
+        # Only brokers that lack a transaction feed (Beispielbank via FinTS) use synthetic baselines
+        if p.get("broker") != "Beispielbank":
+            continue
         if p["isin"] in tx_isins:
+            continue
+        if p.get("name") and p["name"].upper().strip() in tx_names:
             continue
         price = float(p["current_price"] or p["buy_price"] or 0)
         if p["isin"] not in base:
@@ -83,6 +98,7 @@ def get_portfolio_history():
     cache_key = (len(txs), txs[-1]["id"], tuple((p["isin"], p["shares"]) for p in positions))
     now = time.time()
     if _HISTORY_CACHE["key"] == cache_key and now - _HISTORY_CACHE["time"] < HISTORY_TTL:
+        _apply_live(_HISTORY_CACHE["data"]["points"], _HISTORY_CACHE.get("tail"), positions)
         return _HISTORY_CACHE["data"]
 
     by_isin_pos = {p["isin"]: p for p in positions}
@@ -112,6 +128,7 @@ def get_portfolio_history():
     last_price = {}                # isin -> last known price
     realized_cum = 0.0
     points = []
+    days = {}                      # date -> holdings + cash flow, for the intraday view
     while day <= today:
         key = day.strftime("%Y-%m-%d")
         for t in tx_by_day.get(key, []):
@@ -147,21 +164,21 @@ def get_portfolio_history():
             value += shares * px
             cost += sum(l[0] * l[1] for l in ls)
 
+        days[key] = {"holdings": {i: sum(l[0] for l in ls) for i, ls in lots.items() if sum(l[0] for l in ls) > 1e-9},
+                     "prices": dict(last_price), "cf": cf_day, "cost": round(cost, 2), "realized": round(realized_cum, 2)}
         if day.weekday() < 5 or key in tx_by_day:
             points.append({"date": key, "value": value, "cost": round(cost, 2), "realized": round(realized_cum, 2), "cf": cf_day})
         day += timedelta(days=1)
-
-    # last point = live portfolio value
-    if points and positions:
-        live = sum(float(p["shares"]) * float(p["current_price"] or p["buy_price"]) for p in positions)
-        points[-1]["value"] = live
 
     # Performance without deposits: profit = value - net cash invested; TWR chains daily returns
     net_cash = 0.0
     twr = 1.0
     prev_value = 0.0
-    for pt in points:
+    tail = None
+    for i, pt in enumerate(points):
         net_cash += pt["cf"]
+        if i == len(points) - 1:  # what the live last point is chained onto (re-applied on every call)
+            tail = {"twr": twr, "prev_value": prev_value, "cf": pt["cf"], "net": net_cash}
         if prev_value > 1e-6:
             twr *= (pt["value"] - pt["cf"]) / prev_value
         pt["profit"] = round(pt["value"] - net_cash, 2)
@@ -172,8 +189,104 @@ def get_portfolio_history():
         del pt["cf"]
 
     data = {"points": points}
-    _HISTORY_CACHE.update(key=cache_key, time=now, data=data)
+    _apply_live(points, tail, positions)
+    _HISTORY_CACHE.update(key=cache_key, time=now, data=data, days=days, symbols=symbols, tail=tail)
     return data
+
+
+def _apply_live(points, tail, positions):
+    """Last point = live depot value. Runs on every call, so the cached history follows the quotes."""
+    if not points or not tail or not positions:
+        return
+    live = sum(float(p["shares"]) * float(p["current_price"] or p["buy_price"]) for p in positions)
+    twr = tail["twr"] * ((live - tail["cf"]) / tail["prev_value"] if tail["prev_value"] > 1e-6 else 1)
+    points[-1].update(value=round(live, 2), profit=round(live - tail["net"], 2), twr=round((twr - 1) * 100, 3))
+
+
+# ---------------------------------------------------------------- intraday depot history
+
+INTRADAY = {"1D": ("1d", "5m"), "1W": ("5d", "15m"), "1M": ("1mo", "60m")}
+_BARS_CACHE = {}   # (symbol, period, interval) -> (time, [(datetime, close_eur)])
+
+
+def _intraday_bars(sym, period, interval):
+    k = (sym, period, interval)
+    hit = _BARS_CACHE.get(k)
+    if hit and time.time() - hit[0] < 60:
+        return hit[1]
+    bars = []
+    try:
+        t = yf.Ticker(sym)
+        h = t.history(period=period, interval=interval, auto_adjust=False)
+        if not h.empty:
+            rate = get_eur_exchange_rate(getattr(t.fast_info, "currency", "EUR") or "EUR")
+            bars = [(d.to_pydatetime().astimezone().replace(tzinfo=None), float(c) * rate) for d, c in zip(h.index, h["Close"])]
+    except Exception as e:
+        logger.warning(f"Intraday fetch failed for {sym}: {e}")
+    _BARS_CACHE[k] = (time.time(), bars)
+    return bars
+
+
+def get_portfolio_intraday(rng):
+    """Depot value in 5-min (1D), 15-min (1W) or hourly (1M) steps with the holdings of each day,
+    same fields as get_portfolio_history() so the chart can show gain / TWR without deposits."""
+    from concurrent.futures import ThreadPoolExecutor
+    daily = get_portfolio_history()
+    pts, days, symbols = daily["points"], _HISTORY_CACHE.get("days") or {}, _HISTORY_CACHE.get("symbols") or {}
+    if not pts or rng not in INTRADAY:
+        return {"points": []}
+    period, interval = INTRADAY[rng]
+    isins = sorted({i for d in days.values() for i in d["holdings"]})
+    with ThreadPoolExecutor(6) as ex:
+        bars = dict(zip(isins, ex.map(lambda i: _intraday_bars(symbols.get(i), period, interval) if symbols.get(i) else [], isins)))
+    stamps = sorted({ts for b in bars.values() for ts, _ in b})
+    if not stamps:
+        return {"points": []}
+    if rng == "1D":  # only the latest trading day (US bars of yesterday would otherwise lead the chart)
+        last_day = stamps[-1].date()
+        stamps = [t for t in stamps if t.date() == last_day]
+    by_day = {p["date"]: p for p in pts}
+    day_keys = sorted(days)
+    first_day = stamps[0].strftime("%Y-%m-%d")
+    prev = [p for p in pts if p["date"] < first_day]
+    twr = 1 + (prev[-1]["twr"] / 100 if prev else 0.0)
+    prev_value = prev[-1]["value"] if prev else 0.0
+    idx = {i: 0 for i in isins}
+    last_px = {}
+    out, cur_day = [], None
+    for ts in stamps:
+        key = ts.strftime("%Y-%m-%d")
+        dk = key if key in days else max((d for d in day_keys if d <= key), default=None)
+        if dk is None:
+            continue
+        d = days[dk]
+        for i in isins:  # forward-fill each instrument's last bar up to ts
+            b = bars[i]
+            while idx[i] < len(b) and b[idx[i]][0] <= ts:
+                last_px[i] = b[idx[i]][1]
+                idx[i] += 1
+        value = sum(sh * (last_px.get(i) or d["prices"].get(i) or 0) for i, sh in d["holdings"].items())
+        cf = d["cf"] if key != cur_day and key in days else 0.0
+        cur_day = key
+        if prev_value > 1e-6:
+            twr *= (value - cf) / prev_value
+        prev_value = value
+        dp = by_day.get(key) or by_day.get(dk) or {}
+        net = dp.get("net_invested", 0.0)
+        out.append({"date": ts.strftime("%Y-%m-%dT%H:%M"), "value": round(value, 2), "cost": d["cost"], "realized": d["realized"],
+                    "net_invested": net, "profit": round(value - net, 2), "twr": round((twr - 1) * 100, 3)})
+    # live point: the positions' current quotes
+    positions = get_positions()
+    if out and positions:
+        live = sum(float(p["shares"]) * float(p["current_price"] or p["buy_price"]) for p in positions)
+        now_s = datetime.now().strftime("%Y-%m-%dT%H:%M")
+        if now_s > out[-1]["date"] and now_s[:10] == out[-1]["date"][:10]:
+            twr *= live / prev_value if prev_value > 1e-6 else 1
+            net = out[-1]["net_invested"]
+            out.append({**out[-1], "date": now_s, "value": round(live, 2), "profit": round(live - net, 2), "twr": round((twr - 1) * 100, 3)})
+    if rng == "1D" and prev and out:  # start at yesterday's close like a broker's day chart
+        out.insert(0, {**prev[-1], "date": prev[-1]["date"] + "T22:00"})
+    return {"points": out, "interval": interval}
 
 
 def get_portfolio_stats():
@@ -194,6 +307,60 @@ def get_portfolio_stats():
         monthly[m]["fees"] += float(t.get("fees") or 0)
         monthly[m]["taxes"] += float(t.get("taxes") or 0)
     months = [{"month": k, **{kk: round(vv, 2) for kk, vv in v.items()}} for k, v in sorted(monthly.items())]
+
+    try:
+        hist = get_portfolio_history()
+        pts = hist.get("points") or []
+        by_m = defaultdict(list)
+        for p in pts:
+            m_key = (p.get("date") or "")[:7]
+            if len(m_key) == 7:
+                by_m[m_key].append(p)
+        prev_pt = None
+        m_twr_gain = {}
+        for m_key in sorted(by_m.keys()):
+            m_pts = by_m[m_key]
+            last_pt = m_pts[-1]
+            base_twr = prev_pt["twr"] if prev_pt else 0.0
+            base_profit = prev_pt["profit"] if prev_pt else 0.0
+            base_val = prev_pt["value"] if prev_pt else m_pts[0]["value"]
+            m_twr = ((1 + (last_pt.get("twr") or 0.0) / 100.0) / (1 + base_twr / 100.0) - 1.0) * 100.0
+            m_gain = (last_pt.get("profit") or 0.0) - base_profit
+            m_twr_gain[m_key] = {
+                "twr": round(m_twr, 2),
+                "gain": round(m_gain, 2),
+                "start_value": round(base_val, 2),
+                "end_value": round(last_pt.get("value") or 0.0, 2),
+                "days": len(m_pts)
+            }
+            prev_pt = last_pt
+
+        for item in months:
+            m_k = item["month"]
+            if m_k in m_twr_gain:
+                item.update(m_twr_gain[m_k])
+            else:
+                item.setdefault("twr", 0.0)
+                item.setdefault("gain", 0.0)
+                item.setdefault("start_value", 0.0)
+                item.setdefault("end_value", 0.0)
+                item.setdefault("days", 0)
+
+        existing_m = {item["month"] for item in months}
+        for m_k, data in sorted(m_twr_gain.items()):
+            if m_k not in existing_m:
+                months.append({
+                    "month": m_k,
+                    "realized": 0.0,
+                    "bought": 0.0,
+                    "sold": 0.0,
+                    "fees": 0.0,
+                    "taxes": 0.0,
+                    **data
+                })
+        months.sort(key=lambda x: x["month"])
+    except Exception as e:
+        logger.warning(f"Could not enrich monthly stats: {e}")
 
     by_stock = defaultdict(lambda: {"profit": 0.0, "trades": 0, "cost": 0.0})
     for c in closed:

@@ -8,6 +8,8 @@ import { getStats } from './stats';
 import { realFetch } from './net';
 import * as SYNC from './sync';
 import * as BK from './backup';
+import * as WL from './watchlists';
+import * as AR from './alertRules';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const fail = (status, detail) => json({ detail }, status);
@@ -28,7 +30,7 @@ on('GET', '/api/portfolio/analytics', ({ q }) => P.portfolioAnalytics(q.get('bro
 on('POST', '/api/portfolio/refresh-prices', async () => { await M.updateAllQuotes(); return P.portfolioSummary(); });
 on('GET', '/api/portfolio/analysis', () => M.portfolioAnalysis());
 on('GET', '/api/portfolio/health-check', () => A.healthCheck());
-on('GET', '/api/portfolio/history', () => P.portfolioHistory());
+on('GET', '/api/portfolio/history', ({ q }) => (['1D', '1W', '1M'].includes(q.get('range')) ? P.portfolioIntraday(q.get('range')) : P.portfolioHistory()));
 on('GET', '/api/portfolio/stats', () => P.portfolioStats());
 on('GET', '/api/portfolio/closed-trades', ({ q }) => P.closedTrades(q.get('broker')));
 
@@ -39,6 +41,20 @@ on('GET', '/api/swing-trades', async () => ({ swings: await M.swingRadar() }));
 on('GET', '/api/stock-analysis/(.+)', async ({ m, q }) => {
   try { return await M.stockAnalysis(decodeURIComponent(m[1]), q.get('period') || '1mo'); } catch { return fail(404, 'Aktie konnte nicht geladen werden'); }
 });
+
+/* watchlists */
+on('GET', '/api/watchlists', () => WL.withQuotes());
+on('POST', '/api/watchlists', ({ b }) => WL.create(b.name, b.private));
+on('POST', '/api/watchlists/([^/]+)/update', ({ m, b }) => WL.updateList(decodeURIComponent(m[1]), b));
+on('DELETE', '/api/watchlists/([^/]+)', ({ m }) => WL.remove(decodeURIComponent(m[1])));
+on('POST', '/api/watchlists/([^/]+)/items', ({ m, b }) => WL.addItem(decodeURIComponent(m[1]), b));
+on('DELETE', '/api/watchlists/([^/]+)/items/([^/]+)', ({ m }) => WL.removeItem(decodeURIComponent(m[1]), decodeURIComponent(m[2])));
+
+/* own alert rules */
+on('GET', '/api/alert-rules', async () => ({ rules: (await AR.load()).rules, metrics: Object.fromEntries(Object.entries(AR.METRICS).map(([k, [label, unit]]) => [k, { label, unit }])) }));
+on('POST', '/api/alert-rules', ({ b }) => AR.upsert(b, 'app'));
+on('DELETE', '/api/alert-rules/([^/]+)', ({ m }) => AR.remove(decodeURIComponent(m[1])));
+on('POST', '/api/alert-rules/check', async () => ({ fired: await A.checkRules() }));
 
 /* positions & transactions */
 // Positions are read-only: they come exclusively from the broker sync and PDF statements.
@@ -108,7 +124,7 @@ on('POST', '/api/backtest/run', () => { if (BT.STATE.running) return { started: 
 /* backup */
 on('GET', '/api/backup/export', () => BK.exportData());
 on('POST', '/api/backup/import', ({ b }) => BK.importData(b));
-on('POST', '/api/backup/import-url', ({ b }) => BK.importFromUrl(b.url));
+on('POST', '/api/backup/import-url', ({ b }) => BK.importFromUrl(b));
 on('POST', '/api/backup/save-file', () => BK.saveBackupFile());
 
 export async function handle(url, init = {}) {

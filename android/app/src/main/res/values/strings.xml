@@ -4,4 +4,6 @@
     <string name="title_activity_main">DepotLive</string>
     <string name="package_name">com.depotlive.app</string>
     <string name="custom_url_scheme">com.depotlive.app</string>
+    <string name="widget_description">Depotwert, heute und gesamt – mit deinen Positionen</string>
+    <string name="widget_small_description">Depotwert, heute und gesamt</string>
 </resources>

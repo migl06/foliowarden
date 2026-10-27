@@ -48,10 +48,18 @@ async function savemusterbroker({ positions, transactions, depots, skipped }) {
     let symbol = prev?.symbol || m.known?.symbol || null;
     let name = prev?.name || m.known?.name || m.name;
     if (!isin) {
-      const hit = (await searchStocks(m.name, 3).catch(() => []))[0];
-      symbol = hit?.symbol || m.name;
-      name = hit?.name || m.name;
-      isin = `MB_${m.name.toUpperCase().replace(/\s+/g, '_')}`;
+      const txs = await db.getTransactions(null, 5000);
+      const cleanUpper = (m.name || '').toUpperCase().trim();
+      const txMatch = txs.find((t) => t.isin && !t.isin.startsWith('MB_') && (cleanUpper.includes((t.name || '').toUpperCase().trim()) || (t.name || '').toUpperCase().trim().includes(cleanUpper)));
+      if (txMatch) {
+        isin = txMatch.isin;
+        if (!name) name = txMatch.name;
+      } else {
+        const hit = (await searchStocks(m.name, 3).catch(() => []))[0];
+        symbol = hit?.symbol || m.name;
+        name = hit?.name || m.name;
+        isin = `MB_${m.name.toUpperCase().replace(/\s+/g, '_')}`;
+      }
     }
     if (!symbol) symbol = await resolveSymbol(isin);
     let buy = m.buy_price;
@@ -170,7 +178,8 @@ export async function importPdfFiles(form) {
 export async function scheduleBackground() {
   if (!isNative) return;
   try {
-    const n = await nextRun();
-    await Native.scheduleBackground({ enabled: Boolean(n), nextRunAt: n ? n.getTime() : 0 });
+    // runs every ~15 min (quotes, own alarms, widget); the full analysis only when nextRun() says so
+    const { nextBackgroundRun } = await import('./background');
+    await Native.scheduleBackground({ enabled: true, nextRunAt: await nextBackgroundRun() });
   } catch { /* plugin method not available */ }
 }

@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   Wallet, LineChart as LineIcon, PieChart, Flame, CalendarDays, Table2, Receipt, Gauge,
   History, Coins, ShieldAlert, Trophy, Target, BellRing, ListChecks, Rocket, FlaskConical
 } from 'lucide-react';
 import { SignalsWidget, HoldingsCheckWidget, CandidatesWidget, ModelCheckWidget } from './Signals';
 import { LineChart, BarChart, Donut, HBars, Ring } from './charts';
-import { eur, num, signed, signedEur, pct, tone, compactEur, shortDate, monthLabel } from './utils';
+import { eur, num, signed, signedEur, pct, tone, compactEur, shortDate, monthLabel, monthFullLabel, calcMonthlyPerformance } from './utils';
+import { EarningsBadge } from './Earnings';
 
 const RANGES = [
   { v: '1M', l: '1 Monat' }, { v: '3M', l: '3 Monate' }, { v: '6M', l: '6 Monate' },
@@ -23,6 +24,7 @@ const sliceRange = (points, opts) => {
   const last = new Date(points[points.length - 1].date);
   const from = new Date(last);
   if (range === 'YTD') from.setMonth(0, 1);
+  else if (range === '1D' || range === '1W') from.setDate(from.getDate() - (range === '1D' ? 1 : 7));
   else from.setMonth(from.getMonth() - { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 }[range]);
   return points.filter((p) => new Date(p.date) >= from);
 };
@@ -62,40 +64,56 @@ function Kpis({ ctx, opts }) {
   );
 }
 
-const RANGE_BTNS = [['1M', '1M'], ['3M', '3M'], ['6M', '6M'], ['YTD', 'YTD'], ['1Y', '1J'], ['MAX', 'Alles'], ['CUSTOM', 'Zeitraum']];
-const MODE_BTNS = [['gain', 'Gewinn €'], ['twr', 'Rendite %'], ['growth', 'Wachstum %'], ['value', 'Depotwert']];
+const RANGE_BTNS = [['1D', '1T'], ['1W', '1W'], ['1M', '1M'], ['3M', '3M'], ['6M', '6M'], ['YTD', 'YTD'], ['1Y', '1J'], ['MAX', 'Alles'], ['CUSTOM', 'Zeitraum']];
+const MODE_BTNS = [['gain', 'Gewinn €'], ['twr', 'Rendite %'], ['value', 'Depotwert']];
+
+const INTRADAY_RANGES = ['1D', '1W', '1M'];
+
+/** Intraday depot history (5 min / 15 min / hourly), reloaded whenever the live depot value changes. */
+function useIntradayHistory(range, liveValue) {
+  const [state, setState] = useState({ range: null, points: [] });
+  useEffect(() => {
+    if (!INTRADAY_RANGES.includes(range)) return undefined;
+    let alive = true;
+    fetch(`/api/portfolio/history?range=${range}`).then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d) => alive && setState({ range, points: d.points || [] })).catch(() => {});
+    return () => { alive = false; };
+  }, [range, liveValue]);
+  return state.range === range ? state.points : null;
+}
+
+const periodStart = (d) => (d.length > 10
+  ? new Date(d).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+  : new Date(d).toLocaleDateString('de-DE'));
 
 function ValueChart({ ctx, opts, onOpts }) {
   const set = (patch) => onOpts && onOpts({ ...opts, ...patch });
+  const intraday = useIntradayHistory(opts.range, ctx.summary?.total_value);
+  const isIntraday = INTRADAY_RANGES.includes(opts.range);
   const data = useMemo(() => {
-    const pts = sliceRange(ctx.history, opts);
+    // intraday ranges use their own fine-grained series; fall back to daily points until it has loaded
+    const pts = isIntraday && intraday?.length ? intraday : sliceRange(ctx.history, opts);
     if (!pts.length) return [];
     // when the period starts at the very beginning of the history, the baseline is 0 (not the first day's close)
     const base = pts[0] === ctx.history[0] ? { date: pts[0].date, profit: 0, twr: 0 } : pts[0];
     // everything is rebased to the start of the selected period, so deposits never inflate the result
-    return pts.map((p, i) => {
-      const days = Math.max(1, (new Date(p.date) - new Date(base.date)) / 864e5);
-      const gainPct = ((1 + p.twr / 100) / (1 + base.twr / 100) - 1) * 100;
-      // growth rate: compound average per month over the period so far
-      const growth = i === 0 ? 0 : (Math.pow(1 + gainPct / 100, 30 / days) - 1) * 100;
-      return { ...p, gain: p.profit - base.profit, gainPct, growth, days,
-        openPct: p.cost > 0 ? ((p.value - p.cost) / p.cost) * 100 : 0 };
-    });
-  }, [ctx.history, opts]);
+    return pts.map((p) => ({ ...p, gain: p.profit - base.profit, gainPct: ((1 + p.twr / 100) / (1 + base.twr / 100) - 1) * 100,
+      openPct: p.cost > 0 ? ((p.value - p.cost) / p.cost) * 100 : 0 }));
+  }, [ctx.history, opts, intraday, isIntraday]);
 
+  const first = data[0];
   const last = data[data.length - 1];
-  const days = last?.days || 0;
-  const perYear = days >= 30 ? (Math.pow(1 + last.gainPct / 100, 365 / days) - 1) * 100 : null;
-  const perMonth = days >= 7 ? (Math.pow(1 + last.gainPct / 100, 30 / days) - 1) * 100 : null;
+  const days = last ? (new Date(last.date) - new Date(first.date)) / 864e5 : 0;
+  // only for a year or more: the real average per year (shorter periods would just be extrapolated guesses)
+  const perYear = days >= 365 ? (Math.pow(1 + last.gainPct / 100, 365 / days) - 1) * 100 : null;
   const modes = {
     value: { key: 'value', label: 'Depotwert', color: '#38bdf8', area: true },
     gain: { key: 'gain', label: 'Gewinn ohne Einzahlungen', color: '#34d399', area: true },
-    twr: { key: 'gainPct', label: 'Rendite (zeitgewichtet)', color: '#a78bfa', area: true },
-    growth: { key: 'growth', label: 'Ø Wachstum pro Monat', color: '#fbbf24', area: true },
-    open: { key: 'openPct', label: 'Rendite offene Positionen', color: '#fb923c', area: true },
+    twr: { key: 'gainPct', label: 'Rendite (zeitgewichtet)', color: '#a78bfa', area: true, pct: true },
+    open: { key: 'openPct', label: 'Rendite offene Positionen', color: '#fb923c', area: true, pct: true },
   };
-  const m = modes[opts.mode] || modes.gain;
-  const isPct = opts.mode !== 'value' && opts.mode !== 'gain';
+  const m = modes[opts.mode === 'growth' ? 'twr' : opts.mode] || modes.gain;
+  const isPct = !!m.pct;
   const series = [m, ...(opts.mode === 'value' && opts.showCost ? [{ key: 'net_invested', label: 'Eingezahlt (netto)', color: '#94a3b8', dashed: true }] : [])];
 
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
@@ -114,18 +132,21 @@ function ValueChart({ ctx, opts, onOpts }) {
       )}
       {!last ? <Empty>Für diesen Zeitraum gibt es keine Daten.</Empty> : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 mb-3">
-            <Stat label="Gewinn (ohne Einzahlungen)" value={<span className={tone(last.gain)}>{signedEur(last.gain)}</span>} />
-            <Stat label="Rendite im Zeitraum" value={<span className={tone(last.gainPct)}>{pct(last.gainPct)}</span>} />
-            <Stat label="Wachstum Ø / Monat" value={perMonth == null ? '–' : <span className={tone(perMonth)}>{pct(perMonth)}</span>} />
-            <Stat label="Hochgerechnet p. a." value={perYear == null ? '–' : <span className={tone(perYear)}>{pct(perYear, 1)}</span>} sub={perYear == null ? <span className="text-slate-500">ab 30 Tagen</span> : null} />
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-3">
+            <Stat label="Gewinn im Zeitraum" value={<span className={tone(last.gain)}>{signedEur(last.gain)}</span>}
+              sub={<span className="text-slate-500">ohne Einzahlungen</span>} />
+            <Stat label="Rendite im Zeitraum" value={<span className={tone(last.gainPct)}>{pct(last.gainPct)}</span>}
+              sub={<span className="text-slate-500">{perYear != null ? <>im Schnitt <span className={tone(perYear)}>{pct(perYear, 1)}</span> pro Jahr</> : <>seit {periodStart(first.date)} · insgesamt, nicht pro Jahr</>}</span>} />
+            <Stat label="Depotwert jetzt" value={eur(last.value)} sub={<span className="text-slate-500">am Anfang {eur(first.value)}</span>} />
           </div>
           <LineChart data={data} series={series} zeroLine={opts.mode !== 'value'}
-            xFormat={(d, full) => (full ? new Date(d).toLocaleDateString('de-DE') : shortDate(d))}
+            xFormat={(d, full) => (d.length > 10
+              ? new Date(d).toLocaleString('de-DE', opts.range === '1D' && !full ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+              : full ? new Date(d).toLocaleDateString('de-DE') : shortDate(d))}
             yFormat={isPct ? (v) => `${num(v, 1)} %` : compactEur}
             tipFormat={isPct ? (v) => pct(v) : eur} />
           <p className="text-[11px] text-slate-500 mt-2">
-            Alle Werte beziehen sich auf den gewählten Zeitraum und enthalten <b className="text-slate-400">keine Einzahlungen</b>: Gewinn = Depotwert − eingezahltes Geld, Rendite zeitgewichtet (Käufe/Verkäufe verfälschen die Kurve nicht).
+            Alles gilt nur für den gewählten Zeitraum. Einzahlungen zählen nicht als Gewinn: Wenn du 1.000 € einzahlst, steigt der Depotwert, aber nicht Gewinn oder Rendite.
           </p>
         </>
       )}
@@ -175,11 +196,195 @@ function Movers({ ctx, opts }) {
   );
 }
 
-function MonthlyBars({ ctx, opts }) {
-  const months = ctx.stats?.months || [];
-  const data = months.map((m) => ({ label: monthLabel(m.month), value: m[opts.metric] }));
-  const costs = opts.metric === 'fees' || opts.metric === 'taxes';
-  return <BarChart data={data} colorByTone={opts.metric === 'realized'} color={costs ? '#fb923c' : opts.metric === 'sold' ? '#a78bfa' : '#38bdf8'} />;
+function MonthlyBars({ ctx, opts, onOpts }) {
+  const [activeTab, setActiveTab] = useState(opts.metric || 'twr');
+  const months = useMemo(() => calcMonthlyPerformance(ctx.history, ctx.stats?.months), [ctx.history, ctx.stats?.months]);
+
+  if (!months.length) return <Empty>Keine Monatsdaten vorhanden</Empty>;
+
+  const setMetric = (m) => {
+    setActiveTab(m);
+    if (m !== 'table' && onOpts) onOpts({ ...opts, metric: m });
+  };
+
+  const metric = activeTab === 'table' ? (opts.metric || 'twr') : activeTab;
+  const isTwr = metric === 'twr';
+  const isGain = metric === 'gain';
+  const isRealized = metric === 'realized';
+  const costs = metric === 'fees' || metric === 'taxes';
+
+  const data = months.map((m) => ({
+    label: m.label,
+    value: m[metric] ?? 0,
+  }));
+
+  const chip = (active) =>
+    `px-2 py-0.5 rounded-lg text-xs font-medium transition ${
+      active ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30' : 'text-slate-400 hover:bg-slate-800'
+    }`;
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-1 mb-3">
+        {[
+          ['twr', 'Rendite %'],
+          ['gain', 'Gewinn €'],
+          ['realized', 'Realisiert'],
+          ['bought', 'Käufe'],
+          ['sold', 'Verkäufe'],
+          ['table', 'Tabelle'],
+        ].map(([v, l]) => (
+          <button key={v} type="button" className={chip(activeTab === v)} onClick={() => setMetric(v)}>
+            {l}
+          </button>
+        ))}
+      </div>
+
+      {activeTab === 'table' ? (
+        <div className="overflow-x-auto -mx-2 max-h-72 overflow-y-auto">
+          <table className="w-full text-xs">
+            <thead className="text-[10px] text-slate-500 uppercase tracking-wide border-b border-slate-800">
+              <tr>
+                <th className="py-1.5 px-2 text-left">Monat</th>
+                <th className="py-1.5 px-2 text-right">Rendite</th>
+                <th className="py-1.5 px-2 text-right">Gewinn</th>
+                <th className="py-1.5 px-2 text-right">Realisiert</th>
+                <th className="py-1.5 px-2 text-right">Depotwert</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-800/60">
+              {months.map((m) => (
+                <tr key={m.month} className="hover:bg-slate-800/40">
+                  <td className="py-2 px-2 font-medium text-slate-300">{m.fullLabel || m.label}</td>
+                  <td className={`py-2 px-2 text-right tabular-nums font-semibold ${tone(m.twr)}`}>{pct(m.twr)}</td>
+                  <td className={`py-2 px-2 text-right tabular-nums ${tone(m.gain)}`}>{signedEur(m.gain)}</td>
+                  <td className={`py-2 px-2 text-right tabular-nums ${tone(m.realized)}`}>{signedEur(m.realized)}</td>
+                  <td className="py-2 px-2 text-right tabular-nums text-slate-200">{eur(m.endValue)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : (
+        <BarChart
+          data={data}
+          colorByTone={isTwr || isGain || isRealized}
+          color={costs ? '#fb923c' : metric === 'sold' ? '#a78bfa' : '#38bdf8'}
+          format={isTwr ? (v) => `${num(v, 1)} %` : compactEur}
+          tipFormat={isTwr ? (v) => pct(v) : (isGain || isRealized ? signedEur : eur)}
+        />
+      )}
+    </div>
+  );
+}
+
+function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
+  const [metric, setMetric] = useState(opts.metric || 'twr');
+  const months = useMemo(() => calcMonthlyPerformance(ctx.history, ctx.stats?.months), [ctx.history, ctx.stats?.months]);
+
+  if (!months.length) return <Empty>Noch keine Aufzeichnungsdaten vorhanden.</Empty>;
+
+  const lastPt = ctx.history?.[ctx.history.length - 1];
+  const totalReturn = lastPt?.twr ?? 0;
+  const totalGain = lastPt?.profit ?? 0;
+  const bestMonth = [...months].sort((a, b) => (b.twr || 0) - (a.twr || 0))[0];
+  const positiveMonths = months.filter((m) => (m.twr || 0) > 0).length;
+
+  const chartData = months.map((m) => ({
+    label: m.label,
+    value: metric === 'twr' ? m.twr : m.gain,
+  }));
+
+  const isTwr = metric === 'twr';
+
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Gesamtrendite</div>
+          <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(totalReturn)}`}>{pct(totalReturn)}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">seit {months[0]?.label || 'Start'}</div>
+        </div>
+        <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Gesamtgewinn</div>
+          <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(totalGain)}`}>{signedEur(totalGain)}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">ohne Einzahlungen</div>
+        </div>
+        <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Bester Monat</div>
+          <div className="text-xl font-bold tabular-nums text-emerald-400 mt-0.5">{bestMonth ? pct(bestMonth.twr) : '–'}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">{bestMonth?.fullLabel} ({signedEur(bestMonth?.gain)})</div>
+        </div>
+        <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Gewinn-Monate</div>
+          <div className="text-xl font-bold tabular-nums text-slate-200 mt-0.5">{positiveMonths} / {months.length}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">{((positiveMonths / months.length) * 100).toFixed(0)} % aller Monate positiv</div>
+        </div>
+      </div>
+
+      <div className="p-4 rounded-xl bg-slate-950/40 border border-slate-800">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+            {isTwr ? 'Monatliche Rendite (%)' : 'Monatlicher Gewinn (€)'}
+          </h4>
+          <div className="flex gap-1">
+            <button
+              type="button"
+              onClick={() => { setMetric('twr'); if (onOpts) onOpts({ ...opts, metric: 'twr' }); }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${isTwr ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
+              Rendite %
+            </button>
+            <button
+              type="button"
+              onClick={() => { setMetric('gain'); if (onOpts) onOpts({ ...opts, metric: 'gain' }); }}
+              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${!isTwr ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30' : 'text-slate-400 hover:bg-slate-800'}`}
+            >
+              Gewinn €
+            </button>
+          </div>
+        </div>
+        <BarChart
+          data={chartData}
+          colorByTone={true}
+          format={isTwr ? (v) => `${num(v, 1)} %` : compactEur}
+          tipFormat={isTwr ? (v) => pct(v) : signedEur}
+          height={180}
+        />
+      </div>
+
+      <div className="overflow-x-auto -mx-2">
+        <table className="w-full text-xs">
+          <thead className="text-[10px] text-slate-500 uppercase tracking-wide border-b border-slate-800">
+            <tr>
+              <th className="py-2 px-2 text-left">Monat</th>
+              <th className="py-2 px-2 text-right">Rendite</th>
+              <th className="py-2 px-2 text-right">Monatsgewinn</th>
+              <th className="py-2 px-2 text-right">Realisiert</th>
+              <th className="py-2 px-2 text-right">Depotwert Ende</th>
+              <th className="py-2 px-2 text-right">Käufe</th>
+              <th className="py-2 px-2 text-right">Verkäufe</th>
+              <th className="py-2 px-2 text-right">Tage</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-slate-800/60">
+            {months.map((m) => (
+              <tr key={m.month} className="hover:bg-slate-800/40">
+                <td className="py-2.5 px-2 font-medium text-slate-200">{m.fullLabel || m.label}</td>
+                <td className={`py-2.5 px-2 text-right tabular-nums font-bold ${tone(m.twr)}`}>{pct(m.twr)}</td>
+                <td className={`py-2.5 px-2 text-right tabular-nums font-semibold ${tone(m.gain)}`}>{signedEur(m.gain)}</td>
+                <td className={`py-2.5 px-2 text-right tabular-nums ${tone(m.realized)}`}>{signedEur(m.realized)}</td>
+                <td className="py-2.5 px-2 text-right tabular-nums font-medium text-slate-100">{eur(m.endValue)}</td>
+                <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{eur(m.bought, 0)}</td>
+                <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{eur(m.sold, 0)}</td>
+                <td className="py-2.5 px-2 text-right tabular-nums text-slate-500">{m.days}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
 }
 
 function PositionsTable({ ctx, opts }) {
@@ -200,7 +405,13 @@ function PositionsTable({ ctx, opts }) {
         <tbody className="divide-y divide-slate-800/70">
           {rows.map((p) => (
             <tr key={p.id} className="hover:bg-slate-800/40 cursor-pointer" onClick={() => ctx.openStock(p)}>
-              <td className="py-2.5 px-2"><div className="font-medium">{p.name}</div><div className="text-xs text-slate-500">{p.broker}</div></td>
+              <td className="py-2.5 px-2">
+                <div className="font-medium flex items-center gap-1.5">
+                  <span>{p.name}</span>
+                  {p.earnings_date && <EarningsBadge dateStr={p.earnings_date} compact />}
+                </div>
+                <div className="text-xs text-slate-500">{p.broker}</div>
+              </td>
               <td className="text-right tabular-nums">{num(p.shares, p.shares % 1 ? 3 : 0)}</td>
               <td className="text-right tabular-nums">{eur(p.current_price)}</td>
               <td className={`text-right tabular-nums ${tone(p.day_change_percent)}`}>{pct(p.day_change_percent)}</td>
@@ -344,17 +555,19 @@ export const WIDGETS = {
   kpis: { title: 'Kennzahlen', desc: 'Depotwert, Tagesänderung, Gewinne, Dividenden', icon: Wallet, span: 4, Comp: Kpis, bare: true,
     options: [sel('layout', 'Darstellung', [{ v: 'compact', l: 'Kompakt' }, { v: 'large', l: 'Groß' }])], defaults: { layout: 'compact' } },
   value_chart: { title: 'Depotverlauf', desc: 'Wert, Gesamtgewinn oder Rendite über die Zeit', icon: LineIcon, span: 4, Comp: ValueChart,
-    options: [sel('range', 'Zeitraum', RANGES), sel('mode', 'Anzeige', [{ v: 'gain', l: 'Gewinn in € (ohne Einzahlungen)' }, { v: 'twr', l: 'Rendite in % (ohne Einzahlungen)' }, { v: 'growth', l: 'Wachstumsrate pro Monat (%)' }, { v: 'value', l: 'Depotwert' }, { v: 'open', l: 'Rendite offene Positionen (%)' }]), { key: 'showCost', label: 'Eingezahltes Kapital zeigen (bei Depotwert)', type: 'toggle' }],
+    options: [sel('range', 'Zeitraum', RANGES), sel('mode', 'Anzeige', [{ v: 'gain', l: 'Gewinn in € (ohne Einzahlungen)' }, { v: 'twr', l: 'Rendite in % (ohne Einzahlungen)' }, { v: 'value', l: 'Depotwert' }, { v: 'open', l: 'Rendite offene Positionen (%)' }]), { key: 'showCost', label: 'Eingezahltes Kapital zeigen (bei Depotwert)', type: 'toggle' }],
     defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '' } },
   allocation: { title: 'Verteilung', desc: 'Nach Position, Branche, Land oder Broker', icon: PieChart, span: 2, Comp: Allocation,
     options: [sel('groupBy', 'Gruppieren nach', [{ v: 'position', l: 'Position' }, { v: 'sector', l: 'Branche' }, { v: 'country', l: 'Land' }, { v: 'broker', l: 'Broker' }]), sel('style', 'Diagramm', [{ v: 'donut', l: 'Donut' }, { v: 'bars', l: 'Balken' }])],
     defaults: { groupBy: 'position', style: 'donut' } },
   movers: { title: 'Gewinner & Verlierer', desc: 'Positionen nach Tages- oder Gesamtperformance', icon: Flame, span: 2, Comp: Movers,
     options: [sel('metric', 'Sortierung', [{ v: 'day', l: 'Heute' }, { v: 'total', l: 'Seit Kauf' }])], defaults: { metric: 'day' } },
-  monthly: { title: 'Monatsübersicht', desc: 'Realisierter Gewinn, Käufe, Verkäufe, Kosten pro Monat', icon: CalendarDays, span: 2, Comp: MonthlyBars,
-    options: [sel('metric', 'Kennzahl', [{ v: 'realized', l: 'Realisierter Gewinn' }, { v: 'bought', l: 'Käufe' }, { v: 'sold', l: 'Verkäufe' }, { v: 'taxes', l: 'Steuern' }, { v: 'fees', l: 'Spesen' }])], defaults: { metric: 'realized' } },
+  monthly: { title: 'Monatsübersicht', desc: 'Rendite, Gewinn, Käufe, Verkäufe, Kosten pro Monat', icon: CalendarDays, span: 2, Comp: MonthlyBars,
+    options: [sel('metric', 'Standard-Kennzahl', [{ v: 'twr', l: 'Rendite in %' }, { v: 'gain', l: 'Monatsgewinn in €' }, { v: 'realized', l: 'Realisierter Gewinn' }, { v: 'bought', l: 'Käufe' }, { v: 'sold', l: 'Verkäufe' }, { v: 'taxes', l: 'Steuern' }, { v: 'fees', l: 'Spesen' }])], defaults: { metric: 'twr' } },
+  monthly_returns: { title: 'Monatsrenditen & Gewinne', desc: 'Rendite (%) und Gewinn (€) für jeden Monat seit Beginn der Aufzeichnung mit Tabelle', icon: CalendarDays, span: 4, Comp: MonthlyReturnsWidget,
+    options: [sel('metric', 'Standard-Kennzahl', [{ v: 'twr', l: 'Rendite in %' }, { v: 'gain', l: 'Gewinn in €' }])], defaults: { metric: 'twr' } },
   positions: { title: 'Positionen', desc: 'Sortierbare Tabelle aller Positionen', icon: Table2, span: 4, Comp: PositionsTable,
-    options: [sel('sort', 'Standard-Sortierung', [{ v: 'total_value', l: 'Wert' }, { v: 'profit_loss_percent', l: 'Rendite' }, { v: 'day_change_percent', l: 'Heute' }, { v: 'name', l: 'Name' }])], defaults: { sort: 'total_value' } },
+    options: [sel('sort', 'Standard-Sortierung', [{ v: 'total_value', l: 'Wert' }, { v: 'profit_loss_percent', l: 'Rendite' }, { v: 'day_change_percent', l: 'Heute' }, { v: 'earnings_date', l: 'Q-Zahlen' }, { v: 'name', l: 'Name' }])], defaults: { sort: 'total_value' } },
   stock_pnl: { title: 'Gewinn je Aktie', desc: 'Realisierter Gewinn/Verlust pro Wertpapier', icon: Trophy, span: 2, Comp: StockPnl, options: [], defaults: {} },
   trade_stats: { title: 'Trading-Statistik', desc: 'Trefferquote, Profit-Faktor, Haltedauer, beste/schlechteste Trades', icon: Gauge, span: 2, Comp: TradeStats, options: [], defaults: {} },
   costs: { title: 'Kosten & Steuern', desc: 'Was Steuern und Spesen bisher gekostet haben', icon: Receipt, span: 2, Comp: Costs, options: [], defaults: {} },
@@ -380,7 +593,7 @@ export const DEFAULT_CONFIG = {
   active: 'overview',
   views: [
     { id: 'overview', name: 'Übersicht', widgets: ['kpis', 'value_chart', 'holdings_check', 'candidates', 'allocation', 'movers', 'positions', 'activity', 'risk'].map(newWidget) },
-    { id: 'trading', name: 'Trading', widgets: ['kpis', 'monthly', 'trade_stats', 'stock_pnl', 'costs', 'activity'].map(newWidget) },
+    { id: 'trading', name: 'Trading', widgets: ['kpis', 'monthly_returns', 'trade_stats', 'stock_pnl', 'costs', 'activity'].map(newWidget) },
     { id: 'signals', name: 'Signale', widgets: ['signals', 'holdings_check', 'candidates', 'model_check'].map(newWidget) },
   ],
 };
