@@ -195,6 +195,16 @@ def calculate_portfolio_summary(positions, broker=None):
     # All-time and dividend metrics
     all_time = calculate_all_time_profit(positions, broker=broker)
     dividends = get_portfolio_dividends(positions)
+    div_by_isin = {d["isin"]: d for d in dividends.get("position_dividends", [])}
+
+    for pos in enriched_positions:
+        d_info = div_by_isin.get(pos.get("isin"), {})
+        pos["next_ex_date"] = d_info.get("next_ex_date")
+        pos["next_pay_date"] = d_info.get("next_pay_date")
+        pos["days_until_ex"] = d_info.get("days_until_ex")
+        pos["days_until_pay"] = d_info.get("days_until_pay")
+        pos["dividend_payout"] = d_info.get("estimated_payout_eur")
+        pos["dividend_yield"] = d_info.get("dividend_yield")
 
     summary = {
         "total_value": round(total_value, 2),
@@ -208,6 +218,7 @@ def calculate_portfolio_summary(positions, broker=None):
         "all_time_profit_percent": all_time["all_time_return_percent"],
         "all_time_return_percent": all_time["all_time_return_percent"],
         "annual_dividends": dividends["annual_dividend_income"],
+        "upcoming_dividends": dividends.get("upcoming_dividends", []),
         "day_change_amount": round(total_day_change_amount, 2),
         "day_change_percent": total_day_change_percent,
         "by_broker": by_broker
@@ -797,6 +808,142 @@ def download_apk():
     if not os.path.exists(apk_path):
         raise HTTPException(status_code=404, detail="APK nicht gefunden")
     return FileResponse(apk_path, media_type="application/vnd.android.package-archive", filename="DepotLive.apk")
+
+
+@app.get("/api/portfolio/benchmark")
+def get_benchmark_endpoint(id: str = "sp500"):
+    """
+    Returns daily close points for benchmark indices/ETFs (sp500, msci_world, dax).
+    """
+    from history import get_benchmark_history
+    return get_benchmark_history(benchmark_id=id)
+
+
+@app.get("/api/tax/summary")
+def get_tax_summary():
+    """
+    Returns German capital gains tax (Abgeltungsteuer) and Sparerpauschbetrag summary for current year.
+    """
+    from datetime import datetime
+    from trade_history import calculate_closed_trades, parse_date
+
+    try:
+        allowance_total = float(get_setting("sparerpauschbetrag", "1000.0") or 1000.0)
+    except ValueError:
+        allowance_total = 1000.0
+
+    current_year = datetime.now().year
+    closed_data = calculate_closed_trades()
+    closed = closed_data.get("closed_trades", [])
+
+    ytd_trades = [c for c in closed if parse_date(c.get("sell_date", "")).year == current_year]
+    realized_gains_ytd = sum(c["realized_profit"] for c in ytd_trades if c.get("realized_profit") and c["realized_profit"] > 0)
+    realized_losses_ytd = sum(c["realized_profit"] for c in ytd_trades if c.get("realized_profit") and c["realized_profit"] < 0)
+    net_realized_ytd = round(realized_gains_ytd + realized_losses_ytd, 2)
+
+    total_taxable_income = max(0.0, net_realized_ytd)
+    allowance_used = min(allowance_total, total_taxable_income)
+    allowance_remaining = round(max(0.0, allowance_total - allowance_used), 2)
+    allowance_percent = round((allowance_used / allowance_total) * 100, 1) if allowance_total > 0 else 0.0
+
+    # 25% KapESt + 5.5% Soli = 26.375%
+    tax_rate = 26.375
+    taxable_above_allowance = max(0.0, total_taxable_income - allowance_total)
+    estimated_tax_paid = round(taxable_above_allowance * (tax_rate / 100), 2)
+    loss_carryforward = round(abs(net_realized_ytd), 2) if net_realized_ytd < 0 else 0.0
+
+    return {
+        "year": current_year,
+        "allowance_total": allowance_total,
+        "allowance_used": allowance_used,
+        "allowance_remaining": allowance_remaining,
+        "allowance_percent": allowance_percent,
+        "realized_gains_ytd": round(realized_gains_ytd, 2),
+        "realized_losses_ytd": round(abs(realized_losses_ytd), 2),
+        "net_realized_ytd": net_realized_ytd,
+        "tax_rate_percent": tax_rate,
+        "estimated_tax_paid": estimated_tax_paid,
+        "loss_carryforward": loss_carryforward,
+        "trades_count_ytd": len(ytd_trades),
+        "closed_trades_ytd": ytd_trades,
+    }
+
+
+class TaxSimulateRequest(BaseModel):
+    isin: str
+    shares: Optional[float] = None
+    price: Optional[float] = None
+
+
+@app.post("/api/tax/simulate")
+def simulate_tax(req: TaxSimulateRequest):
+    """
+    Simulates selling a position and calculates expected capital gains tax and net proceeds.
+    """
+    positions = get_positions()
+    pos = next((p for p in positions if p.get("isin") == req.isin), None)
+    if not pos:
+        raise HTTPException(status_code=404, detail="Position nicht gefunden")
+
+    shares_held = float(pos.get("shares") or 0.0)
+    shares_to_sell = float(req.shares) if req.shares is not None and req.shares > 0 else shares_held
+    shares_to_sell = min(shares_held, shares_to_sell)
+
+    buy_price = float(pos.get("buy_price") or 0.0)
+    current_price = float(req.price) if req.price is not None and req.price > 0 else float(pos.get("current_price") or buy_price)
+
+    proceeds = round(shares_to_sell * current_price, 2)
+    cost = round(shares_to_sell * buy_price, 2)
+    capital_gain = round(proceeds - cost, 2)
+
+    tax_summary = get_tax_summary()
+    rem_allowance = tax_summary["allowance_remaining"]
+
+    if capital_gain > 0:
+        allowance_applied = min(capital_gain, rem_allowance)
+        taxable_gain = round(capital_gain - allowance_applied, 2)
+        estimated_tax = round(taxable_gain * 0.26375, 2)
+        net_proceeds = round(proceeds - estimated_tax, 2)
+        effective_tax_pct = round((estimated_tax / capital_gain) * 100, 2) if capital_gain > 0 else 0.0
+        new_rem_allowance = round(max(0.0, rem_allowance - allowance_applied), 2)
+    else:
+        allowance_applied = 0.0
+        taxable_gain = 0.0
+        estimated_tax = 0.0
+        net_proceeds = proceeds
+        effective_tax_pct = 0.0
+        new_rem_allowance = rem_allowance
+
+    return {
+        "isin": req.isin,
+        "name": pos.get("name"),
+        "shares_to_sell": shares_to_sell,
+        "shares_remaining": round(max(0.0, shares_held - shares_to_sell), 4),
+        "sell_price": current_price,
+        "buy_price": buy_price,
+        "proceeds": proceeds,
+        "cost_basis": cost,
+        "capital_gain": capital_gain,
+        "allowance_remaining_before": rem_allowance,
+        "allowance_applied": allowance_applied,
+        "taxable_gain": taxable_gain,
+        "estimated_tax": estimated_tax,
+        "net_proceeds": net_proceeds,
+        "effective_tax_percent": effective_tax_pct,
+        "allowance_remaining_after": new_rem_allowance,
+    }
+
+
+class TaxSettingsRequest(BaseModel):
+    sparerpauschbetrag: float
+
+
+@app.post("/api/tax/settings")
+def update_tax_settings(req: TaxSettingsRequest):
+    val = max(0.0, req.sparerpauschbetrag)
+    set_setting("sparerpauschbetrag", str(val))
+    return {"sparerpauschbetrag": val}
+
 
 # Serve frontend build in production / single-server mode
 from fastapi.staticfiles import StaticFiles

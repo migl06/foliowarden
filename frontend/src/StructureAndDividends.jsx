@@ -69,6 +69,7 @@ export default function StructureAndDividends({
   const monthlyAverage = dividends.monthly_average ?? (annualDividends / 12);
   const divYieldPortfolio = dividends.yield_portfolio ?? (totalValue > 0 ? (annualDividends / totalValue) * 100 : 0);
   const divYieldCost = dividends.yield_cost ?? (totalCost > 0 ? (annualDividends / totalCost) * 100 : 0);
+  const upcomingDividends = portfolio?.summary?.upcoming_dividends || dividends?.upcoming_dividends || [];
 
   // Sectors data
   const sectors = portfolioAnalysis?.sectors || [];
@@ -579,6 +580,54 @@ export default function StructureAndDividends({
             </div>
           </div>
         </div>
+
+        {/* UPCOMING DIVIDENDS COUNTDOWN */}
+        {upcomingDividends.length > 0 && (
+          <div className="pt-2 pb-2">
+            <div className="flex items-center justify-between text-xs text-slate-400 mb-3 font-semibold">
+              <span className="flex items-center gap-1.5 text-emerald-400">
+                <Sparkles size={14} />
+                <span>Nächste anstehende Ausschüttungen & Countdown</span>
+              </span>
+              <span className="text-slate-500 font-normal">{upcomingDividends.length} Termine</span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {upcomingDividends.map((item, i) => (
+                <div
+                  key={i}
+                  onClick={() => openStockAnalysis && openStockAnalysis(item.symbol)}
+                  className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800/80 hover:border-emerald-500/40 hover:bg-slate-950/80 transition cursor-pointer flex flex-col justify-between space-y-2"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-sm text-white truncate max-w-[170px]">{item.name}</div>
+                      <div className="text-[11px] text-slate-400 font-mono">{item.symbol}</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-sm font-black text-emerald-400">{formatCurrency(item.estimated_payout_eur)}</div>
+                      <div className="text-[10px] text-slate-500">ca. Netto/Ausschüttung</div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1 border-t border-slate-900 text-[11px]">
+                    {item.days_until_ex != null && item.days_until_ex >= 0 ? (
+                      <span className={`px-2 py-0.5 rounded-md font-semibold border ${
+                        item.days_until_ex <= 7
+                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
+                          : 'bg-slate-800 text-slate-300 border-slate-700/60'
+                      }`}>
+                        Ex-Tag: {item.days_until_ex === 0 ? 'Heute!' : item.days_until_ex === 1 ? 'Morgen' : `in ${item.days_until_ex} Tagen`} ({item.next_ex_date})
+                      </span>
+                    ) : item.next_pay_date ? (
+                      <span className="px-2 py-0.5 rounded-md bg-teal-500/10 text-teal-300 border border-teal-500/30 font-semibold">
+                        Zahltag: {item.days_until_pay != null && item.days_until_pay >= 0 ? `in ${item.days_until_pay}d` : item.next_pay_date}
+                      </span>
+                    ) : null}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* 12-MONTH VISUAL BAR CHART */}
         <div className="pt-2">

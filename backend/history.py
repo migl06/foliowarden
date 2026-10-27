@@ -396,3 +396,52 @@ def get_portfolio_stats():
         "months": months,
         "stocks": stocks,
     }
+
+
+BENCHMARKS = {
+    "sp500": {"symbol": "^GSPC", "label": "S&P 500"},
+    "msci_world": {"symbol": "EUNL.DE", "label": "MSCI World (EUR)"},
+    "dax": {"symbol": "^GDAXI", "label": "DAX"},
+}
+_BENCHMARK_CACHE = {}  # benchmark_id -> {"time": ts, "points": [...]}
+BENCHMARK_TTL = 3600  # 1 hour
+
+
+def get_benchmark_history(benchmark_id="sp500", start_date=None):
+    """
+    Fetches daily close points for a benchmark index/ETF:
+    - sp500: ^GSPC (S&P 500)
+    - msci_world: EUNL.DE (iShares Core MSCI World UCITS ETF EUR)
+    - dax: ^GDAXI (DAX)
+    """
+    b_id = (benchmark_id or "sp500").lower().replace("-", "_")
+    bm = BENCHMARKS.get(b_id, BENCHMARKS["sp500"])
+    sym = bm["symbol"]
+    label = bm["label"]
+
+    now = time.time()
+    if b_id in _BENCHMARK_CACHE and (now - _BENCHMARK_CACHE[b_id]["time"]) < BENCHMARK_TTL:
+        return {"id": b_id, "symbol": sym, "label": label, "points": _BENCHMARK_CACHE[b_id]["points"]}
+
+    start_str = "2024-01-01"
+    if start_date:
+        if hasattr(start_date, "strftime"):
+            start_str = start_date.strftime("%Y-%m-%d")
+        elif isinstance(start_date, str):
+            start_str = start_date[:10]
+
+    try:
+        t = yf.Ticker(sym)
+        hist = t.history(start=start_str, auto_adjust=False)
+        points = []
+        for d, c in zip(hist.index, hist["Close"]):
+            points.append({
+                "date": d.strftime("%Y-%m-%d"),
+                "close": round(float(c), 2),
+            })
+        _BENCHMARK_CACHE[b_id] = {"time": now, "points": points}
+        return {"id": b_id, "symbol": sym, "label": label, "points": points}
+    except Exception as e:
+        logger.warning(f"Benchmark fetch failed for {sym}: {e}")
+        return {"id": b_id, "symbol": sym, "label": label, "points": []}
+

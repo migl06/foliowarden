@@ -6,7 +6,7 @@ import {
 import { SignalsWidget, HoldingsCheckWidget, CandidatesWidget, ModelCheckWidget } from './Signals';
 import { LineChart, BarChart, Donut, HBars, Ring } from './charts';
 import { eur, num, signed, signedEur, pct, tone, compactEur, shortDate, monthLabel, monthFullLabel, calcMonthlyPerformance } from './utils';
-import { EarningsBadge } from './Earnings';
+import { EarningsBadge, DividendBadge } from './Earnings';
 
 const RANGES = [
   { v: '1M', l: '1 Monat' }, { v: '3M', l: '3 Monate' }, { v: '6M', l: '6 Monate' },
@@ -86,20 +86,81 @@ const periodStart = (d) => (d.length > 10
   ? new Date(d).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   : new Date(d).toLocaleDateString('de-DE'));
 
+const BENCHMARK_OPTIONS = [
+  ['none', 'Kein Benchmark'],
+  ['msci_world', 'MSCI World'],
+  ['sp500', 'S&P 500'],
+  ['dax', 'DAX'],
+];
+
+function useBenchmarkPoints(benchmarkId) {
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    if (!benchmarkId || benchmarkId === 'none') {
+      setData(null);
+      return;
+    }
+    let alive = true;
+    fetch(`/api/portfolio/benchmark?id=${benchmarkId}`)
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (alive && d) setData(d);
+      })
+      .catch(() => {});
+    return () => { alive = false; };
+  }, [benchmarkId]);
+  return data;
+}
+
 function ValueChart({ ctx, opts, onOpts }) {
   const set = (patch) => onOpts && onOpts({ ...opts, ...patch });
   const intraday = useIntradayHistory(opts.range, ctx.summary?.total_value);
   const isIntraday = INTRADAY_RANGES.includes(opts.range);
+  const benchmarkId = opts.benchmark || 'none';
+  const bmData = useBenchmarkPoints(benchmarkId);
+
   const data = useMemo(() => {
     // intraday ranges use their own fine-grained series; fall back to daily points until it has loaded
     const pts = isIntraday && intraday?.length ? intraday : sliceRange(ctx.history, opts);
     if (!pts.length) return [];
     // when the period starts at the very beginning of the history, the baseline is 0 (not the first day's close)
     const base = pts[0] === ctx.history[0] ? { date: pts[0].date, profit: 0, twr: 0 } : pts[0];
-    // everything is rebased to the start of the selected period, so deposits never inflate the result
-    return pts.map((p) => ({ ...p, gain: p.profit - base.profit, gainPct: ((1 + p.twr / 100) / (1 + base.twr / 100) - 1) * 100,
-      openPct: p.cost > 0 ? ((p.value - p.cost) / p.cost) * 100 : 0 }));
-  }, [ctx.history, opts, intraday, isIntraday]);
+
+    // Map benchmark closes by date if active
+    let bmPoints = null;
+    if (bmData && bmData.points?.length) {
+      const bmByDate = new Map();
+      for (const bp of bmData.points) {
+        bmByDate.set(bp.date, bp.close);
+      }
+      const firstDate = pts[0].date.slice(0, 10);
+      let bmBaseClose = null;
+      for (const bp of bmData.points) {
+        if (bp.date <= firstDate) bmBaseClose = bp.close;
+        else if (bmBaseClose === null) { bmBaseClose = bp.close; break; }
+      }
+      bmPoints = { bmByDate, bmBaseClose };
+    }
+
+    let runningBmClose = bmPoints?.bmBaseClose;
+    return pts.map((p) => {
+      const dStr = p.date.slice(0, 10);
+      if (bmPoints?.bmByDate.has(dStr)) {
+        runningBmClose = bmPoints.bmByDate.get(dStr);
+      }
+      const bmPct = bmPoints?.bmBaseClose && runningBmClose
+        ? ((runningBmClose - bmPoints.bmBaseClose) / bmPoints.bmBaseClose) * 100
+        : null;
+
+      return {
+        ...p,
+        gain: p.profit - base.profit,
+        gainPct: ((1 + p.twr / 100) / (1 + base.twr / 100) - 1) * 100,
+        openPct: p.cost > 0 ? ((p.value - p.cost) / p.cost) * 100 : 0,
+        bmPct: bmPct != null ? Math.round(bmPct * 100) / 100 : null,
+      };
+    });
+  }, [ctx.history, opts, intraday, isIntraday, bmData]);
 
   const first = data[0];
   const last = data[data.length - 1];
@@ -114,15 +175,27 @@ function ValueChart({ ctx, opts, onOpts }) {
   };
   const m = modes[opts.mode === 'growth' ? 'twr' : opts.mode] || modes.gain;
   const isPct = !!m.pct;
-  const series = [m, ...(opts.mode === 'value' && opts.showCost ? [{ key: 'net_invested', label: 'Eingezahlt (netto)', color: '#94a3b8', dashed: true }] : [])];
+  const bmSeries = (bmData && benchmarkId !== 'none' && (opts.mode === 'growth' || opts.mode === 'twr' || opts.mode === 'gain'))
+    ? [{ key: 'bmPct', label: bmData.label || 'Benchmark', color: '#f59e0b', dashed: true, pct: true }]
+    : [];
+  const series = [m, ...bmSeries, ...(opts.mode === 'value' && opts.showCost ? [{ key: 'net_invested', label: 'Eingezahlt (netto)', color: '#94a3b8', dashed: true }] : [])];
+
+  const hasBm = bmData && benchmarkId !== 'none' && last?.bmPct != null;
+  const alpha = hasBm ? last.gainPct - last.bmPct : null;
 
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
   const inp = 'bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100';
   return (
     <div>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-2">
         <div className="flex gap-1 flex-wrap">{MODE_BTNS.map(([v, l]) => <button key={v} className={chip(opts.mode === v)} onClick={() => set({ mode: v })}>{l}</button>)}</div>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{RANGE_BTNS.map(([v, l]) => <button key={v} className={chip(opts.range === v)} onClick={() => set({ range: v })}>{l}</button>)}</div>
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
+        <span className="text-slate-500 text-[11px] font-semibold mr-1">Benchmark:</span>
+        {BENCHMARK_OPTIONS.map(([v, l]) => (
+          <button key={v} className={chip(benchmarkId === v)} onClick={() => set({ benchmark: v })}>{l}</button>
+        ))}
       </div>
       {opts.range === 'CUSTOM' && (
         <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-slate-400">
@@ -132,11 +205,15 @@ function ValueChart({ ctx, opts, onOpts }) {
       )}
       {!last ? <Empty>Für diesen Zeitraum gibt es keine Daten.</Empty> : (
         <>
-          <div className="grid grid-cols-2 sm:grid-cols-3 gap-4 mb-3">
+          <div className={`grid grid-cols-2 ${hasBm ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 mb-3`}>
             <Stat label="Gewinn im Zeitraum" value={<span className={tone(last.gain)}>{signedEur(last.gain)}</span>}
               sub={<span className="text-slate-500">ohne Einzahlungen</span>} />
             <Stat label="Rendite im Zeitraum" value={<span className={tone(last.gainPct)}>{pct(last.gainPct)}</span>}
-              sub={<span className="text-slate-500">{perYear != null ? <>im Schnitt <span className={tone(perYear)}>{pct(perYear, 1)}</span> pro Jahr</> : <>seit {periodStart(first.date)} · insgesamt, nicht pro Jahr</>}</span>} />
+              sub={<span className="text-slate-500">{perYear != null ? <>im Schnitt <span className={tone(perYear)}>{pct(perYear, 1)}</span> pro Jahr</> : <>seit {periodStart(first.date)} · insgesamt</>}</span>} />
+            {hasBm && (
+              <Stat label={`Alpha vs. ${bmData.label}`} value={<span className={tone(alpha)}>{signed(alpha, 1)} %</span>}
+                sub={<span className="text-slate-400">Index: {signed(last.bmPct, 1)} %</span>} />
+            )}
             <Stat label="Depotwert jetzt" value={eur(last.value)} sub={<span className="text-slate-500">am Anfang {eur(first.value)}</span>} />
           </div>
           <LineChart data={data} series={series} zeroLine={opts.mode !== 'value'}
@@ -406,9 +483,19 @@ function PositionsTable({ ctx, opts }) {
           {rows.map((p) => (
             <tr key={p.id} className="hover:bg-slate-800/40 cursor-pointer" onClick={() => ctx.openStock(p)}>
               <td className="py-2.5 px-2">
-                <div className="font-medium flex items-center gap-1.5">
+                <div className="font-medium flex flex-wrap items-center gap-1.5">
                   <span>{p.name}</span>
                   {p.earnings_date && <EarningsBadge dateStr={p.earnings_date} compact />}
+                  {(p.next_ex_date || p.next_pay_date) && (
+                    <DividendBadge
+                      exDate={p.next_ex_date}
+                      payDate={p.next_pay_date}
+                      daysEx={p.days_until_ex}
+                      daysPay={p.days_until_pay}
+                      payout={p.dividend_payout}
+                      compact
+                    />
+                  )}
                 </div>
                 <div className="text-xs text-slate-500">{p.broker}</div>
               </td>
