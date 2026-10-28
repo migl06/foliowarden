@@ -19,11 +19,9 @@ echo "=========================================================="
 echo "  🚀 DepotLive Portfolio Tracker (Beispielbank & musterbroker)    "
 echo "=========================================================="
 echo "  💻 Lokal (Linux):   http://localhost:${PORT}"
-echo "  📱 Smartphone WLAN: http://198.51.100.10:${PORT}"
-echo "  🌐 Tailscale:       http://203.0.113.100:${PORT}"
 echo "=========================================================="
 echo "Drücke STRG+C zum Beenden."
 echo ""
 
 cd backend
-python3 -m uvicorn main:app --host 0.0.0.0 --port "$PORT" --reload
+python3 -m uvicorn main:app --host 127.0.0.1 --port "$PORT" --reload

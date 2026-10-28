@@ -4,6 +4,7 @@ import socket
 from typing import Any, Optional
 from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from pydantic import BaseModel
 
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
@@ -40,13 +41,17 @@ PORT = int(os.environ.get("DEPOTLIVE_PORT", "8642"))
 
 app = FastAPI(title="DepotLive API", description="Live Portfolio Tracker für Beispielbank und musterbroker")
 
+# The main server only listens on localhost. Only the desktop UI (and the Vite dev server) may call it,
+# so other websites open in the browser cannot read the depot via fetch() or DNS rebinding.
+_LOCAL_ORIGINS = [f"http://{h}:{p}" for h in ("localhost", "127.0.0.1") for p in (PORT, 5173)]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_LOCAL_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
 @app.on_event("startup")
 async def startup_event():
@@ -527,22 +532,39 @@ _PAIRING_SESSION = {
     "expires_at": 0.0,
     "sync_completed_at": 0.0,
     "client_ip": None,
+    "failed_attempts": 0,
 }
+MAX_PAIR_ATTEMPTS = 10   # wrong PINs before the session is invalidated (6 digits are otherwise brute-forceable)
+
+_VIRTUAL_IFACES = ("lo", "proton", "pvpn", "ipv6leak", "tun", "wg", "tailscale", "docker", "br-", "veth", "virbr")
 
 def get_primary_lan_ip():
-    s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    """IPv4 address of the Wi-Fi/Ethernet interface the phone can reach – never a VPN tunnel address."""
+    import subprocess
     try:
-        s.connect(('8.8.8.8', 80))
-        return s.getsockname()[0]
+        out = subprocess.check_output(["ip", "-4", "-o", "addr", "show", "scope", "global"], text=True)
     except Exception:
-        return '127.0.0.1'
-    finally:
-        s.close()
+        return None
+    try:
+        route = subprocess.check_output(["ip", "-4", "route", "show", "default"], text=True).split()
+        default_dev = route[route.index("dev") + 1]
+    except Exception:
+        default_dev = None
+    candidates = []
+    for line in out.splitlines():
+        parts = line.split()
+        dev, ip = parts[1], parts[3].split("/")[0]
+        if not dev.startswith(_VIRTUAL_IFACES):
+            candidates.append((dev != default_dev, ip))
+    return min(candidates)[1] if candidates else None
 
 @app.post("/api/sync/pair/create")
-def sync_pair_create():
-    import random, secrets, time, json
-    pin = f"{random.randint(100000, 999999)}"
+async def sync_pair_create():
+    import secrets, time, json
+    lan_ip = get_primary_lan_ip()
+    if not lan_ip:
+        raise HTTPException(status_code=503, detail="Kein WLAN/LAN gefunden – PC und Handy müssen im selben Netz sein.")
+    pin = f"{secrets.randbelow(900000) + 100000}"
     token = secrets.token_hex(16)
     now = time.time()
     _PAIRING_SESSION.update({
@@ -552,8 +574,13 @@ def sync_pair_create():
         "expires_at": now + 600,  # 10 minutes
         "sync_completed_at": 0.0,
         "client_ip": None,
+        "failed_attempts": 0,
     })
-    lan_ip = get_primary_lan_ip()
+    try:
+        await _start_lan_listener(lan_ip)
+    except OSError as e:
+        _PAIRING_SESSION.update({"pin": None, "token": None, "expires_at": 0.0})
+        raise HTTPException(status_code=503, detail=f"Sync-Port {lan_ip}:{PORT} konnte nicht geöffnet werden: {e}")
     base_url = f"http://{lan_ip}:{PORT}"
     qr_data = json.dumps({
         "app": "DepotLive",
@@ -578,7 +605,7 @@ def sync_pair_status():
     now = time.time()
     active = _PAIRING_SESSION["expires_at"] > now
     completed = _PAIRING_SESSION["sync_completed_at"] > 0
-    lan_ip = get_primary_lan_ip()
+    lan_ip = get_primary_lan_ip() or "127.0.0.1"
     base_url = f"http://{lan_ip}:{PORT}"
     return {
         "active": active,
@@ -591,13 +618,14 @@ def sync_pair_status():
     }
 
 @app.post("/api/sync/pair/cancel")
-def sync_pair_cancel():
+async def sync_pair_cancel():
     _PAIRING_SESSION.update({
         "pin": None,
         "token": None,
         "expires_at": 0.0,
         "sync_completed_at": 0.0,
     })
+    await _stop_lan_listener()
     return {"success": True}
 
 def _check_pairing(request: Request, pin: Optional[str], token: Optional[str]):
@@ -614,6 +642,9 @@ def _check_pairing(request: Request, pin: Optional[str], token: Optional[str]):
         elif clean_token and clean_token == _PAIRING_SESSION.get("token"):
             valid_pair = True
     if not is_local and not valid_pair:
+        _PAIRING_SESSION["failed_attempts"] += 1
+        if _PAIRING_SESSION["failed_attempts"] >= MAX_PAIR_ATTEMPTS:
+            _PAIRING_SESSION.update({"pin": None, "token": None, "expires_at": 0.0})
         raise HTTPException(
             status_code=401,
             detail="Zugriff verweigert: Bitte auf dem PC 'Mit Smartphone synchronisieren' starten und den 6-stelligen PIN eingeben."
@@ -949,6 +980,65 @@ def update_tax_settings(req: TaxSettingsRequest):
     val = max(0.0, req.sparerpauschbetrag)
     set_setting("sparerpauschbetrag", str(val))
     return {"sparerpauschbetrag": val}
+
+
+# ---------------------------------------------------------------- temporary LAN listener for the phone sync
+# The main server is bound to localhost only. While a pairing session is active, a second listener on the
+# Wi-Fi address serves just the endpoints the phone app needs (PIN-protected), and closes again as soon as
+# the sync is done or the session expires/is cancelled. Outside of a pairing session nothing listens on the LAN.
+import contextlib
+import uvicorn
+
+SYNC_DONE_GRACE_S = 60   # keep the listener open briefly after export so the phone can send /api/sync/merge
+
+sync_app = FastAPI(title="DepotLive Sync", docs_url=None, redoc_url=None, openapi_url=None)
+sync_app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
+sync_app.add_api_route("/api/backup/export", backup_export, methods=["GET"])
+sync_app.add_api_route("/api/sync/merge", sync_merge, methods=["POST"])
+sync_app.add_api_route("/DepotLive.apk", download_apk, methods=["GET"])
+
+_LAN_LISTENER: dict = {"server": None, "task": None}
+
+
+class _EmbeddedServer(uvicorn.Server):
+    """Runs inside the main server's event loop; the main server keeps the process signal handlers."""
+    @contextlib.contextmanager
+    def capture_signals(self):
+        yield
+
+
+async def _start_lan_listener(host: str):
+    await _stop_lan_listener()
+    # Bind ourselves so a busy port raises OSError here instead of uvicorn calling sys.exit() inside a task.
+    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+    try:
+        sock.bind((host, PORT))
+    except OSError:
+        sock.close()
+        raise
+    server = _EmbeddedServer(uvicorn.Config(sync_app, lifespan="off", log_level="warning", access_log=False))
+    _LAN_LISTENER.update(server=server, task=asyncio.create_task(server.serve(sockets=[sock])))
+    asyncio.create_task(_lan_listener_watcher(server))
+
+
+async def _stop_lan_listener():
+    server, task = _LAN_LISTENER["server"], _LAN_LISTENER["task"]
+    _LAN_LISTENER.update(server=None, task=None)
+    if server:
+        server.should_exit = True
+        with contextlib.suppress(Exception):
+            await asyncio.wait_for(task, 5)
+
+
+async def _lan_listener_watcher(server):
+    import time
+    while _LAN_LISTENER["server"] is server:
+        await asyncio.sleep(2)
+        now = time.time()
+        done_at = _PAIRING_SESSION["sync_completed_at"]
+        if _PAIRING_SESSION["expires_at"] <= now or (done_at and now - done_at > SYNC_DONE_GRACE_S):
+            await _stop_lan_listener()
 
 
 # Serve frontend build in production / single-server mode

@@ -9,7 +9,7 @@ export default defineConfig({
     tailwindcss(),
   ],
   server: {
-    host: '0.0.0.0', // Allow access from Android & iOS on the local Wi-Fi / network
+    host: 'localhost', // dev only; the phone app syncs via the temporary LAN listener of the backend
     port: 5173,
     proxy: {
       '/api': {
