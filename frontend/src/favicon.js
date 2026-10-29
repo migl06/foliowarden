@@ -1,6 +1,6 @@
 /**
  * Dynamically updates the browser favicon based on today's depot change.
- * Displays a clear upward/downward trend and glowing status badge.
+ * The status dot shows whether the depot is up, down or flat today.
  */
 export function updateFavicon(dayChange) {
   if (typeof document === 'undefined') return;
@@ -8,20 +8,13 @@ export function updateFavicon(dayChange) {
   const isPos = dayChange != null && dayChange > 0;
   const isNeg = dayChange != null && dayChange < 0;
 
-  const color = isPos ? '#10b981' : isNeg ? '#f43f5e' : '#38bdf8';
-  const badge = isPos ? '#10b981' : isNeg ? '#f43f5e' : '#64748b';
-  const path = isPos
-    ? 'M96 384 L200 310 L280 340 L416 160'
-    : isNeg
-    ? 'M96 160 L200 230 L280 200 L416 384'
-    : 'M96 270 L200 260 L280 270 L416 260';
-  const lastY = isPos ? 160 : isNeg ? 384 : 260;
+  const badge = isPos ? '#34d399' : isNeg ? '#fb7185' : '#64748b';
 
   const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="128" fill="#0f172a"/>
-  <path d="${path}" fill="none" stroke="${color}" stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
-  <circle cx="416" cy="${lastY}" r="28" fill="${color}"/>
-  <circle cx="410" cy="100" r="70" fill="${badge}" stroke="#0f172a" stroke-width="22"/>
+  <defs><linearGradient id="g" gradientUnits="userSpaceOnUse" x1="110" y1="400" x2="410" y2="110"><stop offset="0" stop-color="#38bdf8"/><stop offset="1" stop-color="#34d399"/></linearGradient><linearGradient id="b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#132036"/><stop offset="1" stop-color="#0a1120"/></linearGradient></defs>
+  <rect width="512" height="512" rx="120" fill="url(#b)"/>
+  <path d="M104 392 L200 296" stroke="#38bdf8" stroke-width="40" stroke-linecap="round"/><path d="M232 324 L270 348" stroke="#3fc6d4" stroke-width="40" stroke-linecap="round"/><path d="M304 316 L408 128" stroke="url(#g)" stroke-width="40" stroke-linecap="round"/>
+  <circle cx="92" cy="92" r="30" fill="${badge}"/>
 </svg>`;
 
   let link = document.querySelector("link[rel~='icon']");
