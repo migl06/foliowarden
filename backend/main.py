@@ -399,6 +399,14 @@ def trigger_musterbroker_sync(background_tasks: BackgroundTasks, body: Optional[
     background_tasks.add_task(run_musterbroker_autosync, phone, pin, postbox_from)
     return {"success": True, "message": "musterbroker Synchronisation gestartet. Warte auf SMS-TAN..."}
 
+@app.post("/api/sync/musterbroker/trigger-manual")
+def trigger_musterbroker_manual(background_tasks: BackgroundTasks, body: Optional[BrokerTriggerRequest] = None):
+    """Opens a visible browser window on this PC; the user logs in personally, then the sync continues."""
+    postbox_from = (body.postbox_from if body and body.postbox_from else None) or get_setting("mb_postbox_from", "01.01.2020")
+    set_setting("mb_postbox_from", postbox_from)
+    background_tasks.add_task(run_musterbroker_autosync, None, None, postbox_from, True)
+    return {"success": True, "message": "Browserfenster wird geöffnet. Bitte dort anmelden."}
+
 @app.post("/api/sync/musterbroker/submit-2fa")
 def submit_tp_code(body: CodeSubmit):
     success = submit_musterbroker_2fa(body.code)
@@ -506,7 +514,7 @@ def alerts_settings_set(values: dict[str, Any]):
 @app.post("/api/alerts/test")
 def alerts_test():
     from notifier import send_ntfy
-    ok = send_ntfy("DepotLive Test", "Benachrichtigungen funktionieren ✅")
+    ok = send_ntfy("DepotLive Test", "Benachrichtigungen funktionieren ")
     return {"success": ok, "message": "Test-Push gesendet" if ok else "Kein ntfy-Thema eingestellt oder Versand fehlgeschlagen"}
 
 
