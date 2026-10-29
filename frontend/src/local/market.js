@@ -3,12 +3,14 @@ import * as Y from './yahoo';
 import { raw } from './yahoo';
 import { features, barrierModel, touchProbability, SWING_HORIZON_DAYS, round } from './quant';
 import { getStats } from './stats';
-import { getPositions, updatePositionPrices, kvGet, kvUpdate } from './db';
+import { getPositions, getTransactions, updatePositionPrices, kvGet, kvUpdate } from './db';
 import { httpGet } from './net';
 import S from './staticData.json';
 
 const r2 = (v) => round(v, 2);
 const isIsin = (q) => /^[A-Z]{2}[A-Z0-9]{9}\d$/.test((q || '').toUpperCase());
+// a previous close that is off by more than a factor of 2 is bad data (stale or from another listing), not a real day move
+const plausiblePrev = (price, prev) => prev > 0 && price / prev > 0.5 && price / prev < 2;
 
 /* ---------------------------------------------------------------- symbols & quotes */
 
@@ -16,7 +18,7 @@ export async function resolveSymbol(query) {
   const q = String(query || '').trim();
   if (!q) return '';
   const map = await kvGet('symmap', {});
-  if (map[q.toUpperCase()]) return map[q.toUpperCase()];
+  if (map[q.toUpperCase()] && !map[q.toUpperCase()].startsWith('^')) return map[q.toUpperCase()];
   let sym = null;
   try {
     if (isIsin(q)) {
@@ -30,7 +32,7 @@ export async function resolveSymbol(query) {
     if (!sym) {
       const quotes = await Y.search(q, 6);
       sym = (quotes.find((x) => ['EQUITY', 'ETF'].includes(x.quoteType) && /\.(DE|F)$/.test(x.symbol))
-        || quotes.find((x) => ['EQUITY', 'ETF', 'MUTUALFUND', 'INDEX'].includes(x.quoteType)) || quotes[0])?.symbol || null;
+        || quotes.find((x) => ['EQUITY', 'ETF', 'MUTUALFUND'].includes(x.quoteType)) || quotes.find((x) => x.quoteType === 'INDEX' && q.startsWith('^')) || quotes.find((x) => !x.symbol.startsWith('^')))?.symbol || null;
     }
   } catch { /* offline */ }
   if (sym) await kvUpdate('symmap', {}, (m) => ({ ...m, [q.toUpperCase()]: sym }));
@@ -40,8 +42,9 @@ export async function resolveSymbol(query) {
 /** Symbol to use for a depot position (ETFs are stored with their ISIN). */
 export async function positionSymbol(p) {
   const s = (p.symbol || '').trim();
-  if (s && !isIsin(s)) return s;
-  return resolveSymbol(p.isin || s);
+  if (s && !isIsin(s) && !s.startsWith('^')) return s;
+  // placeholder ISINs ("MB_…") from the broker portal cannot be searched, so resolve by name instead
+  return resolveSymbol(p.isin && !p.isin.startsWith('MB_') ? p.isin : p.name || s);
 }
 
 export async function liveQuote(symbolOrIsin) {
@@ -49,7 +52,7 @@ export async function liveQuote(symbolOrIsin) {
   const q = await Y.quote(symbol);
   if (q.price == null) return null;
   const rate = await Y.eurRate(q.currency);
-  const prev = q.previousClose;
+  const prev = plausiblePrev(q.price, q.previousClose) ? q.previousClose : 0;
   return {
     symbol: q.symbol, price: r2(q.price * rate), currency: 'EUR',
     day_change_percent: prev ? r2(((q.price - prev) / prev) * 100) : 0,
@@ -61,7 +64,8 @@ export async function liveQuote(symbolOrIsin) {
 // Tradegate mixes floats and German number strings ("1.234,50")
 const tgNum = (v) => {
   if (v == null || v === '') return null;
-  const n = typeof v === 'number' ? v : Number(String(v).replace(/\./g, '').replace(',', '.'));
+  const str = String(v);
+  const n = typeof v === 'number' ? v : Number(str.includes(',') ? str.replace(/\./g, '').replace(',', '.') : str);
   return Number.isFinite(n) ? n : null;
 };
 
@@ -72,21 +76,32 @@ export async function tradegateQuote(isin) {
     const r = await httpGet(`https://www.tradegatebsx.com/refresh.php?isin=${isin}`, { timeoutMs: 8000 });
     if (r.status !== 200 || !r.body?.trim()) return null;
     const j = JSON.parse(r.body);
-    const bid = tgNum(j.bid), ask = tgNum(j.ask), prev = tgNum(j.close);
+    const bid = tgNum(j.bid), ask = tgNum(j.ask);
     const last = tgNum(j.last) || (bid && ask ? round((bid + ask) / 2, 4) : null);
     if (!last) return null;
+    const prev = plausiblePrev(last, tgNum(j.close)) ? tgNum(j.close) : 0;
     return { symbol: isin, price: r2(last), currency: 'EUR',
       day_change_percent: prev ? r2(((last - prev) / prev) * 100) : 0, day_change_amount: prev ? r2(last - prev) : 0,
       raw_price: r2(last), raw_currency: 'EUR', time: Date.now(), source: 'tradegate' };
   } catch { return null; }
 }
 
+// The broker portal sometimes lists a position without ISIN ("MB_…"); the booked transactions carry the real one.
+const normName = (n) => (n || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+function isinFromTransactions(p, txs) {
+  if (!p.isin?.startsWith('MB_')) return p.isin;
+  const n = normName(p.name);
+  const t = n && txs.find((x) => isIsin(x.isin) && (normName(x.name).includes(n) || n.includes(normName(x.name))));
+  return t ? t.isin : p.isin;
+}
+
 export async function updateAllQuotes() {
   const positions = await getPositions();
+  const txs = await getTransactions(null, 5000);
   const out = [];
   await Promise.all(positions.map(async (p) => {
     try {
-      const q = (await tradegateQuote(p.isin)) || (await liveQuote(await positionSymbol(p)));
+      const q = (await tradegateQuote(isinFromTransactions(p, txs))) || (await liveQuote(await positionSymbol(p)));
       if (!q) return;
       await updatePositionPrices(p.isin, q.price, q.day_change_percent, q.day_change_amount);
       out.push({ isin: p.isin, symbol: q.symbol, price: q.price, change: q.day_change_percent });
@@ -272,7 +287,7 @@ export function swingSetup(rows, px, eurRate, { marketCapEur = null, pe = null, 
     short_setup: {
       title: 'Short-Setup (Korrektur & Put)',
       verdict: shortEdge && status === 'RESISTANCE_ZONE' ? 'ATTRACTIVE' : !shortEdge ? 'AVOID' : 'NEUTRAL',
-      verdict_label: shortEdge ? '🟡 Modell sieht leicht positiven Erwartungswert' : '🔴 Negativer Erwartungswert (Aktien steigen langfristig, Short kostet)',
+      verdict_label: shortEdge ? 'Modell sieht leicht positiven Erwartungswert' : 'Negativer Erwartungswert (Aktien steigen langfristig, Short kostet)',
       action: `Modell: ${shortModel.p_target} % Ziel zuerst, ${shortModel.p_stop} % Stop zuerst. Erwarteter Ertrag ${n2(shortModel.expected_return_pct)} % nach Kosten (ohne Optionsschein-Aufgeld/Finanzierung).`,
       win_probability_percent: Math.round(shortModel.p_target), crv: r2((px - st1) / Math.max(shortStop - px, 0.01)),
       entry_range_min: r2(resistance * 0.985), entry_range_max: r2(resistance * 1.015), stop_loss: shortStop, stop_loss_percent: shortStopPct,
@@ -460,7 +475,7 @@ export async function portfolioAnalysis() {
     const sector = (a?.sector && a.sector !== 'ETF / Sonstige' ? a.sector : known?.sector) || a?.sector || 'Sonstige';
     (sectors[sector] ??= { value: 0, stocks: [] }).value += pv;
     sectors[sector].stocks.push({ name: p.name, symbol: sym, value: pv });
-    const ce = S.COUNTRY_LOOKUP[a?.country || ''] || S.COUNTRY_LOOKUP[(p.isin || '').slice(0, 2).toUpperCase()] || ['Sonstige', '🌐', 'Global / Sonstige'];
+    const ce = S.COUNTRY_LOOKUP[a?.country || ''] || S.COUNTRY_LOOKUP[(p.isin || '').slice(0, 2).toUpperCase()] || ['Sonstige', '', 'Global / Sonstige'];
     const [cn, flag, region] = ce;
     (countries[cn] ??= { name: cn, flag, region, value: 0, stocks: [] }).value += pv;
     countries[cn].stocks.push({ name: p.name, value: pv });

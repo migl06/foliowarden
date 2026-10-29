@@ -69,9 +69,16 @@ async function nextId(name) {
 
 /* ---------------------------------------------------------------- positions */
 
+// A day change that implies a previous close off by more than a factor of 2 comes from bad quote data
+// (e.g. a stale listing), never from a real market move: show it as unchanged instead of a huge loss.
+const sane = (p) => {
+  const cp = Number(p.current_price) || 0, amt = Number(p.day_change_amount) || 0, prev = cp - amt;
+  return !amt || (prev > 0 && cp / prev > 0.5 && cp / prev < 2) ? p : { ...p, day_change_amount: 0, day_change_percent: 0 };
+};
+
 export async function getPositions(broker = null) {
   const all = await kvGet('positions', []);
-  return all.filter((p) => !broker || p.broker === broker).sort((a, b) => a.name.localeCompare(b.name));
+  return all.filter((p) => !broker || p.broker === broker).map(sane).sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export async function savePosition(pos) {
