@@ -825,7 +825,10 @@ export const WIDGETS = {
 let _id = 0;
 export const newWidget = (type) => ({ id: `${type}-${Date.now().toString(36)}${_id++}`, type, span: WIDGETS[type].span, opts: { ...WIDGETS[type].defaults } });
 
+// bump `version` to roll a new default layout out to devices that stored an older one
+export const CONFIG_VERSION = 2;
 export const DEFAULT_CONFIG = {
+  version: CONFIG_VERSION,
   active: 'overview',
   views: [
     { id: 'overview', name: 'Überblick', widgets: ['kpis', 'value_chart', 'allocation', 'movers', 'risk'].map(newWidget) },

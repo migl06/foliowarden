@@ -130,7 +130,7 @@ export default function Dashboard({ ctx, config, onChange }) {
   const deleteView = (view) => {
     if (config.views.length < 2 || !window.confirm(`Abschnitt „${view.name}“ löschen?`)) return;
     const views = config.views.filter((v) => v.id !== view.id);
-    onChange({ active: views[0].id, views });
+    onChange({ ...config, active: views[0].id, views });
   };
   const reset = () => {
     if (window.confirm('Alle Abschnitte auf den Standard zurücksetzen?')) { onChange(DEFAULT_CONFIG); setEditing(false); }

@@ -6,7 +6,7 @@ import Dashboard from './Dashboard';
 import { useAutoReveal } from './anim';
 import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, SyncView, StockDetailView } from './Views';
-import { DEFAULT_CONFIG, WIDGETS } from './widgets';
+import { DEFAULT_CONFIG, CONFIG_VERSION, WIDGETS } from './widgets';
 import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts } from './Signals';
 import WatchlistView from './Watchlists';
@@ -27,12 +27,12 @@ const TABS = [
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(url))));
 
 const sanitizeConfig = (cfg) => {
-  if (!cfg?.views?.length) return DEFAULT_CONFIG;
+  if (!cfg?.views?.length || cfg.version !== CONFIG_VERSION) return DEFAULT_CONFIG;
   const views = cfg.views
     .map((v) => ({ ...v, widgets: (v.widgets || []).filter((w) => WIDGETS[w.type]).map((w) => ({ ...w, opts: { ...WIDGETS[w.type].defaults, ...w.opts, ...(w.type === 'value_chart' ? { mode: { profit: 'gain', percent: 'twr' }[w.opts?.mode] || w.opts?.mode || 'value' } : {}) } })) }))
     .filter((v) => v.id);
   if (!views.length) return DEFAULT_CONFIG;
-  return { active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
+  return { version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
 };
 
 export default function App() {
