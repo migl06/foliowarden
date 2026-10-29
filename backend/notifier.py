@@ -12,7 +12,7 @@ from database import get_setting
 
 logger = logging.getLogger(__name__)
 
-ACTION_EMOJI = {"BUY": "🟢", "SELL": "🔴", "REDUCE": "🟠", "SWAP": "🔁", "INFO": "ℹ️"}
+ACTION_LABEL = {"BUY": "Kaufen", "SELL": "Verkaufen", "REDUCE": "Reduzieren", "SWAP": "Tauschen", "INFO": "Info"}
 NTFY_PRIORITY = {"info": 3, "medium": 4, "high": 5}
 
 
@@ -52,7 +52,7 @@ def notify_alerts(alerts):
     ordered = sorted(alerts, key=lambda a: {"high": 0, "medium": 1, "info": 2}[a["severity"]])
     ok = False
     for a in ordered[:5]:
-        ok |= send_ntfy(f"{ACTION_EMOJI.get(a['action'], '')} {a['title']}", a["message"], NTFY_PRIORITY[a["severity"]])
+        ok |= send_ntfy(f"{ACTION_LABEL.get(a['action'], 'Info')}: {a['title']}", a["message"], NTFY_PRIORITY[a["severity"]])
     if len(ordered) > 5:
         ok |= send_ntfy(f"DepotLive: {len(ordered) - 5} weitere Hinweise", "Details in der App unter Dashboard → Signale.")
     if ok:

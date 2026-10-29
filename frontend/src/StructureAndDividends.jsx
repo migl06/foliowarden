@@ -1,4 +1,5 @@
 import React, { useState, useMemo } from 'react';
+import { GrowFill, useGrow, EASE } from './anim';
 import {
   PieChart, Globe, ShieldCheck, AlertTriangle, Calendar, Wallet,
   ArrowUpRight, ArrowDownRight, ChevronRight, Info, Sparkles, RefreshCw
@@ -31,6 +32,7 @@ export default function StructureAndDividends({
   loading = false,
   openStockAnalysis
 }) {
+  const [donutOn, donutRef] = useGrow();
   const [selectedSectorIndex, setSelectedSectorIndex] = useState(null);
   const [selectedMonth, setSelectedMonth] = useState(null);
   const [dividendSort, setDividendSort] = useState('payout'); // 'payout', 'yield', 'name'
@@ -373,7 +375,7 @@ export default function StructureAndDividends({
             <div className="flex flex-col sm:flex-row items-center gap-8 my-2">
               {/* SVG Donut */}
               <div className="relative w-48 h-48 shrink-0 flex items-center justify-center">
-                <svg className="w-full h-full -rotate-90" viewBox="0 0 200 200">
+                <svg ref={donutRef} className="w-full h-full -rotate-90" viewBox="0 0 200 200">
                   {donutSlices.length === 0 ? (
                     <circle
                       cx="100"
@@ -393,7 +395,8 @@ export default function StructureAndDividends({
                         fill="none"
                         stroke={slice.color}
                         strokeWidth={selectedSectorIndex === idx ? 28 : 22}
-                        strokeDasharray={slice.strokeDasharray}
+                        strokeDasharray={donutOn ? slice.strokeDasharray : `0 ${2 * Math.PI * 80}`}
+                        style={{ transition: `stroke-dasharray 1.1s ${EASE} ${idx * 90}ms, stroke-width .3s, opacity .3s` }}
                         strokeDashoffset={slice.strokeDashoffset}
                         strokeLinecap="butt"
                         className="transition-all duration-300 cursor-pointer hover:opacity-90"
@@ -523,7 +526,7 @@ export default function StructureAndDividends({
                 <div key={idx} className="p-3 bg-slate-950/40 border border-slate-800/60 rounded-2xl">
                   <div className="flex items-center justify-between text-xs mb-1.5">
                     <div className="flex items-center gap-2">
-                      <span className="text-base">{c.flag || '🌐'}</span>
+                      <span className="text-base">{c.flag || ''}</span>
                       <span className="font-bold text-slate-200">{c.name}</span>
                       <span className="text-[10px] text-slate-500 font-medium">({c.region})</span>
                     </div>
@@ -534,10 +537,7 @@ export default function StructureAndDividends({
                   </div>
 
                   <div className="w-full bg-slate-950 h-2 rounded-full overflow-hidden">
-                    <div
-                      className="bg-sky-500 h-full rounded-full transition-all duration-500"
-                      style={{ width: `${c.percent}%` }}
-                    />
+                    <GrowFill pct={c.percent} className="bg-sky-500 h-full rounded-full" />
                   </div>
                 </div>
               ))}
@@ -658,9 +658,9 @@ export default function StructureAndDividends({
 
                   {/* Vertical bar container */}
                   <div className="w-full h-24 flex items-end justify-center py-1">
-                    <div
-                      style={{ height: `${heightPercent}%` }}
-                      className={`w-4 sm:w-5 rounded-t-lg transition-all duration-500 ${
+                    <GrowFill
+                      axis="y" pct={heightPercent} delay={idx * 40}
+                      className={`w-4 sm:w-5 rounded-t-lg ${
                         hasPayout
                           ? isSelected
                             ? 'bg-emerald-400 shadow-md shadow-emerald-400/50'

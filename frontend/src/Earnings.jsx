@@ -16,7 +16,6 @@ export function EarningsBadge({ dateStr, compact = false, showLabel = true }) {
         compact ? 'text-[10px] px-1.5 py-0.2 leading-tight' : 'text-[11px] px-2 py-0.5'
       }`}
     >
-      <span className="text-[10px]">📅</span>
       {showLabel && <span className="opacity-75">Q-Zahlen:</span>}
       <span className="font-semibold">{info.label}</span>
       {info.sub && <span className="opacity-70 text-[9px] font-normal">({info.sub})</span>}
@@ -72,7 +71,6 @@ export function DividendBadge({ exDate, payDate, daysEx, daysPay, payout, compac
         compact ? 'text-[10px] px-1.5 py-0.2 leading-tight' : 'text-[11px] px-2 py-0.5'
       }`}
     >
-      <span className="text-[10px]">💰</span>
       <span className="font-semibold">{label}{payoutStr}</span>
     </span>
   );

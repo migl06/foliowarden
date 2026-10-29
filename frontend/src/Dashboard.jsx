@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { AlertsPanel } from './Signals';
 import { WIDGETS, DEFAULT_CONFIG, newWidget } from './widgets';
+import { Reveal } from './anim';
 
 const SPAN_CLASS = {
   1: '',
@@ -46,10 +47,9 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
   const def = WIDGETS[w.type];
   const [showOpts, setShowOpts] = useState(false);
   if (!def) return null;
-  const Icon = def.icon;
   const Comp = def.Comp;
   return (
-    <section
+    <Reveal as="section" delay={(index % 2) * 90}
       draggable={editing}
       onDragStart={() => drag.set(index)}
       onDragOver={(e) => editing && e.preventDefault()}
@@ -58,8 +58,7 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
     >
       <header className="flex items-center gap-2 mb-4">
         {editing && <GripVertical size={16} className="text-slate-600 cursor-grab" />}
-        <Icon size={16} className="text-sky-400" />
-        <h3 className="text-sm font-semibold text-slate-200">{def.title}</h3>
+        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{def.title}</h3>
         {editing && (
           <div className="ml-auto flex items-center gap-1">
             <button title="Nach vorn" disabled={index === 0} onClick={() => onMove(index, index - 1)} className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><ChevronLeft size={15} /></button>
@@ -84,61 +83,74 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
         </div>
       )}
       <Comp ctx={ctx} opts={w.opts} onOpts={(opts) => onUpdate({ ...w, opts })} />
-    </section>
+    </Reveal>
   );
 }
 
+const SECTION_HINT = { overview: 'Wert, Verlauf, Verteilung', trading: 'Statistik, Monate, Kosten', signals: 'Depot-Check, Kandidaten, Modell' };
+
+// Widgets already shown earlier on the page (same type and settings) are skipped; the signal list is
+// already covered by the panel at the top.
+const visibleWidgets = (views) => {
+  const seen = new Set();
+  return Object.fromEntries(views.map((v) => [v.id, v.widgets.filter((w) => {
+    if (w.type === 'signals' && (w.opts?.filter || 'all') === 'all') return false;
+    const key = `${w.type}:${JSON.stringify(w.opts)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  })]));
+};
+
 export default function Dashboard({ ctx, config, onChange }) {
   const [editing, setEditing] = useState(false);
-  const [picker, setPicker] = useState(false);
+  const [picker, setPicker] = useState(null); // section id the widget is added to
   const [dragFrom, setDragFrom] = useState(null);
-  const [renaming, setRenaming] = useState(false);
-  const view = config.views.find((v) => v.id === config.active) || config.views[0];
+  const [renaming, setRenaming] = useState(null);
+  const shown = visibleWidgets(config.views);
 
-  const setView = (patch) => onChange({ ...config, views: config.views.map((v) => (v.id === view.id ? { ...v, ...patch } : v)) });
-  const updateWidget = (id, w) => setView({ widgets: view.widgets.map((x) => (x.id === id ? w : x)) });
-  const move = (from, to) => {
+  const setView = (id, patch) => onChange({ ...config, views: config.views.map((v) => (v.id === id ? { ...v, ...patch } : v)) });
+  const updateWidget = (view, id, w) => setView(view.id, { widgets: view.widgets.map((x) => (x.id === id ? w : x)) });
+  const move = (view, from, to) => {
     if (to < 0 || to >= view.widgets.length || from === to) return;
     const arr = [...view.widgets];
     const [it] = arr.splice(from, 1);
     arr.splice(to, 0, it);
-    setView({ widgets: arr });
+    setView(view.id, { widgets: arr });
   };
   const addView = () => {
     const id = `view-${Date.now().toString(36)}`;
-    onChange({ active: id, views: [...config.views, { id, name: `Ansicht ${config.views.length + 1}`, widgets: ['kpis'].map(newWidget) }] });
+    onChange({ ...config, active: id, views: [...config.views, { id, name: `Abschnitt ${config.views.length + 1}`, widgets: ['kpis'].map(newWidget) }] });
     setEditing(true);
   };
-  const duplicateView = () => {
+  const duplicateView = (view) => {
     const id = `view-${Date.now().toString(36)}`;
-    onChange({ active: id, views: [...config.views, { id, name: `${view.name} (Kopie)`, widgets: view.widgets.map((w) => ({ ...w, id: `${w.type}-${Math.random().toString(36).slice(2, 8)}`, opts: { ...w.opts } })) }] });
+    onChange({ ...config, views: [...config.views, { id, name: `${view.name} (Kopie)`, widgets: view.widgets.map((w) => ({ ...w, id: `${w.type}-${Math.random().toString(36).slice(2, 8)}`, opts: { ...w.opts } })) }] });
   };
-  const deleteView = () => {
-    if (config.views.length < 2 || !window.confirm(`Ansicht „${view.name}“ löschen?`)) return;
+  const deleteView = (view) => {
+    if (config.views.length < 2 || !window.confirm(`Abschnitt „${view.name}“ löschen?`)) return;
     const views = config.views.filter((v) => v.id !== view.id);
     onChange({ active: views[0].id, views });
   };
   const reset = () => {
-    if (window.confirm('Alle Ansichten auf den Standard zurücksetzen?')) { onChange(DEFAULT_CONFIG); setEditing(false); }
+    if (window.confirm('Alle Abschnitte auf den Standard zurücksetzen?')) { onChange(DEFAULT_CONFIG); setEditing(false); }
   };
+  const jump = (id) => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const sections = config.views.filter((v) => editing || shown[v.id].length);
+  const pickerView = config.views.find((v) => v.id === picker);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-8">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex gap-1 overflow-x-auto rounded-xl bg-slate-900/70 border border-slate-800 p-1">
-          {config.views.map((v) => (
-            <button key={v.id} onClick={() => onChange({ ...config, active: v.id })}
-              className={`px-3.5 py-1.5 rounded-lg text-sm whitespace-nowrap transition ${v.id === view.id ? 'bg-sky-500/15 text-sky-200 font-medium' : 'text-slate-400 hover:text-slate-200'}`}>{v.name}</button>
+        <div className="flex gap-1.5 overflow-x-auto">
+          {sections.map((v) => (
+            <button key={v.id} onClick={() => jump(v.id)}
+              className="px-3.5 py-1.5 rounded-full text-sm whitespace-nowrap border border-slate-800 bg-slate-900/60 text-slate-300 hover:border-sky-500/40 hover:text-sky-200 transition">{v.name}</button>
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {editing && (
-            <>
-              <button onClick={() => setPicker(true)} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm bg-sky-500 hover:bg-sky-400 text-slate-950 font-medium"><Plus size={15} />Widget</button>
-              <button onClick={addView} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border border-slate-700 hover:bg-slate-800"><Plus size={15} />Ansicht</button>
-            </>
-          )}
-          <button onClick={() => { setEditing((e) => !e); setRenaming(false); }}
+          {editing && <button onClick={addView} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border border-slate-700 hover:bg-slate-800"><Plus size={15} />Abschnitt</button>}
+          <button onClick={() => { setEditing((e) => !e); setRenaming(null); }}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border ${editing ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'border-slate-700 hover:bg-slate-800 text-slate-300'}`}>
             {editing ? <><Check size={15} />Fertig</> : <><SlidersHorizontal size={15} />Anpassen</>}
           </button>
@@ -147,48 +159,63 @@ export default function Dashboard({ ctx, config, onChange }) {
 
       {editing && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-2.5 text-sm">
-          {renaming ? (
-            <input autoFocus value={view.name} onChange={(e) => setView({ name: e.target.value })} onBlur={() => setRenaming(false)} onKeyDown={(e) => e.key === 'Enter' && setRenaming(false)}
-              className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-sm" />
-          ) : (
-            <button onClick={() => setRenaming(true)} className="flex items-center gap-1.5 text-slate-300 hover:text-white"><Pencil size={14} />Umbenennen</button>
-          )}
-          <span className="text-slate-700">|</span>
-          <button onClick={duplicateView} className="flex items-center gap-1.5 text-slate-300 hover:text-white"><Copy size={14} />Duplizieren</button>
-          <button onClick={deleteView} disabled={config.views.length < 2} className="flex items-center gap-1.5 text-rose-400 hover:text-rose-300 disabled:opacity-30"><Trash2 size={14} />Löschen</button>
+          <span className="text-xs text-slate-500">Karten per Drag &amp; Drop oder mit den Pfeilen verschieben. Das Zahnrad ändert Breite und Darstellung. Gleiche Karten, die schon weiter oben stehen, werden im Normalbetrieb ausgeblendet.</span>
           <button onClick={reset} className="ml-auto flex items-center gap-1.5 text-slate-400 hover:text-slate-200"><RotateCcw size={14} />Standard</button>
-          <span className="w-full text-xs text-slate-500">Karten per Drag &amp; Drop oder mit den Pfeilen verschieben. Das Zahnrad ändert Breite und Darstellung.</span>
         </div>
       )}
 
       {/* Automatische Analyse: Kauf-/Verkaufs-/Tausch-Hinweise */}
       <div id="signals-panel"><AlertsPanel ctx={ctx} /></div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
-        {view.widgets.map((w, i) => (
-          <WidgetCard key={w.id} w={w} ctx={ctx} editing={editing} index={i} count={view.widgets.length}
-            onUpdate={(nw) => updateWidget(w.id, nw)} onMove={move}
-            onRemove={() => setView({ widgets: view.widgets.filter((x) => x.id !== w.id) })}
-            drag={{ from: dragFrom, set: setDragFrom }} />
-        ))}
-        {!view.widgets.length && (
-          <div className="md:col-span-2 xl:col-span-4 text-center text-slate-500 py-16 border border-dashed border-slate-800 rounded-2xl">
-            Diese Ansicht ist leer. Über „Anpassen“ → „Widget“ kannst du Karten hinzufügen.
-          </div>
-        )}
-      </div>
+      {sections.map((view) => (
+        <section key={view.id} id={`sec-${view.id}`} className="space-y-4 scroll-mt-20">
+          <Reveal className="flex flex-wrap items-center gap-3">
+            <div className="min-w-0">
+              {renaming === view.id ? (
+                <input autoFocus value={view.name} onChange={(e) => setView(view.id, { name: e.target.value })} onBlur={() => setRenaming(null)} onKeyDown={(e) => e.key === 'Enter' && setRenaming(null)}
+                  className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-lg font-semibold" />
+              ) : (
+                <h2 className="text-lg font-semibold text-slate-100 tracking-tight">{view.name}</h2>
+              )}
+              {SECTION_HINT[view.id] && <div className="text-xs text-slate-500">{SECTION_HINT[view.id]}</div>}
+            </div>
+            <div className="h-px flex-1 min-w-8 bg-gradient-to-r from-slate-700/80 to-transparent" />
+            {editing && (
+              <div className="flex items-center gap-1 text-sm">
+                <button onClick={() => setPicker(view.id)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-medium"><Plus size={14} />Widget</button>
+                <button title="Umbenennen" onClick={() => setRenaming(view.id)} className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300"><Pencil size={14} /></button>
+                <button title="Duplizieren" onClick={() => duplicateView(view)} className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300"><Copy size={14} /></button>
+                <button title="Löschen" onClick={() => deleteView(view)} disabled={config.views.length < 2} className="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400 disabled:opacity-30"><Trash2 size={14} /></button>
+              </div>
+            )}
+          </Reveal>
 
-      {picker && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setPicker(false)}>
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+            {(editing ? view.widgets : shown[view.id]).map((w, i) => (
+              <WidgetCard key={w.id} w={w} ctx={ctx} editing={editing} index={i} count={view.widgets.length}
+                onUpdate={(nw) => updateWidget(view, w.id, nw)} onMove={(from, to) => move(view, from, to)}
+                onRemove={() => setView(view.id, { widgets: view.widgets.filter((x) => x.id !== w.id) })}
+                drag={{ from: dragFrom, set: setDragFrom }} />
+            ))}
+            {!view.widgets.length && (
+              <div className="md:col-span-2 xl:col-span-4 text-center text-slate-500 py-12 border border-dashed border-slate-800 rounded-2xl">
+                Dieser Abschnitt ist leer. Über „Widget“ kannst du Karten hinzufügen.
+              </div>
+            )}
+          </div>
+        </section>
+      ))}
+
+      {pickerView && (
+        <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setPicker(null)}>
           <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-5" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center mb-4"><h3 className="font-semibold">Widget hinzufügen</h3><button className="ml-auto p-1 hover:bg-slate-800 rounded-lg" onClick={() => setPicker(false)}><X size={18} /></button></div>
+            <div className="flex items-center mb-4"><h3 className="font-semibold">Widget zu „{pickerView.name}“ hinzufügen</h3><button className="ml-auto p-1 hover:bg-slate-800 rounded-lg" onClick={() => setPicker(null)}><X size={18} /></button></div>
             <div className="grid sm:grid-cols-2 gap-3">
               {Object.entries(WIDGETS).map(([type, d]) => {
-                const Icon = d.icon;
                 return (
-                  <button key={type} onClick={() => { setView({ widgets: [...view.widgets, newWidget(type)] }); setPicker(false); }}
+                  <button key={type} onClick={() => { setView(pickerView.id, { widgets: [...pickerView.widgets, newWidget(type)] }); setPicker(null); }}
                     className="text-left p-4 rounded-xl border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/50 transition">
-                    <div className="flex items-center gap-2 font-medium text-sm"><Icon size={16} className="text-sky-400" />{d.title}</div>
+                    <div className="font-medium text-sm">{d.title}</div>
                     <div className="text-xs text-slate-500 mt-1">{d.desc}</div>
                   </button>
                 );

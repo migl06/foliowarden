@@ -1,3 +1,4 @@
+import { GrowFill } from './anim';
 import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Calculator, ArrowRight, Settings2, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { eur, pct, tone } from './utils';
@@ -164,9 +165,9 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
             </span>
           </div>
           <div className="w-full h-3 rounded-full bg-slate-950 overflow-hidden p-0.5 border border-slate-800">
-            <div
-              style={{ width: `${pctUsed}%` }}
-              className={`h-full rounded-full transition-all duration-700 ${
+            <GrowFill
+              pct={pctUsed}
+              className={`h-full rounded-full ${
                 pctUsed >= 100
                   ? 'bg-rose-500'
                   : pctUsed > 80

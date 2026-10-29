@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Wallet, LineChart as LineIcon, PieChart, Flame, CalendarDays, Table2, Receipt, Gauge,
-  History, Coins, ShieldAlert, Trophy, Target, BellRing, ListChecks, Rocket, FlaskConical
+  History, Coins, ShieldAlert, Trophy, Target, BellRing, ListChecks, Rocket, FlaskConical, Compass
 } from 'lucide-react';
 import { SignalsWidget, HoldingsCheckWidget, CandidatesWidget, ModelCheckWidget } from './Signals';
 import { LineChart, BarChart, Donut, HBars, Ring } from './charts';
-import { eur, num, signed, signedEur, pct, tone, compactEur, shortDate, monthLabel, monthFullLabel, calcMonthlyPerformance } from './utils';
+import { eur, num, signed, signedEur, pct, tone, compactEur, shortDate, monthLabel, monthFullLabel, calcMonthlyPerformance, GAIN, LOSS } from './utils';
 import { EarningsBadge, DividendBadge } from './Earnings';
+import { CountUp, GrowBar, Reveal } from './anim';
+import { analyzeStrategy } from './local/strategy';
 
 const RANGES = [
   { v: '1M', l: '1 Monat' }, { v: '3M', l: '3 Monate' }, { v: '6M', l: '6 Monate' },
@@ -609,18 +611,90 @@ function Costs({ ctx }) {
 function TradeStats({ ctx }) {
   const st = ctx.stats, sm = ctx.tradeHistory?.summary;
   if (!st || !sm) return <Empty>Keine Daten</Empty>;
+  const win = Math.abs(st.avg_win || 0), loss = Math.abs(st.avg_loss || 0), big = Math.max(win, loss) || 1;
+  const pf = Number(st.profit_factor);
+  const pfOk = Number.isFinite(pf);
+  const tiles = [
+    ['Ø Haltedauer', st.avg_holding_days != null ? <><CountUp value={st.avg_holding_days} /> Tage</> : '–', null],
+    ['Käufe / Verkäufe', `${st.buy_count} / ${st.sell_count}`, null],
+    ['Bester Trade', st.best_trade ? <span className="text-emerald-400"><CountUp value={st.best_trade.profit} format={(v) => signedEur(v, 0)} /></span> : '–', st.best_trade?.name],
+    ['Schlechtester Trade', st.worst_trade ? <span className="text-rose-400"><CountUp value={st.worst_trade.profit} format={(v) => signedEur(v, 0)} /></span> : '–', st.worst_trade?.name],
+  ];
   return (
-    <div className="space-y-5">
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <Stat label="Trefferquote" value={`${num(sm.win_rate, 1)} %`} sub={<span className="text-slate-500">{sm.winning_trades_count} Gewinn / {sm.losing_trades_count} Verlust</span>} />
-        <Stat label="Profit-Faktor" value={st.profit_factor ?? '–'} sub={<span className="text-slate-500">Gewinne ÷ Verluste</span>} />
-        <Stat label="Ø Gewinn" value={<span className="text-emerald-400">{signedEur(st.avg_win)}</span>} />
-        <Stat label="Ø Verlust" value={<span className="text-rose-400">{signedEur(st.avg_loss)}</span>} />
-        <Stat label="Ø Haltedauer" value={st.avg_holding_days != null ? `${num(st.avg_holding_days, 0)} Tage` : '–'} />
-        <Stat label="Käufe / Verkäufe" value={`${st.buy_count} / ${st.sell_count}`} />
-        <Stat label="Bester Trade" value={st.best_trade ? <span className="text-emerald-400">{signedEur(st.best_trade.profit, 0)}</span> : '–'} sub={<span className="text-slate-500">{st.best_trade?.name}</span>} />
-        <Stat label="Schlechtester" value={st.worst_trade ? <span className="text-rose-400">{signedEur(st.worst_trade.profit, 0)}</span> : '–'} sub={<span className="text-slate-500">{st.worst_trade?.name}</span>} />
+    <div className="space-y-6">
+      <div className="grid gap-6 md:grid-cols-[auto_1fr] items-center">
+        <div className="flex flex-col items-center gap-1.5">
+          <Ring value={sm.win_rate || 0} max={100} size={150}
+            label={<span className="text-2xl font-semibold tabular-nums"><CountUp value={sm.win_rate || 0} format={(v) => `${num(v, 0)} %`} /></span>}
+            sub="Trefferquote" />
+          <div className="text-xs text-slate-500">{sm.winning_trades_count} Gewinn · {sm.losing_trades_count} Verlust</div>
+        </div>
+        <div className="space-y-5 min-w-0">
+          <div>
+            <div className="text-xs uppercase tracking-wide text-slate-500 mb-2">Durchschnittlicher Trade</div>
+            <div className="space-y-2.5">
+              {[['Gewinn', win, GAIN, st.avg_win], ['Verlust', loss, LOSS, st.avg_loss]].map(([l, v, c, raw], i) => (
+                <div key={l} className="flex items-center gap-3">
+                  <span className="w-14 text-xs text-slate-400">{l}</span>
+                  <GrowBar pct={(v / big) * 100} color={c} height={10} delay={200 + i * 150} className="flex-1" />
+                  <span className="w-24 text-right text-sm tabular-nums" style={{ color: c }}><CountUp value={raw || 0} format={(x) => signedEur(x, 0)} /></span>
+                </div>
+              ))}
+            </div>
+          </div>
+          <div>
+            <div className="flex items-baseline justify-between mb-1.5">
+              <span className="text-xs uppercase tracking-wide text-slate-500">Profit-Faktor <span className="normal-case text-slate-600">(Gewinne ÷ Verluste)</span></span>
+              <span className={`text-lg font-semibold tabular-nums ${pfOk ? (pf >= 1 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-400'}`}>{pfOk ? <CountUp value={pf} format={(v) => num(v, 2)} /> : (st.profit_factor ?? '–')}</span>
+            </div>
+            <div className="relative">
+              <GrowBar pct={pfOk ? Math.min(pf / 3, 1) * 100 : 0} color={pfOk && pf >= 1 ? 'linear-gradient(90deg,#10b981,#34d399)' : 'linear-gradient(90deg,#e11d48,#fb7185)'} height={10} delay={500} />
+              <div className="absolute top-[-3px] bottom-[-3px] w-px bg-slate-400/70" style={{ left: '33.3%' }} title="Break-even (1,0)" />
+            </div>
+            <div className="flex justify-between text-[10px] text-slate-600 mt-1"><span>0</span><span style={{ marginLeft: '-6%' }}>1,0 = Break-even</span><span>3+</span></div>
+          </div>
+        </div>
       </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        {tiles.map(([l, v, sub], i) => (
+          <Reveal key={l} delay={i * 90} className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
+            <div className="text-[11px] uppercase tracking-wide text-slate-500">{l}</div>
+            <div className="text-lg font-semibold tabular-nums mt-1">{v}</div>
+            {sub && <div className="text-[11px] text-slate-500 truncate mt-0.5">{sub}</div>}
+          </Reveal>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function StrategyWidget({ ctx }) {
+  const r = useMemo(() => analyzeStrategy(ctx.transactions, ctx.tradeHistory?.closed_trades || []), [ctx.transactions, ctx.tradeHistory]);
+  if (!r) return <Empty>Für die Analyse werden mindestens 2 Käufe/Verkäufe benötigt.</Empty>;
+  const dot = { good: 'bg-emerald-400', warn: 'bg-amber-400', info: 'bg-sky-400' };
+  return (
+    <div className="space-y-4">
+      <div>
+        <span className="inline-block text-xs font-semibold px-2.5 py-1 rounded-full border border-sky-500/30 bg-sky-500/10 text-sky-200">{r.style}</span>
+        <p className="text-sm text-slate-300 leading-relaxed mt-2.5">{r.summary}</p>
+      </div>
+      <ul className="space-y-2">
+        {r.findings.map((f, i) => (
+          <Reveal as="li" key={i} delay={i * 80} className="flex gap-2 text-sm text-slate-300"><span className={`mt-1.5 h-2 w-2 rounded-full shrink-0 ${dot[f.tone]}`} />{f.text}</Reveal>
+        ))}
+      </ul>
+      <div>
+        <div className="text-xs uppercase tracking-wide text-slate-500 mb-2">Phasen</div>
+        <ul className="space-y-1.5">
+          {r.phases.map((p, i) => (
+            <Reveal as="li" key={p.range} delay={i * 80} className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-sm">
+              <div className="min-w-0 flex-1"><div className="text-slate-200">{p.label}</div><div className="text-[11px] text-slate-500">{p.range} · {p.buys} Käufe, {p.sells} Verkäufe</div></div>
+              {p.closedCount > 0 && <span className={`tabular-nums text-sm ${tone(p.realized)}`}>{signedEur(p.realized, 0)}</span>}
+            </Reveal>
+          ))}
+        </ul>
+      </div>
+      <p className="text-[11px] text-slate-500">Automatisch aus deinen Umsätzen berechnet (regelbasiert, keine KI), keine Anlageberatung. Mehr Details im Handel-Tab unter „Strategie“.</p>
     </div>
   );
 }
@@ -743,6 +817,7 @@ export const WIDGETS = {
   candidates: { title: 'Kaufkandidaten', desc: 'Stärkstes Momentum mit intaktem Aufwärtstrend', icon: Rocket, span: 2, Comp: CandidatesWidget,
     options: [sel('count', 'Anzahl', [{ v: '3', l: '3' }, { v: '5', l: '5' }, { v: '8', l: '8' }])], defaults: { count: '5' } },
   model_check: { title: 'Modell-Check (Backtest)', desc: 'Wie gut stimmen die angezeigten Wahrscheinlichkeiten – und welche Regel bringt was', icon: FlaskConical, span: 2, Comp: ModelCheckWidget, options: [], defaults: {} },
+  strategy: { title: 'Dein Handelsstil', desc: 'Automatische Auswertung deines Handelns: Stil, Phasen und Auffälligkeiten', icon: Compass, span: 2, Comp: StrategyWidget, options: [], defaults: {} },
   goal: { title: 'Sparziel', desc: 'Fortschritt zu deinem Wunsch-Depotwert', icon: Target, span: 2, Comp: Goal,
     options: [{ key: 'target', label: 'Zielwert (€)', type: 'number' }], defaults: { target: 20000 } },
 };
@@ -753,8 +828,7 @@ export const newWidget = (type) => ({ id: `${type}-${Date.now().toString(36)}${_
 export const DEFAULT_CONFIG = {
   active: 'overview',
   views: [
-    { id: 'overview', name: 'Übersicht', widgets: ['kpis', 'value_chart', 'holdings_check', 'candidates', 'allocation', 'movers', 'positions', 'activity', 'risk'].map(newWidget) },
-    { id: 'trading', name: 'Trading', widgets: ['kpis', 'monthly_returns', 'trade_stats', 'stock_pnl', 'costs', 'activity'].map(newWidget) },
-    { id: 'signals', name: 'Signale', widgets: ['signals', 'holdings_check', 'candidates', 'model_check'].map(newWidget) },
+    { id: 'overview', name: 'Überblick', widgets: ['kpis', 'value_chart', 'allocation', 'movers', 'risk'].map(newWidget) },
+    { id: 'signals', name: 'Signale', widgets: ['signals', 'holdings_check', 'candidates'].map(newWidget) },
   ],
 };

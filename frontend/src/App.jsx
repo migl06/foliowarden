@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, TrendingUp, Loader2, Eye, Timer
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer
 } from 'lucide-react';
 import Dashboard from './Dashboard';
+import { useAutoReveal } from './anim';
 import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, SyncView, StockDetailView } from './Views';
 import { DEFAULT_CONFIG, WIDGETS } from './widgets';
@@ -36,6 +37,8 @@ const sanitizeConfig = (cfg) => {
 
 export default function App() {
   const [tab, setTab] = useState('dashboard'); // app always opens on the dashboard
+  const mainRef = useRef(null);
+  useAutoReveal(mainRef);
   const [portfolio, setPortfolio] = useState({ summary: {}, positions: [] });
   const [tradeHistory, setTradeHistory] = useState({ summary: {}, closed_trades: [] });
   const [transactions, setTransactions] = useState([]);
@@ -152,7 +155,7 @@ export default function App() {
       <header className="sticky top-0 z-40 backdrop-blur-xl bg-slate-950/80 border-b border-slate-800/80 pt-[env(safe-area-inset-top)]">
         <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
           <div className="flex items-center gap-2 font-semibold tracking-tight">
-            <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-400 to-emerald-400 flex items-center justify-center text-slate-950"><TrendingUp size={18} /></span>
+            <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[10px]" />
             <span className="hidden sm:inline">DepotLive</span>
           </div>
           <nav className="hidden md:flex gap-1 ml-4">
@@ -181,7 +184,7 @@ export default function App() {
         </div>
       </header>
 
-      <main className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
+      <main ref={mainRef} className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
         {loading ? (
           <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
         ) : stock ? (

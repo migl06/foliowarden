@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { PALETTE, GAIN, LOSS, eur, compactEur, signedEur, pct, tone } from './utils';
+import { useGrow, EASE } from './anim';
 
 function useWidth() {
   const ref = useRef(null);
@@ -25,6 +26,8 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   const [hover, setHover] = useState(null);
   const [dateA, setDateA] = useState(null);
   const [dateB, setDateB] = useState(null);
+  const [grown, growRef] = useGrow();
+  const clipId = `reveal-${useId().replace(/:/g, '')}`;
 
   if (!data || data.length < 2) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">Noch nicht genug Daten</div>;
   const pad = { l: 52, r: 10, t: 10, b: 24 };
@@ -106,11 +109,13 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   let calcReturn = null;
   let calcGain = null;
   let durStr = '';
+  let diffDaysAll = 0;
 
   if (p1 && p2) {
     const d1 = new Date(p1.date);
     const d2 = new Date(p2.date);
     const diffDays = Math.max(0, Math.round((d2 - d1) / 864e5));
+    diffDaysAll = diffDays;
     durStr = diffDays === 0 ? 'Gleicher Tag' : `${diffDays} ${diffDays === 1 ? 'Tag' : 'Tage'}${diffDays >= 30 ? ` (~${(diffDays / 30.4).toFixed(1)} Mon.)` : ''}`;
 
     if (p1.twr != null && p2.twr != null) {
@@ -138,6 +143,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   return (
     <div ref={ref} className="relative select-none w-full min-w-0">
       <svg
+        ref={growRef}
         width={width}
         height={height}
         onMouseMove={onMove}
@@ -147,6 +153,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
         style={{ cursor: isLocked ? 'pointer' : 'crosshair' }}
       >
         <defs>
+          <clipPath id={clipId}><rect x="0" y="0" height={height} style={{ width: grown ? width : 0, transition: `width 1.4s ${EASE}` }} /></clipPath>
           {series.map((s) => (
             <linearGradient key={s.key} id={`g-${s.key}`} x1="0" y1="0" x2="0" y2="1">
               <stop offset="0%" stopColor={s.color} stopOpacity="0.35" />
@@ -168,7 +175,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
           const pts = data.map((d, i) => (d[s.key] == null ? null : [x(i), y(d[s.key])])).filter(Boolean);
           const path = pts.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ');
           return (
-            <g key={s.key}>
+            <g key={s.key} clipPath={`url(#${clipId})`}>
               {s.area && <path d={`${path} L${pts[pts.length - 1][0]},${pad.t + ih} L${pts[0][0]},${pad.t + ih} Z`} fill={`url(#g-${s.key})`} />}
               <path d={path} fill="none" stroke={s.color} strokeWidth="2" strokeDasharray={s.dashed ? '5 4' : undefined} strokeLinejoin="round" />
             </g>
@@ -271,6 +278,9 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
                 <div className={`text-base font-bold tabular-nums ${tone(calcReturn ?? 0)}`}>
                   {pct(calcReturn ?? 0)}
                 </div>
+                {diffDaysAll >= 365 && calcReturn != null && calcReturn > -100 && (
+                  <div className="text-[10px] text-slate-400 tabular-nums">{pct((Math.pow(1 + calcReturn / 100, 365 / diffDaysAll) - 1) * 100)} p. a.</div>
+                )}
               </div>
               <div>
                 <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
@@ -336,6 +346,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
 /** Vertical bar chart; colorByTone paints negatives red. data: [{label,value}] */
 export function BarChart({ data, height = 220, colorByTone = true, color = PALETTE[0], format = compactEur, tipFormat = eur }) {
   const [ref, width] = useWidth();
+  const [grown, growRef] = useGrow();
   const [hover, setHover] = useState(null);
   if (!data || !data.length) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">Keine Daten</div>;
   const pad = { l: 52, r: 8, t: 10, b: 24 };
@@ -349,7 +360,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
   const ticks = niceTicks(min, max);
   return (
     <div ref={ref} className="relative w-full min-w-0">
-      <svg width={width} height={height}>
+      <svg ref={growRef} width={width} height={height}>
         {ticks.map((t, i) => (
           <g key={i}>
             <line x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} stroke="#1e293b" />
@@ -362,7 +373,8 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
           return (
             <g key={i} onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
               <rect x={cx(i) - iw / data.length / 2} y={pad.t} width={iw / data.length} height={ih} fill="transparent" />
-              <rect x={cx(i) - bw / 2} y={top} width={bw} height={h} rx="4" fill={colorByTone ? (d.value >= 0 ? GAIN : LOSS) : color} opacity={hover == null || hover === i ? 1 : 0.5} />
+              <rect x={cx(i) - bw / 2} y={top} width={bw} height={h} rx="4" fill={colorByTone ? (d.value >= 0 ? GAIN : LOSS) : color} opacity={hover == null || hover === i ? 1 : 0.5}
+                style={{ transformBox: 'fill-box', transformOrigin: d.value >= 0 ? 'bottom' : 'top', transform: grown ? 'scaleY(1)' : 'scaleY(0)', transition: `transform .9s ${EASE} ${Math.min(i, 24) * 25}ms, opacity .15s` }} />
               <text x={cx(i)} y={height - 6} textAnchor="middle" fontSize="10" fill="#64748b">{d.label}</text>
             </g>
           );
@@ -392,21 +404,22 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
 /** Donut with legend. slices: [{label,value,sub?}] */
 export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
   const [hover, setHover] = useState(null);
+  const [grown, growRef] = useGrow();
   const total = slices.reduce((s, x) => s + x.value, 0);
   if (!total) return <div className="text-sm text-slate-500 py-10 text-center">Keine Daten</div>;
   const r = size / 2 - 14, c = 2 * Math.PI * r;
   let acc = 0;
   return (
     <div className="flex flex-col sm:flex-row items-center gap-5 min-w-0">
-      <div className="relative shrink-0" style={{ width: size, height: size }}>
+      <div ref={growRef} className="relative shrink-0" style={{ width: size, height: size }}>
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1e293b" strokeWidth="18" />
           {slices.map((s, i) => {
             const len = (s.value / total) * c;
             const el = (
               <circle key={i} cx={size / 2} cy={size / 2} r={r} fill="none" stroke={PALETTE[i % PALETTE.length]}
-                strokeWidth={hover === i ? 22 : 18} strokeDasharray={`${Math.max(len - 2, 0)} ${c - len + 2}`} strokeDashoffset={-acc}
-                onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} style={{ transition: 'stroke-width .15s' }} />
+                strokeWidth={hover === i ? 22 : 18} strokeDasharray={grown ? `${Math.max(len - 2, 0)} ${c - len + 2}` : `0 ${c}`} strokeDashoffset={-acc}
+                onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)} style={{ transition: `stroke-width .15s, stroke-dasharray 1.1s ${EASE} ${i * 90}ms` }} />
             );
             acc += len;
             return el;
@@ -433,10 +446,11 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
 
 /** Horizontal bars. rows: [{label,value,sub?}] */
 export function HBars({ rows, format = eur, colorByTone = true, max: maxProp }) {
+  const [grown, growRef] = useGrow();
   if (!rows.length) return <div className="text-sm text-slate-500 py-6 text-center">Keine Daten</div>;
   const max = maxProp || Math.max(...rows.map((r) => Math.abs(r.value))) || 1;
   return (
-    <ul className="space-y-2.5">
+    <ul ref={growRef} className="space-y-2.5">
       {rows.map((r, i) => (
         <li key={i}>
           <div className="flex justify-between text-sm mb-1">
@@ -444,7 +458,7 @@ export function HBars({ rows, format = eur, colorByTone = true, max: maxProp }) 
             <span className="tabular-nums text-slate-200">{format(r.value)}{r.sub ? <span className="text-slate-500 ml-2">{r.sub}</span> : null}</span>
           </div>
           <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
-            <div className="h-full rounded-full" style={{ width: `${Math.max(2, (Math.abs(r.value) / max) * 100)}%`, background: colorByTone ? (r.value >= 0 ? GAIN : LOSS) : PALETTE[i % PALETTE.length] }} />
+            <div className="h-full rounded-full" style={{ width: grown ? `${Math.max(2, (Math.abs(r.value) / max) * 100)}%` : '0%', transition: `width 1s ${EASE} ${Math.min(i, 20) * 60}ms`, background: colorByTone ? (r.value >= 0 ? GAIN : LOSS) : PALETTE[i % PALETTE.length] }} />
           </div>
         </li>
       ))}
@@ -453,12 +467,13 @@ export function HBars({ rows, format = eur, colorByTone = true, max: maxProp }) 
 }
 
 export function Ring({ value, max, label, sub, size = 150 }) {
+  const [grown, growRef] = useGrow();
   const r = size / 2 - 12, c = 2 * Math.PI * r, f = Math.max(0, Math.min(1, max ? value / max : 0));
   return (
-    <div className="relative" style={{ width: size, height: size }}>
+    <div ref={growRef} className="relative" style={{ width: size, height: size }}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1e293b" strokeWidth="12" />
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#38bdf8" strokeWidth="12" strokeLinecap="round" strokeDasharray={`${f * c} ${c}`} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#38bdf8" strokeWidth="12" strokeLinecap="round" strokeDasharray={`${grown ? f * c : 0} ${c}`} style={{ transition: `stroke-dasharray 1.2s ${EASE}` }} />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center">
         <div className="text-xl font-semibold">{label}</div>

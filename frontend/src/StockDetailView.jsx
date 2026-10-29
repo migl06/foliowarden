@@ -1,3 +1,4 @@
+import { GrowFill } from './anim';
 import React, { useState, useEffect } from 'react';
 import {
   TrendingUp, Target, Award, ShieldCheck, Calendar, ArrowLeft,
@@ -215,7 +216,6 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
           return (
             <div className="flex items-center justify-between gap-3 p-3.5 rounded-xl border mt-4 text-xs bg-emerald-500/10 border-emerald-500/30 text-emerald-200">
               <div className="flex items-center gap-2.5">
-                <span className="text-base">💰</span>
                 <span>
                   <strong className="text-slate-100">Nächste Dividende:</strong> {exDate ? `Ex-Tag ${exDate}${daysEx != null && daysEx >= 0 ? ` (in ${daysEx} Tagen)` : ''}` : ''}
                   {payDate ? ` · Zahltag ${payDate}${daysPay != null && daysPay >= 0 ? ` (in ${daysPay} Tagen)` : ''}` : ''}
@@ -432,11 +432,11 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     Stimmenverteilung ({analysts.ratings_summary.total} Analysten)
                   </div>
                   <div className="flex h-3.5 rounded-full overflow-hidden bg-slate-800 mb-3">
-                    {analysts.ratings_summary.strong_buy > 0 && <div style={{ width: `${(analysts.ratings_summary.strong_buy / analysts.ratings_summary.total) * 100}%` }} className="bg-emerald-500" title="Starker Kauf" />}
-                    {analysts.ratings_summary.buy > 0 && <div style={{ width: `${(analysts.ratings_summary.buy / analysts.ratings_summary.total) * 100}%` }} className="bg-emerald-400/80" title="Kauf" />}
-                    {analysts.ratings_summary.hold > 0 && <div style={{ width: `${(analysts.ratings_summary.hold / analysts.ratings_summary.total) * 100}%` }} className="bg-amber-400" title="Halten" />}
-                    {analysts.ratings_summary.sell > 0 && <div style={{ width: `${(analysts.ratings_summary.sell / analysts.ratings_summary.total) * 100}%` }} className="bg-rose-400" title="Verkauf" />}
-                    {analysts.ratings_summary.strong_sell > 0 && <div style={{ width: `${(analysts.ratings_summary.strong_sell / analysts.ratings_summary.total) * 100}%` }} className="bg-rose-600" title="Starker Verkauf" />}
+                    {analysts.ratings_summary.strong_buy > 0 && <GrowFill delay={0} pct={(analysts.ratings_summary.strong_buy / analysts.ratings_summary.total) * 100} className="bg-emerald-500" title="Starker Kauf" />}
+                    {analysts.ratings_summary.buy > 0 && <GrowFill delay={120} pct={(analysts.ratings_summary.buy / analysts.ratings_summary.total) * 100} className="bg-emerald-400/80" title="Kauf" />}
+                    {analysts.ratings_summary.hold > 0 && <GrowFill delay={240} pct={(analysts.ratings_summary.hold / analysts.ratings_summary.total) * 100} className="bg-amber-400" title="Halten" />}
+                    {analysts.ratings_summary.sell > 0 && <GrowFill delay={360} pct={(analysts.ratings_summary.sell / analysts.ratings_summary.total) * 100} className="bg-rose-400" title="Verkauf" />}
+                    {analysts.ratings_summary.strong_sell > 0 && <GrowFill delay={480} pct={(analysts.ratings_summary.strong_sell / analysts.ratings_summary.total) * 100} className="bg-rose-600" title="Starker Verkauf" />}
                   </div>
                   <div className="flex flex-wrap gap-4 text-xs">
                     <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-emerald-500" />Kaufen: <strong>{analysts.ratings_summary.strong_buy + analysts.ratings_summary.buy}</strong></span>
@@ -560,11 +560,11 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     </span>
                     {data.swing_setup.win_probability_percent != null && (
                       <span className="text-xs px-3 py-1 rounded-full font-bold bg-sky-500/20 text-sky-300 border border-sky-500/35">
-                        🎯 Ziel 1: {Math.round(data.swing_setup.win_probability_percent / 10)} von 10 · Stop: {Math.round((data.swing_setup.stop_info?.probability ?? 0) / 10)} von 10
+                        Ziel 1: {Math.round(data.swing_setup.win_probability_percent / 10)} von 10 · Stop: {Math.round((data.swing_setup.stop_info?.probability ?? 0) / 10)} von 10
                       </span>
                     )}
                     <span className={`text-xs px-3 py-1 rounded-full font-bold border ${data.swing_setup.has_edge ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/35' : 'bg-slate-800 text-slate-300 border-slate-700'}`}>
-                      {data.swing_setup.has_edge ? '✅ Vorteil ggü. Halten' : '⚖️ Kein Vorteil ggü. Halten'}
+                      {data.swing_setup.has_edge ? 'Vorteil ggü. Halten' : 'Kein Vorteil ggü. Halten'}
                     </span>
                     <span className="text-xs text-slate-300 font-medium">
                       Setup: {data.swing_setup.setup_type}
@@ -573,7 +573,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                   <div className="flex items-center gap-2">
                     {data.swing_setup.plan_b?.safety_rating && (
                       <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30">
-                        🏛️ {data.swing_setup.plan_b.safety_rating}
+                        {data.swing_setup.plan_b.safety_rating}
                       </span>
                     )}
                     <span className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-slate-900/80 border border-slate-700/80 text-slate-200">
@@ -657,7 +657,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     {data.swing_setup.rsi}
                   </div>
                   <div className="text-[11px] text-slate-400 mt-1">
-                    {data.swing_setup.rsi < 36 ? '🟢 Überverkauft (Rebound)' : data.swing_setup.rsi > 68 ? '🔴 Überkauft' : '⚪ Neutral'}
+                    {data.swing_setup.rsi < 36 ? 'Überverkauft (Rebound)' : data.swing_setup.rsi > 68 ? 'Überkauft' : 'Neutral'}
                   </div>
                 </div>
               </div>
@@ -667,7 +667,6 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                 <div className="space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-sm font-bold text-slate-200 flex items-center gap-2">
-                      <span>⚖️</span>
                       <span>Strategie-Vergleich: Plan A vs. Plan B</span>
                     </h4>
                     <span className="text-[11px] text-slate-400">
@@ -681,10 +680,10 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                       <div>
                         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                           <span className="text-emerald-400 font-bold text-sm flex items-center gap-1.5">
-                            🚀 {data.swing_setup.plan_a?.title || 'Plan A: Schneller Swing-Trade'}
+                            {data.swing_setup.plan_a?.title || 'Plan A: Schneller Swing-Trade'}
                           </span>
                           <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">
-                            🎯 Ziel zuerst: {data.swing_setup.plan_a?.win_probability_percent ?? data.swing_setup.win_probability_percent} %
+                            Ziel zuerst: {data.swing_setup.plan_a?.win_probability_percent ?? data.swing_setup.win_probability_percent} %
                           </span>
                         </div>
 
@@ -694,25 +693,25 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
 
                         <div className="grid grid-cols-2 gap-2 text-xs mb-4">
                           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                            <div className="text-[10px] text-slate-500">⏱️ Zeithorizont</div>
+                            <div className="text-[10px] text-slate-500">Zeithorizont</div>
                             <div className="font-semibold text-slate-200 mt-0.5">
                               {data.swing_setup.plan_a?.time_horizon || '1 bis 4 Wochen'}
                             </div>
                           </div>
                           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                            <div className="text-[10px] text-slate-500">💰 Erwartung vs. Halten</div>
+                            <div className="text-[10px] text-slate-500">Erwartung vs. Halten</div>
                             <div className={`font-semibold mt-0.5 tabular-nums ${data.swing_setup.plan_a?.edge_vs_hold_percent > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
                               {num(data.swing_setup.plan_a?.expected_return_percent, 2)} % vs. {num(data.swing_setup.plan_a?.hold_return_percent, 2)} %
                             </div>
                           </div>
                           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                            <div className="text-[10px] text-slate-500">📈 Gewinnziel (T1)</div>
+                            <div className="text-[10px] text-slate-500">Gewinnziel (T1)</div>
                             <div className="font-semibold text-sky-300 mt-0.5 tabular-nums">
                               {eur(data.swing_setup.target_1)} (+{num(data.swing_setup.target_1_percent, 1)}%)
                             </div>
                           </div>
                           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                            <div className="text-[10px] text-slate-500">🛑 Stop-Loss</div>
+                            <div className="text-[10px] text-slate-500">Stop-Loss</div>
                             <div className="font-semibold text-rose-300 mt-0.5 tabular-nums">
                               {eur(data.swing_setup.stop_loss)} (-{num(data.swing_setup.stop_loss_percent, 1)}%)
                             </div>
@@ -721,7 +720,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                       </div>
 
                       <div className="text-[11px] text-slate-400 bg-emerald-950/20 p-3 rounded-xl border border-emerald-800/30">
-                        📊 <strong>Backtest dieses Signaltyps:</strong>{' '}
+                        <strong>Backtest dieses Signaltyps:</strong>{' '}
                         {data.swing_setup.backtest
                           ? `${data.swing_setup.backtest.hit_rate_pct} % Ziel zuerst, Ø ${num(data.swing_setup.backtest.avg_return_pct, 2)} % pro Trade vs. ${num(data.swing_setup.backtest.hold_return_pct, 2)} % Halten (n=${data.swing_setup.backtest.n}).`
                           : 'berechnet im Simulator.'}{' '}
@@ -735,7 +734,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                         <div>
                           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <span className="text-amber-300 font-bold text-sm flex items-center gap-1.5">
-                              🛡️ {data.swing_setup.plan_b.title}
+                              {data.swing_setup.plan_b.title}
                             </span>
                             <span className="text-[11px] font-bold px-2.5 py-0.5 rounded-full border bg-slate-800 text-slate-300 border-slate-700">
                               {data.swing_setup.plan_b.safety_rating}
@@ -748,18 +747,18 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
 
                           <div className="grid grid-cols-2 gap-2 text-xs mb-4">
                             <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                              <div className="text-[10px] text-slate-500">🛑 Stop-Loss</div>
+                              <div className="text-[10px] text-slate-500">Stop-Loss</div>
                               <div className="font-semibold text-rose-300 mt-0.5 tabular-nums">{eur(data.swing_setup.stop_loss)} (-{num(data.swing_setup.stop_loss_percent, 1)} %)</div>
                             </div>
                             <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                              <div className="text-[10px] text-slate-500">📉 Schwankung p. a.</div>
+                              <div className="text-[10px] text-slate-500">Schwankung p. a.</div>
                               <div className="font-semibold text-slate-200 mt-0.5 tabular-nums">{num(data.swing_setup.volatility_annual_percent, 1)} %</div>
                             </div>
                           </div>
                         </div>
 
                         <div className="text-[11px] text-slate-400 bg-amber-950/20 p-3 rounded-xl border border-amber-800/30">
-                          🏛️ {data.swing_setup.plan_b.fundamental_thesis}
+                          {data.swing_setup.plan_b.fundamental_thesis}
                         </div>
                       </div>
                     )}
@@ -772,7 +771,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                 <div className="p-5 rounded-2xl bg-slate-900/90 border border-rose-500/30 shadow-sm">
                   <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
                     <span className="text-rose-400 font-bold text-sm flex items-center gap-1.5">
-                      🔻 {data.swing_setup.short_setup.title}
+                      {data.swing_setup.short_setup.title}
                     </span>
                     <div className="flex items-center gap-2">
                       <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${
@@ -796,7 +795,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mb-3">
                     <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                      <div className="text-[10px] text-slate-500">🎯 Short-Ziel 1</div>
+                      <div className="text-[10px] text-slate-500">Short-Ziel 1</div>
                       <div className="font-semibold text-rose-300 mt-0.5 tabular-nums">
                         +{num(data.swing_setup.short_setup.profit_1_percent, 1)} % Gewinn
                       </div>
@@ -806,7 +805,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                      <div className="text-[10px] text-slate-500">⚓ Short-Ziel 2</div>
+                      <div className="text-[10px] text-slate-500">Short-Ziel 2</div>
                       <div className="font-semibold text-rose-400 mt-0.5 tabular-nums">
                         +{num(data.swing_setup.short_setup.profit_2_percent, 1)} % Gewinn
                       </div>
@@ -816,7 +815,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                      <div className="text-[10px] text-slate-500">🛑 Short Stop-Loss</div>
+                      <div className="text-[10px] text-slate-500">Short Stop-Loss</div>
                       <div className="font-semibold text-amber-300 mt-0.5 tabular-nums">
                         -{num(data.swing_setup.short_setup.stop_loss_percent, 1)} % Risiko
                       </div>
@@ -826,7 +825,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     </div>
 
                     <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                      <div className="text-[10px] text-slate-500">📊 Trefferquote</div>
+                      <div className="text-[10px] text-slate-500">Trefferquote</div>
                       <div className="font-semibold text-slate-200 mt-0.5 tabular-nums">
                         {data.swing_setup.short_setup.win_probability_percent} %
                       </div>

@@ -484,7 +484,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   : 'text-slate-500 border-slate-800 hover:text-slate-300'
               }`}
             >
-              🎯 Einstand
+              Einstand
             </button>
           )}
           {data?.target_price && (
@@ -496,7 +496,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   : 'text-slate-500 border-slate-800 hover:text-slate-300'
               }`}
             >
-              🎯 Kursziel
+              Kursziel
             </button>
           )}
           {data?.fifty_two_week_high && (
@@ -508,7 +508,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   : 'text-slate-500 border-slate-800 hover:text-slate-300'
               }`}
             >
-              📏 52W
+              52W
             </button>
           )}
           <button
