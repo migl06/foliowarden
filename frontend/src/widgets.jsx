@@ -45,13 +45,18 @@ const Empty = ({ children }) => <div className="text-sm text-slate-500 py-8 text
 
 function Kpis({ ctx, opts }) {
   const s = ctx.summary;
+  const sim = ctx.account === 'sim';
   const items = [
-    { label: 'Depotwert', value: eur(s.total_value), sub: <span className="text-slate-500">Einstand {eur(s.total_cost, 0)}</span> },
+    sim
+      ? { label: 'Depotwert', value: eur(s.total_value), sub: <span className="text-slate-500">davon {eur(s.cash, 0)} frei · Start {eur(s.start_capital, 0)}</span> }
+      : { label: 'Depotwert', value: eur(s.total_value), sub: <span className="text-slate-500">Einstand {eur(s.total_cost, 0)}</span> },
     { label: 'Heute', value: signedEur(s.day_change_amount), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount },
     { label: 'Unrealisiert', value: signedEur(s.total_profit_loss), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss },
     { label: 'Realisiert', value: signedEur(s.realized_profit), sub: <span className="text-slate-500">{ctx.stats?.sell_count ?? 0} Verkäufe</span>, t: s.realized_profit },
     { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), sub: <span className={tone(s.all_time_profit_percent)}>{pct(s.all_time_profit_percent)}</span>, t: s.all_time_profit },
-    { label: 'Dividenden p. a.', value: eur(s.annual_dividends, 0), sub: <span className="text-slate-500">geschätzt</span> },
+    sim
+      ? { label: 'vs. MSCI World', value: s.vs_benchmark_pct == null ? '–' : pct(s.vs_benchmark_pct), sub: <span className="text-slate-500">ETF seit Start {pct(s.benchmark_return_pct)}</span>, t: s.vs_benchmark_pct }
+      : { label: 'Dividenden p. a.', value: eur(s.annual_dividends, 0), sub: <span className="text-slate-500">geschätzt</span> },
   ];
   return (
     <div className={`grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : 'grid-cols-2 md:grid-cols-3 xl:grid-cols-6'}`}>
@@ -117,7 +122,8 @@ function useBenchmarkPoints(benchmarkId, range) {
 
 function ValueChart({ ctx, opts, onOpts }) {
   const set = (patch) => onOpts && onOpts({ ...opts, ...patch });
-  const intraday = useIntradayHistory(opts.range, ctx.summary?.total_value);
+  // the Sim-Depot has daily points only
+  const intraday = useIntradayHistory(ctx.account === 'sim' ? null : opts.range, ctx.summary?.total_value);
   const isIntraday = INTRADAY_RANGES.includes(opts.range);
   const benchmarkId = opts.benchmark || 'none';
   const bmData = useBenchmarkPoints(benchmarkId, opts.range);
@@ -193,6 +199,7 @@ function ValueChart({ ctx, opts, onOpts }) {
         gain: pGain,
         gainPct: ((1 + p.twr / 100) / (1 + base.twr / 100) - 1) * 100,
         openPct: p.cost > 0 ? ((p.value - p.cost) / p.cost) * 100 : 0,
+        capital,
         bmPct: pBmPct,
         bmGain,
         bmValue,
@@ -261,7 +268,7 @@ function ValueChart({ ctx, opts, onOpts }) {
       </div>
       <div className="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
         <span className="text-slate-500 text-[11px] font-semibold mr-1">Benchmark:</span>
-        {BENCHMARK_OPTIONS.map(([v, l]) => (
+        {(ctx.account === 'sim' ? [...BENCHMARK_OPTIONS, ctx.book === 'regel' ? ['sim_ki', 'KI-Agent'] : ['sim_regel', 'Ohne KI (Regel-Depot)']] : BENCHMARK_OPTIONS).map(([v, l]) => (
           <button key={v} className={chip(benchmarkId === v)} onClick={() => set({ benchmark: v })}>{l}</button>
         ))}
       </div>
@@ -276,8 +283,9 @@ function ValueChart({ ctx, opts, onOpts }) {
           <div className={`grid grid-cols-2 ${hasBm ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 mb-3`}>
             <Stat label="Gewinn im Zeitraum" value={<span className={tone(last.gain)}>{signedEur(last.gain)}</span>}
               sub={<span className="text-slate-500">ohne Einzahlungen</span>} />
-            <Stat label="Rendite im Zeitraum" value={<span className={tone(last.gainPct)}>{pct(last.gainPct)}</span>}
-              sub={<span className="text-slate-500">{perYear != null ? <>im Schnitt <span className={tone(perYear)}>{pct(perYear, 1)}</span> pro Jahr</> : <>seit {periodStart(first.date)} · insgesamt</>}</span>} />
+            <Stat label={last.capital > 0 ? 'Rendite auf eingesetztes Geld' : 'Rendite im Zeitraum'}
+              value={<span className={tone(last.capital > 0 ? last.gain : last.gainPct)}>{last.capital > 0 ? pct((last.gain / last.capital) * 100, 1) : pct(last.gainPct)}</span>}
+              sub={<span className="text-slate-500">Gewinn {signedEur(last.gain)} auf {eur(last.capital, 0)} · Für den Index-Vergleich (z. B. MSCI World), zeitgewichtet: <span className={tone(last.gainPct)}>{pct(last.gainPct, 1)}</span>{perYear != null && <> · ⌀ {pct(perYear, 1)} p. a.</>}</span>} />
             {hasBm && opts.mode === 'value' && (
               <Stat label={`vs. ${bmData.label}`} value={<span className={tone(last.value - (last.bmValue ?? last.value))}>{signedEur(last.value - (last.bmValue ?? last.value))}</span>}
                 sub={<span className="text-slate-400">Benchmark: {eur(last.bmValue)}</span>} />
@@ -312,12 +320,13 @@ function Allocation({ ctx, opts }) {
     const g = opts.groupBy;
     if (g === 'sector') return (ctx.analysis?.sectors || []).map((s) => ({ label: s.name, value: s.value }));
     if (g === 'country') return (ctx.analysis?.countries || []).map((c) => ({ label: `${c.flag} ${c.name}`, value: c.value }));
+    const cash = ctx.summary?.cash > 0 ? [{ label: 'Freies Geld', value: ctx.summary.cash }] : []; // Sim-Depot only
     if (g === 'broker') {
       const m = {};
       ctx.positions.forEach((p) => { m[p.broker] = (m[p.broker] || 0) + p.total_value; });
-      return Object.entries(m).map(([label, value]) => ({ label, value }));
+      return [...Object.entries(m).map(([label, value]) => ({ label, value })), ...cash];
     }
-    return ctx.positions.map((p) => ({ label: p.name, value: p.total_value }));
+    return [...ctx.positions.map((p) => ({ label: p.name, value: p.total_value })), ...cash];
   }, [ctx, opts.groupBy]).sort((a, b) => b.value - a.value);
   if (!slices.length) return <Empty>Keine Positionen</Empty>;
   return opts.style === 'bars'
@@ -589,18 +598,85 @@ function PositionsTable({ ctx, opts }) {
   );
 }
 
+const TYPE_LABEL = { BUY: 'Käufe', SELL: 'Verkäufe', DIVIDEND: 'Dividenden', SPARPLAN: 'Sparpläne' };
+
 function Costs({ ctx }) {
   const st = ctx.stats;
+  const sim = ctx.account === 'sim';
+  const [data, setData] = useState(null);
+  const [sel, setSel] = useState('ALL');
+  useEffect(() => {
+    if (sim) return;
+    let alive = true;
+    fetch('/api/costs/yearly').then((r) => (r.ok ? r.json() : null)).then((d) => alive && setData(d)).catch(() => {});
+    return () => { alive = false; };
+  }, [sim, ctx.transactions?.length]);
   if (!st) return <Empty>Keine Daten</Empty>;
   const perf = ctx.summary.all_time_profit || 0;
+  const years = data?.years || [];
+  const cur = sel === 'ALL' ? null : years.find((y) => y.year === sel);
+  const fees = cur ? cur.fees : st.fees_total, taxes = cur ? cur.taxes : st.taxes_total, total = fees + taxes;
+  const byType = cur ? cur.by_type : years.reduce((acc, y) => {
+    Object.entries(y.by_type).forEach(([k, v]) => { const a = (acc[k] ||= { fees: 0, taxes: 0, count: 0 }); a.fees += v.fees; a.taxes += v.taxes; a.count += v.count; });
+    return acc;
+  }, {});
+  const maxYear = Math.max(1, ...years.map((y) => y.total));
   return (
     <div className="space-y-4">
+      {years.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {['ALL', ...years.map((y) => y.year)].map((k) => (
+            <button key={k} onClick={() => setSel(k)}
+              className={`px-2.5 py-1 rounded-lg text-xs border ${sel === k ? 'bg-sky-500/20 border-sky-500/50 text-sky-200' : 'border-slate-800 text-slate-400 hover:text-slate-200'}`}>
+              {k === 'ALL' ? 'Gesamt' : k}
+            </button>
+          ))}
+        </div>
+      )}
       <div className="grid grid-cols-3 gap-4">
-        <Stat label="Steuern" value={eur(st.taxes_total)} />
-        <Stat label="Spesen" value={eur(st.fees_total)} />
-        <Stat label="Gesamt" value={eur(st.costs_total)} />
+        <Stat label="Steuern" value={eur(taxes)} />
+        <Stat label="Spesen" value={eur(fees)} />
+        <Stat label="Gesamt" value={eur(total)} />
       </div>
-      <HBars colorByTone={false} format={eur} rows={[{ label: 'Steuern', value: st.taxes_total }, { label: 'Spesen', value: st.fees_total }]} />
+      {Object.keys(byType).length > 0 && (
+        <table className="w-full text-sm">
+          <thead><tr className="text-xs text-slate-500 text-right"><th className="text-left font-medium">Wofür</th><th className="font-medium">Anzahl</th><th className="font-medium">Spesen</th><th className="font-medium">Steuern</th></tr></thead>
+          <tbody>
+            {Object.entries(byType).map(([k, v]) => (
+              <tr key={k} className="border-t border-slate-800/60 text-right tabular-nums">
+                <td className="text-left py-1.5 text-slate-300">{TYPE_LABEL[k] || k}</td>
+                <td className="text-slate-400">{v.count}</td><td>{eur(v.fees)}</td><td>{eur(v.taxes)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {years.length > 0 && (
+        <div className="space-y-1.5">
+          <div className="text-xs uppercase tracking-wide text-slate-500">Je Jahr</div>
+          {years.map((y) => (
+            <button key={y.year} onClick={() => setSel(sel === y.year ? 'ALL' : y.year)} className="w-full text-left">
+              <div className="flex justify-between text-xs text-slate-400"><span>{y.year}</span><span className="tabular-nums">{eur(y.total)} <span className="text-slate-500">(Steuern {eur(y.taxes)} · Spesen {eur(y.fees)})</span></span></div>
+              <div className="flex h-2 rounded bg-slate-800/60 overflow-hidden mt-0.5">
+                <div className="bg-rose-400/80" style={{ width: `${(y.taxes / maxYear) * 100}%` }} />
+                <div className="bg-amber-400/80" style={{ width: `${(y.fees / maxYear) * 100}%` }} />
+              </div>
+            </button>
+          ))}
+          <div className="text-[11px] text-slate-500 flex gap-3"><span><span className="inline-block w-2 h-2 rounded-sm bg-rose-400/80 mr-1" />Steuern</span><span><span className="inline-block w-2 h-2 rounded-sm bg-amber-400/80 mr-1" />Spesen</span></div>
+        </div>
+      )}
+      {!cur && data?.top?.length > 0 && (
+        <div>
+          <div className="text-xs uppercase tracking-wide text-slate-500 mb-1">Größte Einzelposten</div>
+          {data.top.slice(0, 5).map((t, i) => (
+            <div key={i} className="flex justify-between text-xs py-1 border-t border-slate-800/60">
+              <span className="text-slate-300 truncate pr-2">{t.date} · {t.name} <span className="text-slate-500">({TYPE_LABEL[String(t.type).toUpperCase()] || t.type})</span></span>
+              <span className="tabular-nums text-slate-400 shrink-0">{t.taxes > 0 ? `Steuer ${eur(t.taxes)}` : ''}{t.taxes > 0 && t.fees > 0 ? ' · ' : ''}{t.fees > 0 ? `Spesen ${eur(t.fees)}` : ''}</span>
+            </div>
+          ))}
+        </div>
+      )}
       <p className="text-xs text-slate-500">
         Umsatz gesamt {eur(st.turnover, 0)} · Kosten entsprechen {perf > 0 ? `${num((st.costs_total / (perf + st.costs_total)) * 100, 1)} % des Brutto-Gewinns` : 'keinem Gewinn'}.
       </p>
@@ -806,20 +882,20 @@ export const WIDGETS = {
   stock_pnl: { title: 'Gewinn je Aktie', desc: 'Realisierter Gewinn/Verlust pro Wertpapier', icon: Trophy, span: 2, Comp: StockPnl, options: [], defaults: {} },
   trade_stats: { title: 'Trading-Statistik', desc: 'Trefferquote, Profit-Faktor, Haltedauer, beste/schlechteste Trades', icon: Gauge, span: 2, Comp: TradeStats, options: [], defaults: {} },
   costs: { title: 'Kosten & Steuern', desc: 'Was Steuern und Spesen bisher gekostet haben', icon: Receipt, span: 2, Comp: Costs, options: [], defaults: {} },
-  dividends: { title: 'Dividenden', desc: 'Geschätzte Ausschüttungen pro Monat', icon: Coins, span: 2, Comp: Dividends, options: [], defaults: {} },
+  dividends: { title: 'Dividenden', desc: 'Geschätzte Ausschüttungen pro Monat', icon: Coins, span: 2, Comp: Dividends, options: [], defaults: {}, realOnly: true },
   risk: { title: 'Risiko & Streuung', desc: 'Klumpenrisiko, effektive Positionsanzahl, Konzentration', icon: ShieldAlert, span: 2, Comp: Risk, options: [], defaults: {} },
   activity: { title: 'Letzte Umsätze', desc: 'Neueste Käufe und Verkäufe', icon: History, span: 2, Comp: Activity,
     options: [sel('count', 'Anzahl', [{ v: '5', l: '5' }, { v: '8', l: '8' }, { v: '15', l: '15' }])], defaults: { count: '8' } },
   signals: { title: 'Signale & Hinweise', desc: 'Kauf-, Verkaufs- und Tausch-Hinweise der automatischen Analyse', icon: BellRing, span: 2, Comp: SignalsWidget,
     options: [sel('filter', 'Anzeigen', [{ v: 'all', l: 'Alle' }, { v: 'action', l: 'Nur Handlungen' }, { v: 'buy', l: 'Nur Kaufen' }, { v: 'sell', l: 'Verkaufen/Reduzieren/Tauschen' }]), sel('count', 'Anzahl', [{ v: '3', l: '3' }, { v: '5', l: '5' }, { v: '10', l: '10' }])],
-    defaults: { filter: 'all', count: '5' } },
-  holdings_check: { title: 'Depot-Check', desc: 'Trend, Momentum, 3-Jahres-Historie und Steuer je Position', icon: ListChecks, span: 2, Comp: HoldingsCheckWidget, options: [], defaults: {} },
+    defaults: { filter: 'all', count: '5' }, realOnly: true },
+  holdings_check: { title: 'Depot-Check', desc: 'Trend, Momentum, 3-Jahres-Historie und Steuer je Position', icon: ListChecks, span: 2, Comp: HoldingsCheckWidget, options: [], defaults: {}, realOnly: true },
   candidates: { title: 'Kaufkandidaten', desc: 'Stärkstes Momentum mit intaktem Aufwärtstrend', icon: Rocket, span: 2, Comp: CandidatesWidget,
-    options: [sel('count', 'Anzahl', [{ v: '3', l: '3' }, { v: '5', l: '5' }, { v: '8', l: '8' }])], defaults: { count: '5' } },
-  model_check: { title: 'Modell-Check (Backtest)', desc: 'Wie gut stimmen die angezeigten Wahrscheinlichkeiten – und welche Regel bringt was', icon: FlaskConical, span: 2, Comp: ModelCheckWidget, options: [], defaults: {} },
-  strategy: { title: 'Dein Handelsstil', desc: 'Automatische Auswertung deines Handelns: Stil, Phasen und Auffälligkeiten', icon: Compass, span: 2, Comp: StrategyWidget, options: [], defaults: {} },
+    options: [sel('count', 'Anzahl', [{ v: '3', l: '3' }, { v: '5', l: '5' }, { v: '8', l: '8' }])], defaults: { count: '5' }, realOnly: true },
+  model_check: { title: 'Modell-Check (Backtest)', desc: 'Wie gut stimmen die angezeigten Wahrscheinlichkeiten – und welche Regel bringt was', icon: FlaskConical, span: 2, Comp: ModelCheckWidget, options: [], defaults: {}, realOnly: true },
+  strategy: { title: 'Dein Handelsstil', simTitle: 'Handelsstil im Sim-Depot', desc: 'Automatische Auswertung deines Handelns: Stil, Phasen und Auffälligkeiten', icon: Compass, span: 2, Comp: StrategyWidget, options: [], defaults: {} },
   goal: { title: 'Sparziel', desc: 'Fortschritt zu deinem Wunsch-Depotwert', icon: Target, span: 2, Comp: Goal,
-    options: [{ key: 'target', label: 'Zielwert (€)', type: 'number' }], defaults: { target: 20000 } },
+    options: [{ key: 'target', label: 'Zielwert (€)', type: 'number' }], defaults: { target: 20000 }, realOnly: true },
 };
 
 let _id = 0;

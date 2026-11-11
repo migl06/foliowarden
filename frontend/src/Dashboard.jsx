@@ -58,7 +58,7 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
     >
       <header className="flex items-center gap-2 mb-4">
         {editing && <GripVertical size={16} className="text-slate-600 cursor-grab" />}
-        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{def.title}</h3>
+        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{(ctx.account === 'sim' && def.simTitle) || def.title}</h3>
         {editing && (
           <div className="ml-auto flex items-center gap-1">
             <button title="Nach vorn" disabled={index === 0} onClick={() => onMove(index, index - 1)} className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><ChevronLeft size={15} /></button>
@@ -82,7 +82,9 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
           <OptionsEditor def={def} opts={w.opts} onChange={(opts) => onUpdate({ ...w, opts })} />
         </div>
       )}
-      <Comp ctx={ctx} opts={w.opts} onOpts={(opts) => onUpdate({ ...w, opts })} />
+      {ctx.account === 'sim' && def.realOnly
+        ? <p className="text-sm text-slate-500 py-6 text-center">Gehört zum Echtgeld-Depot und wird im Sim-Depot ausgeblendet.</p>
+        : <Comp ctx={ctx} opts={w.opts} onOpts={(opts) => onUpdate({ ...w, opts })} />}
     </Reveal>
   );
 }
@@ -91,10 +93,11 @@ const SECTION_HINT = { overview: 'Wert, Verlauf, Verteilung', trading: 'Statisti
 
 // Widgets already shown earlier on the page (same type and settings) are skipped; the signal list is
 // already covered by the panel at the top.
-const visibleWidgets = (views) => {
+const visibleWidgets = (views, sim) => {
   const seen = new Set();
   return Object.fromEntries(views.map((v) => [v.id, v.widgets.filter((w) => {
     if (w.type === 'signals' && (w.opts?.filter || 'all') === 'all') return false;
+    if (sim && WIDGETS[w.type]?.realOnly) return false; // advisor, dividends, savings goal belong to the real depot
     const key = `${w.type}:${JSON.stringify(w.opts)}`;
     if (seen.has(key)) return false;
     seen.add(key);
@@ -107,7 +110,8 @@ export default function Dashboard({ ctx, config, onChange }) {
   const [picker, setPicker] = useState(null); // section id the widget is added to
   const [dragFrom, setDragFrom] = useState(null);
   const [renaming, setRenaming] = useState(null);
-  const shown = visibleWidgets(config.views);
+  const sim = ctx.account === 'sim';
+  const shown = visibleWidgets(config.views, sim);
 
   const setView = (id, patch) => onChange({ ...config, views: config.views.map((v) => (v.id === id ? { ...v, ...patch } : v)) });
   const updateWidget = (view, id, w) => setView(view.id, { widgets: view.widgets.map((x) => (x.id === id ? w : x)) });
@@ -165,7 +169,7 @@ export default function Dashboard({ ctx, config, onChange }) {
       )}
 
       {/* Automatische Analyse: Kauf-/Verkaufs-/Tausch-Hinweise */}
-      <div id="signals-panel"><AlertsPanel ctx={ctx} /></div>
+      {sim ? ctx.simPanel : <div id="signals-panel"><AlertsPanel ctx={ctx} /></div>}
 
       {sections.map((view) => (
         <section key={view.id} id={`sec-${view.id}`} className="space-y-4 scroll-mt-20">

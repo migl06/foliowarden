@@ -342,3 +342,54 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
     </div>
   );
 }
+
+
+export function TaxYearsWidget() {
+  const [d, setD] = useState(null);
+  useEffect(() => {
+    fetch('/api/tax/yearly').then((r) => (r.ok ? r.json() : null)).then(setD).catch(() => {});
+  }, []);
+  if (!d) return <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 text-center text-slate-500 text-sm">Lade Verlustverrechnung …</div>;
+  const years = [...d.years].reverse();
+  if (!years.length) return null;
+  return (
+    <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+      <div>
+        <h3 className="font-bold text-base text-white">Gewinne & Verluste je Jahr und Broker</h3>
+        <p className="text-xs text-slate-500">Gewinne und Verluste aller Broker werden verrechnet, nur der Rest wird besteuert (nach Freibetrag).</p>
+      </div>
+      {years.map((y) => (
+        <div key={y.year} className="rounded-xl border border-slate-800 p-3 space-y-2">
+          <div className="flex justify-between items-baseline">
+            <span className="font-semibold text-white">{y.year}</span>
+            <span className={`tabular-nums font-semibold ${tone(y.net)}`}>Netto {eur(y.net)}</span>
+          </div>
+          <table className="w-full text-xs tabular-nums">
+            <thead><tr className="text-slate-500 text-right"><th className="text-left font-medium">Broker</th><th className="font-medium">Gewinne</th><th className="font-medium">Verluste</th><th className="font-medium">Saldo</th></tr></thead>
+            <tbody>
+              {Object.entries(y.brokers).map(([b, v]) => (
+                <tr key={b} className="border-t border-slate-800/60 text-right">
+                  <td className="text-left py-1 text-slate-300">{b}</td>
+                  <td className="text-emerald-400">{eur(v.gains)}</td>
+                  <td className="text-rose-400">{eur(v.losses)}</td>
+                  <td className={tone(v.net)}>{eur(v.net)}</td>
+                </tr>
+              ))}
+              <tr className="border-t border-slate-700 text-right font-semibold">
+                <td className="text-left py-1">Gesamt</td>
+                <td className="text-emerald-400">{eur(y.gains)}</td><td className="text-rose-400">{eur(y.losses)}</td><td className={tone(y.net)}>{eur(y.net)}</td>
+              </tr>
+            </tbody>
+          </table>
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+            <div><span className="text-slate-500 block">Verrechnet</span>{eur(y.offset)}</div>
+            <div><span className="text-slate-500 block">Verlustvortrag{y.carry_in > 0 ? ' (aus Vorjahr)' : ''}</span>{y.carry_in > 0 ? `${eur(y.carry_in)} → ${eur(y.carry_out)}` : eur(y.carry_out)}</div>
+            <div><span className="text-slate-500 block">Steuerpfl. nach {eur(y.allowance, 0)} Freibetrag</span>{eur(y.taxable)}</div>
+            <div><span className="text-slate-500 block">Steuer fällig / bisher gezahlt</span>{eur(y.tax_due)} / {eur(y.tax_paid)}</div>
+          </div>
+        </div>
+      ))}
+      <p className="text-[11px] text-slate-500">Schätzung: {d.rate_percent.toFixed(3).replace('.', ',')} % auf realisierte Kursgewinne (FIFO), ohne Dividenden, Aktien-/Sonstige-Verlusttöpfe und Kirchensteuer. Verluste bei einem Broker werden von ihm nur intern verrechnet – broker-übergreifend holst du sie über die Steuererklärung (Verlustbescheinigung) zurück.</p>
+    </div>
+  );
+}

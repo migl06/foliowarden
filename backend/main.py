@@ -33,6 +33,7 @@ import advisor
 import backtest
 import watchlists
 import alert_rules
+import simulation
 
 class CodeSubmit(BaseModel):
     code: str
@@ -57,6 +58,7 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1
 async def startup_event():
     init_db()
     advisor.init_alerts_table()
+    simulation.init_sim_tables()
     # Start background schedulers (price sync + advisor/alerts)
     asyncio.create_task(background_sync_worker())
     asyncio.create_task(advisor_worker())
@@ -860,8 +862,88 @@ def get_benchmark_endpoint(id: str = "sp500", range: Optional[str] = None):
     Returns close points for benchmark indices/ETFs (sp500, msci_world, dax).
     Supports intraday range=1D, 1W, 1M or daily history.
     """
+    if id in ("sim_ki", "sim_regel"):  # the other Sim-Depot as comparison line in the value chart
+        with simulation.use_book(id[4:]):
+            pts = simulation.equity_curve()["points"]
+        return {"id": id, "symbol": id, "label": simulation.BOOKS[id[4:]]["name"],
+                "points": [{"date": p["date"], "close": p["value"]} for p in pts]}
     from history import get_benchmark_history
     return get_benchmark_history(benchmark_id=id, range_mode=range)
+
+
+@app.get("/api/costs/yearly")
+def get_costs_yearly():
+    """Fees (Spesen) and taxes per year, split by transaction type and broker, plus the biggest cost items."""
+    from collections import defaultdict
+    from database import _tx_date_key
+    txs = get_transactions(limit=10**7)
+    years = {}
+    for t in txs:
+        fees, taxes = float(t.get("fees") or 0), float(t.get("taxes") or 0)
+        if not fees and not taxes:
+            continue
+        year = _tx_date_key(t.get("date") or "")[:4] or "?"
+        y = years.setdefault(year, {"year": year, "fees": 0.0, "taxes": 0.0, "count": 0,
+                                    "by_type": defaultdict(lambda: {"fees": 0.0, "taxes": 0.0, "count": 0}),
+                                    "by_broker": defaultdict(lambda: {"fees": 0.0, "taxes": 0.0})})
+        ty = str(t.get("type") or "?").upper()
+        y["fees"] += fees; y["taxes"] += taxes; y["count"] += 1
+        bt = y["by_type"][ty]; bt["fees"] += fees; bt["taxes"] += taxes; bt["count"] += 1
+        bb = y["by_broker"][t.get("broker") or "?"]; bb["fees"] += fees; bb["taxes"] += taxes
+    out = []
+    for y in sorted(years.values(), key=lambda v: v["year"]):
+        out.append({"year": y["year"], "fees": round(y["fees"], 2), "taxes": round(y["taxes"], 2),
+                    "total": round(y["fees"] + y["taxes"], 2), "count": y["count"],
+                    "by_type": {k: {kk: round(vv, 2) for kk, vv in v.items()} for k, v in y["by_type"].items()},
+                    "by_broker": {k: {kk: round(vv, 2) for kk, vv in v.items()} for k, v in y["by_broker"].items()}})
+    top = sorted((t for t in txs if (t.get("fees") or 0) + (t.get("taxes") or 0) > 0),
+                 key=lambda t: -((t.get("fees") or 0) + (t.get("taxes") or 0)))[:10]
+    return {"years": out,
+            "fees_total": round(sum(y["fees"] for y in out), 2),
+            "taxes_total": round(sum(y["taxes"] for y in out), 2),
+            "top": [{"date": t["date"], "name": t.get("name"), "type": t.get("type"), "broker": t.get("broker"),
+                     "fees": t.get("fees") or 0, "taxes": t.get("taxes") or 0} for t in top]}
+
+
+@app.get("/api/tax/yearly")
+def get_tax_yearly():
+    """Per year: realized gains/losses per broker, netted overall (Verlustverrechnung), allowance, carryforward, est. tax."""
+    from trade_history import calculate_closed_trades, parse_date
+    try:
+        allowance = float(get_setting("sparerpauschbetrag", "1000.0") or 1000.0)
+    except ValueError:
+        allowance = 1000.0
+    rate = 0.26375
+    closed = [c for c in calculate_closed_trades().get("closed_trades", []) if c.get("realized_profit") is not None]
+    years = {}
+    for c in closed:
+        y = str(parse_date(c.get("sell_date", "")).year)
+        b = years.setdefault(y, {}).setdefault(c.get("broker") or "?", {"gains": 0.0, "losses": 0.0, "trades": 0})
+        p_ = c["realized_profit"]
+        if p_ > 0: b["gains"] += p_
+        else: b["losses"] += p_
+        b["trades"] += 1
+    paid = {}
+    for t in get_transactions(limit=10**7):
+        if t.get("taxes"):
+            y = str(parse_date(t.get("date", "")).year)
+            paid[y] = paid.get(y, 0.0) + float(t["taxes"])
+    out, carry = [], 0.0
+    for y in sorted(years):
+        brokers = {k: {"gains": round(v["gains"], 2), "losses": round(v["losses"], 2),
+                       "net": round(v["gains"] + v["losses"], 2), "trades": v["trades"]} for k, v in years[y].items()}
+        gains = sum(v["gains"] for v in brokers.values()); losses = sum(v["losses"] for v in brokers.values())
+        net = gains + losses
+        after_carry = net - carry if net > 0 else net   # earlier-year loss carryforward eats this year's gain
+        used_carry = min(carry, net) if net > 0 else 0.0
+        taxable = max(0.0, net - used_carry - allowance)
+        new_carry = carry - used_carry + (-net if net < 0 else 0.0)
+        out.append({"year": y, "brokers": brokers, "gains": round(gains, 2), "losses": round(losses, 2), "net": round(net, 2),
+                    "offset": round(min(gains, -losses), 2), "carry_in": round(carry, 2), "carry_used": round(used_carry, 2),
+                    "carry_out": round(new_carry, 2), "allowance": allowance, "taxable": round(taxable, 2),
+                    "tax_due": round(taxable * rate, 2), "tax_paid": round(paid.get(y, 0.0), 2)})
+        carry = new_carry
+    return {"years": out, "rate_percent": rate * 100}
 
 
 @app.get("/api/tax/summary")
@@ -988,6 +1070,100 @@ def update_tax_settings(req: TaxSettingsRequest):
     val = max(0.0, req.sparerpauschbetrag)
     set_setting("sparerpauschbetrag", str(val))
     return {"sparerpauschbetrag": val}
+
+
+# ---------------------------------------------------------------- Sim-Depot (paper trading by the AI)
+# Read-only for the UI (plus start/end and "run a round now"). Buying and selling is only possible for the AI
+# through the MCP tools, and only within the frozen rules (simulation.py).
+
+def _sim_call(fn, *a, **kw):
+    try:
+        return fn(*a, **kw)
+    except simulation.SimError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/sim")
+def sim_status(run: Optional[int] = None):
+    return _sim_call(simulation.status, run)
+
+
+def _sim_book(book):
+    if book not in simulation.BOOKS:
+        raise HTTPException(status_code=400, detail="Unbekanntes Sim-Depot")
+    return simulation.use_book(book)
+
+
+@app.get("/api/sim/account")
+def sim_account_data(run: Optional[int] = None, book: str = "ki"):
+    """Sim-Depot (book ki = AI agent, regel = control group) in the same shapes as the real depot endpoints."""
+    import sim_account
+    with _sim_book(book):
+        return _sim_call(sim_account.account, run)
+
+
+@app.get("/api/sim/account/analysis")
+def sim_account_analysis(run: Optional[int] = None, book: str = "ki"):
+    import sim_account
+    with _sim_book(book):
+        return _sim_call(sim_account.analysis, run)
+
+
+@app.get("/api/sim/ledger")
+def sim_ledger(run: Optional[int] = None):
+    return _sim_call(simulation.ledger, run)
+
+
+@app.get("/api/sim/history")
+def sim_history(run: Optional[int] = None):
+    return _sim_call(simulation.equity_curve, run)
+
+
+@app.post("/api/sim/start")
+def sim_start():
+    """Starts the AI depot and the control group without AI at the same moment with the same rules."""
+    r = _sim_call(simulation.start)
+    with simulation.use_book("regel"):
+        try:
+            simulation.end("Neue Simulation gestartet")
+        except simulation.SimError:
+            pass
+        _sim_call(simulation.start)
+    try:
+        import sim_bot
+        if simulation.any_market_open():
+            sim_bot.run_round("Start der Simulation")
+    except Exception as e:
+        import logging
+        logging.getLogger(__name__).warning(f"control group first round failed: {e}")
+    return r
+
+
+@app.post("/api/sim/end")
+def sim_end():
+    r = _sim_call(simulation.end, "Vom Nutzer in der App beendet")
+    with simulation.use_book("regel"):
+        try:
+            simulation.end("Zusammen mit dem KI-Depot beendet")
+        except simulation.SimError:
+            pass
+    return r
+
+
+@app.post("/api/sim/agent/run")
+def sim_agent_run():
+    """Starts one AI round in the background (same guard as the daily timer: only while exchanges are open)."""
+    import subprocess
+    import sys
+    info = simulation._agent_info() or {}
+    if info.get("running"):
+        raise HTTPException(status_code=409, detail="Der KI-Agent läuft bereits.")
+    if not simulation.any_market_open():
+        raise HTTPException(status_code=400, detail="Börsen geschlossen – der KI-Agent handelt nur zu Börsenzeiten "
+                                                    "(Mo–Fr 8:00–22:00 Uhr deutscher Zeit, nicht an Börsenfeiertagen).")
+    subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "sim_agent.py"), "--manual"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return {"started": True, "message": "Runde des KI-Agenten gestartet – das dauert ein paar Minuten."}
 
 
 # ---------------------------------------------------------------- temporary LAN listener for the phone sync

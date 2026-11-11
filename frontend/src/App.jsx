@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer, Bot, Wallet, ChevronDown, Check, Calculator
 } from 'lucide-react';
+import { SimStart, SimOverview, SimPositionCards, SimClosedTrades, SimForecasts, AgentView, simModelName } from './Simulation';
 import Dashboard from './Dashboard';
 import { useAutoReveal } from './anim';
 import StructureAndDividends from './StructureAndDividends';
@@ -13,6 +14,7 @@ import WatchlistView from './Watchlists';
 import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
+import { isNative } from './local/net';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -21,8 +23,72 @@ const TABS = [
   { id: 'structure', label: 'Struktur', icon: Layers },
   { id: 'watchlist', label: 'Watchlist', icon: Eye },
   { id: 'research', label: 'Recherche', icon: Search },
-  { id: 'sync', label: 'Sync', icon: CloudDownload },
+  { id: 'sync', label: 'Sync', icon: CloudDownload, real: true },
+  { id: 'agent', label: 'KI-Agent', icon: Bot, sim: true },
 ];
+// tabs that show depot data; in the Sim account without a running simulation they show the start card
+const DEPOT_TABS = ['dashboard', 'positions', 'trades', 'structure'];
+
+/** Which depot the app shows: the real one or Claude's Sim-Depot (PC only; the phone app has no simulation). */
+function useAccount() {
+  const [account, setAccount] = useState(() => {
+    if (isNative) return 'real';
+    try { const a = localStorage.getItem('depot.account'); return a === 'sim' || a === 'regel' ? a : 'real'; } catch { return 'real'; }
+  });
+  const change = (a) => { setAccount(a); try { localStorage.setItem('depot.account', a); } catch { /* private mode */ } };
+  return [account, change];
+}
+
+const ACCOUNTS = [
+  { id: 'real', label: 'Echtgeld', desc: 'Dein Depot bei Beispielbank und musterbroker', icon: Wallet, cls: 'text-slate-100' },
+  { id: 'sim', label: 'Simulation', desc: 'Sim-Depot: KI-Agent handelt mit Spielgeld', icon: Bot, cls: 'text-amber-200' },
+  { id: 'regel', label: 'Regel-Depot', desc: 'Vergleich ohne KI: gleiche Regeln, kauft stur nach der Rangliste', icon: Calculator, cls: 'text-teal-200' },
+];
+const ACCOUNT_STYLE = {
+  real: 'border-slate-800 bg-slate-900/70 text-slate-200 hover:bg-slate-800/70',
+  sim: 'border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15',
+  regel: 'border-teal-500/40 bg-teal-500/10 text-teal-200 hover:bg-teal-500/15',
+};
+
+/** Dropdown in the header to pick the account the whole app shows. */
+function AccountMenu({ account, onChange, model }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const cur = ACCOUNTS.find((a) => a.id === account) || ACCOUNTS[0];
+  const CurIcon = cur.icon;
+  return (
+    <div ref={ref} className="relative shrink-0">
+      <button onClick={() => setOpen((o) => !o)} title="Konto wechseln" aria-haspopup="listbox" aria-expanded={open}
+        className={`flex items-center gap-1.5 pl-2.5 pr-2 py-1.5 rounded-xl border text-sm font-medium whitespace-nowrap transition ${ACCOUNT_STYLE[account]}`}>
+        <CurIcon size={15} /><span className="hidden sm:inline">{cur.label}</span>{account !== 'real' && model && <span className="hidden lg:inline text-xs font-normal opacity-70">· {model}</span>}<ChevronDown size={14} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div role="listbox" className="absolute left-0 top-full mt-2 w-80 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
+          <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">Konto wählen</div>
+          {ACCOUNTS.map(({ id, label, desc, icon: Icon, cls }) => (
+            <button key={id} role="option" aria-selected={id === account} onClick={() => { setOpen(false); onChange(id); }}
+              className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition ${id === account ? 'bg-slate-800' : 'hover:bg-slate-800/60'}`}>
+              <Icon size={16} className={`mt-0.5 shrink-0 ${cls}`} />
+              <span className="flex-1 min-w-0">
+                <span className={`block text-sm font-medium ${cls}`}>{label}</span>
+                <span className="block text-xs text-slate-500">{id === 'sim' && model ? `Sim-Depot: KI-Agent (${model}) handelt mit Spielgeld` : desc}</span>
+              </span>
+              {id === account && <Check size={15} className="mt-0.5 shrink-0 text-sky-400" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(url))));
 
@@ -37,6 +103,12 @@ const sanitizeConfig = (cfg) => {
 
 export default function App() {
   const [tab, setTab] = useState('dashboard'); // app always opens on the dashboard
+  const [account, setAccountState] = useAccount();
+  const isSim = account !== 'real';             // Sim-Depot of the AI agent or the control group without AI
+  const book = account === 'regel' ? 'regel' : 'ki';
+  const [sim, setSim] = useState(null); // Sim-Depot status (positions with stops, forecasts, ledger, rules, KI-Agent)
+  const accountRef = useRef(account);
+  accountRef.current = account;
   const mainRef = useRef(null);
   useAutoReveal(mainRef);
   const [portfolio, setPortfolio] = useState({ summary: {}, positions: [] });
@@ -63,9 +135,28 @@ export default function App() {
   // every part is shown as soon as it arrives: on the phone, charts and analysis need many Yahoo lookups
   // (half a minute or more after a fresh sync) and must not hide the positions that are already there
   const loadData = useCallback(async () => {
+    const acc = accountRef.current;
+    if (acc !== 'real') {
+      // one call delivers the Sim-Depot in the same shapes as the real endpoints; the structure follows separately
+      const bk = acc === 'regel' ? 'regel' : 'ki';
+      try {
+        const d = await getJson(`/api/sim/account?book=${bk}`);
+        if (accountRef.current !== acc) return;
+        setSim(d.sim ? { ...d.sim, compare: d.compare } : d.sim);
+        setPortfolio(d.portfolio || { summary: {}, positions: [] });
+        setTradeHistory(d.closed_trades || { summary: {}, closed_trades: [] });
+        setTransactions(d.transactions || []);
+        setHistory(d.history?.points || []);
+        setStats(d.stats || null);
+        setAnalytics(null);
+        if (d.portfolio) getJson(`/api/sim/account/analysis?book=${bk}`).then((a) => accountRef.current === acc && setAnalysis(a)).catch(() => {});
+      } catch { setSim({ error: true }); }
+      setLoading(false);
+      return;
+    }
     const part = (url, set) => getJson(url).then(set).catch(() => {});
     await Promise.all([
-      part('/api/portfolio', (v) => { setPortfolio(v); setLoading(false); refreshWidget(); }),
+      part('/api/portfolio', (v) => { if (accountRef.current === 'real') { setPortfolio(v); setLoading(false); refreshWidget(); } }),
       part('/api/portfolio/closed-trades', setTradeHistory), part('/api/transactions', setTransactions),
       part('/api/portfolio/analysis', setAnalysis), part('/api/portfolio/analytics', setAnalytics),
       part('/api/portfolio/history', (v) => setHistory(v.points || [])), part('/api/portfolio/stats', setStats),
@@ -107,14 +198,32 @@ export default function App() {
     return () => clearTimeout(t);
   }, [config, configReady]);
 
+  // switching the account: clear the shown depot and load the other one
+  const setAccount = (a) => {
+    if (a === account) return;
+    accountRef.current = a;
+    setAccountState(a);
+    setStock(null);
+    setLoading(true);
+    setPortfolio({ summary: {}, positions: [] }); setTradeHistory({ summary: {}, closed_trades: [] }); setTransactions([]);
+    setHistory([]); setStats(null); setAnalysis(null); setAnalytics(null);
+    if ((a !== 'real' && tab === 'sync') || (a === 'real' && tab === 'agent')) setTab('dashboard');
+    loadData();
+  };
+
   const refreshPrices = async () => {
     setRefreshing(true);
-    try { await fetch('/api/portfolio/refresh-prices', { method: 'POST' }); await loadData(); } finally { setRefreshing(false); }
+    try {
+      if (!isSim) await fetch('/api/portfolio/refresh-prices', { method: 'POST' });
+      await loadData();
+    } finally { setRefreshing(false); }
   };
 
   // live mode: fresh quotes, then every number that depends on them (summary, analytics, chart, stats)
   useLiveRefresh(refreshSec, async () => {
+    if (accountRef.current !== 'real') { await loadData(); return; }
     const pf = await fetch('/api/portfolio/refresh-prices', { method: 'POST' }).then((r) => (r.ok ? r.json() : Promise.reject()));
+    if (accountRef.current !== 'real') return;
     setPortfolio(pf);
     const [ay, hi, st] = await Promise.allSettled([getJson('/api/portfolio/analytics'), getJson('/api/portfolio/history'), getJson('/api/portfolio/stats')]);
     if (ay.status === 'fulfilled') setAnalytics(ay.value);
@@ -126,47 +235,56 @@ export default function App() {
   // update browser tab title and dynamic favicon with live day change (refreshed in the chosen interval)
   useEffect(() => {
     const s = portfolio?.summary;
+    const name = { real: 'DepotLive', sim: 'DepotLive SIM', regel: 'DepotLive REGEL' }[account];
     if (!s || s.day_change_amount == null) {
-      document.title = 'DepotLive';
+      document.title = name;
       updateFavicon(null);
       return;
     }
     const dayEur = signedEur(s.day_change_amount).replace(/\u00a0/g, ' ');
     const dayPct = s.day_change_percent != null ? ` (${pct(s.day_change_percent).replace(/\u00a0/g, ' ')})` : '';
-    document.title = `DepotLive • ${dayEur}${dayPct}`;
+    document.title = `${name} • ${dayEur}${dayPct}`;
     updateFavicon(s.day_change_amount);
-  }, [portfolio?.summary?.day_change_amount, portfolio?.summary?.day_change_percent]);
+  }, [portfolio?.summary?.day_change_amount, portfolio?.summary?.day_change_percent, account]);
 
   const showSignals = () => {
     setTab('dashboard');
     setTimeout(() => document.getElementById('signals-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
+  const simRun = isSim && sim?.run;
   const ctx = {
     summary: portfolio.summary || {}, positions: portfolio.positions || [], history, stats, tradeHistory, transactions,
     analysis, analytics, openStock: setStock, reloadData: loadData, advisor,
+    account: isSim ? 'sim' : 'real', book, // both Sim-Depots share the sim views
+    sim: simRun ? sim : null,
+    simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} /> : null,
+    simTabs: simRun ? { simtrades: <SimClosedTrades sim={sim} />, ...(book === 'ki' ? { forecast: <SimForecasts sim={sim} /> } : {}) } : null,
   };
+  const tabs = TABS.filter((t) => (isSim ? !t.real : !t.sim))
+    .map((t) => (t.id === 'agent' && book === 'regel' ? { ...t, label: 'Regeln', icon: Calculator } : t));
   const s = ctx.summary;
   const syncing = ['connecting', 'waiting_for_2fa', 'fetching'].some((x) => sync.musterbroker.status === x || sync.bank.status === x);
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24 md:pb-10">
       <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-sky-500/10 to-transparent" />
-      <header className="sticky top-0 z-40 backdrop-blur-xl bg-slate-950/80 border-b border-slate-800/80 pt-[env(safe-area-inset-top)]">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-4">
+      <header className={`sticky top-0 z-40 backdrop-blur-xl bg-slate-950/80 border-b pt-[env(safe-area-inset-top)] ${{ real: 'border-slate-800/80', sim: 'border-amber-500/40', regel: 'border-teal-500/40' }[account]}`}>
+        <div className="max-w-[1800px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-2 font-semibold tracking-tight">
             <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[10px]" />
-            <span className="hidden sm:inline">DepotLive</span>
+            <span className="hidden 2xl:inline">DepotLive</span>
           </div>
-          <nav className="hidden md:flex gap-1 ml-4">
-            {TABS.map(({ id, label, icon: Icon }) => (
-              <button key={id} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-2 px-3.5 py-2 rounded-xl text-sm transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
-                <Icon size={16} />{label}{id === 'sync' && syncing && <Loader2 size={12} className="animate-spin text-sky-400" />}
+          {!isNative && <AccountMenu account={account} onChange={setAccount} model={account === 'sim' ? simModelName(sim) : account === 'regel' ? 'ohne KI' : null} />}
+          <nav className="hidden md:flex gap-0.5 ml-2 min-w-0">
+            {tabs.map(({ id, label, icon: Icon }) => (
+              <button key={id} title={label} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
+                <Icon size={16} /><span className="hidden xl:inline">{label}</span>{id === 'sync' && syncing && <Loader2 size={12} className="animate-spin text-sky-400" />}
               </button>
             ))}
           </nav>
-          <div className="ml-auto flex items-center gap-2 sm:gap-4">
-            <div className="text-right leading-tight">
+          <div className="ml-auto flex items-center gap-1.5 sm:gap-3 shrink-0">
+            <div className="text-right leading-tight whitespace-nowrap sm:min-w-[9.5rem]">
               <div className="text-sm font-semibold tabular-nums">{eur(s.total_value)}</div>
               <div className={`text-xs tabular-nums ${tone(s.day_change_amount)}`}>{signedEur(s.day_change_amount)} · {pct(s.day_change_percent)}</div>
             </div>
@@ -176,7 +294,7 @@ export default function App() {
                 {REFRESH_OPTIONS.map(([v, l]) => <option key={v} value={v} className="bg-slate-900">{l}</option>)}
               </select>
             </label>
-            <AlertBell adv={advisor} onClick={showSignals} />
+            {!isSim && <AlertBell adv={advisor} onClick={showSignals} />}
             <button title="Kurse aktualisieren" onClick={refreshPrices} className="p-2.5 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300">
               <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
             </button>
@@ -184,29 +302,36 @@ export default function App() {
         </div>
       </header>
 
-      <main ref={mainRef} className="relative max-w-[1400px] mx-auto px-4 sm:px-6 py-6">
+      <main ref={mainRef} className="relative max-w-[1800px] mx-auto px-4 sm:px-6 py-6">
         {loading ? (
           <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
         ) : stock ? (
           <StockDetailView stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />
         ) : (
           <>
-            {tab === 'dashboard' && <Dashboard ctx={ctx} config={config} onChange={setConfig} />}
-            {tab === 'positions' && <PositionsView ctx={ctx} />}
-            {tab === 'trades' && <TradesView ctx={ctx} />}
-            {tab === 'structure' && (
-              <StructureAndDividends portfolio={portfolio} tradeHistory={tradeHistory} portfolioAnalysis={analysis}
-                onRefresh={loadData} loading={refreshing} openStockAnalysis={(sym) => setStock({ symbol: sym, name: sym })} />
-            )}
+            {isSim && sim?.error && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
+              <div className="text-sm text-slate-400 py-16 text-center">Das Sim-Depot konnte nicht geladen werden. Läuft das Backend?</div>
+            ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
+              <SimStart sim={sim} reload={loadData} />
+            ) : <>
+              {tab === 'dashboard' && <Dashboard ctx={ctx} config={config} onChange={setConfig} />}
+              {tab === 'positions' && <div className="space-y-4"><PositionsView ctx={ctx} />{simRun && <SimPositionCards sim={sim} />}</div>}
+              {tab === 'trades' && <TradesView key={account} ctx={ctx} />}
+              {tab === 'structure' && (
+                <StructureAndDividends portfolio={portfolio} tradeHistory={tradeHistory} portfolioAnalysis={analysis} showDividends={!isSim}
+                  onRefresh={loadData} loading={refreshing} openStockAnalysis={(sym) => setStock({ symbol: sym, name: sym })} />
+              )}
+              {tab === 'agent' && simRun && <AgentView sim={sim} reload={loadData} />}
+            </>}
             {tab === 'watchlist' && <WatchlistView openStock={setStock} refreshSec={refreshSec} />}
             {tab === 'research' && <ResearchView ctx={ctx} />}
-            {tab === 'sync' && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} />}
+            {tab === 'sync' && !isSim && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} />}
           </>
         )}
       </main>
 
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 grid grid-cols-7 pb-[env(safe-area-inset-bottom)]">
-        {TABS.map(({ id, label, icon: Icon }) => (
+        {tabs.map(({ id, label, icon: Icon }) => (
           <button key={id} onClick={() => { setStock(null); setTab(id); }} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === id && !stock ? 'text-sky-400' : 'text-slate-500'}`}>
             <Icon size={19} />{label}
           </button>

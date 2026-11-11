@@ -30,7 +30,8 @@ export default function StructureAndDividends({
   portfolioAnalysis,
   onRefresh,
   loading = false,
-  openStockAnalysis
+  openStockAnalysis,
+  showDividends = true, // the Sim-Depot books no dividends
 }) {
   const [donutOn, donutRef] = useGrow();
   const [selectedSectorIndex, setSelectedSectorIndex] = useState(null);
@@ -552,6 +553,7 @@ export default function StructureAndDividends({
       </div>
 
       {/* 4. RENDITENAUSZAHLUNG & 12-MONATS-DIVIDENDEN-KALENDER */}
+      {showDividends && (
       <div className="p-6 md:p-8 rounded-3xl bg-slate-900 border border-slate-800 shadow-2xl space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-800/80">
           <div>
@@ -807,6 +809,7 @@ export default function StructureAndDividends({
           )}
         </div>
       </div>
+      )}
     </div>
   );
 }
