@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Wallet, LineChart as LineIcon, PieChart, Flame, CalendarDays, Table2, Receipt, Gauge,
-  History, Coins, ShieldAlert, Trophy, Target, BellRing, ListChecks, Rocket, FlaskConical, Compass
+  History, Coins, ShieldAlert, Trophy, Target, BellRing, ListChecks, Rocket, FlaskConical, Compass, Scale
 } from 'lucide-react';
 import { SignalsWidget, HoldingsCheckWidget, CandidatesWidget, ModelCheckWidget } from './Signals';
 import { LineChart, BarChart, Donut, HBars, Ring } from './charts';
@@ -9,6 +9,7 @@ import { eur, num, signed, signedEur, pct, tone, compactEur, shortDate, monthLab
 import { EarningsBadge, DividendBadge } from './Earnings';
 import { CountUp, GrowBar, Reveal } from './anim';
 import { analyzeStrategy } from './local/strategy';
+import { compareReturns, GROUPS } from './local/compare';
 
 const RANGES = [
   { v: '1M', l: '1 Monat' }, { v: '3M', l: '3 Monate' }, { v: '6M', l: '6 Monate' },
@@ -258,6 +259,28 @@ function ValueChart({ ctx, opts, onOpts }) {
 
   const hasBm = bmData && benchmarkId !== 'none' && last?.bmPct != null;
 
+  // the two key figures follow the chosen display (gain / return / value)
+  const ownPct = last && last.capital > 0 ? (last.gain / last.capital) * 100 : null;
+  const gainStat = last && {
+    label: 'Gewinn im Zeitraum', value: <span className={tone(last.gain)}>{signedEur(last.gain)}</span>,
+    sub: <span className="text-slate-500">{opts.mode === 'value' ? 'Depotwert minus eingezahltes Geld' : 'ohne Einzahlungen'}{ownPct != null && <> · <span className={tone(ownPct)}>{pct(ownPct, 1)}</span> auf dein Geld</>}</span>,
+  };
+  const moneyStat = last && {
+    label: ownPct != null ? 'Rendite auf eingesetztes Geld' : 'Rendite im Zeitraum',
+    value: <span className={tone(ownPct ?? last.gainPct)}>{ownPct != null ? pct(ownPct, 1) : pct(last.gainPct)}</span>,
+    sub: <span className="text-slate-500">Zeigt, wie viel Prozent du auf dein tatsächlich eingesetztes Geld verdient hast: {signedEur(last.gain, 0)} auf {eur(last.capital, 0)}.</span>,
+  };
+  const twrStat = last && {
+    label: 'Rendite (zeitgewichtet)', value: <span className={tone(last.gainPct)}>{pct(last.gainPct, 1)}</span>,
+    sub: <span className="text-slate-500">Zeigt die prozentuale Entwicklung deiner Aktien, unabhängig davon, wie viel Geld jeweils darin steckte.{perYear != null && <> ⌀ {pct(perYear, 1)} p. a.</>}</span>,
+  };
+  const openStat = last && {
+    label: 'Rendite offene Positionen', value: <span className={tone(last.openPct)}>{pct(last.openPct, 1)}</span>,
+    sub: <span className="text-slate-500">Kursgewinn der jetzt gehaltenen Positionen gegenüber ihrem Einstand, ohne bereits verkaufte.</span>,
+  };
+  // fixed order: gain, return, (benchmark), depot value. Only the kind of return follows the display.
+  const statPair = !last ? [] : [gainStat, opts.mode === 'twr' || opts.mode === 'growth' ? twrStat : opts.mode === 'open' ? openStat : moneyStat];
+
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
   const inp = 'bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100';
   return (
@@ -281,11 +304,7 @@ function ValueChart({ ctx, opts, onOpts }) {
       {!last ? <Empty>Für diesen Zeitraum gibt es keine Daten.</Empty> : (
         <>
           <div className={`grid grid-cols-2 ${hasBm ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 mb-3`}>
-            <Stat label="Gewinn im Zeitraum" value={<span className={tone(last.gain)}>{signedEur(last.gain)}</span>}
-              sub={<span className="text-slate-500">ohne Einzahlungen</span>} />
-            <Stat label={last.capital > 0 ? 'Rendite auf eingesetztes Geld' : 'Rendite im Zeitraum'}
-              value={<span className={tone(last.capital > 0 ? last.gain : last.gainPct)}>{last.capital > 0 ? pct((last.gain / last.capital) * 100, 1) : pct(last.gainPct)}</span>}
-              sub={<span className="text-slate-500">Gewinn {signedEur(last.gain)} auf {eur(last.capital, 0)} · Für den Index-Vergleich (z. B. MSCI World), zeitgewichtet: <span className={tone(last.gainPct)}>{pct(last.gainPct, 1)}</span>{perYear != null && <> · ⌀ {pct(perYear, 1)} p. a.</>}</span>} />
+            {statPair.map((st) => <Stat key={st.label} {...st} />)}
             {hasBm && opts.mode === 'value' && (
               <Stat label={`vs. ${bmData.label}`} value={<span className={tone(last.value - (last.bmValue ?? last.value))}>{signedEur(last.value - (last.bmValue ?? last.value))}</span>}
                 sub={<span className="text-slate-400">Benchmark: {eur(last.bmValue)}</span>} />
@@ -858,6 +877,91 @@ function Goal({ ctx, opts }) {
   );
 }
 
+/* ---------- comparison with other investments ---------- */
+
+const CMP_RANGES = [['3M', '3M'], ['6M', '6M'], ['YTD', 'YTD'], ['1Y', '1 Jahr'], ['MAX', 'Seit Beginn']];
+
+function CompareWidget({ ctx, opts, onOpts }) {
+  const [localRange, setLocalRange] = useState(opts.range); // the phone view renders this card without onOpts
+  const set = (patch) => { if (patch.range) setLocalRange(patch.range); if (onOpts) onOpts({ ...opts, ...patch }); };
+  const range = CMP_RANGES.some(([v]) => v === (onOpts ? opts.range : localRange)) ? (onOpts ? opts.range : localRange) : 'MAX';
+  const own = useMemo(() => {
+    const pts = sliceRange(ctx.history || [], { range });
+    if (pts.length < 2) return null;
+    const first = pts[0], last = pts[pts.length - 1];
+    const begin = first === ctx.history[0];
+    const baseTwr = begin ? 0 : first.twr, baseProfit = begin ? 0 : first.profit;
+    const net = (p) => (p.net_invested != null ? p.net_invested : (p.cost || p.value || 0));
+    const capital = begin ? net(last) : Math.max(0, (first.value || 0) + (net(last) - net(first)));
+    return {
+      from: first.date.slice(0, 10), to: last.date.slice(0, 10),
+      ret: ((1 + last.twr / 100) / (1 + baseTwr / 100) - 1) * 100,
+      gain: last.profit - baseProfit, capital,
+    };
+  }, [ctx.history, range]);
+
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const from = own?.from, to = own?.to;
+  useEffect(() => {
+    if (!from || !to) return undefined;
+    let alive = true;
+    setRows(null); setFailed(false);
+    compareReturns(from, to).then((r) => alive && setRows(r)).catch(() => alive && setFailed(true));
+    return () => { alive = false; };
+  }, [from, to]);
+
+  if (!own) return <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>;
+  const ok = (rows || []).filter((r) => r.ret != null);
+  const all = [...ok.map((r) => ({ ...r, eur: own.capital * r.ret / 100 })), { id: 'me', label: ctx.account === 'sim' ? 'Dein Sim-Depot' : 'Dein Depot', me: true, ret: own.ret, eur: own.gain }]
+    .sort((a, b) => b.ret - a.ret);
+  const rank = all.findIndex((r) => r.me) + 1;
+  const maxAbs = Math.max(1, ...all.map((r) => Math.abs(r.ret)));
+  const beaten = all.length - rank;
+  const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
+  const fmtDate = (d) => d.split('-').reverse().join('.');
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+        <div className="flex gap-6 flex-wrap">
+          <Stat label={range === 'MAX' ? 'Dein Gewinn gesamt' : 'Dein Gewinn im Zeitraum'} value={<span className={tone(own.gain)}>{signedEur(own.gain)}</span>}
+            sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100, 1)}</span> auf dein eingesetztes Geld ({eur(own.capital, 0)}) · </>}ohne Einzahlungen · {fmtDate(own.from)} – {fmtDate(own.to)}</span>} />
+          {rows && <Stat label="Platzierung" value={`${rank}. von ${all.length}`} sub={<span className="text-slate-500">besser als {beaten} Alternativen</span>} />}
+        </div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{l}</button>)}</div>
+      </div>
+      {!rows && !failed && <Empty>Lade aktuelle Vergleichswerte …</Empty>}
+      {failed && <Empty>Vergleichswerte konnten nicht geladen werden.</Empty>}
+      {rows && (
+        <div className="space-y-1.5">
+          {all.map((r) => (
+            <div key={r.id} className={`rounded-lg px-2.5 py-1.5 ${r.me ? 'bg-sky-500/10 ring-1 ring-sky-500/40' : ''}`}>
+              <div className="flex items-baseline gap-2 text-sm">
+                <span className={`font-medium ${r.me ? 'text-sky-200' : 'text-slate-200'}`}>{r.label}</span>
+                <span className="text-[11px] text-slate-500 truncate hidden sm:inline">{r.me ? 'Prozentuale Entwicklung deiner Aktien, unabhängig vom Geldeinsatz' : `${GROUPS[r.group]}${r.note ? ` · ${r.note}` : ''}`}</span>
+                <span className={`ml-auto tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret, 1)}</span>
+                <span className="tabular-nums text-xs text-slate-400 w-24 text-right">{signedEur(r.eur, 0)}</span>
+              </div>
+              <div className="h-1.5 rounded bg-slate-800 mt-1 overflow-hidden">
+                <div className="h-full rounded" style={{ width: `${Math.max(2, (Math.abs(r.ret) / maxAbs) * 100)}%`, background: r.me ? '#38bdf8' : r.ret >= 0 ? GAIN : LOSS, opacity: r.me ? 1 : 0.6 }} />
+              </div>
+            </div>
+          ))}
+          {rows.filter((r) => r.ret == null).length > 0 && (
+            <p className="text-[11px] text-slate-500">Nicht abrufbar: {rows.filter((r) => r.ret == null).map((r) => r.label).join(', ')}</p>
+          )}
+        </div>
+      )}
+      <p className="text-[11px] text-slate-500 mt-3">
+        <b className="text-slate-400">Prozent und Euro in der Liste:</b> Die Prozente und Balken zeigen die prozentuale Entwicklung deiner Aktien, unabhängig davon, wie viel Geld jeweils darin steckte. Nur so lässt sich dein Depot mit einem Index vergleichen. Die Prozentzahl neben deinem Gewinn oben teilt dagegen deinen Gewinn durch das Geld, das du insgesamt eingesetzt hast, und kann deshalb abweichen.<br />
+        Die Beträge in € zeigen, was dasselbe eingesetzte Geld ({eur(own.capital, 0)}) im gleichen Zeitraum in der jeweiligen Anlage verdient hätte, vor Steuern und Gebühren.
+        Fonds mit Ausschüttungen; Inflation und Tagesgeld zeigen, was bloßes Halten bzw. Sparen gebracht hätte. Daten live von Yahoo Finance, EZB und Eurostat (Immobilien: nur Quartalswerte, mit Verzögerung).
+      </p>
+    </div>
+  );
+}
+
 /* ---------- registry ---------- */
 
 const sel = (key, label, options) => ({ key, label, type: 'select', options });
@@ -868,6 +972,8 @@ export const WIDGETS = {
   value_chart: { title: 'Depotverlauf', desc: 'Wert, Gesamtgewinn oder Rendite über die Zeit', icon: LineIcon, span: 4, Comp: ValueChart,
     options: [sel('range', 'Zeitraum', RANGES), sel('mode', 'Anzeige', [{ v: 'gain', l: 'Gewinn in € (ohne Einzahlungen)' }, { v: 'twr', l: 'Rendite in % (ohne Einzahlungen)' }, { v: 'value', l: 'Depotwert' }, { v: 'open', l: 'Rendite offene Positionen (%)' }]), { key: 'showCost', label: 'Eingezahltes Kapital zeigen (bei Depotwert)', type: 'toggle' }],
     defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '' } },
+  compare: { title: 'Vergleich mit anderen Anlagen', desc: 'Dein Gewinn im Vergleich zu MSCI World, Gold, Immobilien, Staatsanleihen, Bitcoin & Co. (live)', icon: Scale, span: 4, Comp: CompareWidget,
+    options: [sel('range', 'Zeitraum', CMP_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'MAX' } },
   allocation: { title: 'Verteilung', desc: 'Nach Position, Branche, Land oder Broker', icon: PieChart, span: 2, Comp: Allocation,
     options: [sel('groupBy', 'Gruppieren nach', [{ v: 'position', l: 'Position' }, { v: 'sector', l: 'Branche' }, { v: 'country', l: 'Land' }, { v: 'broker', l: 'Broker' }]), sel('style', 'Diagramm', [{ v: 'donut', l: 'Donut' }, { v: 'bars', l: 'Balken' }])],
     defaults: { groupBy: 'position', style: 'donut' } },
@@ -905,9 +1011,10 @@ export const newWidget = (type) => ({ id: `${type}-${Date.now().toString(36)}${_
 export const CONFIG_VERSION = 2;
 export const DEFAULT_CONFIG = {
   version: CONFIG_VERSION,
+  seen: ['compare'],
   active: 'overview',
   views: [
-    { id: 'overview', name: 'Überblick', widgets: ['kpis', 'value_chart', 'allocation', 'movers', 'risk'].map(newWidget) },
+    { id: 'overview', name: 'Überblick', widgets: ['kpis', 'value_chart', 'compare', 'allocation', 'movers', 'risk'].map(newWidget) },
     { id: 'signals', name: 'Signale', widgets: ['signals', 'holdings_check', 'candidates'].map(newWidget) },
   ],
 };

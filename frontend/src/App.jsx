@@ -7,7 +7,7 @@ import Dashboard from './Dashboard';
 import { useAutoReveal } from './anim';
 import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, SyncView, StockDetailView } from './Views';
-import { DEFAULT_CONFIG, CONFIG_VERSION, WIDGETS } from './widgets';
+import { DEFAULT_CONFIG, CONFIG_VERSION, WIDGETS, newWidget } from './widgets';
 import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts } from './Signals';
 import WatchlistView from './Watchlists';
@@ -96,7 +96,12 @@ const sanitizeConfig = (cfg) => {
     .map((v) => ({ ...v, widgets: (v.widgets || []).filter((w) => WIDGETS[w.type]).map((w) => ({ ...w, opts: { ...WIDGETS[w.type].defaults, ...w.opts, ...(w.type === 'value_chart' ? { mode: { profit: 'gain', percent: 'twr' }[w.opts?.mode] || w.opts?.mode || 'value' } : {}) } })) }))
     .filter((v) => v.id);
   if (!views.length) return DEFAULT_CONFIG;
-  return { version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
+  // one-time: put new default widgets into the existing first view without touching the user's layout
+  if (!cfg.seen?.includes('compare') && !views.some((v) => v.widgets.some((w) => w.type === 'compare'))) {
+    const w = views[0].widgets, at = Math.max(0, w.findIndex((x) => x.type === 'value_chart') + 1);
+    views[0] = { ...views[0], widgets: [...w.slice(0, at), newWidget('compare'), ...w.slice(at)] };
+  }
+  return { seen: ['compare'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
 };
 
 export default function App() {
