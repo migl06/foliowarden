@@ -287,11 +287,12 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   // Crosshair state
   const [crosshair, setCrosshair] = useState(null);
 
-  const handleMouseMove = (e) => {
+  const lastTouch = useRef(0); // touch: crosshair only while the finger is down; ignore the emulated mouse events after it
+  const moveTo = (clientX, clientY) => {
     if (!containerRef.current || !points.length) return;
     const rect = containerRef.current.getBoundingClientRect();
-    const mouseX = e.clientX - rect.left;
-    const mouseY = e.clientY - rect.top;
+    const mouseX = clientX - rect.left;
+    const mouseY = clientY - rect.top;
 
     if (mouseX < pad.l || mouseX > containerWidth - pad.r || mouseY < pad.t || mouseY > pad.t + ih) {
       setCrosshair(null);
@@ -310,12 +311,17 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     });
   };
 
-  const handleMouseLeave = () => {
-    setCrosshair(null);
+  const emulated = () => Date.now() - lastTouch.current < 700;
+  const handleMouseMove = (e) => { if (!emulated()) moveTo(e.clientX, e.clientY); };
+  const handleMouseLeave = () => setCrosshair(null);
+  const handleTouch = (e) => {
+    lastTouch.current = Date.now();
+    const t = e.touches[0];
+    if (t) moveTo(t.clientX, t.clientY); else setCrosshair(null);
   };
 
   const handleChartClick = () => {
-    if (!crosshair) return;
+    if (!crosshair || emulated()) return;
     setNewLinePrice(crosshair.price.toFixed(2));
     setIsAddingLine(true);
   };
@@ -606,9 +612,13 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       <div
         ref={containerRef}
         className="relative select-none cursor-crosshair overflow-hidden w-full flex-1"
-        style={{ height: chartHeight }}
+        style={{ height: chartHeight, touchAction: 'pan-y' }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
+        onTouchStart={handleTouch}
+        onTouchMove={handleTouch}
+        onTouchEnd={handleTouch}
+        onTouchCancel={handleTouch}
         onClick={handleChartClick}
       >
         <svg width={containerWidth} height={chartHeight} className="overflow-visible block">

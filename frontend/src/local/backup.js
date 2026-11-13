@@ -4,7 +4,7 @@ import { getText, Native, isNative, realFetch } from './net';
 import { merge as mergeWatchlists } from './watchlists';
 import { merge as mergeRules } from './alertRules';
 
-const KEYS = ['positions', 'transactions', 'settings', 'alerts', 'sync_logs', 'seq', 'symmap', 'advisor_last', 'watchlists', 'alert_rules'];
+const KEYS = ['positions', 'transactions', 'settings', 'alerts', 'sync_logs', 'seq', 'symmap', 'advisor_last', 'watchlists', 'alert_rules', 'sim_snapshot'];
 
 export async function exportData() {
   const out = { app: 'DepotLive', version: 1, exported_at: new Date().toISOString() };

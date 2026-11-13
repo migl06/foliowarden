@@ -10,6 +10,7 @@ import * as SYNC from './sync';
 import * as BK from './backup';
 import * as WL from './watchlists';
 import * as AR from './alertRules';
+import * as TX from './tax';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const fail = (status, detail) => json({ detail }, status);
@@ -120,6 +121,32 @@ on('POST', '/api/alerts/settings', async ({ b }) => {
 on('POST', '/api/alerts/test', () => A.testPush());
 on('GET', '/api/backtest', async () => ({ stats: await getStats(), state: BT.STATE }));
 on('POST', '/api/backtest/run', () => { if (BT.STATE.running) return { started: false }; BT.runBacktest().catch(() => {}); return { started: true }; });
+
+/* tax & costs (computed from the stored transactions) */
+on('GET', '/api/tax/summary', () => TX.taxSummary());
+on('GET', '/api/tax/yearly', () => TX.taxYearly());
+on('POST', '/api/tax/simulate', async ({ b }) => { try { return await TX.taxSimulate(b); } catch (e) { return fail(404, e.message); } });
+on('POST', '/api/tax/settings', ({ b }) => TX.setAllowance(b.sparerpauschbetrag));
+on('GET', '/api/costs/yearly', () => TX.costsYearly());
+
+/* Sim-Depot: the phone only shows the data copied from the PC; the rounds run on the PC */
+const simSnap = () => db.kvGet('sim_snapshot', null);
+const simPart = async (pick) => {
+  const snap = await simSnap();
+  const v = snap && pick(snap);
+  if (!v) return fail(400, 'Keine Simulationsdaten auf dem Handy – am Laptop abgleichen.');
+  return v.error ? fail(400, v.error) : { ...v, snapshot_saved_at: snap.saved_at };
+};
+const bookOf = (q) => (q.get('book') === 'regel' ? 'regel' : 'ki');
+on('GET', '/api/sim', () => simPart((s) => s.status));
+on('GET', '/api/sim/account', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.account));
+on('GET', '/api/sim/account/analysis', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.analysis));
+on('GET', '/api/sim/ledger', () => simPart((s) => s.ledger));
+on('GET', '/api/sim/history', () => simPart((s) => s.history));
+const PC_ONLY = () => fail(400, 'Das geht nur am Laptop. Das Handy zeigt nur die abgeglichenen Daten der Simulation.');
+on('POST', '/api/sim/start', PC_ONLY);
+on('POST', '/api/sim/end', PC_ONLY);
+on('POST', '/api/sim/agent/run', PC_ONLY);
 
 /* backup */
 on('GET', '/api/backup/export', () => BK.exportData());

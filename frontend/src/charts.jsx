@@ -26,6 +26,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   const [hover, setHover] = useState(null);
   const [dateA, setDateA] = useState(null);
   const [dateB, setDateB] = useState(null);
+  const lastTouch = useRef(0); // touch devices: scrub only while the finger is down; ignore the emulated mouse/click after it
   const [grown, growRef] = useGrow();
   const clipId = `reveal-${useId().replace(/:/g, '')}`;
 
@@ -60,21 +61,38 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   const rangeA = findIdx(dateA);
   const rangeB = findIdx(dateB);
 
-  const getIdxFromEvent = (e) => {
-    const r = e.currentTarget.getBoundingClientRect();
-    const clientX = e.clientX ?? (e.touches && e.touches[0] ? e.touches[0].clientX : null);
-    if (clientX == null) return null;
+  const idxFromX = (clientX, el) => {
+    const r = el.getBoundingClientRect();
     const i = Math.round(((clientX - r.left - pad.l) / iw) * (data.length - 1));
     return Math.max(0, Math.min(data.length - 1, i));
   };
+  const getIdxFromEvent = (e) => (e.clientX == null ? null : idxFromX(e.clientX, e.currentTarget));
 
+  const isEmulated = () => Date.now() - lastTouch.current < 700;
   const onMove = (e) => {
+    if (isEmulated()) return;
     const i = getIdxFromEvent(e);
     if (i != null) setHover(i);
   };
 
+  // Touch: one finger = look at a point (gone on release); two fingers = measure the range between them (gone on release).
+  const onTouch = (e) => {
+    lastTouch.current = Date.now();
+    const t = e.touches;
+    if (!t.length) { setHover(null); setDateA(null); setDateB(null); return; }
+    const el = e.currentTarget;
+    if (t.length >= 2 && rangeMeasure) {
+      const a = data[idxFromX(t[0].clientX, el)], b = data[idxFromX(t[1].clientX, el)];
+      setHover(null);
+      if (a && b) { setDateA(a.date); setDateB(b.date); }
+    } else {
+      setDateA(null); setDateB(null);
+      setHover(idxFromX(t[0].clientX, el));
+    }
+  };
+
   const handleClick = (e) => {
-    if (!rangeMeasure) return;
+    if (!rangeMeasure || isEmulated()) return;
     const i = getIdxFromEvent(e);
     if (i == null || Number.isNaN(i) || !data[i]) return;
     if (dateA == null) {
@@ -148,9 +166,12 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
         height={height}
         onMouseMove={onMove}
         onMouseLeave={() => setHover(null)}
-        onTouchMove={(e) => onMove(e.touches[0] && { currentTarget: e.currentTarget, clientX: e.touches[0].clientX })}
+        onTouchStart={onTouch}
+        onTouchMove={onTouch}
+        onTouchEnd={onTouch}
+        onTouchCancel={onTouch}
         onClick={handleClick}
-        style={{ cursor: isLocked ? 'pointer' : 'crosshair' }}
+        style={{ cursor: isLocked ? 'pointer' : 'crosshair', touchAction: 'pan-y' }}
       >
         <defs>
           <clipPath id={clipId}><rect x="0" y="0" height={height} style={{ width: grown ? width : 0, transition: `width 1.4s ${EASE}` }} /></clipPath>

@@ -701,7 +701,7 @@ def backup_export(request: Request, pin: Optional[str] = None, token: Optional[s
     alerts = advisor.list_alerts(active_only=False, limit=500)
     return {"app": "DepotLive", "version": 1, "source": "pc", "positions": positions, "transactions": transactions,
             "settings": settings, "alerts": alerts, "sync_logs": list(reversed(logs)),
-            "watchlists": watchlists.load(), "alert_rules": alert_rules.load()}
+            "watchlists": watchlists.load(), "alert_rules": alert_rules.load(), "sim_snapshot": _sim_snapshot()}
 
 
 _PROXY_SESSION = None
@@ -1081,6 +1081,27 @@ def _sim_call(fn, *a, **kw):
         return fn(*a, **kw)
     except simulation.SimError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+def _sim_snapshot():
+    """Read-only copy of the Sim-Depot (AI + control group) for the phone: it only shows the data, rounds run on the PC."""
+    import sim_account
+    from datetime import datetime
+
+    def safe(fn):
+        try:
+            return fn()
+        except simulation.SimError as e:
+            return {"error": str(e)}
+        except Exception as e:
+            return {"error": f"Nicht lesbar: {e}"}
+
+    snap = {"saved_at": datetime.now().isoformat(timespec="seconds"), "status": safe(simulation.status),
+            "ledger": safe(simulation.ledger), "history": safe(simulation.equity_curve), "books": {}}
+    for book in simulation.BOOKS:
+        with simulation.use_book(book):
+            snap["books"][book] = {"account": safe(sim_account.account), "analysis": safe(sim_account.analysis)}
+    return snap
 
 
 @app.get("/api/sim")

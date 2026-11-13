@@ -14,7 +14,6 @@ import WatchlistView from './Watchlists';
 import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
-import { isNative } from './local/net';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -29,10 +28,9 @@ const TABS = [
 // tabs that show depot data; in the Sim account without a running simulation they show the start card
 const DEPOT_TABS = ['dashboard', 'positions', 'trades', 'structure'];
 
-/** Which depot the app shows: the real one or Claude's Sim-Depot (PC only; the phone app has no simulation). */
+/** Which depot the app shows: the real one or Claude's Sim-Depot (on the phone read-only: data copied from the PC). */
 function useAccount() {
   const [account, setAccount] = useState(() => {
-    if (isNative) return 'real';
     try { const a = localStorage.getItem('depot.account'); return a === 'sim' || a === 'regel' ? a : 'real'; } catch { return 'real'; }
   });
   const change = (a) => { setAccount(a); try { localStorage.setItem('depot.account', a); } catch { /* private mode */ } };
@@ -71,7 +69,7 @@ function AccountMenu({ account, onChange, model }) {
         <CurIcon size={15} /><span className="hidden sm:inline">{cur.label}</span>{account !== 'real' && model && <span className="hidden lg:inline text-xs font-normal opacity-70">· {model}</span>}<ChevronDown size={14} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
-        <div role="listbox" className="absolute left-0 top-full mt-2 w-80 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
+        <div role="listbox" className="fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-2 sm:w-80 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">Konto wählen</div>
           {ACCOUNTS.map(({ id, label, desc, icon: Icon, cls }) => (
             <button key={id} role="option" aria-selected={id === account} onClick={() => { setOpen(false); onChange(id); }}
@@ -275,7 +273,7 @@ export default function App() {
             <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[10px]" />
             <span className="hidden 2xl:inline">DepotLive</span>
           </div>
-          {!isNative && <AccountMenu account={account} onChange={setAccount} model={account === 'sim' ? simModelName(sim) : account === 'regel' ? 'ohne KI' : null} />}
+          <AccountMenu account={account} onChange={setAccount} model={account === 'sim' ? simModelName(sim) : account === 'regel' ? 'ohne KI' : null} />
           <nav className="hidden md:flex gap-0.5 ml-2 min-w-0">
             {tabs.map(({ id, label, icon: Icon }) => (
               <button key={id} title={label} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
@@ -310,7 +308,7 @@ export default function App() {
         ) : (
           <>
             {isSim && sim?.error && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
-              <div className="text-sm text-slate-400 py-16 text-center">Das Sim-Depot konnte nicht geladen werden. Läuft das Backend?</div>
+              <div className="text-sm text-slate-400 py-16 text-center">{window.__depotLocal ? 'Noch keine Simulationsdaten auf dem Handy. Am Laptop „Mit Smartphone synchronisieren“ starten und hier abgleichen, dann erscheint das Sim-Depot.' : 'Das Sim-Depot konnte nicht geladen werden. Läuft das Backend?'}</div>
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>
