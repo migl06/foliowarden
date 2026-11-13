@@ -90,6 +90,18 @@ def is_open(exchange, now=None):
     return local.weekday() < 5 and not holiday(exchange, day) and opens <= local.time() < closing_time(exchange, day)
 
 
+def is_trading_day(exchange, day):
+    return day.weekday() < 5 and not holiday(exchange, day)
+
+
+def next_trading_day(exchange, day):
+    """First trading day after `day` (skips weekends and holidays)."""
+    d = day + timedelta(days=1)
+    while not is_trading_day(exchange, d):
+        d += timedelta(days=1)
+    return d
+
+
 def session(exchange, day=None):
     """Opening hours of one exchange on a day, in German time (shows the summer/winter time shift)."""
     day = day or datetime.now(BERLIN).date()
@@ -100,4 +112,6 @@ def session(exchange, day=None):
     closed = "Wochenende" if day.weekday() >= 5 else holiday(exchange, day)
     return {"exchange": exchange, "name": name, "open": f"{o:%H:%M}", "close": f"{c:%H:%M}", "closed": closed,
             "short_day": closing_time(exchange, day) != closes,
-            "open_now": is_open(exchange)}
+            "open_now": is_open(exchange),
+            # trading pause ahead: Friday -> Monday gives closed_days 2, before a holiday more
+            "next_day": f"{(nxt := next_trading_day(exchange, day)):%Y-%m-%d}", "closed_days": (nxt - day).days - 1}
