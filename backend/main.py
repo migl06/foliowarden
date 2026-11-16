@@ -30,6 +30,7 @@ from autosync import (
 from history import get_portfolio_history, get_portfolio_stats
 from scheduler import background_sync_worker, advisor_worker, next_advisor_run, alert_rules_worker
 import advisor
+from trading_calendar import market_closed_today
 import backtest
 import watchlists
 import alert_rules
@@ -190,6 +191,10 @@ def calculate_portfolio_summary(positions, broker=None):
     total_profit_loss = round(total_value - total_cost, 2)
     total_profit_loss_percent = round((total_profit_loss / total_cost * 100), 2) if total_cost > 0 else 0.0
     total_day_change_percent = round((total_day_change_amount / (total_value - total_day_change_amount) * 100), 2) if (total_value - total_day_change_amount) > 0 else 0.0
+    if market_closed_today():  # Wochenende/Feiertag: keine Zahlen vom Vortag anzeigen
+        total_day_change_amount = total_day_change_percent = None
+        for pos in enriched_positions:
+            pos["day_change_percent"] = pos["day_change_total"] = None
 
     # Round broker summaries
     for b in by_broker:
@@ -226,7 +231,7 @@ def calculate_portfolio_summary(positions, broker=None):
         "all_time_return_percent": all_time["all_time_return_percent"],
         "annual_dividends": dividends["annual_dividend_income"],
         "upcoming_dividends": dividends.get("upcoming_dividends", []),
-        "day_change_amount": round(total_day_change_amount, 2),
+        "day_change_amount": None if total_day_change_amount is None else round(total_day_change_amount, 2),
         "day_change_percent": total_day_change_percent,
         "by_broker": by_broker
     }
