@@ -101,7 +101,20 @@ const sanitizeConfig = (cfg) => {
     const w = views[0].widgets, at = Math.max(0, w.findIndex((x) => x.type === 'value_chart') + 1);
     views[0] = { ...views[0], widgets: [...w.slice(0, at), newWidget('compare'), ...w.slice(at)] };
   }
-  return { seen: ['compare'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
+  // one-time: comparison widgets go below "Verteilung" and "Gewinner & Verlierer", the position comparison is new
+  if (!cfg.seen?.includes('order2')) {
+    const w = views[0].widgets;
+    const cmp = w.find((x) => x.type === 'compare') || newWidget('compare');
+    const pc = w.find((x) => x.type === 'position_compare') || newWidget('position_compare');
+    const rest = w.filter((x) => x !== cmp && x !== pc);
+    const at = Math.max(0, ...rest.map((x, i) => (['allocation', 'movers'].includes(x.type) ? i + 1 : 0)), rest.findIndex((x) => x.type === 'value_chart') + 1);
+    views[0] = { ...views[0], widgets: [...rest.slice(0, at), cmp, pc, ...rest.slice(at)] };
+  }
+  if (!cfg.seen?.includes('depot_compare') && !views.some((v) => v.widgets.some((w) => w.type === 'depot_compare'))) {
+    const w = views[0].widgets, at = Math.max(0, w.findIndex((x) => x.type === 'position_compare') + 1);
+    views[0] = { ...views[0], widgets: [...w.slice(0, at), newWidget('depot_compare'), ...w.slice(at)] };
+  }
+  return { seen: ['compare', 'order2', 'depot_compare'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
 };
 
 export default function App() {

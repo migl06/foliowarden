@@ -10,6 +10,7 @@ import { EarningsBadge, DividendBadge } from './Earnings';
 import { CountUp, GrowBar, Reveal } from './anim';
 import { analyzeStrategy } from './local/strategy';
 import { compareReturns, GROUPS } from './local/compare';
+import { comparePositions, PERIODS } from './local/positionCompare';
 
 const RANGES = [
   { v: '1M', l: '1 Monat' }, { v: '3M', l: '3 Monate' }, { v: '6M', l: '6 Monate' },
@@ -962,6 +963,153 @@ function CompareWidget({ ctx, opts, onOpts }) {
   );
 }
 
+/* ---------- positions compared with each other (equal weighting) ---------- */
+
+function PositionCompareWidget({ ctx, opts, onOpts }) {
+  const [localRange, setLocalRange] = useState(opts.range);
+  const range = PERIODS.some((x) => x.v === (onOpts ? opts.range : localRange)) ? (onOpts ? opts.range : localRange) : '1W';
+  const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
+  const [rows, setRows] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const sig = ctx.positions.map((p) => p.id).join(',');
+  useEffect(() => {
+    if (!ctx.positions.length) return undefined;
+    let alive = true;
+    setRows(null); setFailed(false);
+    comparePositions(ctx.positions, range).then((r) => alive && setRows(r)).catch(() => alive && setFailed(true));
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig, range]);
+
+  if (!ctx.positions.length) return <Empty>Keine Positionen</Empty>;
+  const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
+  const ok = (rows || []).filter((r) => r.ret != null);
+  const maxAbs = Math.max(1, ...ok.map((r) => Math.abs(r.ret)));
+  const avg = ok.length ? ok.reduce((s, r) => s + r.ret, 0) / ok.length : null;
+  const best = ok[0], worst = ok[ok.length - 1];
+  const fmtDate = (d) => d.split('-').reverse().join('.');
+  const period = ok.length ? `${fmtDate(ok[0].from)} – ${fmtDate(ok[0].to)}` : '';
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
+        {avg != null && (
+          <div className="flex gap-6 flex-wrap">
+            <Stat label="Durchschnitt (alle gleich gewichtet)" value={<span className={tone(avg)}>{pct(avg, 1)}</span>} sub={<span className="text-slate-500">{period}</span>} />
+            {ok.length > 1 && <Stat label="Beste / Schwächste" value={<><span className={tone(best.ret)}>{pct(best.ret, 1)}</span> <span className="text-slate-600">/</span> <span className={tone(worst.ret)}>{pct(worst.ret, 1)}</span></>} sub={<span className="text-slate-500 truncate">{best.name}</span>} />}
+          </div>
+        )}
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{PERIODS.map(({ v, l }) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{l}</button>)}</div>
+      </div>
+      {!rows && !failed && <Empty>Lade Kurse …</Empty>}
+      {failed && <Empty>Kurse konnten nicht geladen werden.</Empty>}
+      {rows && (
+        <div className="space-y-1.5">
+          {ok.map((r, i) => (
+            <div key={r.key} className="rounded-lg px-2.5 py-1.5 cursor-pointer hover:bg-slate-800/40" onClick={() => ctx.openStock(r.p)}>
+              <div className="flex items-baseline gap-2 text-sm">
+                <span className="text-xs text-slate-600 tabular-nums w-5">{i + 1}.</span>
+                <span className="font-medium text-slate-200 truncate">{r.name}</span>
+                {r.partial && <span className="text-[11px] text-slate-500 hidden sm:inline">Daten erst ab {fmtDate(r.from)}</span>}
+                <span className={`ml-auto tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret, 1)}</span>
+              </div>
+              <div className="h-1.5 rounded bg-slate-800 mt-1 overflow-hidden">
+                <div className="h-full rounded" style={{ width: `${Math.max(2, (Math.abs(r.ret) / maxAbs) * 100)}%`, background: r.ret >= 0 ? GAIN : LOSS, opacity: 0.7 }} />
+              </div>
+            </div>
+          ))}
+          {rows.some((r) => r.ret == null) && <p className="text-[11px] text-slate-500">Nicht abrufbar: {rows.filter((r) => r.ret == null).map((r) => r.name).join(', ')}</p>}
+        </div>
+      )}
+      <p className="text-[11px] text-slate-500 mt-3">
+        Jede Position zählt gleich, egal wie groß sie in deinem Depot ist: Es zählt nur die Kursentwicklung in Prozent über den gewählten Zeitraum (Ausschüttungen eingerechnet, Fremdwährungen in Euro). So siehst du, was am besten läuft, ohne dass große Positionen das Bild verzerren. Tippen öffnet die Aktie.
+      </p>
+    </div>
+  );
+}
+
+/* ---------- real money vs. AI agent vs. rule depot ---------- */
+
+const DEPOT_RANGES = [['1W', '1 Woche'], ['2W', '2 Wochen'], ['1M', '1 Monat'], ['3M', '3 Monate'], ['SIM', 'Seit Sim-Start']];
+
+/** Time-weighted return (%) of a history series over the window; null if the series does not cover it. */
+function windowReturn(points, fromIso) {
+  if (!points?.length) return null;
+  const last = points[points.length - 1];
+  let base = null;
+  for (const pt of points) { if (pt.date.slice(0, 10) <= fromIso) base = pt; else break; }
+  if (!base) { // series starts inside the window: only fully comparable if it starts at/after the sim start
+    if (points[0].date.slice(0, 10) > fromIso) base = { twr: 0, date: points[0].date, begin: true };
+  }
+  if (!base || base === last) return null;
+  return { ret: ((1 + (last.twr || 0) / 100) / (1 + (base.twr || 0) / 100) - 1) * 100, from: base.date.slice(0, 10), to: last.date.slice(0, 10) };
+}
+
+function DepotCompareWidget({ ctx, opts, onOpts }) {
+  const [localRange, setLocalRange] = useState(opts.range);
+  const cur = onOpts ? opts.range : localRange;
+  const range = DEPOT_RANGES.some(([v]) => v === cur) ? cur : 'SIM';
+  const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
+  const [sims, setSims] = useState(null); // { ki, regel } account payloads
+  useEffect(() => {
+    let alive = true;
+    Promise.all(['ki', 'regel'].map((b) => fetch(`/api/sim/account?book=${b}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
+      .then(([ki, regel]) => alive && setSims({ ki, regel }));
+    return () => { alive = false; };
+  }, []);
+  const realPts = ctx.account === 'real' ? ctx.history : null;
+  const series = useMemo(() => {
+    if (!sims) return null;
+    const ki = sims.ki?.history?.points || [], regel = sims.regel?.history?.points || [];
+    const simStart = [ki[0]?.date, regel[0]?.date].filter(Boolean).map((d) => d.slice(0, 10)).sort()[0] || null;
+    const lastDate = [ki, regel, realPts || []].map((a) => a[a.length - 1]?.date?.slice(0, 10)).filter(Boolean).sort().pop();
+    if (!lastDate) return { empty: true };
+    let from;
+    if (range === 'SIM') from = simStart;
+    else {
+      const d = new Date(`${lastDate}T00:00:00Z`);
+      if (range === '3M') d.setUTCMonth(d.getUTCMonth() - 3);
+      else if (range === '1M') d.setUTCMonth(d.getUTCMonth() - 1);
+      else d.setUTCDate(d.getUTCDate() - (range === '2W' ? 14 : 7));
+      from = d.toISOString().slice(0, 10);
+    }
+    if (!from) return { empty: true };
+    return { from, simStart, items: [
+      { id: 'real', label: 'Echtgeld', sub: 'dein Depot', r: realPts ? windowReturn(realPts, from) : null, cls: 'border-sky-500/40 bg-sky-500/10', text: 'text-sky-200' },
+      { id: 'ki', label: 'KI-Agent', sub: 'Sim-Depot mit KI', r: windowReturn(ki, from), cls: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-200' },
+      { id: 'regel', label: 'Algorithmus', sub: 'Regel-Depot ohne KI', r: windowReturn(regel, from), cls: 'border-teal-500/40 bg-teal-500/10', text: 'text-teal-200' },
+    ] };
+  }, [sims, realPts, range]);
+
+  const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
+  const fmtDate = (d) => d.split('-').reverse().join('.');
+  const vals = (series?.items || []).map((i) => i.r?.ret).filter((v) => v != null);
+  const best = vals.length > 1 ? Math.max(...vals) : null;
+  const showBest = best != null && vals.filter((v) => Math.abs(v - best) < 0.005).length === 1;
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2 mb-3">
+        <p className="text-xs text-slate-500">Rendite in %, unabhängig vom Geldeinsatz{series?.from ? ` · ab ${fmtDate(series.from)}` : ''}</p>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{DEPOT_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{l}</button>)}</div>
+      </div>
+      {!sims && <Empty>Lade Vergleich …</Empty>}
+      {series?.empty && <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>}
+      {series?.items && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+          {series.items.map((i) => (
+            <div key={i.id} className={`rounded-xl border p-3 ${i.cls}`}>
+              <div className={`text-xs font-semibold ${i.text}`}>{i.label}{showBest && i.r?.ret === best && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white">vorne</span>}</div>
+              <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(i.r?.ret)}`}>{i.r ? pct(i.r.ret) : '–'}</div>
+              <div className="text-[11px] text-slate-400 truncate">{i.r ? i.sub : ctx.account !== 'real' && i.id === 'real' ? 'im Echtgeld-Depot sichtbar' : 'für den Zeitraum noch zu wenig Daten'}</div>
+            </div>
+          ))}
+        </div>
+      )}
+      <p className="text-[11px] text-slate-500 mt-3">KI-Agent und Algorithmus handeln mit Spielgeld nach denselben Regeln; dein Echtgeld-Depot läuft daneben. „Seit Sim-Start“ vergleicht alle drei ab dem Tag, an dem die Simulation begonnen hat. Die Prozente sind zeitgewichtet, Ein- und Auszahlungen verzerren sie also nicht.</p>
+    </div>
+  );
+}
+
 /* ---------- registry ---------- */
 
 const sel = (key, label, options) => ({ key, label, type: 'select', options });
@@ -974,6 +1122,10 @@ export const WIDGETS = {
     defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '' } },
   compare: { title: 'Vergleich mit anderen Anlagen', desc: 'Dein Gewinn im Vergleich zu MSCI World, Gold, Immobilien, Staatsanleihen, Bitcoin & Co. (live)', icon: Scale, span: 4, Comp: CompareWidget,
     options: [sel('range', 'Zeitraum', CMP_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'MAX' } },
+  depot_compare: { title: 'Echtgeld vs. KI vs. Algorithmus', desc: 'Rendite deines Echtgeld-Depots gegen das KI-Sim-Depot und das Regel-Depot, über gleiche Zeiträume', icon: Scale, span: 4, Comp: DepotCompareWidget,
+    options: [sel('range', 'Zeitraum', DEPOT_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'SIM' } },
+  position_compare: { title: 'Positionen im Vergleich', desc: 'Welche Position läuft am besten? Alle gleich gewichtet, in % über Zeiträume wie 1 Woche oder 1 Monat', icon: Scale, span: 4, Comp: PositionCompareWidget,
+    options: [sel('range', 'Zeitraum', PERIODS)], defaults: { range: '1W' } },
   allocation: { title: 'Verteilung', desc: 'Nach Position, Branche, Land oder Broker', icon: PieChart, span: 2, Comp: Allocation,
     options: [sel('groupBy', 'Gruppieren nach', [{ v: 'position', l: 'Position' }, { v: 'sector', l: 'Branche' }, { v: 'country', l: 'Land' }, { v: 'broker', l: 'Broker' }]), sel('style', 'Diagramm', [{ v: 'donut', l: 'Donut' }, { v: 'bars', l: 'Balken' }])],
     defaults: { groupBy: 'position', style: 'donut' } },
@@ -1011,10 +1163,10 @@ export const newWidget = (type) => ({ id: `${type}-${Date.now().toString(36)}${_
 export const CONFIG_VERSION = 2;
 export const DEFAULT_CONFIG = {
   version: CONFIG_VERSION,
-  seen: ['compare'],
+  seen: ['compare', 'order2', 'depot_compare'],
   active: 'overview',
   views: [
-    { id: 'overview', name: 'Überblick', widgets: ['kpis', 'value_chart', 'compare', 'allocation', 'movers', 'risk'].map(newWidget) },
+    { id: 'overview', name: 'Überblick', widgets: ['kpis', 'value_chart', 'allocation', 'movers', 'compare', 'position_compare', 'depot_compare', 'risk'].map(newWidget) },
     { id: 'signals', name: 'Signale', widgets: ['signals', 'holdings_check', 'candidates'].map(newWidget) },
   ],
 };
