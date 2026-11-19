@@ -259,7 +259,7 @@ export default function App() {
     }
     const dayEur = signedEur(s.day_change_amount).replace(/\u00a0/g, ' ');
     const dayPct = s.day_change_percent != null ? ` (${pct(s.day_change_percent).replace(/\u00a0/g, ' ')})` : '';
-    document.title = `${name} • ${dayEur}${dayPct}`;
+    document.title = `${dayEur}${dayPct} • ${name}`;
     updateFavicon(s.day_change_amount);
   }, [portfolio?.summary?.day_change_amount, portfolio?.summary?.day_change_percent, account]);
 

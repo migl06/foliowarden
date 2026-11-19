@@ -132,7 +132,25 @@ def calculate_portfolio_summary(positions, broker=None):
     }
 
     enriched_positions = []
-    
+
+    # Heute gekaufte Stücke: Tagesänderung beginnt beim Kaufkurs, nicht beim Vortagesschluss
+    from datetime import date as _date
+    from database import _tx_date_key
+    today_key = _date.today().isoformat()
+    bought_today = {}
+    for t in get_transactions(broker, 200):
+        if "BUY" not in str(t.get("type", "")).upper() and "KAUF" not in str(t.get("type", "")).upper():
+            continue
+        if _tx_date_key(t.get("date") or "") != today_key:
+            continue
+        sh = float(t.get("shares") or 0.0)
+        tot = float(t.get("total_amount") or 0.0)
+        px = tot / sh if sh > 0 and tot > 0 else float(t.get("price") or 0.0)
+        for k in (t.get("isin"), "name:" + str(t.get("name") or "").strip().upper()):
+            b = bought_today.setdefault(k, [0.0, 0.0])
+            b[0] += sh
+            b[1] += sh * px
+
     for pos in positions:
         shares = float(pos.get("shares", 0.0))
         buy_price = float(pos.get("buy_price", 0.0))
@@ -145,6 +163,13 @@ def calculate_portfolio_summary(positions, broker=None):
         pos_pl_amount = round(pos_value - pos_cost, 2)
         pos_pl_percent = round(((current_price - buy_price) / buy_price) * 100, 2) if buy_price > 0 else 0.0
         pos_day_change_total = round(shares * day_change_amount, 2)
+        bt = bought_today.get(pos.get("isin")) or bought_today.get("name:" + str(pos.get("name") or "").strip().upper())
+        n_new = min(bt[0], shares) if bt else 0.0
+        if n_new > 0:
+            new_price = buy_price if n_new >= shares else bt[1] / bt[0]
+            pos_day_change_total = round((shares - n_new) * day_change_amount + n_new * (current_price - new_price), 2)
+            if pos_value - pos_day_change_total > 0:
+                day_change_percent = round(pos_day_change_total / (pos_value - pos_day_change_total) * 100, 2)
 
         total_value += pos_value
         total_cost += pos_cost
@@ -180,6 +205,7 @@ def calculate_portfolio_summary(positions, broker=None):
             "profit_loss_amount": pos_pl_amount,
             "profit_loss_percent": pos_pl_percent,
             "day_change_total": pos_day_change_total,
+            "day_change_percent": day_change_percent,
             "earnings_date": earnings_date
         })
         enriched_positions.append(enriched_pos)
