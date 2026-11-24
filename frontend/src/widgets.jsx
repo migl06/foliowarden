@@ -164,6 +164,11 @@ function ValueChart({ ctx, opts, onOpts }) {
     let runningBmClose = bmBaseClose;
     const baseVal = isBeginning ? 0 : (pts[0].value || 0);
     const baseNet = isBeginning ? 0 : (pts[0].net_invested ?? pts[0].cost ?? 0);
+    // Benchmark as "same money in the index": every change of the invested capital (buy / sell) buys or sells index
+    // units at that day's level. Multiplying today's capital with the index return since the start instead would make
+    // the line jump with every trade although the index did not move.
+    let bmUnits = 0;
+    let bmPrevCapital = 0;
 
     return pts.map((p) => {
       if (bmSorted && bmSorted.length) {
@@ -193,8 +198,14 @@ function ValueChart({ ctx, opts, onOpts }) {
         ? curNet
         : Math.max(0, baseVal + (curNet - baseNet));
 
-      const bmGain = pBmPct != null ? Math.round(capital * (pBmPct / 100) * 100) / 100 : null;
-      const bmValue = bmGain != null ? Math.round((capital + bmGain) * 100) / 100 : null;
+      let bmGain = null;
+      let bmValue = null;
+      if (pBmPct != null && runningBmClose) {
+        bmUnits += (capital - bmPrevCapital) / runningBmClose;
+        bmPrevCapital = capital;
+        bmValue = Math.round(bmUnits * runningBmClose * 100) / 100;
+        bmGain = Math.round((bmValue - capital) * 100) / 100;
+      }
 
       return {
         ...p,

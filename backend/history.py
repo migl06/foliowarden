@@ -27,6 +27,26 @@ def _symbol_for(isin, positions_by_isin):
     return _SYMBOL_CACHE[isin]
 
 
+def _previous_weekday(today):
+    d = today - timedelta(days=1)
+    while d.weekday() >= 5:
+        d -= timedelta(days=1)
+    return d
+
+
+def _fill_recent_closes(sym, closes):
+    """Yahoo's daily rows for EU listings sometimes lag a day or more. A missing day would be carried forward from
+    the older close, so the curve lags the real depot and the live point then jumps by the whole missing move.
+    Missing recent days are therefore taken from the last 15-minute bar of that day (same source as the intraday view)."""
+    if _previous_weekday(datetime.now().date()).strftime("%Y-%m-%d") in closes:
+        return
+    last_bar = {}
+    for ts, px in _intraday_bars(sym, "5d", "15m"):   # sorted by time, so the last bar of a day wins
+        last_bar[ts.strftime("%Y-%m-%d")] = px
+    for day, px in last_bar.items():
+        closes.setdefault(day, px)
+
+
 def _fetch_closes(symbols, start):
     """Returns {symbol: {date(YYYY-MM-DD): close_in_EUR}}."""
     out = {}
@@ -39,6 +59,7 @@ def _fetch_closes(symbols, start):
             currency = getattr(t.fast_info, "currency", "EUR") or "EUR"
             rate = get_eur_exchange_rate(currency)
             out[sym] = {d.strftime("%Y-%m-%d"): float(c) * rate for d, c in zip(hist.index, hist["Close"])}
+            _fill_recent_closes(sym, out[sym])
         except Exception as e:
             logger.warning(f"History fetch failed for {sym}: {e}")
     return out
