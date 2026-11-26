@@ -102,24 +102,22 @@ const BENCHMARK_OPTIONS = [
   ['dax', 'DAX'],
 ];
 
+// `range` is '1D' / '1W' / '1M' for intraday series and '' for the daily series. The result only counts for exactly the
+// benchmark and range it was requested for: while the next one loads (or fails) no line is better than the previous
+// benchmark's points laid over the new period.
 function useBenchmarkPoints(benchmarkId, range) {
-  const [data, setData] = useState(null);
+  const [state, setState] = useState(null);
   useEffect(() => {
-    if (!benchmarkId || benchmarkId === 'none') {
-      setData(null);
-      return;
-    }
+    if (!benchmarkId || benchmarkId === 'none') return undefined;
     let alive = true;
     const rng = range || '';
     fetch(`/api/portfolio/benchmark?id=${benchmarkId}&range=${encodeURIComponent(rng)}`)
       .then((r) => (r.ok ? r.json() : null))
-      .then((d) => {
-        if (alive && d) setData(d);
-      })
-      .catch(() => {});
+      .then((d) => { if (alive) setState(d?.points?.length ? { id: benchmarkId, range: rng, data: d } : null); })
+      .catch(() => { if (alive) setState(null); });
     return () => { alive = false; };
   }, [benchmarkId, range]);
-  return data;
+  return state && state.id === benchmarkId && state.range === (range || '') ? state.data : null;
 }
 
 function ValueChart({ ctx, opts, onOpts }) {
@@ -128,11 +126,13 @@ function ValueChart({ ctx, opts, onOpts }) {
   const intraday = useIntradayHistory(ctx.account === 'sim' ? null : opts.range, ctx.summary?.total_value);
   const isIntraday = INTRADAY_RANGES.includes(opts.range);
   const benchmarkId = opts.benchmark || 'none';
-  const bmData = useBenchmarkPoints(benchmarkId, opts.range);
+  // the benchmark must have the same resolution as the depot series actually shown (intraday only once it has loaded)
+  const useIntraday = isIntraday && !!intraday?.length;
+  const bmData = useBenchmarkPoints(benchmarkId, useIntraday ? opts.range : '');
 
   const data = useMemo(() => {
     // intraday ranges use their own fine-grained series; fall back to daily points until it has loaded
-    const pts = isIntraday && intraday?.length ? intraday : sliceRange(ctx.history, opts);
+    const pts = useIntraday ? intraday : sliceRange(ctx.history, opts);
     if (!pts.length) return [];
     // when the period starts at the very beginning of the history, the baseline is 0 (not the first day's close)
     const isBeginning = pts[0] === ctx.history[0];
@@ -218,7 +218,7 @@ function ValueChart({ ctx, opts, onOpts }) {
         bmValue,
       };
     });
-  }, [ctx.history, opts, intraday, isIntraday, bmData]);
+  }, [ctx.history, opts, intraday, useIntraday, bmData]);
 
   const first = data[0];
   const last = data[data.length - 1];

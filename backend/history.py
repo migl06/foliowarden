@@ -451,8 +451,12 @@ def get_benchmark_history(benchmark_id="sp500", range_mode=None, start_date=None
     ttl = 60 if rng in INTRADAY_BM else BENCHMARK_TTL
 
     now = time.time()
-    if cache_key in _BENCHMARK_CACHE and (now - _BENCHMARK_CACHE[cache_key]["time"]) < ttl:
-        return {"id": b_id, "symbol": sym, "label": label, "points": _BENCHMARK_CACHE[cache_key]["points"]}
+    cached = _BENCHMARK_CACHE.get(cache_key)
+    if cached and (now - cached["time"]) < ttl:
+        return {"id": b_id, "symbol": sym, "label": label, "points": cached["points"]}
+
+    def finite(c):  # Yahoo sometimes delivers NaN / 0 bars (not JSON compliant, would break the whole response)
+        return c == c and c not in (float("inf"), float("-inf")) and c > 0
 
     try:
         t = yf.Ticker(sym)
@@ -461,6 +465,8 @@ def get_benchmark_history(benchmark_id="sp500", range_mode=None, start_date=None
             period, interval = INTRADAY_BM[rng]
             hist = t.history(period=period, interval=interval, auto_adjust=False)
             for d, c in zip(hist.index, hist["Close"]):
+                if not finite(float(c)):
+                    continue
                 local_dt = d.to_pydatetime().astimezone().replace(tzinfo=None)
                 points.append({
                     "date": local_dt.strftime("%Y-%m-%dT%H:%M"),
@@ -476,14 +482,20 @@ def get_benchmark_history(benchmark_id="sp500", range_mode=None, start_date=None
 
             hist = t.history(start=start_str, auto_adjust=False)
             for d, c in zip(hist.index, hist["Close"]):
+                if not finite(float(c)):
+                    continue
                 points.append({
                     "date": d.strftime("%Y-%m-%d"),
                     "close": round(float(c), 2),
                 })
 
+        if not points:
+            raise ValueError("no data")
         _BENCHMARK_CACHE[cache_key] = {"time": now, "points": points}
         return {"id": b_id, "symbol": sym, "label": label, "points": points}
     except Exception as e:
         logger.warning(f"Benchmark fetch failed for {sym} ({rng}): {e}")
-        return {"id": b_id, "symbol": sym, "label": label, "points": []}
+        # an empty or failed answer must not replace good data and must not be cached: serve the last good points
+        # and retry on the next request
+        return {"id": b_id, "symbol": sym, "label": label, "points": cached["points"] if cached else []}
 
