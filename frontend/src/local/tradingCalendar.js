@@ -1,6 +1,6 @@
 // Börsenkalender (Xetra/Tradegate = "TG"): an Wochenenden und Feiertagen gibt es keine Tagesänderung.
-// US- und Schweizer Aktien folgen dem Kalender ihrer Heimatbörse (Thanksgiving, Auffahrt, ...): dann zeigt Tradegate
-// nur Market-Maker-Kurse mit breiter Spanne. Spiegel von backend/trading_calendar.py und backend/market_calendar.py.
+// US- und Schweizer Aktien haben zusätzlich ihren eigenen Kalender: handelt nur ihre Heimatbörse (deutscher Feiertag),
+// kommt der Kurs von Yahoo statt vom stehenden Tradegate. Spiegel von backend/trading_calendar.py.
 const D = 864e5;
 const utc = (y, m, d) => Date.UTC(y, m - 1, d);
 
@@ -55,12 +55,13 @@ export const isTradingDay = (date = new Date()) => exchangeTrades('TG', date);
 /** Calendar of a position's home market: US and Swiss stocks have their own holidays, everything else the German one. */
 export const homeExchange = (isin) => { const p = String(isin || '').slice(0, 2).toUpperCase(); return p === 'US' ? 'US' : p === 'CH' ? 'CH' : 'TG'; };
 
-/** The position's home market does not trade today: no day change. */
-export const homeMarketClosed = (isin, date = new Date()) => !exchangeTrades(homeExchange(isin), date);
+/** Nothing trades in this position today (neither Tradegate nor its home market): no day change. On a US holiday
+ *  Tradegate still quotes US stocks and they stay tradable at the broker, so their price and day change are real. */
+export const positionMarketClosed = (isin, date = new Date()) => !(exchangeTrades('TG', date) || exchangeTrades(homeExchange(isin), date));
 
-/** Tradegate is only a real price while the home market trades too; otherwise US/Swiss stocks take Yahoo (live or last close). */
+/** Tradegate is the price while it trades, also on US/Swiss holidays. Only when it is shut on a weekday (German holiday)
+ *  but the US/Swiss exchange trades, Tradegate is stale and those stocks take Yahoo (live). */
 export function tradegateUsable(isin, date = new Date()) {
-  const ex = homeExchange(isin);
-  if (ex === 'TG' || [0, 6].includes(berlinDay(date).wd)) return true; // at the weekend Tradegate's last trade is the close
-  return exchangeTrades('TG', date) && exchangeTrades(ex, date);
+  if ([0, 6].includes(berlinDay(date).wd) || exchangeTrades('TG', date)) return true;
+  return !exchangeTrades(homeExchange(isin), date);
 }

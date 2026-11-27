@@ -30,7 +30,7 @@ from autosync import (
 from history import get_portfolio_history, get_portfolio_stats
 from scheduler import background_sync_worker, advisor_worker, next_advisor_run, alert_rules_worker
 import advisor
-from trading_calendar import market_closed_today, home_market_closed
+from trading_calendar import market_closed_today, position_market_closed
 import backtest
 import watchlists
 import alert_rules
@@ -158,7 +158,7 @@ def calculate_portfolio_summary(positions, broker=None):
         current_price = float(pos.get("current_price") or buy_price)
         day_change_percent = float(pos.get("day_change_percent") or 0.0)
         day_change_amount = float(pos.get("day_change_amount") or 0.0)
-        closed = home_market_closed(pos.get("isin"))  # weekend/holiday of its home market: no day change
+        closed = position_market_closed(pos.get("isin"))  # nothing trades today (weekend, or Tradegate and home market shut)
         closed_flags.append(closed)
         if closed:
             day_change_percent = day_change_amount = 0.0
@@ -222,8 +222,8 @@ def calculate_portfolio_summary(positions, broker=None):
     total_profit_loss = round(total_value - total_cost, 2)
     total_profit_loss_percent = round((total_profit_loss / total_cost * 100), 2) if total_cost > 0 else 0.0
     total_day_change_percent = round((total_day_change_amount / (total_value - total_day_change_amount) * 100), 2) if (total_value - total_day_change_amount) > 0 else 0.0
-    # Wochenende/Feiertag der Heimatbörse: keine Zahlen vom Vortag anzeigen (US-Aktien an Thanksgiving, alles an
-    # deutschen Feiertagen), Gesamtwert nur dann leer, wenn gar nichts handelt
+    # Wochenende oder Feiertag, an dem weder Tradegate noch die Heimatbörse handelt: keine Zahlen vom Vortag anzeigen.
+    # An US-Feiertagen handelt Tradegate weiter, dort bleibt die Tagesänderung. Gesamtwert nur leer, wenn gar nichts handelt
     for pos, closed in zip(enriched_positions, closed_flags):
         if closed:
             pos["day_change_percent"] = pos["day_change_total"] = None

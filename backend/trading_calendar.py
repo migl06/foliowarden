@@ -40,19 +40,19 @@ def home_exchange(isin):
     return "US" if prefix == "US" else "CH" if prefix == "CH" else "TG"
 
 
-def home_market_closed(isin, day=None):
-    """True if the position's home market does not trade on that day (default: today, German date)."""
+def position_market_closed(isin, day=None):
+    """True if nothing trades in this position that day: neither Tradegate (where the broker's quote comes from)
+    nor its home market. On a US holiday Tradegate still quotes US stocks and they stay tradable at the broker, so
+    their price and day change are real; only weekends and days when both are shut have no day change."""
     day = day or datetime.now(ZoneInfo("Europe/Berlin")).date()
-    return not mcal.is_trading_day(home_exchange(isin), day)
+    return not (mcal.is_trading_day("TG", day) or mcal.is_trading_day(home_exchange(isin), day))
 
 
 def tradegate_usable(isin, day=None):
-    """Tradegate's price is only a real price while its home market trades too. On a US/Swiss holiday Tradegate has
-    only market-maker quotes with wide spreads, and on a German holiday it does not trade at all, so US/Swiss stocks
-    then take Yahoo (live while their exchange is open, otherwise the last close). Everything else, and the weekend,
-    stays on Tradegate."""
-    ex = home_exchange(isin)
+    """Tradegate is the price while it trades, also for US/Swiss stocks on their own holidays. Only when Tradegate is
+    shut on a weekday (German holiday) but the US/Swiss exchange trades, Tradegate's price is stale: those stocks
+    then take Yahoo, which is live. Weekends and everything else stay on Tradegate."""
     day = day or datetime.now(ZoneInfo("Europe/Berlin")).date()
-    if ex == "TG" or day.weekday() >= 5:  # at the weekend nothing trades anywhere: Tradegate's last trade is the close
+    if day.weekday() >= 5 or mcal.is_trading_day("TG", day):
         return True
-    return mcal.is_trading_day("TG", day) and mcal.is_trading_day(ex, day)
+    return not mcal.is_trading_day(home_exchange(isin), day)

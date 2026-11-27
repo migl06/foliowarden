@@ -5,7 +5,7 @@ import { features, barrierModel, touchProbability, SWING_HORIZON_DAYS, round } f
 import { getStats } from './stats';
 import { getPositions, getTransactions, updatePositionPrices, kvGet, kvUpdate } from './db';
 import { httpGet } from './net';
-import { homeMarketClosed, tradegateUsable } from './tradingCalendar.js';
+import { positionMarketClosed, tradegateUsable } from './tradingCalendar.js';
 import S from './staticData.json';
 
 const r2 = (v) => round(v, 2);
@@ -105,7 +105,7 @@ export async function updateAllQuotes() {
       const isin = isinFromTransactions(p, txs);
       let q = (tradegateUsable(isin) && (await tradegateQuote(isin))) || (await liveQuote(await positionSymbol(p)));
       if (!q) return;
-      if (homeMarketClosed(isin)) q = { ...q, day_change_percent: 0, day_change_amount: 0 }; // home market shut: last close, no day change
+      if (positionMarketClosed(isin)) q = { ...q, day_change_percent: 0, day_change_amount: 0 }; // nothing trades today: no day change
       await updatePositionPrices(p.isin, q.price, q.day_change_percent, q.day_change_amount);
       out.push({ isin: p.isin, symbol: q.symbol, price: q.price, change: q.day_change_percent });
     } catch { /* keep last price */ }
