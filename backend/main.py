@@ -906,6 +906,11 @@ def get_benchmark_endpoint(id: str = "sp500", range: Optional[str] = None):
             pts = simulation.equity_curve()["points"]
         return {"id": id, "symbol": id, "label": simulation.BOOKS[id[4:]]["name"],
                 "points": [{"date": p["date"], "close": p["value"]} for p in pts]}
+    if id == "real":
+        from history import get_portfolio_history
+        pts = get_portfolio_history().get("points", [])
+        return {"id": "real", "symbol": "real", "label": "Echtgeld",
+                "points": [{"date": p["date"], "close": p["value"]} for p in pts]}
     from history import get_benchmark_history
     return get_benchmark_history(benchmark_id=id, range_mode=range)
 

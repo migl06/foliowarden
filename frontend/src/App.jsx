@@ -111,10 +111,21 @@ const sanitizeConfig = (cfg) => {
     views[0] = { ...views[0], widgets: [...rest.slice(0, at), cmp, pc, ...rest.slice(at)] };
   }
   if (!cfg.seen?.includes('depot_compare') && !views.some((v) => v.widgets.some((w) => w.type === 'depot_compare'))) {
-    const w = views[0].widgets, at = Math.max(0, w.findIndex((x) => x.type === 'position_compare') + 1);
+    const w = views[0].widgets, at = Math.max(0, w.findIndex((x) => x.type === 'compare'));
     views[0] = { ...views[0], widgets: [...w.slice(0, at), newWidget('depot_compare'), ...w.slice(at)] };
   }
-  return { seen: ['compare', 'order2', 'depot_compare'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
+  if (!cfg.seen?.includes('depot_cmp_top')) {
+    for (const v of views) {
+      const dcIdx = v.widgets.findIndex((x) => x.type === 'depot_compare');
+      const cmpIdx = v.widgets.findIndex((x) => x.type === 'compare');
+      if (dcIdx !== -1 && cmpIdx !== -1 && dcIdx > cmpIdx) {
+        const [dc] = v.widgets.splice(dcIdx, 1);
+        const newCmpIdx = v.widgets.findIndex((x) => x.type === 'compare');
+        v.widgets.splice(newCmpIdx, 0, dc);
+      }
+    }
+  }
+  return { seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
 };
 
 export default function App() {

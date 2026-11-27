@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   Wallet, LineChart as LineIcon, PieChart, Flame, CalendarDays, Table2, Receipt, Gauge,
-  History, Coins, ShieldAlert, Trophy, Target, BellRing, ListChecks, Rocket, FlaskConical, Compass, Scale
+  History, Coins, ShieldAlert, Trophy, Target, BellRing, ListChecks, Rocket, FlaskConical, Compass, Scale, Bot
 } from 'lucide-react';
 import { SignalsWidget, HoldingsCheckWidget, CandidatesWidget, ModelCheckWidget } from './Signals';
 import { LineChart, BarChart, Donut, HBars, Ring } from './charts';
@@ -95,116 +95,200 @@ const periodStart = (d) => (d.length > 10
   ? new Date(d).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   : new Date(d).toLocaleDateString('de-DE'));
 
-const BENCHMARK_OPTIONS = [
-  ['none', 'Kein Benchmark'],
-  ['msci_world', 'MSCI World'],
-  ['sp500', 'S&P 500'],
-  ['dax', 'DAX'],
+const BENCHMARK_CONFIG_ALL = [
+  { id: 'dax', label: 'DAX', color: '#f59e0b' },
+  { id: 'sp500', label: 'S&P 500', color: '#3b82f6' },
+  { id: 'msci_world', label: 'MSCI World', color: '#ec4899' },
+  { id: 'sim_ki', label: 'KI-Agent', color: '#a855f7' },
+  { id: 'sim_regel', label: 'Ohne KI', color: '#14b8a6' },
+  { id: 'real', label: 'Echtgeld', color: '#0ea5e9' },
 ];
 
-// `range` is '1D' / '1W' / '1M' for intraday series and '' for the daily series. The result only counts for exactly the
-// benchmark and range it was requested for: while the next one loads (or fails) no line is better than the previous
-// benchmark's points laid over the new period.
-function useBenchmarkPoints(benchmarkId, range) {
-  const [state, setState] = useState(null);
+function getAvailableBenchmarks(ctx) {
+  const base = [
+    { id: 'dax', label: 'DAX', color: '#f59e0b' },
+    { id: 'sp500', label: 'S&P 500', color: '#3b82f6' },
+    { id: 'msci_world', label: 'MSCI World', color: '#ec4899' },
+  ];
+  if (ctx.account === 'real') {
+    return [
+      ...base,
+      { id: 'sim_ki', label: 'KI-Agent (Simulation)', color: '#a855f7' },
+      { id: 'sim_regel', label: 'Ohne KI (Regel-Depot)', color: '#14b8a6' },
+    ];
+  }
+  if (ctx.book === 'regel') {
+    return [
+      ...base,
+      { id: 'sim_ki', label: 'KI-Agent (Simulation)', color: '#a855f7' },
+      { id: 'real', label: 'Echtgeld', color: '#0ea5e9' },
+    ];
+  }
+  return [
+    ...base,
+    { id: 'sim_regel', label: 'Ohne KI (Regel-Depot)', color: '#14b8a6' },
+    { id: 'real', label: 'Echtgeld', color: '#0ea5e9' },
+  ];
+}
+
+function useMultipleBenchmarkPoints(benchmarkIds, range) {
+  const [cache, setCache] = useState({});
+  const rng = range || '';
+  const idsKey = (benchmarkIds || []).slice().sort().join(',');
+
   useEffect(() => {
-    if (!benchmarkId || benchmarkId === 'none') return undefined;
+    if (!benchmarkIds?.length) return;
     let alive = true;
-    const rng = range || '';
-    fetch(`/api/portfolio/benchmark?id=${benchmarkId}&range=${encodeURIComponent(rng)}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => { if (alive) setState(d?.points?.length ? { id: benchmarkId, range: rng, data: d } : null); })
-      .catch(() => { if (alive) setState(null); });
+    const missing = benchmarkIds.filter((id) => !cache[`${id}:${rng}`]);
+    if (!missing.length) return;
+
+    Promise.all(missing.map((id) =>
+      fetch(`/api/portfolio/benchmark?id=${id}&range=${encodeURIComponent(rng)}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => ({ id, data: d }))
+        .catch(() => ({ id, data: null }))
+    )).then((results) => {
+      if (!alive) return;
+      setCache((prev) => {
+        const next = { ...prev };
+        for (const { id, data } of results) {
+          next[`${id}:${rng}`] = data?.points?.length ? data : null;
+        }
+        return next;
+      });
+    });
+
     return () => { alive = false; };
-  }, [benchmarkId, range]);
-  return state && state.id === benchmarkId && state.range === (range || '') ? state.data : null;
+  }, [idsKey, rng]);
+
+  return useMemo(() => {
+    const res = {};
+    for (const id of benchmarkIds || []) {
+      const d = cache[`${id}:${rng}`];
+      if (d) res[id] = d;
+    }
+    return res;
+  }, [cache, idsKey, rng]);
 }
 
 function ValueChart({ ctx, opts, onOpts }) {
   const set = (patch) => onOpts && onOpts({ ...opts, ...patch });
-  // the Sim-Depot has daily points only
   const intraday = useIntradayHistory(ctx.account === 'sim' ? null : opts.range, ctx.summary?.total_value);
   const isIntraday = INTRADAY_RANGES.includes(opts.range);
-  const benchmarkId = opts.benchmark || 'none';
-  // the benchmark must have the same resolution as the depot series actually shown (intraday only once it has loaded)
   const useIntraday = isIntraday && !!intraday?.length;
-  const bmData = useBenchmarkPoints(benchmarkId, useIntraday ? opts.range : '');
+
+  const availableBenchmarks = useMemo(() => getAvailableBenchmarks(ctx), [ctx.account, ctx.book]);
+  const bmLookup = useMemo(() => {
+    const map = {};
+    for (const b of BENCHMARK_CONFIG_ALL) map[b.id] = b;
+    return map;
+  }, []);
+
+  const activeBenchmarks = useMemo(() => {
+    if (Array.isArray(opts.benchmarks)) return opts.benchmarks;
+    if (typeof opts.benchmark === 'string') {
+      return opts.benchmark === 'none' ? [] : [opts.benchmark];
+    }
+    return ['dax'];
+  }, [opts.benchmarks, opts.benchmark]);
+
+  const toggleBenchmark = (id) => {
+    const next = activeBenchmarks.includes(id)
+      ? activeBenchmarks.filter((x) => x !== id)
+      : [...activeBenchmarks, id];
+    set({ benchmarks: next, benchmark: next[0] || 'none' });
+  };
+
+  const bmDataMap = useMultipleBenchmarkPoints(activeBenchmarks, useIntraday ? opts.range : '');
 
   const data = useMemo(() => {
-    // intraday ranges use their own fine-grained series; fall back to daily points until it has loaded
     const pts = useIntraday ? intraday : sliceRange(ctx.history, opts);
     if (!pts.length) return [];
-    // when the period starts at the very beginning of the history, the baseline is 0 (not the first day's close)
     const isBeginning = pts[0] === ctx.history[0];
     const base = isBeginning ? { date: pts[0].date, profit: 0, twr: 0, net_invested: 0 } : pts[0];
 
-    // Map benchmark closes if active
-    let bmBaseClose = null;
-    const bmSorted = (bmData && bmData.points?.length) ? bmData.points : null;
-    if (bmSorted) {
+    const bmTrackers = {};
+    for (const id of activeBenchmarks) {
+      const bm = bmDataMap[id];
+      const bmSorted = (bm && bm.points?.length) ? bm.points : null;
+      if (!bmSorted) continue;
+
       const firstDate = pts[0].date;
       const firstDay = firstDate.slice(0, 10);
       const isIsoTime = firstDate.includes('T');
-      // Find baseline benchmark price: latest benchmark point on or before firstDate
+      let baseClose = null;
+
       for (const bp of bmSorted) {
         const bpMatch = isIsoTime && bp.date.includes('T') ? bp.date <= firstDate : bp.date.slice(0, 10) <= firstDay;
         if (bpMatch) {
-          bmBaseClose = bp.close;
-        } else if (bmBaseClose === null) {
-          bmBaseClose = bp.close;
+          baseClose = bp.close;
+        } else {
+          if (baseClose === null) baseClose = bp.close;
           break;
         }
       }
-      if (bmBaseClose === null && bmSorted.length) {
-        bmBaseClose = bmSorted[0].close;
+      if (baseClose === null && bmSorted.length) {
+        baseClose = bmSorted[0].close;
       }
+
+      bmTrackers[id] = {
+        sorted: bmSorted,
+        baseClose,
+        runningClose: null,
+        idx: 0,
+        units: 0,
+        prevCapital: 0,
+        startDate: bmSorted[0]?.date ? bmSorted[0].date.slice(0, 10) : null,
+      };
     }
 
-    let bmIdx = 0;
-    let runningBmClose = bmBaseClose;
     const baseVal = isBeginning ? 0 : (pts[0].value || 0);
     const baseNet = isBeginning ? 0 : (pts[0].net_invested ?? pts[0].cost ?? 0);
-    // Benchmark as "same money in the index": every change of the invested capital (buy / sell) buys or sells index
-    // units at that day's level. Multiplying today's capital with the index return since the start instead would make
-    // the line jump with every trade although the index did not move.
-    let bmUnits = 0;
-    let bmPrevCapital = 0;
 
     return pts.map((p) => {
-      if (bmSorted && bmSorted.length) {
+      const pGain = p.profit - base.profit;
+      const curNet = p.net_invested != null ? p.net_invested : (p.cost || p.value || 0);
+      const capital = isBeginning ? curNet : Math.max(0, baseVal + (curNet - baseNet));
+
+      const bmFields = {};
+      for (const [id, tr] of Object.entries(bmTrackers)) {
         const pIsIso = p.date.includes('T');
-        while (bmIdx < bmSorted.length) {
-          const bp = bmSorted[bmIdx];
-          const match = pIsIso && bp.date.includes('T') ? bp.date <= p.date : bp.date.slice(0, 10) <= p.date.slice(0, 10);
+        const pDay = p.date.slice(0, 10);
+
+        while (tr.idx < tr.sorted.length) {
+          const bp = tr.sorted[tr.idx];
+          const match = pIsIso && bp.date.includes('T') ? bp.date <= p.date : bp.date.slice(0, 10) <= pDay;
           if (match) {
-            runningBmClose = bp.close;
-            bmIdx++;
+            tr.runningClose = bp.close;
+            tr.idx++;
           } else {
             break;
           }
         }
-      }
 
-      const bmPct = bmBaseClose && runningBmClose
-        ? ((runningBmClose - bmBaseClose) / bmBaseClose) * 100
-        : null;
+        if (tr.startDate && pDay < tr.startDate) {
+          bmFields[`bmPct_${id}`] = 0;
+          bmFields[`bmGain_${id}`] = 0;
+          bmFields[`bmValue_${id}`] = 0;
+          continue;
+        }
 
-      const pGain = p.profit - base.profit;
-      const pBmPct = bmPct != null ? Math.round(bmPct * 100) / 100 : null;
+        const bPct = tr.baseClose && tr.runningClose
+          ? ((tr.runningClose - tr.baseClose) / tr.baseClose) * 100
+          : null;
 
-      // Effective working capital over the period
-      const curNet = p.net_invested != null ? p.net_invested : (p.cost || p.value || 0);
-      const capital = isBeginning
-        ? curNet
-        : Math.max(0, baseVal + (curNet - baseNet));
+        let bGain = null;
+        let bValue = null;
+        if (bPct != null && tr.runningClose) {
+          tr.units += (capital - tr.prevCapital) / tr.runningClose;
+          tr.prevCapital = capital;
+          bValue = Math.round(tr.units * tr.runningClose * 100) / 100;
+          bGain = Math.round((bValue - capital) * 100) / 100;
+        }
 
-      let bmGain = null;
-      let bmValue = null;
-      if (pBmPct != null && runningBmClose) {
-        bmUnits += (capital - bmPrevCapital) / runningBmClose;
-        bmPrevCapital = capital;
-        bmValue = Math.round(bmUnits * runningBmClose * 100) / 100;
-        bmGain = Math.round((bmValue - capital) * 100) / 100;
+        bmFields[`bmPct_${id}`] = bPct != null ? Math.round(bPct * 100) / 100 : null;
+        bmFields[`bmGain_${id}`] = bGain;
+        bmFields[`bmValue_${id}`] = bValue;
       }
 
       return {
@@ -213,18 +297,16 @@ function ValueChart({ ctx, opts, onOpts }) {
         gainPct: ((1 + p.twr / 100) / (1 + base.twr / 100) - 1) * 100,
         openPct: p.cost > 0 ? ((p.value - p.cost) / p.cost) * 100 : 0,
         capital,
-        bmPct: pBmPct,
-        bmGain,
-        bmValue,
+        ...bmFields,
       };
     });
-  }, [ctx.history, opts, intraday, useIntraday, bmData]);
+  }, [ctx.history, opts, intraday, useIntraday, bmDataMap, activeBenchmarks]);
 
   const first = data[0];
   const last = data[data.length - 1];
   const days = last ? (new Date(last.date) - new Date(first.date)) / 864e5 : 0;
-  // only for a year or more: the real average per year (shorter periods would just be extrapolated guesses)
   const perYear = days >= 365 ? (Math.pow(1 + last.gainPct / 100, 365 / days) - 1) * 100 : null;
+
   const modes = {
     value: { key: 'value', label: 'Depotwert', color: '#38bdf8', area: true },
     gain: { key: 'gain', label: 'Gewinn ohne Einzahlungen', color: '#34d399', area: true },
@@ -234,44 +316,46 @@ function ValueChart({ ctx, opts, onOpts }) {
   const m = modes[opts.mode === 'growth' ? 'twr' : opts.mode] || modes.gain;
   const isPct = !!m.pct;
 
-  let bmKey = 'bmPct';
   let bmLabelSuffix = '';
   let bmTipFormat = pct;
   let bmPctFlag = true;
 
   if (opts.mode === 'value') {
-    bmKey = 'bmValue';
     bmLabelSuffix = ' (simuliert)';
     bmTipFormat = eur;
     bmPctFlag = false;
   } else if (opts.mode === 'gain') {
-    bmKey = 'bmGain';
     bmLabelSuffix = ' (Gewinn)';
     bmTipFormat = signedEur;
     bmPctFlag = false;
   } else {
-    bmKey = 'bmPct';
     bmLabelSuffix = '';
     bmTipFormat = pct;
     bmPctFlag = true;
   }
 
-  const bmSeries = (bmData && benchmarkId !== 'none')
-    ? [{
-        key: bmKey,
-        label: `${bmData.label}${bmLabelSuffix}`,
-        color: '#f59e0b',
+  const bmSeries = activeBenchmarks
+    .filter((id) => bmDataMap[id])
+    .map((id) => {
+      const bm = bmDataMap[id];
+      const opt = bmLookup[id] || { label: bm?.label || id, color: '#f59e0b' };
+      const key = opts.mode === 'value' ? `bmValue_${id}` : opts.mode === 'gain' ? `bmGain_${id}` : `bmPct_${id}`;
+      return {
+        key,
+        label: `${opt.label}${bmLabelSuffix}`,
+        color: opt.color,
         dashed: true,
         pct: bmPctFlag,
         tipFormat: bmTipFormat,
-      }]
-    : [];
+      };
+    });
 
-  const series = [m, ...bmSeries, ...(opts.mode === 'value' && opts.showCost ? [{ key: 'net_invested', label: 'Eingezahlt (netto)', color: '#94a3b8', dashed: true }] : [])];
+  const series = [
+    m,
+    ...bmSeries,
+    ...(opts.mode === 'value' && opts.showCost ? [{ key: 'net_invested', label: 'Eingezahlt (netto)', color: '#94a3b8', dashed: true }] : []),
+  ];
 
-  const hasBm = bmData && benchmarkId !== 'none' && last?.bmPct != null;
-
-  // the two key figures follow the chosen display (gain / return / value)
   const ownPct = last && last.capital > 0 ? (last.gain / last.capital) * 100 : null;
   const gainStat = last && {
     label: 'Gewinn im Zeitraum', value: <span className={tone(last.gain)}>{signedEur(last.gain)}</span>,
@@ -290,11 +374,11 @@ function ValueChart({ ctx, opts, onOpts }) {
     label: 'Rendite offene Positionen', value: <span className={tone(last.openPct)}>{pct(last.openPct, 1)}</span>,
     sub: <span className="text-slate-500">Kursgewinn der jetzt gehaltenen Positionen gegenüber ihrem Einstand, ohne bereits verkaufte.</span>,
   };
-  // fixed order: gain, return, (benchmark), depot value. Only the kind of return follows the display.
   const statPair = !last ? [] : [gainStat, opts.mode === 'twr' || opts.mode === 'growth' ? twrStat : opts.mode === 'open' ? openStat : moneyStat];
 
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
   const inp = 'bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100';
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-2">
@@ -303,9 +387,35 @@ function ValueChart({ ctx, opts, onOpts }) {
       </div>
       <div className="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
         <span className="text-slate-500 text-[11px] font-semibold mr-1">Benchmark:</span>
-        {(ctx.account === 'sim' ? [...BENCHMARK_OPTIONS, ctx.book === 'regel' ? ['sim_ki', 'KI-Agent'] : ['sim_regel', 'Ohne KI (Regel-Depot)']] : BENCHMARK_OPTIONS).map(([v, l]) => (
-          <button key={v} className={chip(benchmarkId === v)} onClick={() => set({ benchmark: v })}>{l}</button>
-        ))}
+        {availableBenchmarks.map(({ id, label, color }) => {
+          const active = activeBenchmarks.includes(id);
+          return (
+            <button
+              key={id}
+              onClick={() => toggleBenchmark(id)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition border ${
+                active
+                  ? 'bg-slate-800 text-white font-medium border-slate-600 shadow-sm'
+                  : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/60 border-transparent'
+              }`}
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0 transition-opacity"
+                style={{ backgroundColor: color, opacity: active ? 1 : 0.4 }}
+              />
+              <span>{label}</span>
+            </button>
+          );
+        })}
+        {activeBenchmarks.length > 0 && (
+          <button
+            onClick={() => set({ benchmarks: [], benchmark: 'none' })}
+            className="px-2 py-1 rounded-lg text-xs text-slate-500 hover:text-slate-300 hover:bg-slate-800/40 ml-1 transition"
+            title="Alle Benchmarks abwählen"
+          >
+            Zurücksetzen
+          </button>
+        )}
       </div>
       {opts.range === 'CUSTOM' && (
         <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-slate-400">
@@ -315,21 +425,58 @@ function ValueChart({ ctx, opts, onOpts }) {
       )}
       {!last ? <Empty>Für diesen Zeitraum gibt es keine Daten.</Empty> : (
         <>
-          <div className={`grid grid-cols-2 ${hasBm ? 'sm:grid-cols-4' : 'sm:grid-cols-3'} gap-3 mb-3`}>
-            {statPair.map((st) => <Stat key={st.label} {...st} />)}
-            {hasBm && opts.mode === 'value' && (
-              <Stat label={`vs. ${bmData.label}`} value={<span className={tone(last.value - (last.bmValue ?? last.value))}>{signedEur(last.value - (last.bmValue ?? last.value))}</span>}
-                sub={<span className="text-slate-400">Benchmark: {eur(last.bmValue)}</span>} />
-            )}
-            {hasBm && opts.mode === 'gain' && (
-              <Stat label={`Mehrgewinn vs. ${bmData.label}`} value={<span className={tone(last.gain - (last.bmGain ?? 0))}>{signedEur(last.gain - (last.bmGain ?? 0))}</span>}
-                sub={<span className="text-slate-400">Benchmark: {signedEur(last.bmGain)}</span>} />
-            )}
-            {hasBm && opts.mode !== 'value' && opts.mode !== 'gain' && (
-              <Stat label={`Alpha vs. ${bmData.label}`} value={<span className={tone(last.gainPct - (last.bmPct ?? 0))}>{signed(last.gainPct - (last.bmPct ?? 0), 1)} %</span>}
-                sub={<span className="text-slate-400">Index: {signed(last.bmPct, 1)} %</span>} />
-            )}
-            <Stat label="Depotwert jetzt" value={eur(last.value)} sub={<span className="text-slate-500">am Anfang {eur(first.value)}</span>} />
+          <div className="flex flex-wrap gap-3 mb-3">
+            {statPair.map((st) => (
+              <div key={st.label} className="min-w-[140px] flex-1">
+                <Stat {...st} />
+              </div>
+            ))}
+            {activeBenchmarks.map((id) => {
+              const bm = bmDataMap[id];
+              if (!bm) return null;
+              const opt = bmLookup[id] || { label: bm.label };
+              const bPct = last[`bmPct_${id}`];
+              const bGain = last[`bmGain_${id}`];
+              const bVal = last[`bmValue_${id}`];
+              if (bPct == null && bGain == null && bVal == null) return null;
+              if (opts.mode === 'value') {
+                const diff = last.value - (bVal ?? last.value);
+                return (
+                  <div key={id} className="min-w-[140px] flex-1">
+                    <Stat
+                      label={`vs. ${opt.label}`}
+                      value={<span className={tone(diff)}>{signedEur(diff)}</span>}
+                      sub={<span className="text-slate-400">{opt.label}: {eur(bVal)}</span>}
+                    />
+                  </div>
+                );
+              }
+              if (opts.mode === 'gain') {
+                const diff = last.gain - (bGain ?? 0);
+                return (
+                  <div key={id} className="min-w-[140px] flex-1">
+                    <Stat
+                      label={`Mehrgewinn vs. ${opt.label}`}
+                      value={<span className={tone(diff)}>{signedEur(diff)}</span>}
+                      sub={<span className="text-slate-400">{opt.label}: {signedEur(bGain)}</span>}
+                    />
+                  </div>
+                );
+              }
+              const diff = last.gainPct - (bPct ?? 0);
+              return (
+                <div key={id} className="min-w-[140px] flex-1">
+                  <Stat
+                    label={`Alpha vs. ${opt.label}`}
+                    value={<span className={tone(diff)}>{signed(diff, 1)} %</span>}
+                    sub={<span className="text-slate-400">{opt.label}: {signed(bPct, 1)} %</span>}
+                  />
+                </div>
+              );
+            })}
+            <div className="min-w-[140px] flex-1">
+              <Stat label="Depotwert jetzt" value={eur(last.value)} sub={<span className="text-slate-500">am Anfang {eur(first.value)}</span>} />
+            </div>
           </div>
           <LineChart data={data} series={series} zeroLine={opts.mode !== 'value'}
             xFormat={(d, full) => (d.length > 10
@@ -1048,12 +1195,22 @@ function windowReturn(points, fromIso) {
   if (!points?.length) return null;
   const last = points[points.length - 1];
   let base = null;
-  for (const pt of points) { if (pt.date.slice(0, 10) <= fromIso) base = pt; else break; }
-  if (!base) { // series starts inside the window: only fully comparable if it starts at/after the sim start
-    if (points[0].date.slice(0, 10) > fromIso) base = { twr: 0, date: points[0].date, begin: true };
+  for (let i = points.length - 1; i >= 0; i--) {
+    if (points[i].date.slice(0, 10) < fromIso) {
+      base = points[i];
+      break;
+    }
   }
-  if (!base || base === last) return null;
-  return { ret: ((1 + (last.twr || 0) / 100) / (1 + (base.twr || 0) / 100) - 1) * 100, from: base.date.slice(0, 10), to: last.date.slice(0, 10) };
+  if (!base) {
+    base = { twr: 0, date: points[0].date, begin: true };
+  }
+  const baseTwr = base.twr ?? 0;
+  const lastTwr = last.twr ?? 0;
+  return {
+    ret: ((1 + lastTwr / 100) / (1 + baseTwr / 100) - 1) * 100,
+    from: base.date.slice(0, 10),
+    to: last.date.slice(0, 10),
+  };
 }
 
 function DepotCompareWidget({ ctx, opts, onOpts }) {
@@ -1062,18 +1219,28 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
   const range = DEPOT_RANGES.some(([v]) => v === cur) ? cur : 'SIM';
   const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
   const [sims, setSims] = useState(null); // { ki, regel } account payloads
+  const [realHistory, setRealHistory] = useState(null);
+
   useEffect(() => {
     let alive = true;
     Promise.all(['ki', 'regel'].map((b) => fetch(`/api/sim/account?book=${b}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
       .then(([ki, regel]) => alive && setSims({ ki, regel }));
+
+    fetch('/api/portfolio/history')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => alive && setRealHistory(d?.points || []))
+      .catch(() => {});
+
     return () => { alive = false; };
   }, []);
-  const realPts = ctx.account === 'real' ? ctx.history : null;
+
+  const realPts = (ctx.account === 'real' && ctx.history?.length) ? ctx.history : (realHistory || []);
+
   const series = useMemo(() => {
     if (!sims) return null;
     const ki = sims.ki?.history?.points || [], regel = sims.regel?.history?.points || [];
     const simStart = [ki[0]?.date, regel[0]?.date].filter(Boolean).map((d) => d.slice(0, 10)).sort()[0] || null;
-    const lastDate = [ki, regel, realPts || []].map((a) => a[a.length - 1]?.date?.slice(0, 10)).filter(Boolean).sort().pop();
+    const lastDate = [ki, regel, realPts].map((a) => a[a.length - 1]?.date?.slice(0, 10)).filter(Boolean).sort().pop();
     if (!lastDate) return { empty: true };
     let from;
     if (range === 'SIM') from = simStart;
@@ -1085,18 +1252,33 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
       from = d.toISOString().slice(0, 10);
     }
     if (!from) return { empty: true };
-    return { from, simStart, items: [
-      { id: 'real', label: 'Echtgeld', sub: 'dein Depot', r: realPts ? windowReturn(realPts, from) : null, cls: 'border-sky-500/40 bg-sky-500/10', text: 'text-sky-200' },
-      { id: 'ki', label: 'KI-Agent', sub: 'Sim-Depot mit KI', r: windowReturn(ki, from), cls: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-200' },
-      { id: 'regel', label: 'Algorithmus', sub: 'Regel-Depot ohne KI', r: windowReturn(regel, from), cls: 'border-teal-500/40 bg-teal-500/10', text: 'text-teal-200' },
-    ] };
+    return {
+      from,
+      simStart,
+      items: [
+        { id: 'real', label: 'Echtgeld', sub: 'dein Depot', r: realPts?.length ? windowReturn(realPts, from) : null, cls: 'border-sky-500/40 bg-sky-500/10', text: 'text-sky-200', barColor: '#38bdf8' },
+        { id: 'ki', label: 'KI-Agent', sub: 'Sim-Depot mit KI', r: ki.length ? windowReturn(ki, from) : null, cls: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-200', barColor: '#f59e0b' },
+        { id: 'regel', label: 'Algorithmus', sub: 'Regel-Depot ohne KI', r: regel.length ? windowReturn(regel, from) : null, cls: 'border-teal-500/40 bg-teal-500/10', text: 'text-teal-200', barColor: '#14b8a6' },
+      ],
+    };
   }, [sims, realPts, range]);
 
+  const BASE_CAPITAL = 10000;
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
-  const fmtDate = (d) => d.split('-').reverse().join('.');
+  const fmtDate = (d) => d ? d.split('-').reverse().join('.') : '';
   const vals = (series?.items || []).map((i) => i.r?.ret).filter((v) => v != null);
   const best = vals.length > 1 ? Math.max(...vals) : null;
   const showBest = best != null && vals.filter((v) => Math.abs(v - best) < 0.005).length === 1;
+  const maxAbs = Math.max(1, ...vals.map((v) => Math.abs(v)));
+
+  const realItem = series?.items?.find((i) => i.id === 'real');
+  const kiItem = series?.items?.find((i) => i.id === 'ki');
+  const realRet = realItem?.r?.ret;
+  const kiRet = kiItem?.r?.ret;
+  const hasHeadToHead = realRet != null && kiRet != null;
+  const headDiff = hasHeadToHead ? kiRet - realRet : null;
+  const headEur = headDiff != null ? (BASE_CAPITAL * headDiff) / 100 : null;
+
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
@@ -1105,18 +1287,79 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
       </div>
       {!sims && <Empty>Lade Vergleich …</Empty>}
       {series?.empty && <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>}
-      {series?.items && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
-          {series.items.map((i) => (
-            <div key={i.id} className={`rounded-xl border p-3 ${i.cls}`}>
-              <div className={`text-xs font-semibold ${i.text}`}>{i.label}{showBest && i.r?.ret === best && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white">vorne</span>}</div>
-              <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(i.r?.ret)}`}>{i.r ? pct(i.r.ret) : '–'}</div>
-              <div className="text-[11px] text-slate-400 truncate">{i.r ? i.sub : ctx.account !== 'real' && i.id === 'real' ? 'im Echtgeld-Depot sichtbar' : 'für den Zeitraum noch zu wenig Daten'}</div>
+
+      {hasHeadToHead && (
+        <div className={`mb-3 p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+          headDiff > 0.05
+            ? 'border-amber-500/30 bg-amber-500/[0.08] text-amber-200'
+            : headDiff < -0.05
+            ? 'border-sky-500/30 bg-sky-500/[0.08] text-sky-200'
+            : 'border-slate-700 bg-slate-800/40 text-slate-300'
+        }`}>
+          <div className="flex items-center gap-2.5 min-w-0">
+            {headDiff > 0.05 ? <Bot size={18} className="shrink-0 text-amber-300" /> : headDiff < -0.05 ? <Trophy size={18} className="shrink-0 text-sky-300" /> : <Scale size={18} className="shrink-0 text-slate-400" />}
+            <div>
+              <span className="font-semibold text-sm">
+                {headDiff > 0.05
+                  ? `KI-Agent liegt ${pct(headDiff)} vor deinem Echtgeld-Depot`
+                  : headDiff < -0.05
+                  ? `Du schlägst den KI-Agenten um ${pct(-headDiff)}!`
+                  : `Gleichauf (${num(Math.abs(headDiff), 2)} % Differenz)`}
+              </span>
+              <span className="block text-xs opacity-80">
+                Bei je {eur(BASE_CAPITAL, 0)} Startkapital: {headDiff > 0.05 ? `KI hat ${signedEur(headEur, 0)} mehr erwirtschaftet als du` : headDiff < -0.05 ? `Du hast ${signedEur(-headEur, 0)} mehr erwirtschaftet als die KI` : 'Praktisch gleicher Ertrag'}
+              </span>
             </div>
-          ))}
+          </div>
+          <div className="text-xs sm:text-right shrink-0 font-medium tabular-nums opacity-90 pl-7 sm:pl-0">
+            {pct(kiRet)} <span className="opacity-60">(KI)</span> vs. {pct(realRet)} <span className="opacity-60">(Du)</span>
+          </div>
         </div>
       )}
-      <p className="text-[11px] text-slate-500 mt-3">KI-Agent und Algorithmus handeln mit Spielgeld nach denselben Regeln; dein Echtgeld-Depot läuft daneben. „Seit Sim-Start“ vergleicht alle drei ab dem Tag, an dem die Simulation begonnen hat. Die Prozente sind zeitgewichtet, Ein- und Auszahlungen verzerren sie also nicht.</p>
+
+      {series?.items && (
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+          {series.items.map((i) => {
+            const ret = i.r?.ret;
+            const normProfit = ret != null ? (BASE_CAPITAL * ret) / 100 : null;
+            const normEnd = ret != null ? BASE_CAPITAL + normProfit : null;
+            return (
+              <div key={i.id} className={`rounded-xl border p-3 flex flex-col justify-between ${i.cls} ${ctx.account === i.id ? 'ring-1 ring-white/20' : ''}`}>
+                <div>
+                  <div className="flex items-center justify-between">
+                    <span className={`text-xs font-semibold ${i.text}`}>{i.label}</span>
+                    {showBest && ret === best && <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white font-medium">vorne</span>}
+                  </div>
+                  <div className={`text-2xl font-bold tabular-nums mt-1 ${tone(ret)}`}>{ret != null ? pct(ret) : '–'}</div>
+                  <div className="text-[11px] text-slate-400 truncate mt-0.5">{i.r ? i.sub : 'für den Zeitraum noch zu wenig Daten'}</div>
+                </div>
+
+                {normEnd != null && (
+                  <div className="mt-3 pt-2 border-t border-white/5">
+                    <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                      <span>Aus {eur(BASE_CAPITAL, 0)}:</span>
+                      <span className={`font-semibold tabular-nums ${tone(normProfit)}`}>
+                        {eur(normEnd, 0)} <span className="font-normal text-[10px]">({signedEur(normProfit, 0)})</span>
+                      </span>
+                    </div>
+                    <div className="h-1.5 rounded-full bg-slate-800/80 mt-1.5 overflow-hidden">
+                      <div
+                        className="h-full rounded-full transition-all"
+                        style={{
+                          width: `${Math.max(4, (Math.abs(ret) / maxAbs) * 100)}%`,
+                          backgroundColor: i.barColor,
+                          opacity: ret < 0 ? 0.6 : 1,
+                        }}
+                      />
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      <p className="text-[11px] text-slate-500 mt-3">KI-Agent und Algorithmus handeln mit Spielgeld nach denselben Regeln; dein Echtgeld-Depot läuft daneben. „Seit Sim-Start“ vergleicht alle drei ab dem Tag, an dem die Simulation begonnen hat. Die Prozente sind zeitgewichtet (TWR), Ein- und Auszahlungen verzerren sie nicht – so siehst du genau, wer bei gleichem Startkapital mehr Rendite erwirtschaftet hat.</p>
     </div>
   );
 }
@@ -1130,7 +1373,7 @@ export const WIDGETS = {
     options: [sel('layout', 'Darstellung', [{ v: 'compact', l: 'Kompakt' }, { v: 'large', l: 'Groß' }])], defaults: { layout: 'compact' } },
   value_chart: { title: 'Depotverlauf', desc: 'Wert, Gesamtgewinn oder Rendite über die Zeit', icon: LineIcon, span: 4, Comp: ValueChart,
     options: [sel('range', 'Zeitraum', RANGES), sel('mode', 'Anzeige', [{ v: 'gain', l: 'Gewinn in € (ohne Einzahlungen)' }, { v: 'twr', l: 'Rendite in % (ohne Einzahlungen)' }, { v: 'value', l: 'Depotwert' }, { v: 'open', l: 'Rendite offene Positionen (%)' }]), { key: 'showCost', label: 'Eingezahltes Kapital zeigen (bei Depotwert)', type: 'toggle' }],
-    defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '' } },
+    defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '', benchmarks: ['dax'] } },
   compare: { title: 'Vergleich mit anderen Anlagen', desc: 'Dein Gewinn im Vergleich zu MSCI World, Gold, Immobilien, Staatsanleihen, Bitcoin & Co. (live)', icon: Scale, span: 4, Comp: CompareWidget,
     options: [sel('range', 'Zeitraum', CMP_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'MAX' } },
   depot_compare: { title: 'Echtgeld vs. KI vs. Algorithmus', desc: 'Rendite deines Echtgeld-Depots gegen das KI-Sim-Depot und das Regel-Depot, über gleiche Zeiträume', icon: Scale, span: 4, Comp: DepotCompareWidget,
@@ -1174,10 +1417,10 @@ export const newWidget = (type) => ({ id: `${type}-${Date.now().toString(36)}${_
 export const CONFIG_VERSION = 2;
 export const DEFAULT_CONFIG = {
   version: CONFIG_VERSION,
-  seen: ['compare', 'order2', 'depot_compare'],
+  seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top'],
   active: 'overview',
   views: [
-    { id: 'overview', name: 'Überblick', widgets: ['kpis', 'value_chart', 'allocation', 'movers', 'compare', 'position_compare', 'depot_compare', 'risk'].map(newWidget) },
+    { id: 'overview', name: 'Überblick', widgets: ['kpis', 'value_chart', 'allocation', 'movers', 'depot_compare', 'compare', 'position_compare', 'risk'].map(newWidget) },
     { id: 'signals', name: 'Signale', widgets: ['signals', 'holdings_check', 'candidates'].map(newWidget) },
   ],
 };
