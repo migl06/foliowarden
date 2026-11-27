@@ -1,6 +1,6 @@
 // Android home-screen widgets: push the holdings; DepotWidget.java computes and renders today / total from them
 // and refreshes the prices itself (Tradegate) every few minutes while the screen is on.
-import { isTradingDay } from './tradingCalendar.js';
+import { homeMarketClosed } from './tradingCalendar.js';
 import { Native, isNative } from './net';
 import { getPositions } from './db';
 
@@ -14,7 +14,7 @@ export async function refreshWidget() {
       holdings: positions.filter((p) => Number(p.shares) > 0).map((p) => {
         const price = Number(p.current_price || p.buy_price) || 0;
         // same day change as the app's summary: shares x day_change_amount (per share)
-        return { isin: p.isin, name: p.name, shares: Number(p.shares), price, prev: price - (isTradingDay() ? Number(p.day_change_amount) || 0 : 0),
+        return { isin: p.isin, name: p.name, shares: Number(p.shares), price, prev: price - (homeMarketClosed(p.isin) ? 0 : Number(p.day_change_amount) || 0),
           buy_price: Number(p.buy_price) || 0 };
       }),
     });
