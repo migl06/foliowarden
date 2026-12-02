@@ -136,6 +136,7 @@ export default function App() {
   const [sim, setSim] = useState(null); // Sim-Depot status (positions with stops, forecasts, ledger, rules, KI-Agent)
   const accountRef = useRef(account);
   accountRef.current = account;
+  const simRunRef = useRef(null); // earlier run picked in the Sim account (null = the current one)
   const mainRef = useRef(null);
   useAutoReveal(mainRef);
   const [portfolio, setPortfolio] = useState({ summary: {}, positions: [] });
@@ -167,7 +168,8 @@ export default function App() {
       // one call delivers the Sim-Depot in the same shapes as the real endpoints; the structure follows separately
       const bk = acc === 'regel' ? 'regel' : 'ki';
       try {
-        const d = await getJson(`/api/sim/account?book=${bk}`);
+        const runQ = simRunRef.current ? `&run=${simRunRef.current}` : '';
+        const d = await getJson(`/api/sim/account?book=${bk}${runQ}`);
         if (accountRef.current !== acc) return;
         setSim(d.sim ? { ...d.sim, compare: d.compare } : d.sim);
         setPortfolio(d.portfolio || { summary: {}, positions: [] });
@@ -176,7 +178,7 @@ export default function App() {
         setHistory(d.history?.points || []);
         setStats(d.stats || null);
         setAnalytics(null);
-        if (d.portfolio) getJson(`/api/sim/account/analysis?book=${bk}`).then((a) => accountRef.current === acc && setAnalysis(a)).catch(() => {});
+        if (d.portfolio) getJson(`/api/sim/account/analysis?book=${bk}${runQ}`).then((a) => accountRef.current === acc && setAnalysis(a)).catch(() => {});
       } catch { setSim({ error: true }); }
       setLoading(false);
       return;
@@ -229,6 +231,7 @@ export default function App() {
   const setAccount = (a) => {
     if (a === account) return;
     accountRef.current = a;
+    simRunRef.current = null;
     setAccountState(a);
     setStock(null);
     setLoading(true);
@@ -285,7 +288,7 @@ export default function App() {
     analysis, analytics, openStock: setStock, reloadData: loadData, advisor,
     account: isSim ? 'sim' : 'real', book, // both Sim-Depots share the sim views
     sim: simRun ? sim : null,
-    simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} /> : null,
+    simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} onSelectRun={(id) => { simRunRef.current = id; loadData(); }} /> : null,
     simTabs: simRun ? { simtrades: <SimClosedTrades sim={sim} />, ...(book === 'ki' ? { forecast: <SimForecasts sim={sim} /> } : {}) } : null,
   };
   const tabs = TABS.filter((t) => (isSim ? !t.real : !t.sim))
