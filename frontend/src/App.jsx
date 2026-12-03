@@ -138,18 +138,30 @@ function HealthBanner() {
     const t = setInterval(load, 5 * 60 * 1000);
     return () => { alive = false; clearInterval(t); };
   }, []);
-  if (!h || h.ok !== false) return null;
+  if (!h) return null;
+  const live = h.live?.configured ? h.live : null;
   return (
-    <div className="bg-rose-950/90 border-b border-rose-500/50 text-rose-100 text-sm px-4 py-2.5" role="alert">
-      <div className="max-w-[1800px] mx-auto flex gap-3 items-start">
-        <ShieldAlert size={18} className="shrink-0 mt-0.5 text-rose-300" />
-        <div>
-          <b>Datenprüfung schlägt an.</b> Die automatische Simulation ist angehalten, bis das geklärt ist.
-          <ul className="list-disc ml-5 mt-1 text-rose-200/90">{h.problems.map((p) => <li key={p}>{p}</li>)}</ul>
-          <div className="text-xs text-rose-300/80 mt-1">Sicherungen liegen in data/backups. Details: <code>./depotlive.sh check</code></div>
+    <>
+      {live && (
+        <div className={`${live.dry_run ? 'bg-amber-950/90 border-amber-500/50 text-amber-100' : 'bg-rose-800 border-rose-400 text-white'} border-b text-sm px-4 py-1.5 text-center font-medium`} role="status">
+          {live.dry_run
+            ? 'Echtgeld-Anbindung im Trockenlauf: Orders im Echtgeld-Depot werden protokolliert, aber nicht an den Broker gesendet.'
+            : `ECHTGELD AKTIV: Orders im Echtgeld-Depot gehen an den Broker${live.killed ? ' – Not-Aus gesetzt, es wird nichts gesendet' : ''}.`}
         </div>
-      </div>
-    </div>
+      )}
+      {h.ok === false && (
+        <div className="bg-rose-950/90 border-b border-rose-500/50 text-rose-100 text-sm px-4 py-2.5" role="alert">
+          <div className="max-w-[1800px] mx-auto flex gap-3 items-start">
+            <ShieldAlert size={18} className="shrink-0 mt-0.5 text-rose-300" />
+            <div>
+              <b>Datenprüfung schlägt an.</b> Die automatische Simulation ist angehalten, bis das geklärt ist.
+              <ul className="list-disc ml-5 mt-1 text-rose-200/90">{h.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+              <div className="text-xs text-rose-300/80 mt-1">Sicherungen liegen in data/backups. Details: <code>./depotlive.sh check</code></div>
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
