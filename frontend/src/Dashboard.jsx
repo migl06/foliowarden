@@ -58,7 +58,7 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
     >
       <header className="flex items-center gap-2 mb-4">
         {editing && <GripVertical size={16} className="text-slate-600 cursor-grab" />}
-        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{(ctx.account === 'sim' && def.simTitle) || def.title}</h3>
+        <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{(ctx.book === 'live' && def.liveTitle) || (ctx.account === 'sim' && def.simTitle) || def.title}</h3>
         {editing && (
           <div className="ml-auto flex items-center gap-1">
             <button title="Nach vorn" disabled={index === 0} onClick={() => onMove(index, index - 1)} className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><ChevronLeft size={15} /></button>
@@ -83,7 +83,7 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
         </div>
       )}
       {ctx.account === 'sim' && def.realOnly
-        ? <p className="text-sm text-slate-500 py-6 text-center">Gehört zum Echtgeld-Depot und wird im Sim-Depot ausgeblendet.</p>
+        ? <p className="text-sm text-slate-500 py-6 text-center">Gehört zum Broker-Depot und wird hier ausgeblendet.</p>
         : <Comp ctx={ctx} opts={w.opts} onOpts={(opts) => onUpdate({ ...w, opts })} />}
     </Reveal>
   );

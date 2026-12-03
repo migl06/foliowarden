@@ -33,7 +33,7 @@ function useAccount() {
   const [account, setAccount] = useState(() => {
     try { const a = localStorage.getItem('depot.account'); return a === 'sim' || a === 'regel' ? a : 'real'; } catch { return 'real'; }
   });
-  const change = (a) => { setAccount(a); try { localStorage.setItem('depot.account', a); } catch { /* private mode */ } };
+  const change = (a) => { setAccount(a); try { localStorage.setItem('depot.account', a === 'live' ? 'real' : a); } catch { /* private mode */ } };
   return [account, change];
 }
 
@@ -41,15 +41,19 @@ const ACCOUNTS = [
   { id: 'real', label: 'Echtgeld', desc: 'Dein Depot bei Beispielbank und musterbroker', icon: Wallet, cls: 'text-slate-100' },
   { id: 'sim', label: 'Simulation', desc: 'Sim-Depot: KI-Agent handelt mit Spielgeld', icon: Bot, cls: 'text-amber-200' },
   { id: 'regel', label: 'Regel-Depot', desc: 'Vergleich ohne KI: gleiche Regeln, kauft stur nach der Rangliste', icon: Calculator, cls: 'text-teal-200' },
+  { id: 'live', label: 'Echtgeld · KI-Agent', desc: 'Bildet die Entscheidungen des KI-Agenten mit echtem Geld nach', icon: Wallet, cls: 'text-rose-300', desktopOnly: true },
 ];
+const bookOf = (a) => (a === 'regel' ? 'regel' : a === 'live' ? 'live' : 'ki');
 const ACCOUNT_STYLE = {
   real: 'border-slate-800 bg-slate-900/70 text-slate-200 hover:bg-slate-800/70',
   sim: 'border-amber-500/40 bg-amber-500/10 text-amber-200 hover:bg-amber-500/15',
   regel: 'border-teal-500/40 bg-teal-500/10 text-teal-200 hover:bg-teal-500/15',
+  live: 'border-rose-500/60 bg-rose-500/15 text-rose-200 hover:bg-rose-500/20',
 };
 
 /** Dropdown in the header to pick the account the whole app shows. */
-function AccountMenu({ account, onChange, model }) {
+function AccountMenu({ account, onChange, model, live }) {
+  const phone = !!window.__depotLocal;
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -71,13 +75,13 @@ function AccountMenu({ account, onChange, model }) {
       {open && (
         <div role="listbox" className="fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-2 sm:w-80 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">Konto wählen</div>
-          {ACCOUNTS.map(({ id, label, desc, icon: Icon, cls }) => (
+          {ACCOUNTS.filter((a) => !a.desktopOnly || !phone).map(({ id, label, desc, icon: Icon, cls }) => (
             <button key={id} role="option" aria-selected={id === account} onClick={() => { setOpen(false); onChange(id); }}
               className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition ${id === account ? 'bg-slate-800' : 'hover:bg-slate-800/60'}`}>
               <Icon size={16} className={`mt-0.5 shrink-0 ${cls}`} />
               <span className="flex-1 min-w-0">
                 <span className={`block text-sm font-medium ${cls}`}>{label}</span>
-                <span className="block text-xs text-slate-500">{id === 'sim' && model ? `Sim-Depot: KI-Agent (${model}) handelt mit Spielgeld` : desc}</span>
+                <span className="block text-xs text-slate-500">{id === 'sim' && model ? `Sim-Depot: KI-Agent (${model}) handelt mit Spielgeld` : id === 'live' ? (!live ? 'Noch keine Bank angebunden' : model ? `Bildet den KI-Agenten (${model}) mit echtem Geld nach` : desc) : desc}</span>
               </span>
               {id === account && <Check size={15} className="mt-0.5 shrink-0 text-sky-400" />}
             </button>
@@ -129,7 +133,7 @@ const sanitizeConfig = (cfg) => {
 };
 
 /** Red bar when the PC's data check (backups, sim ledger, golden replay) finds something. Not shown on the phone (no /api/health). */
-function HealthBanner() {
+function useHealth() {
   const [h, setH] = useState(null);
   useEffect(() => {
     let alive = true;
@@ -138,6 +142,10 @@ function HealthBanner() {
     const t = setInterval(load, 5 * 60 * 1000);
     return () => { alive = false; clearInterval(t); };
   }, []);
+  return h;
+}
+
+function HealthBanner({ h }) {
   if (!h) return null;
   const live = h.live?.configured ? h.live : null;
   return (
@@ -165,11 +173,36 @@ function HealthBanner() {
   );
 }
 
+/** The real-money tab before a bank is connected: the view is there, the data comes with the connection. */
+function LiveEmpty() {
+  return (
+    <div className="max-w-3xl mx-auto rounded-2xl border border-rose-500/30 bg-rose-500/[0.05] p-6 space-y-4">
+      <div className="flex items-center gap-2.5">
+        <Wallet size={20} className="text-rose-300" />
+        <h2 className="text-lg font-semibold text-slate-100">Echtgeld · KI-Agent</h2>
+        <span className="text-xs px-2 py-0.5 rounded-md border border-slate-700 text-slate-400">noch keine Bank angebunden</span>
+      </div>
+      <p className="text-sm text-slate-300">Hier erscheint dein Echtgeld-Depot, sobald ein Broker angebunden ist und Geld darauf liegt. Bis dahin gibt es keine Daten: Es ist kein Geld im Spiel und es wird nichts bestellt.</p>
+      <ul className="text-sm text-slate-400 space-y-1.5 list-disc pl-5">
+        <li>Der KI-Agent läuft unverändert in der Simulation und bekommt genau dieselben Anweisungen und Daten wie bisher. Daran ändert sich nichts.</li>
+        <li>Das Echtgeld-Depot bildet seine Entscheidungen anteilig nach (Kauf, Verkauf, Stop), mit den echten Ausführungen deines Brokers. Was sich nicht abbilden lässt, wird übersprungen und vermerkt.</li>
+        <li>Die Ansicht ist dieselbe wie bei der Simulation, nur überall als Echtgeld beschriftet. Bewertet wird weiter die Simulation.</li>
+        <li>Schutz von Anfang an: Trockenlauf, Limits pro Order und pro Tag, Not-Aus, Abgleich mit dem Broker-Konto.</li>
+      </ul>
+      <p className="text-xs text-slate-500">Anbinden: ein Adapter für deinen Broker und dann <code>python backend/broker.py setup</code> (siehe README, Abschnitt „Echtgeld-Anbindung“). Danach erscheint hier „Echtgeld-Lauf starten“.</p>
+    </div>
+  );
+}
+
 export default function App() {
   const [tab, setTab] = useState('dashboard'); // app always opens on the dashboard
   const [account, setAccountState] = useAccount();
   const isSim = account !== 'real';             // Sim-Depot of the AI agent or the control group without AI
-  const book = account === 'regel' ? 'regel' : 'ki';
+  const book = bookOf(account);
+  const health = useHealth();
+  const liveReady = !!health?.live?.configured;
+  const liveReadyRef = useRef(false);
+  liveReadyRef.current = liveReady;
   const [sim, setSim] = useState(null); // Sim-Depot status (positions with stops, forecasts, ledger, rules, KI-Agent)
   const accountRef = useRef(account);
   accountRef.current = account;
@@ -201,9 +234,13 @@ export default function App() {
   // (half a minute or more after a fresh sync) and must not hide the positions that are already there
   const loadData = useCallback(async () => {
     const acc = accountRef.current;
+    if (acc === 'live' && !liveReadyRef.current) {   // no bank connected yet: the tab shows its empty state instead
+      setSim(null); setPortfolio({ summary: {}, positions: [] }); setLoading(false);
+      return;
+    }
     if (acc !== 'real') {
       // one call delivers the Sim-Depot in the same shapes as the real endpoints; the structure follows separately
-      const bk = acc === 'regel' ? 'regel' : 'ki';
+      const bk = bookOf(acc);
       try {
         const runQ = simRunRef.current ? `&run=${simRunRef.current}` : '';
         const d = await getJson(`/api/sim/account?book=${bk}${runQ}`);
@@ -264,6 +301,8 @@ export default function App() {
     return () => clearTimeout(t);
   }, [config, configReady]);
 
+  useEffect(() => { if (accountRef.current === 'live') loadData(); }, [liveReady, loadData]);
+
   // switching the account: clear the shown depot and load the other one
   const setAccount = (a) => {
     if (a === account) return;
@@ -302,7 +341,7 @@ export default function App() {
   // update browser tab title and dynamic favicon with live day change (refreshed in the chosen interval)
   useEffect(() => {
     const s = portfolio?.summary;
-    const name = { real: 'DepotLive', sim: 'DepotLive SIM', regel: 'DepotLive REGEL' }[account];
+    const name = { real: 'DepotLive', sim: 'DepotLive SIM', regel: 'DepotLive REGEL', live: 'DepotLive ECHTGELD-KI' }[account];
     if (!s || s.day_change_amount == null) {
       document.title = name;
       updateFavicon(null);
@@ -336,14 +375,14 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24 md:pb-10">
       <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-sky-500/10 to-transparent" />
-      <HealthBanner />
-      <header className={`sticky top-0 z-40 backdrop-blur-xl bg-slate-950/80 border-b pt-[env(safe-area-inset-top)] ${{ real: 'border-slate-800/80', sim: 'border-amber-500/40', regel: 'border-teal-500/40' }[account]}`}>
+      <HealthBanner h={health} />
+      <header className={`sticky top-0 z-40 backdrop-blur-xl bg-slate-950/80 border-b pt-[env(safe-area-inset-top)] ${{ real: 'border-slate-800/80', sim: 'border-amber-500/40', regel: 'border-teal-500/40', live: 'border-rose-500/60' }[account]}`}>
         <div className="max-w-[1800px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-2 font-semibold tracking-tight">
             <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[10px]" />
             <span className="hidden 2xl:inline">DepotLive</span>
           </div>
-          <AccountMenu account={account} onChange={setAccount} model={account === 'sim' ? simModelName(sim) : account === 'regel' ? 'ohne KI' : null} />
+          <AccountMenu account={account} onChange={setAccount} model={account === 'sim' || account === 'live' ? simModelName(sim) : account === 'regel' ? 'ohne KI' : null} live={health?.live?.configured} />
           <nav className="hidden md:flex gap-0.5 ml-2 min-w-0">
             {tabs.map(({ id, label, icon: Icon }) => (
               <button key={id} title={label} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
@@ -375,10 +414,12 @@ export default function App() {
           <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
         ) : stock ? (
           <StockDetailView stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />
+        ) : account === 'live' && !liveReady ? (
+          <LiveEmpty />
         ) : (
           <>
             {isSim && sim?.error && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
-              <div className="text-sm text-slate-400 py-16 text-center">{window.__depotLocal ? 'Noch keine Simulationsdaten auf dem Handy. Am Laptop „Mit Smartphone synchronisieren“ starten und hier abgleichen, dann erscheint das Sim-Depot.' : 'Das Sim-Depot konnte nicht geladen werden. Läuft das Backend?'}</div>
+              <div className="text-sm text-slate-400 py-16 text-center">{window.__depotLocal ? 'Noch keine Simulationsdaten auf dem Handy. Am Laptop „Mit Smartphone synchronisieren“ starten und hier abgleichen, dann erscheint das Sim-Depot.' : (account === 'live' ? 'Das Echtgeld-Depot konnte nicht geladen werden. Läuft das Backend?' : 'Das Sim-Depot konnte nicht geladen werden. Läuft das Backend?')}</div>
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>

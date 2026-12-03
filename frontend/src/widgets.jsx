@@ -1072,7 +1072,7 @@ function CompareWidget({ ctx, opts, onOpts }) {
 
   if (!own) return <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>;
   const ok = (rows || []).filter((r) => r.ret != null);
-  const all = [...ok.map((r) => ({ ...r, eur: own.capital * r.ret / 100 })), { id: 'me', label: ctx.account === 'sim' ? 'Dein Sim-Depot' : 'Dein Depot', me: true, ret: own.ret, eur: own.gain }]
+  const all = [...ok.map((r) => ({ ...r, eur: own.capital * r.ret / 100 })), { id: 'me', label: ctx.book === 'live' ? 'Dein Echtgeld-Depot' : ctx.account === 'sim' ? 'Dein Sim-Depot' : 'Dein Depot', me: true, ret: own.ret, eur: own.gain }]
     .sort((a, b) => b.ret - a.ret);
   const rank = all.findIndex((r) => r.me) + 1;
   const maxAbs = Math.max(1, ...all.map((r) => Math.abs(r.ret)));
@@ -1405,7 +1405,7 @@ export const WIDGETS = {
   candidates: { title: 'Kaufkandidaten', desc: 'Stärkstes Momentum mit intaktem Aufwärtstrend', icon: Rocket, span: 2, Comp: CandidatesWidget,
     options: [sel('count', 'Anzahl', [{ v: '3', l: '3' }, { v: '5', l: '5' }, { v: '8', l: '8' }])], defaults: { count: '5' }, realOnly: true },
   model_check: { title: 'Modell-Check (Backtest)', desc: 'Wie gut stimmen die angezeigten Wahrscheinlichkeiten – und welche Regel bringt was', icon: FlaskConical, span: 2, Comp: ModelCheckWidget, options: [], defaults: {}, realOnly: true },
-  strategy: { title: 'Dein Handelsstil', simTitle: 'Handelsstil im Sim-Depot', desc: 'Automatische Auswertung deines Handelns: Stil, Phasen und Auffälligkeiten', icon: Compass, span: 2, Comp: StrategyWidget, options: [], defaults: {} },
+  strategy: { title: 'Dein Handelsstil', simTitle: 'Handelsstil im Sim-Depot', liveTitle: 'Handelsstil im Echtgeld-Depot', desc: 'Automatische Auswertung deines Handelns: Stil, Phasen und Auffälligkeiten', icon: Compass, span: 2, Comp: StrategyWidget, options: [], defaults: {} },
   goal: { title: 'Sparziel', desc: 'Fortschritt zu deinem Wunsch-Depotwert', icon: Target, span: 2, Comp: Goal,
     options: [{ key: 'target', label: 'Zielwert (€)', type: 'number' }], defaults: { target: 20000 }, realOnly: true },
 };
