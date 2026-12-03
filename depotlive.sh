@@ -1,9 +1,14 @@
 #!/usr/bin/env bash
 # DepotLive launcher: start/stop the local server (systemd user service) and open it in the browser.
-#   depotlive.sh [open|start|stop|restart|status]
+#   depotlive.sh [open|start|stop|restart|status|check|backup]
+#   restart: syntax/import check and tests first (a broken change never replaces the running server), backup, restart, smoke test.
+#   check:   tests + data check (+ smoke test against the running server).
+#   backup:  data backup now (more: .venv/bin/python backend/safety.py list|restore <file>).
 PORT="${DEPOTLIVE_PORT:-8642}"
 URL="http://localhost:${PORT}"
 UNIT="depotlive.service"
+ROOT="$(dirname "$(readlink -f "$0")")"
+PY="$ROOT/.venv/bin/python"
 
 notify() { command -v notify-send >/dev/null && notify-send -a DepotLive -i "$(dirname "$(readlink -f "$0")")/frontend/public/icon.svg" "DepotLive" "$1"; }
 
@@ -15,13 +20,30 @@ wait_ready() {
   return 1
 }
 
+# Everything that must be fine before new code runs: it compiles, imports, the offline tests pass.
+preflight() {
+  "$PY" -W ignore -m compileall -q "$ROOT/backend" "$ROOT/tests" >/dev/null || { echo "Syntaxfehler im Backend – nicht neu gestartet."; return 1; }
+  (cd "$ROOT/backend" && DEPOTLIVE_DB=/tmp/depotlive-preflight.db "$PY" -W ignore -c "import main") >/dev/null 2>&1 || { echo "main.py lässt sich nicht importieren – nicht neu gestartet."; return 1; }
+  (cd "$ROOT" && "$PY" -W ignore -m unittest discover -s tests -t . >/dev/null 2>&1) || { echo "Tests schlagen fehl (./depotlive.sh check) – nicht neu gestartet."; return 1; }
+}
+
+smoke() { "$PY" -W ignore "$ROOT/backend/smoke.py" "${URL}"; }
+
 case "${1:-open}" in
+  check)
+    (cd "$ROOT" && "$PY" -W ignore -m unittest discover -s tests -t . 2>&1 | tail -n 4) ; "$PY" -W ignore "$ROOT/backend/safety.py" check
+    curl -s -o /dev/null "${URL}/api/settings" && smoke || echo "Server läuft nicht – Smoke-Test übersprungen." ;;
+  backup)
+    "$PY" -W ignore "$ROOT/backend/safety.py" backup ;;
   start)
     systemctl --user start "$UNIT" && wait_ready ;;
   stop)
     systemctl --user stop "$UNIT" && notify "DepotLive wurde beendet." ;;
   restart)
-    systemctl --user restart "$UNIT" && wait_ready && notify "DepotLive wurde neu gestartet." ;;
+    preflight || { notify "Neustart abgebrochen: Prüfung fehlgeschlagen"; exit 1; }
+    "$PY" -W ignore "$ROOT/backend/safety.py" backup >/dev/null
+    systemctl --user restart "$UNIT" && wait_ready || { notify "DepotLive startet nicht. journalctl --user -u depotlive"; exit 1; }
+    smoke && notify "DepotLive wurde neu gestartet." || notify "Neu gestartet, aber der Smoke-Test meldet Fehler." ;;
   status)
     systemctl --user --no-pager status "$UNIT" ;;
   open|*)

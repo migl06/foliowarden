@@ -1,10 +1,13 @@
 import os
 import asyncio
+import json
+import math
 import socket
 from typing import Any, Optional
 from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
@@ -35,13 +38,46 @@ import backtest
 import watchlists
 import alert_rules
 import simulation
+import safety
+import logging
 
 class CodeSubmit(BaseModel):
     code: str
 
 PORT = int(os.environ.get("DEPOTLIVE_PORT", "8642"))
 
-app = FastAPI(title="DepotLive API", description="Live Portfolio Tracker für Beispielbank und musterbroker")
+def _finite(o):
+    """NaN / Infinity -> None (JSON null), recursively."""
+    if isinstance(o, float):
+        return o if math.isfinite(o) else None
+    if isinstance(o, dict):
+        return {k: _finite(v) for k, v in o.items()}
+    if isinstance(o, (list, tuple)):
+        return [_finite(v) for v in o]
+    return o
+
+
+class SafeJSONResponse(JSONResponse):
+    """A single NaN from a data source (Yahoo delivers them now and then) must not turn a whole endpoint into HTTP 500:
+    such values are sent as null, so the page still shows everything else. The reply carries the header
+    X-Depotlive-Sanitized so that smoke.py (and the log) still make the data problem visible."""
+    sanitized = False
+
+    def render(self, content: Any) -> bytes:
+        try:
+            return super().render(content)
+        except ValueError:
+            self.sanitized = True
+            logging.getLogger(__name__).warning("NaN/Infinity in einer API-Antwort durch null ersetzt")
+            return super().render(_finite(content))
+
+    def init_headers(self, headers=None):
+        super().init_headers(headers)
+        if self.sanitized:
+            self.raw_headers.append((b"x-depotlive-sanitized", b"1"))
+
+
+app = FastAPI(title="DepotLive API", description="Live Portfolio Tracker für Beispielbank und musterbroker", default_response_class=SafeJSONResponse)
 
 # The main server only listens on localhost. Only the desktop UI (and the Vite dev server) may call it,
 # so other websites open in the browser cannot read the depot via fetch() or DNS rebinding.
@@ -60,6 +96,10 @@ async def startup_event():
     init_db()
     advisor.init_alerts_table()
     simulation.init_sim_tables()
+    try:   # backup + integrity check on every start; a failure here must never keep the app from starting
+        await asyncio.get_running_loop().run_in_executor(None, safety.maintain)
+    except Exception as e:
+        logging.getLogger(__name__).error("Sicherung/Prüfung beim Start fehlgeschlagen: %s", e)
     # Start background schedulers (price sync + advisor/alerts)
     asyncio.create_task(background_sync_worker())
     asyncio.create_task(advisor_worker())
@@ -847,6 +887,12 @@ def portfolio_history(range: Optional[str] = None):
 @app.get("/api/portfolio/stats")
 def portfolio_stats():
     return get_portfolio_stats()
+
+@app.get("/api/health")
+def health():
+    """Data safety status: integrity, sim ledger vs. backups, golden replay. The UI shows a banner when ok is false."""
+    return safety.status()
+
 
 @app.get("/api/ui-config")
 def get_ui_config():
