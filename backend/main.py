@@ -1262,6 +1262,29 @@ def sim_end():
     return r
 
 
+class LiveStart(BaseModel):
+    capital: float
+
+
+@app.post("/api/live/start")
+def live_start(body: LiveStart):
+    """Starts a run of the real-money depot with the amount the AI agent may manage. Never started together with the sim books."""
+    import broker
+    if not broker.configured():
+        raise HTTPException(status_code=400, detail="Die Echtgeld-Anbindung ist nicht eingerichtet (python backend/broker.py setup).")
+    with simulation.use_book(broker.LIVE_BOOK):
+        return _sim_call(simulation.start, body.capital)
+
+
+@app.post("/api/live/end")
+def live_end():
+    import broker
+    if not broker.configured():
+        raise HTTPException(status_code=400, detail="Die Echtgeld-Anbindung ist nicht eingerichtet.")
+    with simulation.use_book(broker.LIVE_BOOK):
+        return _sim_call(simulation.end, "Vom Nutzer in der App beendet")
+
+
 @app.post("/api/sim/agent/run")
 def sim_agent_run():
     """Starts one AI round in the background (same guard as the daily timer: only while exchanges are open)."""
