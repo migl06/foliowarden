@@ -27,6 +27,12 @@ def _symbol_for(isin, positions_by_isin):
     return _SYMBOL_CACHE[isin]
 
 
+def _finite_price(c):
+    """Yahoo sometimes delivers NaN / 0 bars (esp. the newest row of EU listings). NaN is not JSON compliant and would
+    turn the whole depot history into HTTP 500, so such bars count as missing."""
+    return c == c and c not in (float("inf"), float("-inf")) and c > 0
+
+
 def _previous_weekday(today):
     d = today - timedelta(days=1)
     while d.weekday() >= 5:
@@ -58,7 +64,7 @@ def _fetch_closes(symbols, start):
                 continue
             currency = getattr(t.fast_info, "currency", "EUR") or "EUR"
             rate = get_eur_exchange_rate(currency)
-            out[sym] = {d.strftime("%Y-%m-%d"): float(c) * rate for d, c in zip(hist.index, hist["Close"])}
+            out[sym] = {d.strftime("%Y-%m-%d"): float(c) * rate for d, c in zip(hist.index, hist["Close"]) if _finite_price(float(c))}
             _fill_recent_closes(sym, out[sym])
         except Exception as e:
             logger.warning(f"History fetch failed for {sym}: {e}")
@@ -241,7 +247,8 @@ def _intraday_bars(sym, period, interval):
         h = t.history(period=period, interval=interval, auto_adjust=False)
         if not h.empty:
             rate = get_eur_exchange_rate(getattr(t.fast_info, "currency", "EUR") or "EUR")
-            bars = [(d.to_pydatetime().astimezone().replace(tzinfo=None), float(c) * rate) for d, c in zip(h.index, h["Close"])]
+            bars = [(d.to_pydatetime().astimezone().replace(tzinfo=None), float(c) * rate) for d, c in zip(h.index, h["Close"])
+                    if _finite_price(float(c))]
     except Exception as e:
         logger.warning(f"Intraday fetch failed for {sym}: {e}")
     _BARS_CACHE[k] = (time.time(), bars)
