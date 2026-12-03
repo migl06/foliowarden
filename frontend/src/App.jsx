@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer, Bot, Wallet, ChevronDown, Check, Calculator
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert
 } from 'lucide-react';
 import { SimStart, SimOverview, SimPositionCards, SimClosedTrades, SimForecasts, AgentView, simModelName } from './Simulation';
 import Dashboard from './Dashboard';
@@ -127,6 +127,31 @@ const sanitizeConfig = (cfg) => {
   }
   return { seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
 };
+
+/** Red bar when the PC's data check (backups, sim ledger, golden replay) finds something. Not shown on the phone (no /api/health). */
+function HealthBanner() {
+  const [h, setH] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    const load = () => fetch('/api/health').then((r) => (r.ok ? r.json() : null)).then((d) => alive && setH(d)).catch(() => {});
+    load();
+    const t = setInterval(load, 5 * 60 * 1000);
+    return () => { alive = false; clearInterval(t); };
+  }, []);
+  if (!h || h.ok !== false) return null;
+  return (
+    <div className="bg-rose-950/90 border-b border-rose-500/50 text-rose-100 text-sm px-4 py-2.5" role="alert">
+      <div className="max-w-[1800px] mx-auto flex gap-3 items-start">
+        <ShieldAlert size={18} className="shrink-0 mt-0.5 text-rose-300" />
+        <div>
+          <b>Datenprüfung schlägt an.</b> Die automatische Simulation ist angehalten, bis das geklärt ist.
+          <ul className="list-disc ml-5 mt-1 text-rose-200/90">{h.problems.map((p) => <li key={p}>{p}</li>)}</ul>
+          <div className="text-xs text-rose-300/80 mt-1">Sicherungen liegen in data/backups. Details: <code>./depotlive.sh check</code></div>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export default function App() {
   const [tab, setTab] = useState('dashboard'); // app always opens on the dashboard
@@ -299,6 +324,7 @@ export default function App() {
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24 md:pb-10">
       <div className="pointer-events-none fixed inset-x-0 top-0 h-72 bg-gradient-to-b from-sky-500/10 to-transparent" />
+      <HealthBanner />
       <header className={`sticky top-0 z-40 backdrop-blur-xl bg-slate-950/80 border-b pt-[env(safe-area-inset-top)] ${{ real: 'border-slate-800/80', sim: 'border-amber-500/40', regel: 'border-teal-500/40' }[account]}`}>
         <div className="max-w-[1800px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-2 font-semibold tracking-tight">

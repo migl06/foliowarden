@@ -153,6 +153,7 @@ on('GET', '/api/backup/export', () => BK.exportData());
 on('POST', '/api/backup/import', ({ b }) => BK.importData(b));
 on('POST', '/api/backup/import-url', ({ b }) => BK.importFromUrl(b));
 on('POST', '/api/backup/save-file', () => BK.saveBackupFile());
+on('POST', '/api/backup/restore-previous', () => BK.restorePrevious());
 
 export async function handle(url, init = {}) {
   const u = new URL(url, 'https://localhost');

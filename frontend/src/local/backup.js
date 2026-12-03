@@ -12,8 +12,28 @@ export async function exportData() {
   return out;
 }
 
+/** What an import replaces, kept for one generation so a bad import can be taken back (restorePrevious). */
+const PREV_KEY = 'import_prev';
+
+export async function restorePrevious() {
+  const prev = await kvGet(PREV_KEY, null);
+  if (!prev) throw new Error('Keine frühere Fassung vorhanden');
+  for (const k of ['positions', 'transactions', 'settings', 'sync_logs', 'seq']) if (prev.data[k] != null) await kvSet(k, prev.data[k]);
+  return { success: true, message: `Stand vom ${prev.saved_at.slice(0, 16).replace('T', ' ')} wiederhergestellt` };
+}
+
 export async function importData(data) {
   if (!data || (data.app !== 'DepotLive' && !Array.isArray(data.positions))) throw new Error('Keine DepotLive-Sicherung');
+  // Never replace the phone's depot with an empty or clearly smaller one (a broken export from the PC would wipe it).
+  const have = { positions: (await kvGet('positions', [])) || [], transactions: (await kvGet('transactions', [])) || [] };
+  const emptied = Array.isArray(data.positions) && !data.positions.length && have.positions.length;
+  const shrunk = Array.isArray(data.transactions) && have.transactions.length >= 5 && data.transactions.length < have.transactions.length * 0.8;
+  if (emptied || shrunk) {
+    throw new Error(`Import abgebrochen: Die Daten vom PC enthalten deutlich weniger (${(data.positions || []).length} Positionen, ${(data.transactions || []).length} Umsätze) als auf dem Handy (${have.positions.length} / ${have.transactions.length}). Am PC prüfen: ./depotlive.sh check`);
+  }
+  const prev = {};
+  for (const k of ['positions', 'transactions', 'settings', 'sync_logs', 'seq']) prev[k] = await kvGet(k, null);
+  await kvSet(PREV_KEY, { saved_at: new Date().toISOString(), data: prev });
   const seq = { ...(data.seq || {}) };
   for (const k of KEYS) {
     if (data[k] == null) continue;
