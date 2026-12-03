@@ -1285,6 +1285,25 @@ def live_end():
         return _sim_call(simulation.end, "Vom Nutzer in der App beendet")
 
 
+@app.post("/api/live/agent/run")
+def live_agent_run():
+    """Starts one round of the real-money depot's own AI run in the background (same guards as the daily one)."""
+    import broker
+    import subprocess
+    import sys
+    if not broker.configured():
+        raise HTTPException(status_code=400, detail="Die Echtgeld-Anbindung ist nicht eingerichtet.")
+    with simulation.use_book(broker.LIVE_BOOK):
+        info = simulation._agent_info() or {}
+    if info.get("running"):
+        raise HTTPException(status_code=409, detail="Der KI-Agent läuft bereits.")
+    if not simulation.any_market_open():
+        raise HTTPException(status_code=400, detail="Börsen geschlossen – der KI-Agent handelt nur zu Börsenzeiten.")
+    subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "sim_agent.py"), "--book", "live", "--manual"],
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    return {"started": True, "message": "Runde des KI-Agenten für das Echtgeld-Depot gestartet – das dauert ein paar Minuten."}
+
+
 @app.post("/api/sim/agent/run")
 def sim_agent_run():
     """Starts one AI round in the background (same guard as the daily timer: only while exchanges are open)."""
