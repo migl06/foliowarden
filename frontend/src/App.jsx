@@ -41,7 +41,7 @@ const ACCOUNTS = [
   { id: 'real', label: 'Echtgeld', desc: 'Dein Depot bei Beispielbank und musterbroker', icon: Wallet, cls: 'text-slate-100' },
   { id: 'sim', label: 'Simulation', desc: 'Sim-Depot: KI-Agent handelt mit Spielgeld', icon: Bot, cls: 'text-amber-200' },
   { id: 'regel', label: 'Regel-Depot', desc: 'Vergleich ohne KI: gleiche Regeln, kauft stur nach der Rangliste', icon: Calculator, cls: 'text-teal-200' },
-  { id: 'live', label: 'Echtgeld · KI-Agent', desc: 'Eigener Lauf des KI-Agenten mit echtem Geld, gleiche Regeln wie die Simulation', icon: Wallet, cls: 'text-rose-300', desktopOnly: true },
+  { id: 'live', label: 'Echtgeld · KI-Agent', desc: 'Eigener Lauf des KI-Agenten mit echtem Geld, gleiche Regeln wie die Simulation', icon: Wallet, cls: 'text-rose-300' },
 ];
 const bookOf = (a) => (a === 'regel' ? 'regel' : a === 'live' ? 'live' : 'ki');
 const ACCOUNT_STYLE = {
@@ -53,7 +53,6 @@ const ACCOUNT_STYLE = {
 
 /** Dropdown in the header to pick the account the whole app shows. */
 function AccountMenu({ account, onChange, model, live }) {
-  const phone = !!window.__depotLocal;
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -75,7 +74,7 @@ function AccountMenu({ account, onChange, model, live }) {
       {open && (
         <div role="listbox" className="fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-2 sm:w-80 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">Konto wählen</div>
-          {ACCOUNTS.filter((a) => !a.desktopOnly || !phone).map(({ id, label, desc, icon: Icon, cls }) => (
+          {ACCOUNTS.map(({ id, label, desc, icon: Icon, cls }) => (
             <button key={id} role="option" aria-selected={id === account} onClick={() => { setOpen(false); onChange(id); }}
               className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition ${id === account ? 'bg-slate-800' : 'hover:bg-slate-800/60'}`}>
               <Icon size={16} className={`mt-0.5 shrink-0 ${cls}`} />
@@ -132,7 +131,7 @@ const sanitizeConfig = (cfg) => {
   return { seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
 };
 
-/** Red bar when the PC's data check (backups, sim ledger, golden replay) finds something. Not shown on the phone (no /api/health). */
+/** Red bar when the PC's data check (backups, sim ledger, golden replay) finds something. On the phone /api/health only carries the real-money connection state from the last sync. */
 function useHealth() {
   const [h, setH] = useState(null);
   useEffect(() => {
@@ -189,7 +188,9 @@ function LiveEmpty() {
         <li>Die Ansicht ist dieselbe wie bei der Simulation, nur überall als Echtgeld beschriftet. Der Einsatz ist frei wählbar.</li>
         <li>Schutz von Anfang an: Trockenlauf, Limits pro Order und pro Tag, Not-Aus, Abgleich mit dem Broker-Konto.</li>
       </ul>
-      <p className="text-xs text-slate-500">Anbinden: ein Adapter für deinen Broker und dann <code>python backend/broker.py setup</code> (siehe README, Abschnitt „Echtgeld-Anbindung“). Danach erscheint hier „Echtgeld-Lauf starten“.</p>
+      {window.__depotLocal
+        ? <p className="text-xs text-slate-500">Das Handy zeigt nur, was beim Abgleich vom Laptop kommt. Ist am Laptop ein Broker angebunden, erscheint der Echtgeld-Lauf hier nach dem nächsten Abgleich (App danach neu öffnen). Starten und beenden geht nur am Laptop.</p>
+        : <p className="text-xs text-slate-500">Anbinden: ein Adapter für deinen Broker und dann <code>python backend/broker.py setup</code> (siehe README, Abschnitt „Echtgeld-Anbindung“). Danach erscheint hier „Echtgeld-Lauf starten“.</p>}
     </div>
   );
 }

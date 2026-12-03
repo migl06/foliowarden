@@ -1175,7 +1175,7 @@ def _sim_call(fn, *a, **kw):
 
 
 def _sim_snapshot():
-    """Read-only copy of the Sim-Depot (AI + control group) for the phone: it only shows the data, rounds run on the PC."""
+    """Read-only copy of the Sim-Depot (AI + control group + real-money run, if connected) for the phone: it only shows the data, rounds run on the PC."""
     import sim_account
     from datetime import datetime
 
@@ -1187,9 +1187,14 @@ def _sim_snapshot():
         except Exception as e:
             return {"error": f"Nicht lesbar: {e}"}
 
+    import broker
+    if broker.configured() and broker.LIVE_BOOK not in simulation.BOOKS:
+        with simulation.use_book(broker.LIVE_BOOK):   # registers the real-money book once the connection exists
+            pass
     snap = {"saved_at": datetime.now().isoformat(timespec="seconds"), "status": safe(simulation.status),
-            "ledger": safe(simulation.ledger), "history": safe(simulation.equity_curve), "books": {}}
-    for book in simulation.BOOKS:
+            "ledger": safe(simulation.ledger), "history": safe(simulation.equity_curve), "books": {},
+            "live": broker.public_status()}   # the phone shows the real-money tab and its banner from this, read-only
+    for book in list(simulation.BOOKS):
         with simulation.use_book(book):
             snap["books"][book] = {"account": safe(sim_account.account), "analysis": safe(sim_account.analysis)}
     return snap

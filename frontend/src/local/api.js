@@ -137,7 +137,7 @@ const simPart = async (pick) => {
   if (!v) return fail(400, 'Keine Simulationsdaten auf dem Handy – am Laptop abgleichen.');
   return v.error ? fail(400, v.error) : { ...v, snapshot_saved_at: snap.saved_at };
 };
-const bookOf = (q) => (q.get('book') === 'regel' ? 'regel' : 'ki');
+const bookOf = (q) => (q.get('book') === 'regel' ? 'regel' : q.get('book') === 'live' ? 'live' : 'ki');
 on('GET', '/api/sim', () => simPart((s) => s.status));
 on('GET', '/api/sim/account', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.account));
 on('GET', '/api/sim/account/analysis', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.analysis));
@@ -147,6 +147,11 @@ const PC_ONLY = () => fail(400, 'Das geht nur am Laptop. Das Handy zeigt nur die
 on('POST', '/api/sim/start', PC_ONLY);
 on('POST', '/api/sim/end', PC_ONLY);
 on('POST', '/api/sim/agent/run', PC_ONLY);
+on('POST', '/api/live/start', PC_ONLY);
+on('POST', '/api/live/end', PC_ONLY);
+on('POST', '/api/live/agent/run', PC_ONLY);
+/* the PC's data check does not exist here; only the real-money connection state travels with the snapshot (for the tab and its banner) */
+on('GET', '/api/health', async () => ({ ok: true, problems: [], live: (await simSnap())?.live || { configured: false } }));
 
 /* backup */
 on('GET', '/api/backup/export', () => BK.exportData());
