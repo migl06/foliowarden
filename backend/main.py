@@ -891,7 +891,8 @@ def portfolio_stats():
 @app.get("/api/health")
 def health():
     """Data safety status: integrity, sim ledger vs. backups, golden replay. The UI shows a banner when ok is false."""
-    return safety.status()
+    import broker
+    return {**safety.status(), "live": broker.public_status()}
 
 
 @app.get("/api/ui-config")
