@@ -41,7 +41,7 @@ const ACCOUNTS = [
   { id: 'real', label: 'Echtgeld', desc: 'Dein Depot bei Beispielbank und musterbroker', icon: Wallet, cls: 'text-slate-100' },
   { id: 'sim', label: 'Simulation', desc: 'Sim-Depot: KI-Agent handelt mit Spielgeld', icon: Bot, cls: 'text-amber-200' },
   { id: 'regel', label: 'Regel-Depot', desc: 'Vergleich ohne KI: gleiche Regeln, kauft stur nach der Rangliste', icon: Calculator, cls: 'text-teal-200' },
-  { id: 'live', label: 'Echtgeld · KI-Agent', desc: 'Bildet die Entscheidungen des KI-Agenten mit echtem Geld nach', icon: Wallet, cls: 'text-rose-300', desktopOnly: true },
+  { id: 'live', label: 'Echtgeld · KI-Agent', desc: 'Eigener Lauf des KI-Agenten mit echtem Geld, gleiche Regeln wie die Simulation', icon: Wallet, cls: 'text-rose-300', desktopOnly: true },
 ];
 const bookOf = (a) => (a === 'regel' ? 'regel' : a === 'live' ? 'live' : 'ki');
 const ACCOUNT_STYLE = {
@@ -81,7 +81,7 @@ function AccountMenu({ account, onChange, model, live }) {
               <Icon size={16} className={`mt-0.5 shrink-0 ${cls}`} />
               <span className="flex-1 min-w-0">
                 <span className={`block text-sm font-medium ${cls}`}>{label}</span>
-                <span className="block text-xs text-slate-500">{id === 'sim' && model ? `Sim-Depot: KI-Agent (${model}) handelt mit Spielgeld` : id === 'live' ? (!live ? 'Noch keine Bank angebunden' : model ? `Bildet den KI-Agenten (${model}) mit echtem Geld nach` : desc) : desc}</span>
+                <span className="block text-xs text-slate-500">{id === 'sim' && model ? `Sim-Depot: KI-Agent (${model}) handelt mit Spielgeld` : id === 'live' ? (!live ? 'Noch keine Bank angebunden' : model ? `KI-Agent (${model}) handelt mit echtem Geld, eigener Lauf` : desc) : desc}</span>
               </span>
               {id === account && <Check size={15} className="mt-0.5 shrink-0 text-sky-400" />}
             </button>
@@ -184,9 +184,9 @@ function LiveEmpty() {
       </div>
       <p className="text-sm text-slate-300">Hier erscheint dein Echtgeld-Depot, sobald ein Broker angebunden ist und Geld darauf liegt. Bis dahin gibt es keine Daten: Es ist kein Geld im Spiel und es wird nichts bestellt.</p>
       <ul className="text-sm text-slate-400 space-y-1.5 list-disc pl-5">
-        <li>Der KI-Agent läuft unverändert in der Simulation und bekommt genau dieselben Anweisungen und Daten wie bisher. Daran ändert sich nichts.</li>
-        <li>Das Echtgeld-Depot bildet seine Entscheidungen anteilig nach (Kauf, Verkauf, Stop), mit den echten Ausführungen deines Brokers. Was sich nicht abbilden lässt, wird übersprungen und vermerkt.</li>
-        <li>Die Ansicht ist dieselbe wie bei der Simulation, nur überall als Echtgeld beschriftet. Bewertet wird weiter die Simulation.</li>
+        <li>Das Echtgeld-Depot ist ein eigener Lauf des KI-Agenten: gleiche Regeln, gleiche Werkzeuge und dieselben Anweisungen wie in der Simulation, aber eigene Entscheidungen und eigenes Geld. Die beiden Depots haben nichts miteinander zu tun.</li>
+        <li>Die Simulation läuft unverändert weiter, an ihren Anweisungen und Daten ändert sich nichts. Sie bleibt die Bewertungsgrundlage.</li>
+        <li>Die Ansicht ist dieselbe wie bei der Simulation, nur überall als Echtgeld beschriftet. Der Einsatz ist frei wählbar.</li>
         <li>Schutz von Anfang an: Trockenlauf, Limits pro Order und pro Tag, Not-Aus, Abgleich mit dem Broker-Konto.</li>
       </ul>
       <p className="text-xs text-slate-500">Anbinden: ein Adapter für deinen Broker und dann <code>python backend/broker.py setup</code> (siehe README, Abschnitt „Echtgeld-Anbindung“). Danach erscheint hier „Echtgeld-Lauf starten“.</p>
