@@ -28,7 +28,7 @@ from analytics import (
 )
 from autosync import (
     SYNC_STATE, run_ing_autosync, confirm_ing_2fa, submit_ing_2fa, cancel_ing_sync,
-    run_musterbroker_autosync, submit_musterbroker_2fa, cancel_musterbroker_sync
+    run_musterbroker_autosync, submit_musterbroker_2fa, cancel_musterbroker_sync, KNOWN_SYMBOLS
 )
 from history import get_portfolio_history, get_portfolio_stats
 from scheduler import background_sync_worker, advisor_worker, next_advisor_run, alert_rules_worker
@@ -161,6 +161,40 @@ class SettingsUpdate(BaseModel):
     bank_user: Optional[str] = None
     mb_user: Optional[str] = None
 
+def _stock_keys(isin, name):
+    """Keys under which a position and its booked transactions recognise the same stock. The portal can list a share under
+    another ISIN and name than its transaction (another share class of the same company), so the app's own
+    alias table counts too."""
+    up = str(name or "").strip().upper()
+    keys = [isin, "name:" + up]
+    for k, v in KNOWN_SYMBOLS.items():
+        if k in up:
+            keys.append("known:" + v["symbol"])
+            break
+    return [k for k in keys if k]
+
+
+def _bought_today(broker=None):
+    """Shares bought today and what they cost, per stock key: their day change starts at the purchase price, not at yesterday's close."""
+    from datetime import date as _date
+    from database import _tx_date_key
+    today_key = _date.today().isoformat()
+    bought = {}
+    for t in get_transactions(broker, 200):
+        if "BUY" not in str(t.get("type", "")).upper() and "KAUF" not in str(t.get("type", "")).upper():
+            continue
+        if _tx_date_key(t.get("date") or "") != today_key:
+            continue
+        sh = float(t.get("shares") or 0.0)
+        tot = float(t.get("total_amount") or 0.0)
+        px = tot / sh if sh > 0 and tot > 0 else float(t.get("price") or 0.0)
+        for k in _stock_keys(t.get("isin"), t.get("name")):
+            b = bought.setdefault(k, [0.0, 0.0])
+            b[0] += sh
+            b[1] += sh * px
+    return bought
+
+
 def calculate_portfolio_summary(positions, broker=None):
     total_value = 0.0
     total_cost = 0.0
@@ -174,23 +208,7 @@ def calculate_portfolio_summary(positions, broker=None):
     enriched_positions = []
     closed_flags = []  # per position: its home market is closed today
 
-    # Heute gekaufte Stücke: Tagesänderung beginnt beim Kaufkurs, nicht beim Vortagesschluss
-    from datetime import date as _date
-    from database import _tx_date_key
-    today_key = _date.today().isoformat()
-    bought_today = {}
-    for t in get_transactions(broker, 200):
-        if "BUY" not in str(t.get("type", "")).upper() and "KAUF" not in str(t.get("type", "")).upper():
-            continue
-        if _tx_date_key(t.get("date") or "") != today_key:
-            continue
-        sh = float(t.get("shares") or 0.0)
-        tot = float(t.get("total_amount") or 0.0)
-        px = tot / sh if sh > 0 and tot > 0 else float(t.get("price") or 0.0)
-        for k in (t.get("isin"), "name:" + str(t.get("name") or "").strip().upper()):
-            b = bought_today.setdefault(k, [0.0, 0.0])
-            b[0] += sh
-            b[1] += sh * px
+    bought_today = _bought_today(broker)
 
     for pos in positions:
         shares = float(pos.get("shares", 0.0))
@@ -208,7 +226,7 @@ def calculate_portfolio_summary(positions, broker=None):
         pos_pl_amount = round(pos_value - pos_cost, 2)
         pos_pl_percent = round(((current_price - buy_price) / buy_price) * 100, 2) if buy_price > 0 else 0.0
         pos_day_change_total = round(shares * day_change_amount, 2)
-        bt = bought_today.get(pos.get("isin")) or bought_today.get("name:" + str(pos.get("name") or "").strip().upper())
+        bt = next((bought_today[k] for k in _stock_keys(pos.get("isin"), pos.get("name")) if k in bought_today), None)
         n_new = min(bt[0], shares) if bt and not closed else 0.0
         if n_new > 0:
             new_price = buy_price if n_new >= shares else bt[1] / bt[0]
