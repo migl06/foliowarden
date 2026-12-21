@@ -91,6 +91,17 @@ app.add_middleware(
 )
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
 
+
+@app.middleware("http")
+async def refuse_foreign_writes(request: Request, call_next):
+    """CORS only keeps other websites from reading the answer; a plain form POST would still be carried out. Browsers name
+    the sending page in Origin on every cross-site write, so anything but the app itself is refused."""
+    origin = request.headers.get("origin")
+    if request.method not in ("GET", "HEAD", "OPTIONS") and origin and origin not in _LOCAL_ORIGINS:
+        return SafeJSONResponse({"detail": "Anfrage von einer fremden Seite abgelehnt."}, status_code=403)
+    return await call_next(request)
+
+
 @app.on_event("startup")
 async def startup_event():
     init_db()
