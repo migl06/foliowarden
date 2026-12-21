@@ -1,6 +1,6 @@
 // Yahoo Finance access (charts, quotes, fundamentals, search, FX) with memory + IndexedDB caching.
 import { getJson, getText } from './net';
-import { kvGet, kvSet } from './db';
+import { kvGet, kvSet, kvUpdate } from './db';
 
 const Q = 'https://query1.finance.yahoo.com';
 const mem = new Map(); // key -> {time, data}
@@ -88,9 +88,14 @@ export async function eurRate(currency = 'EUR') {
   return memo(`fx:${cur}`, 5 * 60e3, async () => {
     try {
       const q = await quote(`EUR${cur.toUpperCase()}=X`);
-      if (q.price > 0) return 1 / q.price;
+      if (q.price > 0) {
+        await kvUpdate('fx_last', {}, (m) => ({ ...m, [cur]: 1 / q.price }));
+        return 1 / q.price;
+      }
     } catch { /* fall through */ }
-    return { USD: 0.92, GBP: 1.17, CHF: 1.05 }[cur.toUpperCase()] ?? 1;
+    // the last rate that worked is far closer than a fixed number
+    const last = (await kvGet('fx_last', {}))?.[cur];
+    return last || ({ USD: 0.92, GBP: 1.17, CHF: 1.05 }[cur.toUpperCase()] ?? 1);
   });
 }
 
