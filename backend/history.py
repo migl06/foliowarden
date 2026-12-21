@@ -1,6 +1,7 @@
 """Portfolio history (value over time) and trading statistics, derived from transactions."""
 import time
 import logging
+from bisect import bisect_right
 from collections import defaultdict
 from datetime import datetime, timedelta
 
@@ -9,7 +10,7 @@ import yfinance as yf
 import json
 from database import get_positions, get_transactions, get_setting, set_setting
 from trade_history import calculate_closed_trades, chronological, effective_price, parse_date
-from market_data import resolve_symbol_from_isin, get_eur_exchange_rate
+from market_data import resolve_symbol_from_isin, get_eur_exchange_rate, _MINOR_CCY
 
 logger = logging.getLogger(__name__)
 
@@ -53,6 +54,40 @@ def _fill_recent_closes(sym, closes):
         closes.setdefault(day, px)
 
 
+_FX_HISTORY = {}   # currency -> (time, {date: EUR per unit})
+
+
+def _fx_history(currency):
+    """EUR per unit of `currency` for every past day, so old values are converted at the rate of their own day."""
+    hit = _FX_HISTORY.get(currency)
+    if hit and time.time() - hit[0] < 3600:
+        return hit[1]
+    rates = {}
+    try:
+        h = yf.Ticker(f"EUR{currency}=X").history(period="10y", interval="1d", auto_adjust=False)
+        rates = {d.strftime("%Y-%m-%d"): 1.0 / float(c) for d, c in zip(h.index, h["Close"]) if _finite_price(float(c))}
+        _FX_HISTORY[currency] = (time.time(), rates)
+    except Exception as e:
+        logger.warning(f"FX history failed for {currency}: {e}")
+    return rates
+
+
+def _to_eur(currency):
+    """Converter (day "YYYY-MM-DD", price) -> EUR. A day without a rate takes the last one before it."""
+    cur, divisor = _MINOR_CCY.get(currency, (currency.upper(), 1.0))
+    if cur == "EUR":
+        return lambda day, price: price / divisor
+    rates = _fx_history(cur)
+    days = sorted(rates)
+
+    def convert(day, price):
+        i = bisect_right(days, day)
+        rate = rates[days[i - 1]] if i else get_eur_exchange_rate(cur)
+        return price / divisor * rate
+
+    return convert
+
+
 def _fetch_closes(symbols, start):
     """Returns {symbol: {date(YYYY-MM-DD): close_in_EUR}}."""
     out = {}
@@ -63,8 +98,8 @@ def _fetch_closes(symbols, start):
             if hist.empty:
                 continue
             currency = getattr(t.fast_info, "currency", "EUR") or "EUR"
-            rate = get_eur_exchange_rate(currency)
-            out[sym] = {d.strftime("%Y-%m-%d"): float(c) * rate for d, c in zip(hist.index, hist["Close"]) if _finite_price(float(c))}
+            eur = _to_eur(currency)
+            out[sym] = {d.strftime("%Y-%m-%d"): eur(d.strftime("%Y-%m-%d"), float(c)) for d, c in zip(hist.index, hist["Close"]) if _finite_price(float(c))}
             _fill_recent_closes(sym, out[sym])
         except Exception as e:
             logger.warning(f"History fetch failed for {sym}: {e}")
@@ -246,8 +281,8 @@ def _intraday_bars(sym, period, interval):
         t = yf.Ticker(sym)
         h = t.history(period=period, interval=interval, auto_adjust=False)
         if not h.empty:
-            rate = get_eur_exchange_rate(getattr(t.fast_info, "currency", "EUR") or "EUR")
-            bars = [(d.to_pydatetime().astimezone().replace(tzinfo=None), float(c) * rate) for d, c in zip(h.index, h["Close"])
+            eur = _to_eur(getattr(t.fast_info, "currency", "EUR") or "EUR")
+            bars = [(d.to_pydatetime().astimezone().replace(tzinfo=None), eur(d.strftime("%Y-%m-%d"), float(c))) for d, c in zip(h.index, h["Close"])
                     if _finite_price(float(c))]
     except Exception as e:
         logger.warning(f"Intraday fetch failed for {sym}: {e}")
