@@ -85,7 +85,7 @@ export async function savePosition(pos) {
   const now = new Date().toISOString();
   const id = pos.id ?? (await nextId('positions'));
   return kvUpdate('positions', [], (list) => {
-    const i = list.findIndex((p) => p.isin === pos.isin || (pos.id != null && p.id === pos.id));
+    const i = list.findIndex((p) => (p.isin === pos.isin && p.broker === pos.broker) || (pos.id != null && p.id === pos.id));
     if (i >= 0) {
       const old = list[i];
       list[i] = {

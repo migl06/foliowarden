@@ -114,8 +114,9 @@ def _baseline_transactions(txs, positions):
     Holdings from brokers with real transactions (e.g. musterbroker) or holdings that match recorded
     transactions must never receive synthetic transactions.
     """
-    tx_isins = {t["isin"] for t in txs if t.get("isin")}
-    tx_names = {(t.get("name") or "").upper().strip() for t in txs if t.get("name")}
+    own = [t for t in txs if t.get("broker") == "Beispielbank"]   # the same stock bought at another broker says nothing about Beispielbank's shares
+    tx_isins = {t["isin"] for t in own if t.get("isin")}
+    tx_names = {(t.get("name") or "").upper().strip() for t in own if t.get("name")}
     try:
         base = json.loads(get_setting("hist_baseline", "") or "{}")
     except ValueError:

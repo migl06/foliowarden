@@ -3,6 +3,7 @@ import asyncio
 import json
 import math
 import socket
+from datetime import date
 from typing import Any, Optional
 from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
@@ -1118,6 +1119,7 @@ def get_tax_summary():
 
 class TaxSimulateRequest(BaseModel):
     isin: str
+    broker: Optional[str] = None
     shares: Optional[float] = None
     price: Optional[float] = None
 
@@ -1128,7 +1130,7 @@ def simulate_tax(req: TaxSimulateRequest):
     Simulates selling a position and calculates expected capital gains tax and net proceeds.
     """
     positions = get_positions()
-    pos = next((p for p in positions if p.get("isin") == req.isin), None)
+    pos = next((p for p in positions if p.get("isin") == req.isin and req.broker in (None, p.get("broker"))), None)
     if not pos:
         raise HTTPException(status_code=404, detail="Position nicht gefunden")
 
@@ -1143,12 +1145,18 @@ def simulate_tax(req: TaxSimulateRequest):
     cost = round(shares_to_sell * buy_price, 2)
     capital_gain = round(proceeds - cost, 2)
 
-    tax_summary = get_tax_summary()
-    rem_allowance = tax_summary["allowance_remaining"]
+    # losses of this year and carried over from earlier ones are offset first, then the allowance
+    years = get_tax_yearly()["years"]
+    losses = years[-1]["carry_out"] if years else 0.0
+    this_year = next((y for y in years if y["year"] == str(date.today().year)), None)
+    allowance = get_tax_summary()["allowance_total"]
+    used = max(0.0, this_year["net"] - this_year["carry_used"]) if this_year else 0.0
+    rem_allowance = round(max(0.0, allowance - used), 2)
+    loss_applied = round(min(max(capital_gain, 0.0), losses), 2)
 
     if capital_gain > 0:
-        allowance_applied = min(capital_gain, rem_allowance)
-        taxable_gain = round(capital_gain - allowance_applied, 2)
+        allowance_applied = round(min(capital_gain - loss_applied, rem_allowance), 2)
+        taxable_gain = round(capital_gain - loss_applied - allowance_applied, 2)
         estimated_tax = round(taxable_gain * 0.26375, 2)
         net_proceeds = round(proceeds - estimated_tax, 2)
         effective_tax_pct = round((estimated_tax / capital_gain) * 100, 2) if capital_gain > 0 else 0.0
@@ -1172,6 +1180,7 @@ def simulate_tax(req: TaxSimulateRequest):
         "cost_basis": cost,
         "capital_gain": capital_gain,
         "allowance_remaining_before": rem_allowance,
+        "loss_applied": loss_applied,
         "allowance_applied": allowance_applied,
         "taxable_gain": taxable_gain,
         "estimated_tax": estimated_tax,

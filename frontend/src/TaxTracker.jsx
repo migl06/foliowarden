@@ -3,6 +3,9 @@ import React, { useState, useEffect } from 'react';
 import { ShieldCheck, Calculator, ArrowRight, Settings2, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { eur, pct, tone } from './utils';
 
+// the same stock can be held at two brokers
+const posKey = (p) => `${p.broker}|${p.isin}`;
+
 export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
   const [taxData, setTaxData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -37,12 +40,12 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
   // Set default selected ISIN when positions load
   useEffect(() => {
     if (positions.length && !selectedIsin) {
-      setSelectedIsin(positions[0].isin);
+      setSelectedIsin(posKey(positions[0]));
       setSimShares(positions[0].shares || 1);
     }
   }, [positions, selectedIsin]);
 
-  const activePos = positions.find((p) => p.isin === selectedIsin) || positions[0];
+  const activePos = positions.find((p) => posKey(p) === selectedIsin) || positions[0];
 
   useEffect(() => {
     if (activePos) {
@@ -60,7 +63,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
         const res = await fetch('/api/tax/simulate', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ isin: activePos.isin, shares: Number(simShares) }),
+          body: JSON.stringify({ isin: activePos.isin, broker: activePos.broker, shares: Number(simShares) }),
         });
         if (res.ok && !cancelled) {
           const r = await res.json();
@@ -74,7 +77,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
     };
     const t = setTimeout(runSim, 150);
     return () => { cancelled = true; clearTimeout(t); };
-  }, [activePos?.isin, simShares]);
+  }, [activePos?.isin, activePos?.broker, simShares]);
 
   const saveLimit = async () => {
     const val = parseFloat(limitInput.replace(',', '.'));
@@ -229,8 +232,8 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                   className="w-full px-3 py-2 text-xs rounded-xl bg-slate-800 border border-slate-700 text-white font-medium outline-none focus:border-sky-500"
                 >
                   {positions.map((p) => (
-                    <option key={p.isin} value={p.isin}>
-                      {p.name} ({p.shares} Stk. · {eur(p.current_price)})
+                    <option key={posKey(p)} value={posKey(p)}>
+                      {p.name}{positions.some((o) => o !== p && o.isin === p.isin) ? ` · ${p.broker}` : ''} ({p.shares} Stk. · {eur(p.current_price)})
                     </option>
                   ))}
                 </select>
@@ -293,6 +296,12 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                 </div>
 
                 <div className="pt-2 border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  {simResult.loss_applied > 0 && (
+                    <div>
+                      <span className="text-slate-500 block">Verluste verrechnet:</span>
+                      <span className="font-semibold text-emerald-400">{eur(simResult.loss_applied)}</span>
+                    </div>
+                  )}
                   <div>
                     <span className="text-slate-500 block">Freibetrag genutzt:</span>
                     <span className="font-semibold text-emerald-400">

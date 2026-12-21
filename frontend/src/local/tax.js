@@ -56,21 +56,25 @@ export async function taxYearly() {
   return { years: out, rate_percent: RATE * 100 };
 }
 
-export async function taxSimulate({ isin, shares, price }) {
-  const pos = (await db.getPositions()).find((p) => p.isin === isin);
+export async function taxSimulate({ isin, broker, shares, price }) {
+  const pos = (await db.getPositions()).find((p) => p.isin === isin && (!broker || p.broker === broker));
   if (!pos) throw new Error('Position nicht gefunden');
   const held = Number(pos.shares) || 0;
   const sell = shares > 0 ? Math.min(held, Number(shares)) : held;
   const buy = Number(pos.buy_price) || 0;
   const cur = price > 0 ? Number(price) : Number(pos.current_price) || buy;
   const proceeds = r2(sell * cur), cost = r2(sell * buy), gain = r2(proceeds - cost);
-  const rem = (await taxSummary()).allowance_remaining;
-  const applied = gain > 0 ? Math.min(gain, rem) : 0;
-  const taxableGain = gain > 0 ? r2(gain - applied) : 0;
+  // losses of this year and carried over from earlier ones are offset first, then the allowance
+  const { years } = await taxYearly();
+  const thisYear = years.find((y) => y.year === String(new Date().getFullYear()));
+  const rem = r2(Math.max(0, (await allowance()) - (thisYear ? Math.max(0, thisYear.net - thisYear.carry_used) : 0)));
+  const lossApplied = r2(Math.min(Math.max(gain, 0), years.at(-1)?.carry_out || 0));
+  const applied = gain > 0 ? r2(Math.min(gain - lossApplied, rem)) : 0;
+  const taxableGain = gain > 0 ? r2(gain - lossApplied - applied) : 0;
   const tax = r2(taxableGain * RATE);
   return {
     isin, name: pos.name, shares_to_sell: sell, shares_remaining: Math.round(Math.max(0, held - sell) * 1e4) / 1e4, sell_price: cur, buy_price: buy,
-    proceeds, cost_basis: cost, capital_gain: gain, allowance_remaining_before: rem, allowance_applied: applied, taxable_gain: taxableGain,
+    proceeds, cost_basis: cost, capital_gain: gain, allowance_remaining_before: rem, loss_applied: lossApplied, allowance_applied: applied, taxable_gain: taxableGain,
     estimated_tax: tax, net_proceeds: gain > 0 ? r2(proceeds - tax) : proceeds, effective_tax_percent: gain > 0 ? r2((tax / gain) * 100) : 0,
     allowance_remaining_after: gain > 0 ? r2(Math.max(0, rem - applied)) : rem,
   };
