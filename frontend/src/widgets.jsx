@@ -55,7 +55,7 @@ function Kpis({ ctx, opts }) {
     { label: 'Heute', value: signedEur(s.day_change_amount), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount },
     { label: 'Unrealisiert', value: signedEur(s.total_profit_loss), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss },
     { label: 'Realisiert', value: signedEur(s.realized_profit), sub: <span className="text-slate-500">{ctx.stats?.sell_count ?? 0} Verkäufe</span>, t: s.realized_profit },
-    { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), sub: <span className={tone(s.all_time_profit_percent)}>{pct(s.all_time_profit_percent)}</span>, t: s.all_time_profit },
+    { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), sub: <span title={sim ? undefined : 'Rendite ohne den Einfluss von Ein- und Auszahlungen, wie im Depotverlauf'} className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>, t: s.all_time_profit },
     sim
       ? { label: 'vs. MSCI World', value: s.vs_benchmark_pct == null ? '–' : pct(s.vs_benchmark_pct), sub: <span className="text-slate-500">ETF seit Start {pct(s.benchmark_return_pct)}</span>, t: s.vs_benchmark_pct }
       : { label: 'Dividenden p. a.', value: eur(s.annual_dividends, 0), sub: <span className="text-slate-500">geschätzt</span> },

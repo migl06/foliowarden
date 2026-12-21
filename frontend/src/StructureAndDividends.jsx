@@ -28,6 +28,7 @@ export default function StructureAndDividends({
   portfolio,
   tradeHistory,
   portfolioAnalysis,
+  totalReturnPct, // null while the history is still loading
   onRefresh,
   loading = false,
   openStockAnalysis,
@@ -44,6 +45,7 @@ export default function StructureAndDividends({
   };
 
   const formatPercent = (val) => {
+    if (val == null) return '–';
     const prefix = val > 0 ? '+' : '';
     return `${prefix}${(val || 0).toFixed(2)}%`;
   };
@@ -64,7 +66,7 @@ export default function StructureAndDividends({
     return unrealizedProfit + realizedProfit;
   }, [portfolio, unrealizedProfit, realizedProfit]);
 
-  const allTimeProfitPct = totalCost > 0 ? (allTimeProfit / totalCost) * 100 : 0;
+  const allTimeProfitPct = totalReturnPct;
 
   // Dividends data with robust fallback
   const dividends = portfolioAnalysis?.dividends || {};

@@ -363,6 +363,8 @@ export default function App() {
   const ctx = {
     summary: portfolio.summary || {}, positions: portfolio.positions || [], history, stats, tradeHistory, transactions,
     analysis, analytics, openStock: setStock, reloadData: loadData, advisor,
+    // real depot: return without the effect of deposits (as in the chart); dividing by all purchases would count reinvested money again
+    totalReturnPct: isSim ? portfolio.summary?.all_time_profit_percent : history[history.length - 1]?.twr,
     account: isSim ? 'sim' : 'real', book, // both Sim-Depots share the sim views
     sim: simRun ? sim : null,
     simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} onSelectRun={(id) => { simRunRef.current = id; loadData(); }} /> : null,
@@ -428,7 +430,7 @@ export default function App() {
               {tab === 'positions' && <div className="space-y-4"><PositionsView ctx={ctx} />{simRun && <SimPositionCards sim={sim} />}</div>}
               {tab === 'trades' && <TradesView key={account} ctx={ctx} />}
               {tab === 'structure' && (
-                <StructureAndDividends portfolio={portfolio} tradeHistory={tradeHistory} portfolioAnalysis={analysis} showDividends={!isSim}
+                <StructureAndDividends portfolio={portfolio} tradeHistory={tradeHistory} totalReturnPct={ctx.totalReturnPct} portfolioAnalysis={analysis} showDividends={!isSim}
                   onRefresh={loadData} loading={refreshing} openStockAnalysis={(sym) => setStock({ symbol: sym, name: sym })} />
               )}
               {tab === 'agent' && simRun && <AgentView sim={sim} reload={loadData} />}
