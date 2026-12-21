@@ -8,7 +8,7 @@ import yfinance as yf
 
 import json
 from database import get_positions, get_transactions, get_setting, set_setting
-from trade_history import calculate_closed_trades, effective_price, parse_date
+from trade_history import calculate_closed_trades, chronological, effective_price, parse_date
 from market_data import resolve_symbol_from_isin, get_eur_exchange_rate
 
 logger = logging.getLogger(__name__)
@@ -116,11 +116,11 @@ def _baseline_transactions(txs, positions):
 
 
 def get_portfolio_history():
-    txs = sorted(get_transactions(limit=5000), key=lambda t: (parse_date(t["date"]), t["id"]))
+    txs = sorted(get_transactions(limit=5000), key=chronological)
     positions = get_positions()
     if not txs:
         return {"points": []}
-    txs = sorted(txs + _baseline_transactions(txs, positions), key=lambda t: (parse_date(t["date"]), t["id"]))
+    txs = sorted(txs + _baseline_transactions(txs, positions), key=chronological)
 
     cache_key = (len(txs), txs[-1]["id"], tuple((p["isin"], p["shares"]) for p in positions))
     now = time.time()
