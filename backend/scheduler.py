@@ -1,38 +1,33 @@
 import asyncio
 import logging
+import time
 from datetime import datetime
 from database import get_setting
 from market_data import update_all_positions_quotes
 
 logger = logging.getLogger(__name__)
 
+SYNC_INTERVALS = {"15m": 15 * 60, "1h": 3600, "4h": 4 * 3600}   # sync_mode -> seconds, anything else: manual
+
 async def background_sync_worker():
-    """Background loop that respects the user's sync mode preference (default: manual)"""
+    """Refreshes the quotes in the interval the user chose (default: manual). Looks at the setting every minute, so a new
+    interval applies at once, and works in a thread, so the server keeps answering meanwhile."""
     logger.info("Background sync worker started.")
+    last = time.monotonic()
     while True:
         try:
-            mode = get_setting("sync_mode", "manual")
-            
-            if mode == "15m":
-                await asyncio.sleep(15 * 60)
-                logger.info("Executing 15m periodic price update...")
-                update_all_positions_quotes(force=True)
-            elif mode == "1h":
-                await asyncio.sleep(60 * 60)
-                logger.info("Executing 1h periodic price update...")
-                update_all_positions_quotes(force=True)
-            elif mode == "4h":
-                await asyncio.sleep(4 * 60 * 60)
-                logger.info("Executing 4h periodic price update...")
-                update_all_positions_quotes(force=True)
-            else:
-                # Manual mode: sleep for 60 seconds and recheck mode setting
-                await asyncio.sleep(60)
+            await asyncio.sleep(60)
+            interval = SYNC_INTERVALS.get(get_setting("sync_mode", "manual"))
+            if interval is None:
+                last = time.monotonic()
+            elif time.monotonic() - last >= interval:
+                last = time.monotonic()
+                logger.info("Executing periodic price update...")
+                await asyncio.to_thread(update_all_positions_quotes, force=True)
         except asyncio.CancelledError:
             break
         except Exception as e:
             logger.error(f"Error in background sync worker: {e}")
-            await asyncio.sleep(60)
 
 
 def _hm(value, default):
