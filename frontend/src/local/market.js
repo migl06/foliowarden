@@ -32,6 +32,8 @@ export async function resolveSymbol(query) {
         if (c?.rows?.length >= 5) { sym = x.symbol; break; }
       }
     }
+    // Yahoo's search does not know every ISIN (some share classes); the app's own table lists the German symbol last
+    if (!sym) sym = S.KNOWN_STOCK_DATA[q.toUpperCase()]?.symbols?.at(-1) || null;
     if (!sym && /^[A-Z0-9.\-=^]+$/i.test(q) && !q.includes(' ') && (q.includes('.') || q.includes('-') || q === q.toUpperCase())) {
       const qt = await Y.quote(q).catch(() => null);
       if (qt?.price != null) sym = q;
@@ -455,77 +457,4 @@ export async function swingRadar() {
   items.sort((a, b) => b.recommendation_score - a.recommendation_score);
   items.forEach((it, i) => { it.rank = i + 1; it.swing.rank = i + 1; });
   return items;
-}
-
-/* ---------------------------------------------------------------- portfolio analysis (structure tab) */
-
-export async function portfolioAnalysis() {
-  const positions = await getPositions();
-  const MN = S.MONTH_NAMES, MF = S.MONTH_FULL;
-  const emptyCal = () => Array.from({ length: 12 }, (_, i) => ({ month: i + 1, name: MN[i], fullName: MF[i], amount: 0, stocks: [] }));
-  if (!positions.length) {
-    return { sectors: [], countries: [], regions: [], dividends: { total_annual: 0, yield_portfolio: 0, yield_cost: 0, monthly_average: 0, monthly_calendar: emptyCal(), stocks: [] },
-      diversification: { rating: 'Keine Daten', score: 0, risk_level: 'Unbekannt', position_count: 0, sector_count: 0, country_count: 0, top_1_name: '-', top_1_weight: 0, top_3_weight: 0, recommendations: ['Fügen Sie Positionen hinzu, um die Analyse zu aktivieren.'] },
-      estimated_annual_dividends: 0, top_performers: [], bottom_performers: [] };
-  }
-  const val = (p) => p.shares * (p.current_price || p.buy_price);
-  const total = positions.reduce((s, p) => s + val(p), 0);
-  const totalCost = positions.reduce((s, p) => s + p.shares * p.buy_price, 0);
-  const sectors = {}, countries = {}, regions = {};
-  const cal = emptyCal();
-  let annual = 0;
-  const movers = [], divStocks = [];
-  const analyses = await Promise.all(positions.map((p) => stockAnalysis(p.symbol || p.isin, '1mo').catch(() => null)));
-  positions.forEach((p, i) => {
-    const a = analyses[i];
-    const pv = r2(val(p));
-    const sym = p.symbol || p.isin;
-    const known = S.KNOWN_STOCK_DATA[(p.isin || '').toUpperCase()];
-    const sector = (a?.sector && a.sector !== 'ETF / Sonstige' ? a.sector : known?.sector) || a?.sector || 'Sonstige';
-    (sectors[sector] ??= { value: 0, stocks: [] }).value += pv;
-    sectors[sector].stocks.push({ name: p.name, symbol: sym, value: pv });
-    const ce = S.COUNTRY_LOOKUP[a?.country || ''] || S.COUNTRY_LOOKUP[(p.isin || '').slice(0, 2).toUpperCase()] || ['Sonstige', '', 'Global / Sonstige'];
-    const [cn, flag, region] = ce;
-    (countries[cn] ??= { name: cn, flag, region, value: 0, stocks: [] }).value += pv;
-    countries[cn].stocks.push({ name: p.name, value: pv });
-    (regions[region] ??= { name: region, value: 0 }).value += pv;
-    const dy = a?.dividend_yield || 0;
-    const payout = r2(pv * (dy / 100));
-    annual += payout;
-    let months = a?.payout_months || [];
-    if (!months.length && dy > 0) months = cn === 'Deutschland' ? [5] : [3, 6, 9, 12];
-    if (dy > 0 && payout > 0) {
-      const per = r2(payout / months.length);
-      divStocks.push({ name: p.name, symbol: sym, isin: p.isin, shares: p.shares, current_price: p.current_price, position_value: pv, dividend_yield: dy,
-        annual_payout: payout, monthly_payout: r2(payout / 12), payout_months: months, payout_months_names: months.map((m) => MN[m - 1]).join(', ') });
-      months.forEach((m) => { cal[m - 1].amount += per; cal[m - 1].stocks.push({ name: p.name, amount: per }); });
-    }
-    const cp = p.current_price || p.buy_price;
-    movers.push({ name: p.name, symbol: sym, broker: p.broker, value: pv, profit_pct: p.buy_price > 0 ? r2(((cp - p.buy_price) / p.buy_price) * 100) : 0, day_change_pct: p.day_change_percent || 0 });
-  });
-  const pct = (v) => (total > 0 ? round((v / total) * 100, 1) : 0);
-  const sectorsList = Object.entries(sectors).map(([name, d]) => ({ name, value: r2(d.value), percent: pct(d.value), count: d.stocks.length, stocks: d.stocks.sort((a, b) => b.value - a.value) })).sort((a, b) => b.value - a.value);
-  const countriesList = Object.values(countries).map((d) => ({ name: d.name, flag: d.flag, region: d.region, value: r2(d.value), percent: pct(d.value), count: d.stocks.length })).sort((a, b) => b.value - a.value);
-  const regionsList = Object.values(regions).map((d) => ({ name: d.name, value: r2(d.value), percent: pct(d.value) })).sort((a, b) => b.value - a.value);
-  cal.forEach((c) => { c.amount = r2(c.amount); });
-  divStocks.sort((a, b) => b.annual_payout - a.annual_payout);
-
-  const sorted = [...movers].sort((a, b) => b.value - a.value);
-  const top1 = pct(sorted[0]?.value || 0), top3 = pct(sorted.slice(0, 3).reduce((s, x) => s + x.value, 0));
-  const recs = [];
-  let rating, score, risk;
-  if (top1 > 40) { [rating, score, risk] = ['Erhöhtes Klumpenrisiko', 55, 'Erhöht']; recs.push(`Position '${sorted[0].name}' dominiert mit ${top1}% das Gesamtdepot.`); }
-  else if (top3 > 75 && positions.length >= 5) { [rating, score, risk] = ['Konzentriert', 68, 'Moderat']; recs.push(`Die Top-3 Positionen machen ${top3}% aus. Erwäge breitere Zukäufe.`); }
-  else if (positions.length >= 8 && top1 <= 20) { [rating, score, risk] = ['Optimal diversifiziert', 95, 'Niedrig']; recs.push('Hervorragende Balance über Einzelwerte und Branchen.'); }
-  else { [rating, score, risk] = ['Gute Basis-Streuung', 82, 'Solide']; recs.push('Gesunde Verteilung. Weitere Titel können das Klumpenrisiko noch weiter senken.'); }
-  recs.push(sectorsList.length <= 2 ? `Nur ${sectorsList.length} Branchen abgedeckt. Zukäufe in defensive Sektoren wie Gesundheit oder Konsum prüfen.` : `Solide Branchenverteilung über ${sectorsList.length} verschiedene Sektoren.`);
-  const byProfit = [...movers].sort((a, b) => b.profit_pct - a.profit_pct);
-  return {
-    sectors: sectorsList, countries: countriesList, regions: regionsList,
-    dividends: { total_annual: r2(annual), yield_portfolio: total > 0 ? r2((annual / total) * 100) : 0, yield_cost: totalCost > 0 ? r2((annual / totalCost) * 100) : 0,
-      monthly_average: r2(annual / 12), monthly_calendar: cal, stocks: divStocks },
-    diversification: { rating, score, risk_level: risk, position_count: positions.length, sector_count: sectorsList.length, country_count: countriesList.length,
-      top_1_name: sorted[0]?.name || '-', top_1_weight: top1, top_3_weight: top3, recommendations: recs },
-    estimated_annual_dividends: r2(annual), top_performers: byProfit.slice(0, 3), bottom_performers: [...byProfit].reverse().slice(0, 3),
-  };
 }

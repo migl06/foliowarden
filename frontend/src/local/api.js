@@ -29,7 +29,7 @@ const on = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pat
 on('GET', '/api/portfolio', ({ q }) => P.portfolioSummary(q.get('broker')));
 on('GET', '/api/portfolio/analytics', ({ q }) => P.portfolioAnalytics(q.get('broker')));
 on('POST', '/api/portfolio/refresh-prices', async () => { await M.updateAllQuotes(); return P.portfolioSummary(); });
-on('GET', '/api/portfolio/analysis', () => M.portfolioAnalysis());
+on('GET', '/api/portfolio/analysis', () => P.portfolioAnalysis());
 on('GET', '/api/portfolio/health-check', () => A.healthCheck());
 on('GET', '/api/portfolio/history', ({ q }) => (['1D', '1W', '1M'].includes(q.get('range')) ? P.portfolioIntraday(q.get('range')) : P.portfolioHistory()));
 on('GET', '/api/portfolio/stats', () => P.portfolioStats());
