@@ -141,7 +141,7 @@ export async function addTransaction(tx) {
       if (ex && !(tx.price > 0)) return list;
     }
     if (ex) {
-      Object.assign(ex, { name: tx.name, price: tx.price, total_amount: tx.total_amount, fees: tx.fees, taxes: tx.taxes,
+      Object.assign(ex, { name: tx.name, shares: tx.shares, price: tx.price, total_amount: tx.total_amount, fees: tx.fees, taxes: tx.taxes,
         order_no: tx.order_no ?? ex.order_no, date: tx.date, source_file: tx.source_file });
       return list;
     }

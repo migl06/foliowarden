@@ -3,6 +3,7 @@ import time
 import logging
 from bisect import bisect_right
 from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import yfinance as yf
@@ -21,10 +22,15 @@ HISTORY_TTL = 600
 
 def _symbol_for(isin, positions_by_isin):
     pos = positions_by_isin.get(isin)
-    if pos and pos.get("symbol"):
+    if pos and pos.get("symbol") and len(pos["symbol"]) != 12:   # ETFs are stored with their ISIN as symbol
         return pos["symbol"]
     if isin not in _SYMBOL_CACHE:
-        _SYMBOL_CACHE[isin] = resolve_symbol_from_isin(isin)
+        from analytics import KNOWN_STOCK_DATA
+        # Yahoo's search does not know every ISIN (some share classes); the app's own table lists the German symbol last
+        sym = resolve_symbol_from_isin(isin) or (KNOWN_STOCK_DATA.get(isin, {}).get("symbols") or [None])[-1]
+        if not sym:   # not remembered: without internet nothing is found
+            return None
+        _SYMBOL_CACHE[isin] = sym
     return _SYMBOL_CACHE[isin]
 
 
@@ -89,21 +95,39 @@ def _to_eur(currency):
 
 
 def _fetch_closes(symbols, start):
-    """Returns {symbol: {date(YYYY-MM-DD): close_in_EUR}}."""
-    out = {}
-    for sym in symbols:
+    """Returns ({symbol: {date(YYYY-MM-DD): close_in_EUR}}, {symbol: [(split date, new shares per old one)]})."""
+    def load(sym):
         try:
             t = yf.Ticker(sym)
             hist = t.history(start=start.strftime("%Y-%m-%d"), auto_adjust=False)
             if hist.empty:
-                continue
-            currency = getattr(t.fast_info, "currency", "EUR") or "EUR"
-            eur = _to_eur(currency)
-            out[sym] = {d.strftime("%Y-%m-%d"): eur(d.strftime("%Y-%m-%d"), float(c)) for d, c in zip(hist.index, hist["Close"]) if _finite_price(float(c))}
-            _fill_recent_closes(sym, out[sym])
+                return None
+            eur = _to_eur(getattr(t.fast_info, "currency", "EUR") or "EUR")
+            closes = {d.strftime("%Y-%m-%d"): eur(d.strftime("%Y-%m-%d"), float(c)) for d, c in zip(hist.index, hist["Close"]) if _finite_price(float(c))}
+            _fill_recent_closes(sym, closes)
+            splits = [(d.strftime("%Y-%m-%d"), float(v)) for d, v in hist["Stock Splits"].items() if float(v) > 0] if "Stock Splits" in hist else []
+            return closes, splits
         except Exception as e:
             logger.warning(f"History fetch failed for {sym}: {e}")
-    return out
+            return None
+
+    symbols = list(symbols)
+    with ThreadPoolExecutor(6) as ex:
+        found = {sym: r for sym, r in zip(symbols, ex.map(load, symbols)) if r}
+    return {sym: r[0] for sym, r in found.items()}, {sym: r[1] for sym, r in found.items() if r[1]}
+
+
+def _comparable(t, splits):
+    """The booking in today's shares: Yahoo adjusts all past prices for later splits, so older share counts have to follow
+    (1 share before a 4:1 split counts as 4). The money paid stays the same."""
+    t = dict(t)
+    if t.get("source_file") == "Beispielbank Direkt-Depot" and float(t.get("price") or 0) > 0 and float(t.get("total_amount") or 0) > 0:
+        t["shares"] = float(t["total_amount"]) / float(t["price"])   # older syncs updated the amount, but not the count
+    day = parse_date(t["date"]).strftime("%Y-%m-%d")
+    for ex_date, ratio in splits or []:
+        if ex_date > day:
+            t["shares"], t["price"] = float(t["shares"] or 0) * ratio, float(t["price"] or 0) / ratio
+    return t
 
 
 def _baseline_transactions(txs, positions):
@@ -168,7 +192,8 @@ def get_portfolio_history():
     isins = sorted({t["isin"] for t in txs})
     start = parse_date(txs[0]["date"])
     symbols = {isin: _symbol_for(isin, by_isin_pos) for isin in isins}
-    closes = _fetch_closes({s for s in symbols.values() if s}, start - timedelta(days=7))
+    closes, splits = _fetch_closes({s for s in symbols.values() if s}, start - timedelta(days=7))
+    txs = [_comparable(t, splits.get(symbols.get(t["isin"]))) for t in txs]
 
     # last known transaction price as fallback price source
     tx_price = defaultdict(dict)
@@ -294,7 +319,6 @@ def _intraday_bars(sym, period, interval):
 def get_portfolio_intraday(rng):
     """Depot value in 5-min (1D), 15-min (1W) or hourly (1M) steps with the holdings of each day,
     same fields as get_portfolio_history() so the chart can show gain / TWR without deposits."""
-    from concurrent.futures import ThreadPoolExecutor
     daily = get_portfolio_history()
     pts, days, symbols = daily["points"], _HISTORY_CACHE.get("days") or {}, _HISTORY_CACHE.get("symbols") or {}
     if not pts or rng not in INTRADAY:

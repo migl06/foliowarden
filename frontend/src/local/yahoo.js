@@ -35,12 +35,14 @@ function parseChart(d) {
     });
   }
   const dividends = Object.values(r.events?.dividends || {}).map((x) => ({ date: isoDay(x.date, off), amount: x.amount })).sort((a, b) => a.date.localeCompare(b.date));
-  return { meta: r.meta || {}, rows, dividends };
+  const splits = Object.values(r.events?.splits || {}).filter((x) => x.numerator > 0 && x.denominator > 0)
+    .map((x) => ({ date: isoDay(x.date, off), ratio: x.numerator / x.denominator }));
+  return { meta: r.meta || {}, rows, dividends, splits };
 }
 
 export function chart(symbol, range = '2y', interval = '1d') {
   return memo(`chart:${symbol}:${range}:${interval}`, interval === '1d' ? 10 * 60e3 : 2 * 60e3, async () =>
-    parseChart(await getJson(`${Q}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&events=div&includeAdjustedClose=true`)));
+    parseChart(await getJson(`${Q}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&events=div%2Csplits&includeAdjustedClose=true`)));
 }
 
 /** Daily history up to 10y, persisted on the device (refreshed after maxAgeHours). */
@@ -55,7 +57,7 @@ export async function history(symbol, maxAgeHours = 12) {
   }
   try {
     const c = await chart(symbol, '10y', '1d');
-    const data = { rows: c.rows.map(({ t, ...r }) => r), currency: c.meta.currency, dividends: c.dividends, name: c.meta.longName || c.meta.shortName };
+    const data = { rows: c.rows.map(({ t, ...r }) => r), currency: c.meta.currency, dividends: c.dividends, splits: c.splits, name: c.meta.longName || c.meta.shortName };
     const entry = { time: Date.now(), data };
     mem.set(key, entry);
     await kvSet(key, entry);

@@ -19,12 +19,18 @@ export async function resolveSymbol(query) {
   const q = String(query || '').trim();
   if (!q) return '';
   const map = await kvGet('symmap', {});
-  if (map[q.toUpperCase()] && !map[q.toUpperCase()].startsWith('^')) return map[q.toUpperCase()];
+  const cached = map[q.toUpperCase()];
+  // Stuttgart listings stored for an ISIN by earlier versions often have no price history: look those up again
+  if (cached && !cached.startsWith('^') && !(isIsin(q) && (cached.endsWith('.SG') || cached === q.toUpperCase()))) return cached;
   let sym = null;
   try {
     if (isIsin(q)) {
       const quotes = await Y.search(q, 6);
-      sym = (quotes.find((x) => /\.(DE|F|SG)$/.test(x.symbol)) || quotes[0])?.symbol || null;
+      // German listings first, but only one with a price history (Stuttgart often has a single quote)
+      for (const x of [...quotes].sort((a, b) => /\.(DE|F|SG)$/.test(b.symbol) - /\.(DE|F|SG)$/.test(a.symbol))) {
+        const c = await Y.chart(x.symbol, '1mo', '1d').catch(() => null);
+        if (c?.rows?.length >= 5) { sym = x.symbol; break; }
+      }
     }
     if (!sym && /^[A-Z0-9.\-=^]+$/i.test(q) && !q.includes(' ') && (q.includes('.') || q.includes('-') || q === q.toUpperCase())) {
       const qt = await Y.quote(q).catch(() => null);
