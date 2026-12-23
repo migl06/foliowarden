@@ -331,7 +331,8 @@ def check(card):
     sort_by = card.get("sort_by") or ""
     if sort_by and sort_by not in fields:
         sort_by = ""
-    width = card.get("width") if card.get("width") in (1, 2, 3, 4) else 1 if kind == "number" else 2
+    width = card.get("width")   # quarters of the window; dragging by hand gives values in between
+    width = min(max(round(width, 3), 0.7), 4) if isinstance(width, (int, float)) and width > 0 else 1 if kind == "number" else 2
     height = card.get("height")   # pixels; 0 = as tall as the content
     height = min(max(int(height), 120), 800) if isinstance(height, (int, float)) and height > 0 else 0
     return {"id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or CATALOG[source]["label"], "kind": kind, "source": source,
@@ -719,8 +720,11 @@ def _apply(answer, cards, read):
         if r.get("id") not in ids:
             problems.append("Die Karte, die geändert werden soll, gibt es nicht.")
             continue
-        height = next(c.get("height") for c in cards if c["id"] == r["id"])   # set by hand, the model does not know it
-        new = usable({**r["card"], "height": height}, r["id"])
+        old = next(c for c in cards if c["id"] == r["id"])
+        card = {**r["card"], "height": old.get("height")}   # sizes set by hand: the model only knows 1, 2 and 4
+        if card.get("width") == min((1, 2, 4), key=lambda w: abs(w - old["width"])):
+            card["width"] = old["width"]
+        new = usable(card, r["id"])
         if new:
             cards = [new if c["id"] == r["id"] else c for c in cards]
     removed = [i for i in answer.get("remove") or [] if i in ids]

@@ -379,6 +379,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
   const bw = Math.min(46, (iw / data.length) * 0.65);
   const cx = (i) => pad.l + (i + 0.5) * (iw / data.length);
   const ticks = niceTicks(min, max);
+  const every = Math.max(1, Math.ceil(44 / (iw / data.length))); // narrow charts label only every n-th bar
   return (
     <div ref={ref} className="relative w-full min-w-0">
       <svg ref={growRef} width={width} height={height}>
@@ -396,7 +397,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
               <rect x={cx(i) - iw / data.length / 2} y={pad.t} width={iw / data.length} height={ih} fill="transparent" />
               <rect x={cx(i) - bw / 2} y={top} width={bw} height={h} rx="4" fill={colorByTone ? (d.value >= 0 ? GAIN : LOSS) : color} opacity={hover == null || hover === i ? 1 : 0.5}
                 style={{ transformBox: 'fill-box', transformOrigin: d.value >= 0 ? 'bottom' : 'top', transform: grown ? 'scaleY(1)' : 'scaleY(0)', transition: `transform .9s ${EASE} ${Math.min(i, 24) * 25}ms, opacity .15s` }} />
-              <text x={cx(i)} y={height - 6} textAnchor="middle" fontSize="10" fill="#64748b">{d.label}</text>
+              {i % every === 0 && <text x={cx(i)} y={height - 6} textAnchor="middle" fontSize="10" fill="#64748b">{d.label}</text>}
             </g>
           );
         })}

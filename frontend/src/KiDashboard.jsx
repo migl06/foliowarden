@@ -5,7 +5,6 @@ import {
 import { LineChart, BarChart, Donut, HBars } from './charts';
 import { PALETTE, compactEur, eur, monthLabel, num, pct, shortDate, tone, toDeDate } from './utils';
 
-const SPAN = { 1: '', 2: 'md:col-span-2', 3: 'md:col-span-2 xl:col-span-3', 4: 'md:col-span-2 xl:col-span-4' };
 const EXAMPLES = [
   'Gewinne nach Branche als Balken, daneben die Verteilung',
   'Mein Depot gegen DAX und MSCI World dieses Jahr',
@@ -117,13 +116,28 @@ function CardBody({ card, d }) {
   return <div className={`${scroll} overflow-y-auto pr-1`}><HBars rows={rows} format={show} colorByTone={signed} /></div>;
 }
 
-const STEPS = [1, 2, 4]; // quarter, half, full: three quarters mostly leaves a gap
-const STEP_LABEL = { 1: 'Schmal', 2: 'Halb', 4: 'Voll' };
-
 const SETTLE_MS = 200;
-// cards snap to these heights, or to the height of another card so that bottoms line up
-const H_STEP = 40, H_MIN = 120, H_MAX = 800, ROW = 4, GAP = 12;
-const clampH = (h) => Math.min(H_MAX, Math.max(H_MIN, h));
+// A card's width counts in quarters of a wide window (1 to 4, any value in between), its height in pixels.
+// Both are free; close to an edge or the size of another card they snap, so that cards still line up.
+const COLS = 120, W_MIN = 0.7, H_MIN = 120, H_MAX = 800, ROW = 4, GAP = 12, SNAP = 10, KEY_STEP = 20;
+const clampH = (h) => Math.min(H_MAX, Math.max(H_MIN, Math.round(h / ROW) * ROW));
+const colsPer = () => (window.matchMedia('(min-width: 80rem)').matches ? COLS / 4 : COLS / 2); // two quarters fill a narrower window
+const spanOf = (w, per) => `span ${Math.min(COLS, Math.round(w * per))}`;
+const snap = (v, marks) => marks.reduce((best, m) => (Math.abs(m - v) <= SNAP && Math.abs(m - v) < Math.abs(best - v) ? m : best), v);
+
+/** What a drag needs to know about the grid and the other cards, measured once when it starts. */
+function measureGrid(card, width) {
+  const grid = card.parentElement, per = colsPer();
+  const unit = grid.clientWidth / COLS, box = card.getBoundingClientRect(), area = grid.getBoundingClientRect();
+  const others = [...grid.children].filter((c) => c !== card).map((c) => c.getBoundingClientRect());
+  const px = (w) => Math.min(COLS, Math.round(w * per)) * unit - GAP;
+  return {
+    px, full: COLS * unit - GAP, toRight: area.right - GAP - box.left,
+    widthOf: (w) => (Math.abs(w - px(width)) < unit / 2 ? width : Math.round((Math.round((w + GAP) / unit) / per) * 1000) / 1000),
+    widths: others.flatMap((o) => [o.width, o.right - box.left]),
+    heights: others.flatMap((o) => [o.height, o.bottom - box.top]),
+  };
+}
 
 // the system's resize arrows look dated on many desktops
 const CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M7 13V7h6M17 11v6h-6" stroke="#020617" stroke-width="5"/><path d="M7 7l10 10M7 13V7h6M17 11v6h-6" stroke="white" stroke-width="2"/></svg>')}") 12 12, nwse-resize`;
@@ -132,48 +146,39 @@ const CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http:/
 function ResizeCorner({ width, height, frame, onFrame, onDone }) {
   const drag = useRef(null);
   const down = (e) => {
-    if (e.button !== 0 || frame) return;
+    if (e.button !== 0 || frame || window.innerWidth < 768) return;
     const card = e.currentTarget.closest('section');
-    const grid = getComputedStyle(card.parentElement);
-    const cols = grid.gridTemplateColumns.split(' ').map(parseFloat);
-    const gap = parseFloat(grid.columnGap) || 0;
-    const px = (w) => Math.min(w, cols.length) * (cols[0] + gap) - gap;
-    const from = card.offsetWidth, full = px(cols.length);
-    const toRight = card.parentElement.getBoundingClientRect().right - card.getBoundingClientRect().left;
+    const g = measureGrid(card, width);
+    const from = card.offsetWidth, tall = card.offsetHeight;
     // a card at the right edge has little room to pull into: there a short pull goes further and the frame grows to the left
     const room = Math.max(10, (window.innerWidth - e.clientX) * 0.8);
-    drag.current = {
-      x: e.clientX, y: e.pageY, from, tall: card.offsetHeight, full, px, steps: STEPS.filter((w) => w <= cols.length), squeeze: Math.max(1, (full - from) / room),
-      others: [...card.parentElement.children].filter((c) => c !== card).map((c) => c.offsetHeight),
-      at: (w) => ({ w, left: Math.min(0, toRight - w) }),
-    };
+    drag.current = { ...g, x: e.clientX, y: e.pageY, from, tall, squeeze: Math.max(1, (g.full - from) / room) };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
-    show(from, card.offsetHeight);
+    show(from, tall);
   };
   const show = (w, h, settle = false) => {
     const g = drag.current;
-    const near = g.steps.reduce((a, b) => (Math.abs(g.px(b) - w) < Math.abs(g.px(a) - w) ? b : a));
-    const step = g.px(near) === g.px(width) ? width : near; // on a narrow window half and full look the same: keep what was set
-    const level = g.others.find((o) => Math.abs(o - h) <= H_STEP / 2);
-    const kept = Math.abs(h - g.tall) < H_STEP / 2; // a pull sideways leaves the height alone
-    const tall = kept ? g.tall : clampH(level ?? Math.round(h / H_STEP) * H_STEP);
-    g.step = step;
-    g.high = kept ? height : tall;
-    onFrame({ ...g.at(settle ? g.px(step) : w), h: settle ? tall : h, target: { ...g.at(g.px(step)), h: tall }, step, settle });
+    const toW = Math.abs(w - g.from) < SNAP ? g.from : Math.min(g.full, snap(w, g.widths));
+    const kept = Math.abs(h - g.tall) < SNAP; // a pull sideways leaves the height alone
+    const toH = kept ? g.tall : clampH(snap(h, g.heights));
+    g.next = { width: g.widthOf(toW), height: kept ? height : toH };
+    const at = (v) => ({ w: v, left: Math.min(0, g.toRight - v) });
+    onFrame({ ...at(settle ? g.px(g.next.width) : w), h: settle ? toH : h, target: { ...at(g.px(g.next.width)), h: toH }, settle });
   };
   const move = (e) => {
     const g = drag.current;
     if (!g) return;
     if (e.clientY > window.innerHeight - 24) window.scrollBy(0, 16);
     const dx = e.clientX - g.x;
-    show(Math.min(g.full, Math.max(g.px(1) * 0.8, g.from + (dx > 0 ? dx * g.squeeze : dx))), Math.min(H_MAX, Math.max(H_MIN * 0.8, g.tall + e.pageY - g.y)));
+    show(Math.min(g.full, Math.max(g.px(W_MIN), g.from + (dx > 0 ? dx * g.squeeze : dx))), Math.min(H_MAX, Math.max(H_MIN, g.tall + e.pageY - g.y)));
   };
   const end = (keep) => () => {
     const g = drag.current;
     if (!g) return;
-    const next = keep ? { width: g.step, height: g.high } : { width, height };
-    if (keep) show(g.px(g.step), g.high || g.tall, true); else show(g.from, g.tall, true);
+    if (!keep) show(g.from, g.tall);
+    const next = keep ? g.next : { width, height };
+    show(g.px(next.width), next.height || g.tall, true);
     drag.current = null;
     setTimeout(() => onDone(next), SETTLE_MS);
   };
@@ -181,10 +186,11 @@ function ResizeCorner({ width, height, frame, onFrame, onDone }) {
     const by = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
     if (!by) return;
     e.preventDefault();
+    const card = e.currentTarget.closest('section');
+    const g = measureGrid(card, width);
     const [dw, dh] = by;
-    const wide = dw > 0 ? STEPS.find((w) => w > width) : dw < 0 ? STEPS.findLast((w) => w < width) : null;
-    if (wide) onDone({ width: wide, height });
-    if (dh) onDone({ width, height: clampH((Math.round(e.currentTarget.closest('section').offsetHeight / H_STEP) + dh) * H_STEP) });
+    if (dw) onDone({ width: Math.min(4, Math.max(W_MIN, g.widthOf(card.offsetWidth + dw * KEY_STEP))), height });
+    else onDone({ width, height: clampH(card.offsetHeight + dh * KEY_STEP) });
   };
   return (
     <button type="button" title="Ziehen für Breite und Höhe, Doppelklick: Höhe automatisch" aria-label="Größe ändern, Pfeiltasten" onPointerDown={down} onPointerMove={move} onPointerUp={end(true)} onPointerCancel={end(false)} onKeyDown={key}
@@ -216,7 +222,8 @@ function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onSize, o
   const body = useMemo(() => <CardBody card={card} d={d} />, [card, d]); // not drawn again for every pixel
   const btn = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800 disabled:opacity-30';
   return (
-    <section ref={ref} style={{ gridRowEnd: `span ${rows}`, height: card.height || undefined }} className={`group relative @container flex flex-col self-start min-w-0 rounded-2xl border bg-slate-900/60 p-4 transition-colors ${SPAN[card.width] || ''} ${frame ? 'z-30 !border-transparent !bg-transparent select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
+    <section ref={ref} style={{ gridRowEnd: `span ${rows}`, height: card.height || undefined, '--md': spanOf(card.width, COLS / 2), '--xl': spanOf(card.width, COLS / 4) }}
+      className={`group relative @container flex flex-col self-start min-w-0 mr-3 [grid-column:span_120] md:[grid-column:var(--md)] xl:[grid-column:var(--xl)] rounded-2xl border bg-slate-900/60 p-4 transition-colors ${frame ? 'z-30 !border-transparent !bg-transparent select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
       <header className={`flex items-start gap-2 mb-3 ${frame ? 'invisible' : ''}`}>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-slate-200">{card.title}</h3>
@@ -235,7 +242,7 @@ function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onSize, o
         <div className="absolute -top-px rounded-2xl border border-white/80 bg-slate-900 shadow-2xl shadow-black/60 p-4 overflow-hidden"
           style={{ left: frame.left - 1, width: frame.w, height: frame.h, transition: frame.settle ? `left ${SETTLE_MS}ms ease-out, width ${SETTLE_MS}ms ease-out, height ${SETTLE_MS}ms ease-out` : 'none' }}>
           <div className="text-sm font-semibold text-slate-200 truncate">{card.title}</div>
-          <span className="absolute bottom-2.5 right-10 px-2 py-0.5 rounded-md bg-white text-slate-950 text-xs font-medium">{STEP_LABEL[frame.step] || 'Breit'}</span>
+          <span className="absolute bottom-2.5 right-10 px-2 py-0.5 rounded-md bg-white text-slate-950 text-xs font-medium tabular-nums">{Math.round(frame.target.w)} × {Math.round(frame.target.h)}</span>
         </div>
       </>}
       <ResizeCorner width={card.width} height={card.height || 0} frame={frame} onFrame={setFrame}
@@ -403,7 +410,7 @@ export default function KiDashboard({ refreshSec }) {
       )}
 
       {cards.length ? (
-        <div className="grid grid-flow-row-dense grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-x-3" style={{ gridAutoRows: ROW }}>
+        <div className="grid grid-flow-row-dense -mr-3" style={{ gridAutoRows: ROW, gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
           {cards.map((c, i) => (
             <KiCard key={c.id} card={c} d={values[c.id]} fresh={fresh.includes(c.id)} marked={c.id === target} first={i === 0} last={i === cards.length - 1}
               onMark={() => { setTarget(c.id === target ? null : c.id); input.current?.focus(); }} onMove={(by) => move(i, by)}
