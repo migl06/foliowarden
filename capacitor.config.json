@@ -3,7 +3,7 @@
   "appName": "DepotLive",
   "webDir": "frontend/dist",
   "android": {
-    "allowMixedContent": true
+    "allowMixedContent": false
   },
   "loggingBehavior": "none"
 }
