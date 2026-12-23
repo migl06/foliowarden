@@ -1306,7 +1306,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
       else d.setUTCDate(d.getUTCDate() - (range === '2W' ? 14 : 7));
       from = d.toISOString().slice(0, 10);
     }
-    if (!from) return { empty: true };
+    if (!from) return { empty: true, noSim: true };
     return {
       from,
       simStart,
@@ -1342,7 +1342,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
         <p className="text-xs text-slate-500">Rendite{series?.from ? ` ab ${fmtDate(series.from)}` : ''}</p>
         <div className="flex gap-1 my-2 -mx-1">{DEPOT_RANGES.map(([v, l]) => <button key={v} aria-pressed={range === v} className={`${chip(range === v)} flex-1 py-2 !px-1 whitespace-nowrap`} onClick={() => set(v)}>{({ SIM: 'Sim-Start' })[v] || l.replace('Wochen', 'Wo.').replace('Woche', 'Wo.').replace('Monate', 'Mon.').replace('Monat', 'Mon.')}</button>)}</div>
         {!sims && <Empty>Lade Vergleich …</Empty>}
-        {series?.empty && <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>}
+        {series?.empty && <Empty>{series.noSim ? 'Noch keine Simulation gestartet. Starte eine im Konto „Simulation“ oder wähle oben einen Zeitraum.' : 'Noch zu wenig Verlauf für einen Vergleich.'}</Empty>}
         <ul className="space-y-2.5">
           {(series?.items || []).map((i) => {
             const ret = i.r?.ret;
@@ -1365,7 +1365,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
         <div className="flex gap-1 flex-wrap sm:ml-auto">{DEPOT_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{l}</button>)}</div>
       </div>
       {!sims && <Empty>Lade Vergleich …</Empty>}
-      {series?.empty && <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>}
+      {series?.empty && <Empty>{series.noSim ? 'Noch keine Simulation gestartet. Starte eine im Konto „Simulation“ oder wähle oben einen Zeitraum.' : 'Noch zu wenig Verlauf für einen Vergleich.'}</Empty>}
 
       {hasHeadToHead && (
         <div className={`mb-3 p-3 rounded-xl border flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-2 ${

@@ -230,6 +230,21 @@ function HealthBanner({ h }) {
   );
 }
 
+/** The real depot before anything has been synced or imported. */
+function DepotEmpty({ onSync }) {
+  const phone = !!window.__depotLocal;
+  return (
+    <div className="max-w-xl mx-auto mt-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-6 text-center space-y-3">
+      <Wallet size={28} className="mx-auto text-slate-500" />
+      <h2 className="text-lg font-semibold text-slate-100">Noch keine Depotdaten</h2>
+      <p className="text-sm text-slate-400">{phone
+        ? 'Gleiche das Handy unter „Sync“ mit dem Laptop ab, dann erscheinen hier Positionen und Umsätze.'
+        : 'Unter „Sync“ holst du Positionen und Umsätze von musterbroker oder Beispielbank, oder du importierst PDF-Abrechnungen. Danach füllt sich diese Ansicht von selbst.'}</p>
+      {onSync && <button onClick={onSync} className="px-4 py-2 rounded-xl text-sm font-medium bg-sky-500 hover:bg-sky-400 text-slate-950"><CloudDownload size={14} className="inline mr-1.5" />Zum Sync</button>}
+    </div>
+  );
+}
+
 /** The real-money tab before a bank is connected: the view is there, the data comes with the connection. */
 function LiveEmpty() {
   return (
@@ -277,6 +292,7 @@ export default function App() {
   const [portfolio, setPortfolio] = useState({ summary: {}, positions: [] });
   const [tradeHistory, setTradeHistory] = useState({ summary: {}, closed_trades: [] });
   const [transactions, setTransactions] = useState([]);
+  const [bookedNothing, setBookedNothing] = useState(false); // the server has answered: the real depot has no bookings
   const [analysis, setAnalysis] = useState(null);
   const [analytics, setAnalytics] = useState(null);
   const [history, setHistory] = useState([]);
@@ -325,7 +341,7 @@ export default function App() {
     const part = (url, set) => getJson(url).then(set).catch(() => {});
     await Promise.all([
       part('/api/portfolio', (v) => { if (accountRef.current === 'real') { setPortfolio(v); setLoading(false); refreshWidget(); } }),
-      part('/api/portfolio/closed-trades', setTradeHistory), part('/api/transactions', setTransactions),
+      part('/api/portfolio/closed-trades', setTradeHistory), part('/api/transactions', (v) => { setTransactions(v); setBookedNothing(!v.length); }),
       part('/api/portfolio/analysis', setAnalysis), part('/api/portfolio/analytics', setAnalytics),
       part('/api/portfolio/history', (v) => setHistory(v.points || [])), part('/api/portfolio/stats', setStats),
     ]);
@@ -494,6 +510,8 @@ export default function App() {
           <StockDetailView stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />
         ) : account === 'live' && !liveReady ? (
           <LiveEmpty />
+        ) : !isSim && bookedNothing && !portfolio.positions?.length && DEPOT_TABS.includes(tab) ? (
+          <DepotEmpty onSync={() => setTab('sync')} />
         ) : (
           <>
             {isSim && sim?.error && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (

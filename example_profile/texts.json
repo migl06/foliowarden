@@ -1,0 +1,7 @@
+{
+ "prompt_version": 1,
+ "task": "Führe jetzt eine Runde durch.",
+ "task_trigger": " Anlass dieser Zusatzrunde: {trigger}.",
+ "live_preamble": "# Achtung: echtes Geld\n\nDieser Lauf handelt mit echtem Geld, Orders lassen sich nicht rückgängig machen. Wo unten „Sim-Depot“ oder „Spielgeld“ steht, ist hier das Echtgeld-Depot gemeint.\n\n",
+ "list_name": "Aktienliste"
+}

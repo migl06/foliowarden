@@ -44,6 +44,7 @@ import ki_dashboard
 import simulation
 import safety
 import device_sync
+import profile_form
 import logging
 
 class CodeSubmit(BaseModel):
@@ -1245,6 +1246,36 @@ def sim_ledger(run: Optional[int] = None):
 @app.get("/api/sim/history")
 def sim_history(run: Optional[int] = None):
     return _sim_call(simulation.equity_curve, run)
+
+
+@app.get("/api/sim/profile")
+def sim_profile_form():
+    """The form a new user creates the first trading profile with."""
+    return profile_form.form()
+
+
+@app.get("/api/sim/profile/stock")
+def sim_profile_stock(symbol: str = ""):
+    if not symbol:
+        return {}
+    try:
+        return profile_form.stock(symbol)
+    except profile_form.FormError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+class NewProfile(BaseModel):
+    values: dict[str, Any]
+    stocks: list[dict[str, Any]]
+    benchmark: Optional[dict[str, Any]] = None
+
+
+@app.post("/api/sim/profile")
+def sim_profile_create(body: NewProfile):
+    try:
+        return profile_form.create(body.values, body.stocks, body.benchmark)
+    except profile_form.FormError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.post("/api/sim/start")
