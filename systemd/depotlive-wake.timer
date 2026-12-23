@@ -1,0 +1,9 @@
+[Unit]
+Description=DepotLive Sim-Depot: stuendlich pruefen, ob und wann der Laptop geweckt werden muss (weckt selbst nicht)
+
+[Timer]
+OnStartupSec=1min
+OnCalendar=*:20
+
+[Install]
+WantedBy=timers.target

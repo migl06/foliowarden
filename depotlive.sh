@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # DepotLive launcher: start/stop the local server (systemd user service) and open it in the browser.
-#   depotlive.sh [open|start|stop|restart|status|check|backup]
+#   depotlive.sh [open|start|stop|restart|status|check|backup|install]
 #   restart: syntax/import check and tests first (a broken change never replaces the running server), backup, restart, smoke test.
 #   check:   tests + data check (+ smoke test against the running server).
+#   install: write the systemd units for this folder from systemd/ (--dry-run only shows them).
 #   backup:  data backup now (more: .venv/bin/python backend/safety.py list|restore <file>).
 PORT="${DEPOTLIVE_PORT:-8642}"
 URL="http://localhost:${PORT}"
@@ -33,6 +34,8 @@ preflight() {
 smoke() { "$PY" -W ignore "$ROOT/backend/smoke.py" "${URL}"; }
 
 case "${1:-open}" in
+  install)
+    "$PY" -W ignore "$ROOT/backend/install.py" "${@:2}" ;;
   check)
     (cd "$ROOT" && "$PY" -W ignore -m unittest discover -s tests -t . 2>&1 | tail -n 4) ; "$PY" -W ignore "$ROOT/backend/safety.py" check
     curl -s -o /dev/null "${URL}/api/settings" && smoke || echo "Server läuft nicht – Smoke-Test übersprungen." ;;
@@ -57,7 +60,7 @@ case "${1:-open}" in
     if wait_ready; then
       xdg-open "$URL" >/dev/null 2>&1 &
     else
-      notify "DepotLive konnte nicht gestartet werden. Details: journalctl --user -u depotlive"
+      notify "DepotLive konnte nicht gestartet werden. Schon eingerichtet (./depotlive.sh install)? Details: journalctl --user -u depotlive"
       exit 1
     fi ;;
 esac

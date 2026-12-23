@@ -1,0 +1,8 @@
+[Unit]
+Description=DepotLive Sim-Depot: Stops und Gewinnsicherung pruefen (ohne KI)
+
+[Service]
+Type=oneshot
+WorkingDirectory=@ROOT@
+ExecStart=@PYTHON@ @ROOT@/backend/sim_watch.py
+TimeoutStartSec=1800

@@ -1,0 +1,15 @@
+[Unit]
+Description=DepotLive Portfolio Tracker
+After=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@/backend
+Environment=DEPOTLIVE_PORT=@PORT@
+Environment=DEPOTLIVE_AUTO_EXIT=1
+ExecStart=@PYTHON@ -m uvicorn main:app --host 127.0.0.1 --port @PORT@
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
