@@ -4,6 +4,7 @@ import {
 } from 'lucide-react';
 import { LineChart, BarChart, Donut, HBars } from './charts';
 import { PALETTE, compactEur, eur, monthLabel, num, pct, shortDate, tone, toDeDate } from './utils';
+import { confirmDialog } from './dialog';
 
 const EXAMPLES = [
   'Gewinne nach Branche als Balken, daneben die Verteilung',
@@ -321,8 +322,8 @@ export default function KiDashboard({ refreshSec }) {
     store([...boards, { id, name: `Dashboard ${boards.length + 1}`, cards: [] }]);
     choose(id);
   };
-  const removeBoard = () => {
-    if (!window.confirm(`„${board.name}“ mit allen Karten löschen?`)) return;
+  const removeBoard = async () => {
+    if (!(await confirmDialog(`„${board.name}“ mit allen Karten löschen?`, { confirmLabel: 'Löschen', danger: true }))) return;
     const rest = boards.filter((b) => b.id !== board.id);
     store(rest);
     choose(rest[0].id);

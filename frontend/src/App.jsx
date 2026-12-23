@@ -16,6 +16,7 @@ import WatchlistView from './Watchlists';
 import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
+import { DialogHost } from './dialog';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -521,6 +522,7 @@ export default function App() {
 
       {signalsOpen && <AlertsDrawer adv={advisor} onClose={closeSignals} openStock={(x) => { closeSignals(); setStock(x); }} />}
       <AlertToasts adv={advisor} onOpen={showSignals} />
+      <DialogHost />
     </div>
   );
 }

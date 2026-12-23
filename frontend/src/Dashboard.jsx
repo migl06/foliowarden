@@ -5,6 +5,7 @@ import {
 import { WIDGETS, DEFAULT_CONFIG, newWidget } from './widgets';
 import { Reveal } from './anim';
 import { useNarrow } from './Fold';
+import { confirmDialog } from './dialog';
 import { PhoneHome } from './Phone';
 
 const SPAN_CLASS = {
@@ -133,13 +134,13 @@ export default function Dashboard({ ctx, config, onChange }) {
     const id = `view-${Date.now().toString(36)}`;
     onChange({ ...config, views: [...config.views, { id, name: `${view.name} (Kopie)`, widgets: view.widgets.map((w) => ({ ...w, id: `${w.type}-${Math.random().toString(36).slice(2, 8)}`, opts: { ...w.opts } })) }] });
   };
-  const deleteView = (view) => {
-    if (config.views.length < 2 || !window.confirm(`Abschnitt „${view.name}“ löschen?`)) return;
+  const deleteView = async (view) => {
+    if (config.views.length < 2 || !(await confirmDialog(`Abschnitt „${view.name}“ löschen?`, { confirmLabel: 'Löschen', danger: true }))) return;
     const views = config.views.filter((v) => v.id !== view.id);
     onChange({ ...config, active: views[0].id, views });
   };
-  const reset = () => {
-    if (window.confirm('Alle Abschnitte auf den Standard zurücksetzen?')) { onChange(DEFAULT_CONFIG); setEditing(false); }
+  const reset = async () => {
+    if (await confirmDialog('Alle Abschnitte auf den Standard zurücksetzen?', { confirmLabel: 'Zurücksetzen', danger: true })) { onChange(DEFAULT_CONFIG); setEditing(false); }
   };
   const jump = (id) => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const sections = config.views.filter((v) => editing || shown[v.id].length);

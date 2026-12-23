@@ -87,6 +87,7 @@ function StockSearch({ onPick }) {
 }
 
 import { CompanyLogo } from './CompanyLogo';
+import { confirmDialog } from './dialog';
 
 function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
   const [edit, setEdit] = useState(false);
@@ -167,7 +168,7 @@ export default function WatchlistView({ openStock, refreshSec }) {
   const togglePrivate = async () => { await api(`/api/watchlists/${cur.id}/update`, 'POST', { private: !cur.private }); load(); };
   const openAlarm = (pre) => { setAlarmPrefill(pre); setView('alarms'); };
   const deleteList = async () => {
-    if (!window.confirm(`Watchlist „${cur.name}“ löschen?`)) return;
+    if (!(await confirmDialog(`Watchlist „${cur.name}“ löschen?`, { confirmLabel: 'Löschen', danger: true }))) return;
     await api(`/api/watchlists/${cur.id}`, 'DELETE'); setActive(null); load();
   };
   const addStock = async (item) => {
