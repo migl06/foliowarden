@@ -9,6 +9,7 @@ import { eur, num, signed, signedEur, pct, tone, compactEur, shortDate, monthLab
 import { EarningsBadge, DividendBadge } from './Earnings';
 import { CountUp, GrowBar, Reveal } from './anim';
 import { analyzeStrategy } from './local/strategy';
+import { useMaxWeight } from './useMaxWeight';
 import { compareReturns, GROUPS } from './local/compare';
 import { comparePositions, PERIODS } from './local/positionCompare';
 import { useKiTarget } from './kiPoint';
@@ -953,7 +954,8 @@ function TradeStats({ ctx }) {
 }
 
 function StrategyWidget({ ctx }) {
-  const r = useMemo(() => analyzeStrategy(ctx.transactions, ctx.tradeHistory?.closed_trades || []), [ctx.transactions, ctx.tradeHistory]);
+  const maxWeight = useMaxWeight();
+  const r = useMemo(() => analyzeStrategy(ctx.transactions, ctx.tradeHistory?.closed_trades || [], maxWeight), [ctx.transactions, ctx.tradeHistory, maxWeight]);
   if (!r) return <Empty>Für die Analyse werden mindestens 2 Käufe/Verkäufe benötigt.</Empty>;
   const dot = { good: 'bg-emerald-400', warn: 'bg-amber-400', info: 'bg-sky-400' };
   return (
