@@ -35,6 +35,12 @@ export function moveCard(cards, id, to) {
     const last = rest.findLastIndex((c) => c.group === to.group);
     return rest.toSpliced(last < 0 ? rest.length : last + 1, 0, withGroup(card, to.group));
   }
+  if (to.beside) { // out of the group, right above or below it
+    const hit = (c) => c.group === to.beside;
+    const at = to.after ? rest.findLastIndex(hit) + 1 : rest.findIndex(hit);
+    // if it was the only card, it stays where it is and the empty group moves to the end
+    return rest.toSpliced(rest.some(hit) ? at : cards.indexOf(card), 0, withGroup(card, null));
+  }
   return [...rest, withGroup(card, null)];
 }
 

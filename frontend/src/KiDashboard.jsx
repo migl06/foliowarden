@@ -220,6 +220,7 @@ function useRows() {
 
 /** What lies under the pointer, seen from the card or group being dragged: where would a drop put it? */
 function dropTarget(kind, node, x, y) {
+  const own = kind === 'card' && node.parentElement.closest('[data-drop="group"]'); // the group the card comes from
   for (const el of document.elementsFromPoint(x, y)) {
     let t = el.closest('[data-drop]');
     if (!t || node.contains(t)) continue;
@@ -229,7 +230,10 @@ function dropTarget(kind, node, x, y) {
     if (drop === 'group') return kind === 'group' ? { group: id, after: y > box.top + box.height / 2 } : { group: id };
     if (kind === 'card') return {}; // the field for "out of the group"
   }
-  return null;
+  if (!own) return null;
+  // free space outside its group: out of it, above or below depending on where it is let go
+  const box = own.getBoundingClientRect();
+  return y >= box.top && y <= box.bottom ? null : { beside: own.dataset.id, after: y > box.bottom };
 }
 
 /** Dragging cards and groups by their headers. Pointer events, so that it also works with a finger. */
@@ -306,20 +310,40 @@ function KiCard({ card, d, fresh, marked, first, last, drag, side, onGrab, onMar
   );
 }
 
-/** Cards that belong together: a frame over the full width with its own grid. */
-function CardGroup({ group, drag, into, side, naming, onGrab, onNaming, onRename, onDissolve, children }) {
+// written out in full, Tailwind only builds classes it finds as text
+const GROUP_COLORS = {
+  sky: { frame: 'border-sky-400/30 from-sky-500/15', title: 'text-sky-100', dot: 'bg-sky-400', badge: 'bg-sky-400/15 text-sky-200' },
+  violet: { frame: 'border-violet-400/30 from-violet-500/15', title: 'text-violet-100', dot: 'bg-violet-400', badge: 'bg-violet-400/15 text-violet-200' },
+  emerald: { frame: 'border-emerald-400/30 from-emerald-500/15', title: 'text-emerald-100', dot: 'bg-emerald-400', badge: 'bg-emerald-400/15 text-emerald-200' },
+  amber: { frame: 'border-amber-400/30 from-amber-500/15', title: 'text-amber-100', dot: 'bg-amber-400', badge: 'bg-amber-400/15 text-amber-200' },
+  rose: { frame: 'border-rose-400/30 from-rose-500/15', title: 'text-rose-100', dot: 'bg-rose-400', badge: 'bg-rose-400/15 text-rose-200' },
+  teal: { frame: 'border-teal-400/30 from-teal-500/15', title: 'text-teal-100', dot: 'bg-teal-400', badge: 'bg-teal-400/15 text-teal-200' },
+};
+const COLOR_NAMES = Object.keys(GROUP_COLORS);
+
+/** Cards that belong together: a tinted frame over the full width with its own grid. */
+function CardGroup({ group, color, count, drag, into, side, naming, onGrab, onNaming, onRename, onColor, onDissolve, children }) {
+  const tint = GROUP_COLORS[color];
   const btn = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800';
   return (
     <section data-drop="group" data-id={group.id} style={dragStyle(drag)}
-      className={`group/frame relative rounded-2xl border p-3 transition-colors ${drag ? 'z-40 bg-slate-900 shadow-2xl shadow-black/60 border-sky-500/70 opacity-90' : into ? 'border-sky-500/70 bg-sky-500/5' : 'border-slate-700/70 bg-slate-900/30'}`}>
+      className={`group/frame relative rounded-3xl border bg-gradient-to-b to-slate-900/20 p-3 transition-colors ${tint.frame} ${drag ? 'z-40 !bg-slate-900 shadow-2xl shadow-black/60 opacity-90' : into ? 'ring-2 ring-white/40' : ''}`}>
       {side && <div className={`absolute inset-x-0 h-1 rounded-full bg-sky-400 ${side === 'after' ? '-bottom-2' : '-top-2'}`} />}
-      <header onPointerDown={onGrab} title="Ziehen verschiebt die ganze Gruppe" className={`flex items-center gap-2 px-1 pb-2 touch-none select-none ${drag ? 'cursor-grabbing' : 'cursor-grab'}`}>
+      <header onPointerDown={onGrab} title="Ziehen verschiebt die ganze Gruppe" className={`flex items-center gap-2.5 px-2 pt-0.5 pb-3 touch-none select-none ${drag ? 'cursor-grabbing' : 'cursor-grab'}`}>
+        <span className={`w-2.5 h-2.5 shrink-0 rounded-full ${tint.dot}`} />
         {naming ? (
           <input autoFocus defaultValue={group.title} maxLength={40} aria-label="Name der Gruppe" onFocus={(e) => e.target.select()}
             onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = group.title; e.target.blur(); } }}
             onBlur={(e) => onRename(e.target.value.trim())} className="px-2 py-0.5 rounded-lg text-sm font-semibold bg-slate-800 border border-sky-500/50 outline-none w-56" />
-        ) : <h3 className="text-sm font-semibold text-slate-100" onDoubleClick={onNaming}>{group.title}</h3>}
-        <div className="ml-auto flex opacity-0 group-hover/frame:opacity-100 focus-within:opacity-100 transition-opacity">
+        ) : <h3 className={`text-[15px] font-semibold tracking-tight ${tint.title}`} onDoubleClick={onNaming}>{group.title}</h3>}
+        <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums ${tint.badge}`}>{count}</span>
+        <div className="ml-auto flex items-center opacity-0 group-hover/frame:opacity-100 focus-within:opacity-100 transition-opacity">
+          {COLOR_NAMES.map((n) => (
+            <button key={n} title="Farbe der Gruppe" aria-label={`Farbe ${n}`} aria-pressed={n === color} onClick={() => onColor(n)} className="p-1">
+              <span className={`block w-3 h-3 rounded-full ${GROUP_COLORS[n].dot} ${n === color ? 'ring-2 ring-white/80' : 'opacity-60 hover:opacity-100'}`} />
+            </button>
+          ))}
+          <span className="w-px h-4 mx-1.5 bg-slate-700" />
           <button className={btn} title="Gruppe umbenennen" onClick={onNaming}><Pencil size={14} /></button>
           <button className={btn} title="Gruppe auflösen (die Karten bleiben)" onClick={onDissolve}><Ungroup size={15} /></button>
         </div>
@@ -426,7 +450,7 @@ export default function KiDashboard({ refreshSec }) {
   });
   const addGroup = () => {
     const id = `g${Date.now().toString(36)}`;
-    change({ groups: [...groups, { id, title: 'Neue Gruppe' }] });
+    change({ groups: [...groups, { id, title: 'Neue Gruppe', color: COLOR_NAMES[groups.length % COLOR_NAMES.length] }] });
     setNaming(id);
     requestAnimationFrame(() => document.querySelector(`[data-drop="group"][data-id="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
   };
@@ -515,7 +539,9 @@ export default function KiDashboard({ refreshSec }) {
       {cards.length || groups.length ? (
         <div className="space-y-3">
           {segments(cards, groups).map(({ group, cards: list }, i) => (group ? (
-            <CardGroup key={group.id} group={group} naming={naming === group.id}
+            <CardGroup key={group.id} group={group} naming={naming === group.id} count={list.length}
+              color={GROUP_COLORS[group.color] ? group.color : COLOR_NAMES[groups.indexOf(group) % COLOR_NAMES.length]}
+              onColor={(color) => change({ groups: groups.map((g) => (g.id === group.id ? { ...g, color } : g)) })}
               drag={drag?.kind === 'group' && drag.id === group.id ? drag : null} into={drag?.kind === 'card' && drag.to?.group === group.id}
               side={drag?.kind === 'group' ? side('group', group.id) : null} onGrab={grab('group', group.id)} onNaming={() => setNaming(group.id)}
               onRename={(title) => { setNaming(null); if (title && title !== group.title) change({ groups: groups.map((g) => (g.id === group.id ? { ...g, title } : g)) }); }}

@@ -30,6 +30,7 @@ MODEL = "claude-sonnet-5-6"
 TIMEOUT_S = 90
 STORE_KEY = "ki_dashboards"
 MAX_CARDS = 24
+GROUP_COLORS = ("sky", "violet", "emerald", "amber", "rose", "teal")
 _busy = threading.Lock()
 
 
@@ -597,7 +598,8 @@ def save_all(d):
         for g in (b.get("groups") or [])[:MAX_CARDS]:
             gid = _str(g.get("id"), 20)
             if gid:
-                groups[gid] = {"id": gid, "title": _str(g.get("title"), 40) or "Gruppe"}
+                color = g.get("color")
+                groups[gid] = {"id": gid, "title": _str(g.get("title"), 40) or "Gruppe", **({"color": color} if color in GROUP_COLORS else {})}
         cards = []
         for c in (b.get("cards") or [])[:MAX_CARDS]:
             try:
