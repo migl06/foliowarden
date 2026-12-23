@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X
 } from 'lucide-react';
 import { SimStart, SimOverview, SimPositionCards, SimClosedTrades, SimForecasts, AgentView, simModelName } from './Simulation';
 import Dashboard from './Dashboard';
@@ -89,6 +89,44 @@ function AccountMenu({ account, onChange, model, live, named }) {
                 <span className="block text-xs text-slate-500">{id === 'sim' && model ? `Sim-Depot: KI-Agent (${model}) handelt mit Spielgeld` : id === 'live' ? (!live ? 'Noch keine Bank angebunden' : model ? `KI-Agent (${model}) handelt mit echtem Geld, eigener Lauf` : desc) : desc}</span>
               </span>
               {id === account && <Check size={15} className="mt-0.5 shrink-0 text-sky-400" />}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Reload the prices now, or pick how often this happens by itself: one control, the interval is in its menu. */
+function RefreshControl({ seconds, onSeconds, busy, onRefresh }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const close = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
+  }, [open]);
+  const label = REFRESH_OPTIONS.find(([v]) => v === seconds)?.[1];
+  const btn = 'h-9 flex items-center text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition';
+  return (
+    <div ref={ref} className="relative flex items-center shrink-0">
+      <button title="Kurse jetzt aktualisieren" onClick={onRefresh} className={`${btn} w-9 justify-center rounded-l-xl`}>
+        <RefreshCw size={16} className={busy ? 'animate-spin' : ''} />
+      </button>
+      <button title={seconds ? `Aktualisiert automatisch: ${label}` : 'Automatisch aktualisieren ist aus'} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+        className={`${btn} gap-1 pl-1 pr-1.5 rounded-r-xl text-xs tabular-nums`}>
+        {seconds > 0 && <span className="hidden sm:inline">{label}</span>}<ChevronDown size={13} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+      </button>
+      {open && (
+        <div role="listbox" className="absolute right-0 top-full mt-2 w-52 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
+          <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">Automatisch aktualisieren</div>
+          {REFRESH_OPTIONS.map(([v, l]) => (
+            <button key={v} role="option" aria-selected={v === seconds} onClick={() => { onSeconds(v); setOpen(false); }}
+              className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm tabular-nums ${v === seconds ? 'bg-slate-800 text-slate-100' : 'text-slate-300 hover:bg-slate-800/60'}`}>
+              {l}{v === seconds && <Check size={15} className="text-sky-400" />}
             </button>
           ))}
         </div>
@@ -422,16 +460,8 @@ export default function App() {
               <div className="text-sm font-semibold tabular-nums">{eur(s.total_value)}</div>
               <div className={`text-xs tabular-nums ${tone(s.day_change_amount)}`}>{signedEur(s.day_change_amount)} · {pct(s.day_change_percent)}</div>
             </div>
-            <label title="Automatisch aktualisieren" className="flex items-center gap-1 px-2 py-2 rounded-xl border border-slate-800 text-slate-300 text-xs">
-              <Timer size={14} className={refreshSec ? 'text-emerald-400' : 'text-slate-500'} />
-              <select value={refreshSec} onChange={(e) => setRefreshSec(Number(e.target.value))} className="bg-transparent outline-none tabular-nums">
-                {REFRESH_OPTIONS.map(([v, l]) => <option key={v} value={v} className="bg-slate-900">{l}</option>)}
-              </select>
-            </label>
             {!isSim && <AlertBell adv={advisor} onClick={showSignals} />}
-            <button title="Kurse aktualisieren" onClick={refreshPrices} className="p-2.5 rounded-xl border border-slate-800 hover:bg-slate-900 text-slate-300">
-              <RefreshCw size={16} className={refreshing ? 'animate-spin' : ''} />
-            </button>
+            <RefreshControl seconds={refreshSec} onSeconds={setRefreshSec} busy={refreshing} onRefresh={refreshPrices} />
           </div>
         </div>
       </header>
