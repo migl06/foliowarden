@@ -201,6 +201,18 @@ def _changed_at(stamp):
 
 # ---------------------------------------------------------------- used by the PC's own web UI
 
+def keeps_running():
+    """True while the server must stay up without an open tab: the user wants that and a phone is paired."""
+    state = _load()
+    return bool(state.get("keep_running") and state["devices"])
+
+
+def set_keep_running(on):
+    state = _load()
+    state["keep_running"] = bool(on)
+    _save(state)
+
+
 def _home_network_only(addresses):
     """The QR code stays easy to scan with just the local IPv4 addresses; everything else iroh finds by itself."""
     out = []
@@ -260,5 +272,6 @@ def status():
         "expires_in": max(0, int(_pairing["expires"] - time.time())) if _pairing_active() else 0,
         "pending": {"id": pending["id"], "name": pending["name"]} if pending else None,
         "paired_at": _paired_at,
+        "keep_running": bool(_load().get("keep_running")),
         "devices": [{"id": i, **d} for i, d in _load()["devices"].items()],
     }

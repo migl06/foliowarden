@@ -163,7 +163,8 @@ async def heartbeat(request: Request):
 
 
 async def auto_exit_watcher():
-    """Stops the server once every DepotLive tab has been closed (only after a tab was open at all)."""
+    """Stops the server once every DepotLive tab has been closed (only after a tab was open at all), unless paired phones
+    are to reach it in the background."""
     import time
     import signal
     import logging
@@ -173,7 +174,7 @@ async def auto_exit_watcher():
         for k, t in list(_TABS.items()):
             if now - t > TAB_TIMEOUT_S:
                 _TABS.pop(k, None)
-        if not _TABS_SEEN["any"] or _TABS:
+        if not _TABS_SEEN["any"] or _TABS or device_sync.keeps_running():
             _TABS_SEEN["empty_since"] = None
             continue
         if _TABS_SEEN["empty_since"] is None:
@@ -689,6 +690,12 @@ def device_status():
 @app.post("/api/sync/device/confirm")
 async def device_confirm(body: dict[str, Any]):
     return {"success": device_sync.confirm(body.get("id"), body.get("allow") is True)}
+
+
+@app.post("/api/sync/device/keep-running")
+async def device_keep_running(body: dict[str, Any]):
+    device_sync.set_keep_running(body.get("on") is True)
+    return {"success": True}
 
 
 @app.post("/api/sync/device/remove")
