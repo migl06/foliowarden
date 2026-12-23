@@ -2,7 +2,6 @@ import { useState } from 'react';
 import {
   SlidersHorizontal, Check, Plus, X, ChevronLeft, ChevronRight, Settings2, Trash2, Copy, RotateCcw, GripVertical, Pencil,
 } from 'lucide-react';
-import { AlertsPanel } from './Signals';
 import { WIDGETS, DEFAULT_CONFIG, newWidget } from './widgets';
 import { Reveal } from './anim';
 import { useNarrow } from './Fold';
@@ -93,8 +92,8 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
 
 const SECTION_HINT = { overview: 'Wert, Verlauf, Verteilung', trading: 'Statistik, Monate, Kosten', signals: 'Depot-Check, Kandidaten, Modell' };
 
-// Widgets already shown earlier on the page (same type and settings) are skipped; the signal list is
-// already covered by the panel at the top.
+// Widgets already shown earlier on the page (same type and settings) are skipped; the full signal list is
+// left out because it is behind the bell in the header.
 const visibleWidgets = (views, sim) => {
   const seen = new Set();
   return Object.fromEntries(views.map((v) => [v.id, v.widgets.filter((w) => {
@@ -182,8 +181,7 @@ export default function Dashboard({ ctx, config, onChange }) {
         </div>
       )}
 
-      {/* Automatische Analyse: Kauf-/Verkaufs-/Tausch-Hinweise */}
-      {sim ? ctx.simPanel : <div id="signals-panel"><AlertsPanel ctx={ctx} /></div>}
+      {sim && ctx.simPanel}
 
       {sections.map((view, i) => (
         <section key={view.id} id={`sec-${view.id}`} className="space-y-4 scroll-mt-20">

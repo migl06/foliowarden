@@ -11,7 +11,7 @@ import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, SyncView, StockDetailView } from './Views';
 import { DEFAULT_CONFIG, CONFIG_VERSION, GLANCE_LAYOUT, WIDGETS, newWidget } from './widgets';
 import { eur, signedEur, pct, tone } from './utils';
-import { useAdvisor, AlertBell, AlertToasts } from './Signals';
+import { useAdvisor, AlertBell, AlertToasts, AlertsDrawer } from './Signals';
 import WatchlistView from './Watchlists';
 import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
 import { refreshWidget } from './local/widget';
@@ -376,10 +376,8 @@ export default function App() {
     updateFavicon(s.day_change_amount);
   }, [portfolio?.summary?.day_change_amount, portfolio?.summary?.day_change_percent, account]);
 
-  const showSignals = () => {
-    setStock(null); setTab('dashboard'); setSignalsOpen(true);
-    setTimeout(() => document.getElementById('signals-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
-  };
+  const showSignals = () => { setMore(false); setSignalsOpen(true); };
+  const closeSignals = useCallback(() => setSignalsOpen(false), []);
 
   const simRun = isSim && sim?.run;
   const ctx = {
@@ -387,7 +385,6 @@ export default function App() {
     analysis, analytics, openStock: setStock, reloadData: loadData, advisor,
     // real depot: return without the effect of deposits (as in the chart); dividing by all purchases would count reinvested money again
     totalReturnPct: isSim ? portfolio.summary?.all_time_profit_percent : history[history.length - 1]?.twr,
-    signalsOpen, setSignalsOpen,
     account: isSim ? 'sim' : 'real', book, // both Sim-Depots share the sim views
     sim: simRun ? sim : null, openAgent: () => setTab('agent'),
     simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} onSelectRun={(id) => { simRunRef.current = id; loadData(); }} /> : null,
@@ -492,6 +489,7 @@ export default function App() {
         </div>
       )}
 
+      {signalsOpen && <AlertsDrawer adv={advisor} onClose={closeSignals} openStock={(x) => { closeSignals(); setStock(x); }} />}
       <AlertToasts adv={advisor} onOpen={showSignals} />
     </div>
   );

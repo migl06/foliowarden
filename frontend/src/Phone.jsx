@@ -1,7 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Fold } from './Fold';
 import { LineChart } from './charts';
-import { AlertsPanel } from './Signals';
 import { PositionsGlance, Upcoming } from './Glance';
 import { WIDGETS, kpiItems, sliceRange } from './widgets';
 import { compactEur, eur, pct, shortDate, signedEur, tone } from './utils';
@@ -49,20 +48,6 @@ function Hero({ ctx }) {
   );
 }
 
-function Signals({ ctx }) {
-  const alerts = ctx.advisor?.data?.alerts || [];
-  const todo = alerts.filter((a) => a.action !== 'INFO');
-  const unread = ctx.advisor?.data?.unread || 0;
-  return (
-    <div id="signals-panel" className="scroll-mt-20">
-      <Fold title="Signale & Hinweise" hint={(todo[0] || alerts[0])?.title || (ctx.advisor?.data ? 'Gerade kein Handlungsbedarf' : 'Lade …')} open={ctx.signalsOpen} onToggle={ctx.setSignalsOpen}
-        badge={unread > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300">{unread} neu</span>}>
-        <div className="-mx-4 -mb-4"><AlertsPanel ctx={ctx} /></div>
-      </Fold>
-    </div>
-  );
-}
-
 // shown in full further up, so they do not come again in the folded list
 const ON_TOP = ['positions_glance', 'upcoming', 'depot_compare'];
 
@@ -73,7 +58,6 @@ export function PhoneHome({ ctx, widgets, onOpts }) {
   const Compare = WIDGETS.depot_compare.Comp;
   return (
     <div className="space-y-3">
-      {!sim && <Signals ctx={ctx} />}
       <Hero ctx={ctx} />
       <Block title={`Positionen (${ctx.positions.length})`}><PositionsGlance ctx={ctx} dense /></Block>
       <Block title="Steht an"><Upcoming ctx={ctx} max={4} /></Block>
