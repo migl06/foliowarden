@@ -38,6 +38,7 @@ from trading_calendar import market_closed_today, position_market_closed
 import backtest
 import watchlists
 import alert_rules
+import ki_dashboard
 import simulation
 import safety
 import logging
@@ -939,6 +940,61 @@ def save_ui_config(config: dict[str, Any]):
     import json
     set_setting("ui_config", json.dumps(config))
     return {"success": True}
+
+# ---------------------------------------------------------------- KI-Dashboard (only used by the PC version)
+
+def _sim_payload(book):
+    import sim_account
+    with simulation.use_book(book):
+        try:
+            return sim_account.account()
+        except simulation.SimError:
+            return {}
+
+
+ki_dashboard.LOADERS.update(
+    portfolio=lambda: get_portfolio(), history=lambda: get_portfolio_history(), stats=lambda: get_portfolio_stats(),
+    closed=lambda: calculate_closed_trades(), analytics=lambda: get_portfolio_analytics(), trades=lambda: get_transactions(limit=100000),
+    watchlists=lambda: watchlists.with_quotes(), sim=_sim_payload, benchmark=lambda name: get_benchmark_endpoint(name))
+
+
+class KiCards(BaseModel):
+    cards: list[dict[str, Any]]
+
+
+class KiAsk(KiCards):
+    text: str
+    card_id: Optional[str] = None
+    earlier: list[str] = []
+
+
+def _ki(fn, *args):
+    try:
+        return fn(*args)
+    except ki_dashboard.AskError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/ki/dashboards")
+def ki_dashboards():
+    ki_dashboard.preload()
+    return {**ki_dashboard.load_all(), **ki_dashboard.blocks()}
+
+
+@app.post("/api/ki/dashboards")
+def ki_dashboards_save(body: dict[str, Any]):
+    return _ki(ki_dashboard.save_all, body)
+
+
+@app.post("/api/ki/data")
+def ki_data(body: KiCards):
+    return ki_dashboard.data(body.cards)
+
+
+@app.post("/api/ki/ask")
+def ki_ask(body: KiAsk):
+    return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier)
+
 
 @app.get("/api/network-info")
 def get_network_info():

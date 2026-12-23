@@ -1,0 +1,306 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  Sparkles, Send, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Undo2, Plus, X, CircleCheck, CircleAlert, CircleHelp, MessageSquarePlus, Maximize2, LayoutGrid,
+} from 'lucide-react';
+import { LineChart, BarChart, Donut, HBars } from './charts';
+import { PALETTE, compactEur, eur, monthLabel, num, pct, shortDate, tone, toDeDate } from './utils';
+
+const SPAN = { 1: '', 2: 'md:col-span-2', 3: 'md:col-span-2 xl:col-span-3', 4: 'md:col-span-2 xl:col-span-4' };
+const EXAMPLES = [
+  'Gewinne nach Branche als Balken, daneben die Verteilung',
+  'Mein Depot gegen DAX und MSCI World dieses Jahr',
+  'Käufe und Verkäufe pro Monat',
+  'Welche Quartalszahlen stehen an?',
+];
+const STATUS = {
+  done: { Icon: CircleCheck, cls: 'border-emerald-500/30 bg-emerald-500/[0.06]', icon: 'text-emerald-400' },
+  partly: { Icon: CircleAlert, cls: 'border-amber-500/30 bg-amber-500/[0.06]', icon: 'text-amber-300' },
+  impossible: { Icon: CircleAlert, cls: 'border-amber-500/30 bg-amber-500/[0.06]', icon: 'text-amber-300' },
+  question: { Icon: CircleHelp, cls: 'border-sky-500/30 bg-sky-500/[0.06]', icon: 'text-sky-300' },
+  error: { Icon: CircleAlert, cls: 'border-rose-500/30 bg-rose-500/[0.06]', icon: 'text-rose-300' },
+};
+
+const post = async (url, body) => {
+  const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Der Server hat nicht geantwortet.');
+  return d;
+};
+
+const SIGNED = /^(profit|profit_pct|day_change|day_pct|gain|twr|ki_twr|regel_twr|dax|msci|sp500|realized|since_added_pct)$/;
+const plainPct = (v, d = 1) => (v == null ? '–' : `${num(v, d)} %`);
+/** Formats a value by the type the server names. */
+const fmt = (v, type, signed) => {
+  if (v == null || v === '') return '–';
+  if (type === 'eur') return signed && v > 0 ? `+${eur(v)}` : eur(v);
+  if (type === 'pct') return signed ? pct(v) : plainPct(v);
+  if (type === 'int') return num(v, 0);
+  if (type === 'num') return num(v, Number.isInteger(v) ? 0 : 2);
+  if (type === 'date') return toDeDate(String(v).slice(0, 10));
+  if (type === 'month') return monthLabel(v);
+  return String(v);
+};
+
+function CardBody({ card, d }) {
+  if (!d) return <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-slate-600" /></div>;
+  if (d.error) return <p className="text-sm text-amber-200/90 py-4">{d.error}</p>;
+  if (!d.rows.length) return <p className="text-sm text-slate-500 py-4">Dazu gibt es gerade keine Daten.</p>;
+  const kind = d.kind || card.kind;
+  const [first, second] = d.columns;
+  if (kind === 'number') {
+    const field = card.aggregate === 'count' ? '' : card.fields[0];
+    const signed = SIGNED.test(field);
+    const v = d.rows[0].value;
+    return <div className={`text-3xl font-semibold tabular-nums ${signed ? tone(v) : 'text-slate-100'}`}>{fmt(v, first.type, signed)}</div>;
+  }
+  if (kind === 'line') {
+    const percent = second.type === 'pct';
+    const axis = (x) => (first.type === 'month' || String(x).length === 7 ? monthLabel(x) : shortDate(x));
+    if (d.rows.length < 2) return <p className="text-sm text-slate-500 py-4">Für eine Linie gibt es noch zu wenige Tage.</p>;
+    const lines = d.columns.slice(1);
+    return (
+      <>
+        {lines.length > 1 && (
+          <div className="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-xs text-slate-400">
+            {lines.map((c, i) => {
+              const last = d.rows[d.rows.length - 1][c.key];
+              return <span key={c.key} className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full" style={{ background: PALETTE[i % PALETTE.length] }} />{c.label}<span className={`tabular-nums ${SIGNED.test(c.key) ? tone(last) : 'text-slate-200'}`}>{fmt(last, c.type, SIGNED.test(c.key))}</span></span>;
+            })}
+          </div>
+        )}
+        <LineChart data={d.rows.map((r) => ({ ...r, date: r[first.key] }))} series={lines.map((c, i) => ({ key: c.key, label: c.label, color: PALETTE[i % PALETTE.length], area: lines.length === 1 }))}
+          height={260} zeroLine={lines.every((c) => SIGNED.test(c.key))} xFormat={axis} yFormat={percent ? (v) => plainPct(v, 0) : second.type === 'eur' ? compactEur : (v) => num(v, 0)}
+          tipFormat={(v) => fmt(v, second.type, SIGNED.test(second.key))} />
+      </>
+    );
+  }
+  if (kind === 'table') {
+    return (
+      <div className="overflow-auto max-h-[28rem] -mx-1">
+        <table className="w-full text-sm">
+          <thead className="sticky top-0 bg-slate-900"><tr className="text-xs text-slate-500">
+            {d.columns.map((c, i) => <th key={c.key} className={`font-medium py-1.5 px-1 whitespace-nowrap ${i && !['text', 'date', 'month'].includes(c.type) ? 'text-right' : 'text-left'}`}>{c.label}</th>)}
+          </tr></thead>
+          <tbody className="divide-y divide-slate-800/70">
+            {d.rows.map((r, k) => (
+              <tr key={k}>{d.columns.map((c, i) => {
+                const signed = SIGNED.test(c.key), text = ['text', 'date', 'month'].includes(c.type);
+                return <td key={c.key} className={`py-1.5 px-1 ${i && !text ? 'text-right tabular-nums whitespace-nowrap' : ''} ${signed ? tone(r[c.key]) : i ? 'text-slate-300' : 'text-slate-200'}`}>{fmt(r[c.key], c.type, signed)}</td>;
+              })}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+  const signed = SIGNED.test(second.key);
+  const rows = d.rows.map((r) => ({ label: fmt(r[first.key], first.type), value: r[second.key] ?? 0 }));
+  const show = (v) => fmt(v, second.type, signed);
+  if (kind === 'donut' && second.type === 'eur') return <Donut slices={rows} centerTop="Summe" centerBottom={eur(rows.reduce((s, r) => s + r.value, 0), 0)} />;
+  if (kind === 'column') return <BarChart data={rows} colorByTone={signed} format={second.type === 'eur' ? compactEur : show} tipFormat={show} />;
+  return <div className="max-h-[28rem] overflow-y-auto pr-1"><HBars rows={rows} format={show} colorByTone={signed} /></div>;
+}
+
+function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onWidth, onRemove }) {
+  const btn = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800 disabled:opacity-30';
+  return (
+    <section className={`group @container min-w-0 rounded-2xl border bg-slate-900/60 p-4 transition-colors ${SPAN[card.width] || ''} ${marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
+      <header className="flex items-start gap-2 mb-3">
+        <div className="min-w-0 flex-1">
+          <h3 className="text-sm font-semibold text-slate-200">{card.title}</h3>
+          <p className="text-[11px] leading-snug text-slate-500 mt-0.5">{d?.note || ''}</p>
+        </div>
+        <div className="flex shrink-0 -mr-1.5 -mt-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
+          <button className={`${btn} ${marked ? 'text-sky-300' : ''}`} title="Mit Worten ändern" onClick={onMark}><MessageSquarePlus size={15} /></button>
+          <button className={btn} title="Nach vorn" disabled={first} onClick={() => onMove(-1)}><ChevronLeft size={15} /></button>
+          <button className={btn} title="Nach hinten" disabled={last} onClick={() => onMove(1)}><ChevronRight size={15} /></button>
+          <button className={btn} title="Breite ändern" onClick={onWidth}><Maximize2 size={14} /></button>
+          <button className={`${btn} hover:text-rose-300`} title="Löschen" onClick={onRemove}><Trash2 size={14} /></button>
+        </div>
+      </header>
+      <CardBody card={card} d={d} />
+    </section>
+  );
+}
+
+/** Ready-made cards and whole templates: added at once, without the AI. */
+function Blocks({ kit, onAdd }) {
+  const groups = [...new Set(kit.blocks.map((b) => b.group))];
+  const by = Object.fromEntries(kit.blocks.map((b) => [b.id, b]));
+  const chip = 'px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-sm text-slate-300 hover:border-sky-500/50 hover:text-sky-200';
+  return (
+    <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 space-y-3">
+      <div className="flex flex-wrap items-center gap-2"><span className="w-24 text-xs text-slate-500">Vorlagen</span>
+        {kit.templates.map((t) => <button key={t.name} className={`${chip} font-medium !text-sky-200 !border-sky-500/30`} onClick={() => onAdd(t.blocks.map((id) => by[id].card))}>{t.name}</button>)}
+      </div>
+      {groups.map((g) => (
+        <div key={g} className="flex items-start gap-2"><span className="w-24 shrink-0 pt-2 text-xs text-slate-500">{g}</span>
+          <div className="flex flex-wrap gap-2">{kit.blocks.filter((b) => b.group === g).map((b) => <button key={b.id} className={chip} onClick={() => onAdd([b.card])}>{b.title}</button>)}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Dashboard the user builds by saying what they want to see. Claude only chooses the cards; every value comes from the depot data. */
+export default function KiDashboard({ refreshSec }) {
+  const [boards, setBoards] = useState(null);
+  const [active, setActive] = useState(() => { try { return localStorage.getItem('depot.kiBoard'); } catch { return null; } });
+  const [values, setValues] = useState({});
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [answer, setAnswer] = useState(null); // {status, message, cannot, asked}
+  const [fresh, setFresh] = useState([]);
+  const [target, setTarget] = useState(null); // card the next wish is about
+  const [renaming, setRenaming] = useState(false);
+  const [undo, setUndo] = useState([]); // earlier states of all dashboards, newest last
+  const [kit, setKit] = useState({ blocks: [], templates: [] }); // ready-made cards
+  const [showKit, setShowKit] = useState(false);
+  const earlier = useRef({});
+  const input = useRef(null);
+
+  useEffect(() => {
+    fetch('/api/ki/dashboards').then((r) => (r.ok ? r.json() : Promise.reject(new Error()))).then((d) => { setBoards(d.dashboards); setKit({ blocks: d.blocks, templates: d.templates }); })
+      .catch(() => { setBoards([]); setAnswer({ status: 'error', message: 'Die gespeicherten Dashboards konnten nicht geladen werden. Läuft das Backend?' }); });
+  }, []);
+  const board = boards?.find((b) => b.id === active) || boards?.[0];
+  const cards = useMemo(() => board?.cards || [], [board]);
+  const picked = cards.find((c) => c.id === target);
+
+  // values are calculated by the server from the current depot data, without the AI. Only what they depend on triggers a reload, not moving or widening
+  const wanted = useMemo(() => JSON.stringify(cards.map((c) => ({ ...c, width: 1 })).sort((a, b) => (a.id < b.id ? -1 : 1))), [cards]);
+  const load = useCallback(() => {
+    const list = JSON.parse(wanted);
+    if (!list.length) return Promise.resolve();
+    return post('/api/ki/data', { cards: list }).then((d) => setValues((v) => ({ ...v, ...d })))
+      .catch((e) => setValues((v) => Object.fromEntries(list.map((c) => [c.id, v[c.id] || { error: e.message }]))));
+  }, [wanted]);
+  useEffect(() => {
+    load();
+    const t = setInterval(() => document.visibilityState === 'visible' && load(), Math.max(refreshSec || 0, 60) * 1000);
+    return () => clearInterval(t);
+  }, [load, refreshSec]);
+
+  const store = (next, remember = true) => {
+    if (remember) setUndo((u) => [...u.slice(-29), boards]);
+    setBoards(next);
+    post('/api/ki/dashboards', { dashboards: next }).catch((e) => setAnswer({ status: 'error', message: `Nicht gespeichert: ${e.message}` }));
+  };
+  const change = (patch) => store(boards.map((b) => (b.id === board.id ? { ...b, ...patch } : b)));
+  const choose = (id) => { setActive(id); setTarget(null); setAnswer(null); setFresh([]); try { localStorage.setItem('depot.kiBoard', id); } catch { /* private mode */ } };
+  const addBoard = () => {
+    const id = `b${Date.now().toString(36)}`;
+    store([...boards, { id, name: `Dashboard ${boards.length + 1}`, cards: [] }]);
+    choose(id);
+  };
+  const removeBoard = () => {
+    if (!window.confirm(`„${board.name}“ mit allen Karten löschen?`)) return;
+    const rest = boards.filter((b) => b.id !== board.id);
+    store(rest);
+    choose(rest[0].id);
+  };
+  const back = () => {
+    const prev = undo[undo.length - 1];
+    setUndo((u) => u.slice(0, -1));
+    setAnswer(null); setFresh([]); setTarget(null);
+    store(prev, false);
+  };
+  const addReady = (list) => {
+    const room = Math.max(0, 24 - cards.length);
+    const added = list.slice(0, room).map((c, i) => ({ ...c, id: `k${Date.now().toString(36)}${i}` }));
+    if (!added.length) { setAnswer({ status: 'error', message: 'Mehr als 24 Karten passen nicht auf ein Dashboard.' }); return; }
+    change({ cards: [...cards, ...added] });
+    setFresh(added.map((c) => c.id)); setAnswer(null);
+  };
+  const move = (i, by) => { const next = [...cards]; [next[i], next[i + by]] = [next[i + by], next[i]]; change({ cards: next }); };
+
+  const ask = async (wish = text) => {
+    if (!wish.trim() || busy || !board) return;
+    setBusy(true); setAnswer(null); setFresh([]);
+    try {
+      const res = await post('/api/ki/ask', { text: wish, cards, card_id: picked?.id || null, earlier: earlier.current[board.id] || [] });
+      earlier.current[board.id] = [...(earlier.current[board.id] || []), wish].slice(-4);
+      if (res.status === 'done' || res.status === 'partly') { setValues((v) => ({ ...v, ...res.data })); change({ cards: res.cards }); setFresh(res.changed); setText(''); setTarget(null); }
+      setAnswer({ ...res, asked: wish });
+    } catch (e) {
+      setAnswer({ status: 'error', message: e.message, asked: wish });
+    }
+    setBusy(false);
+  };
+
+  if (!boards) return <div className="py-24 flex justify-center"><Loader2 className="animate-spin text-slate-500" /></div>;
+  if (!board) return <p className="text-sm text-slate-400 py-16 text-center">{answer?.message}</p>;
+  const S = answer && STATUS[answer.status];
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        {boards.map((b) => (b.id === board.id && renaming ? (
+          <input key={b.id} autoFocus defaultValue={b.name} maxLength={40} aria-label="Name des Dashboards" onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = b.name; e.target.blur(); } }}
+            onBlur={(e) => { setRenaming(false); const name = e.target.value.trim(); if (name && name !== b.name) change({ name }); }}
+            className="px-3 py-1.5 rounded-full text-sm bg-slate-800 border border-sky-500/50 outline-none w-44" />
+        ) : (
+          <button key={b.id} disabled={busy} onClick={() => choose(b.id)} className={`px-3.5 py-1.5 rounded-full text-sm whitespace-nowrap border transition ${b.id === board.id ? 'border-sky-500/50 bg-sky-500/10 text-sky-200' : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-600'}`}>{b.name}</button>
+        )))}
+        <button disabled={busy} onClick={addBoard} title="Neues Dashboard" className="p-2 rounded-full border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-600"><Plus size={15} /></button>
+        <div className="ml-auto flex items-center gap-1 text-sm text-slate-400">
+          <button aria-expanded={showKit} disabled={busy} onClick={() => setShowKit(!showKit)} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 ${showKit ? 'text-sky-300' : ''}`}><LayoutGrid size={15} />Bausteine</button>
+          <button disabled={!undo.length || busy} onClick={back} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><Undo2 size={15} />Rückgängig</button>
+          <button disabled={busy} onClick={() => setRenaming(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800"><Pencil size={14} />Umbenennen</button>
+          <button disabled={boards.length < 2 || busy} onClick={removeBoard} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><Trash2 size={14} />Löschen</button>
+        </div>
+      </div>
+
+      <form onSubmit={(e) => { e.preventDefault(); ask(); }} className="rounded-2xl border border-slate-700 bg-slate-900/80 p-2.5 focus-within:border-sky-500/60 transition-colors">
+        {picked && (
+          <div className="flex items-center gap-1.5 text-xs text-sky-200 px-1.5 pb-2">Ändern: <b className="font-semibold">{picked.title}</b>
+            <button type="button" onClick={() => setTarget(null)} title="Nicht mehr nur diese Karte" className="p-0.5 rounded hover:bg-slate-800"><X size={13} /></button></div>
+        )}
+        <div className="flex items-end gap-2">
+          <Sparkles size={18} className="shrink-0 mb-2.5 ml-1.5 text-sky-300" />
+          <textarea ref={input} rows={1} value={text} disabled={busy} maxLength={1000} onChange={(e) => setText(e.target.value)} aria-label="Was möchtest du sehen?"
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }}
+            placeholder={picked ? 'z. B. als Tabelle, nur dieses Jahr, mit Prozent' : 'Was möchtest du sehen, ändern oder löschen?'}
+            className="flex-1 resize-none bg-transparent outline-none py-2 text-[15px] placeholder:text-slate-500 [field-sizing:content] max-h-40 disabled:opacity-60" />
+          <button disabled={busy || !text.trim()} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-medium disabled:opacity-40">
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}{busy ? 'Baue …' : 'Los'}
+          </button>
+        </div>
+      </form>
+
+      {showKit && cards.length > 0 && !busy && <Blocks kit={kit} onAdd={addReady} />}
+
+      {S && (
+        <div role="status" className={`flex gap-3 rounded-xl border px-4 py-3 text-sm ${S.cls}`}>
+          <S.Icon size={17} className={`shrink-0 mt-0.5 ${S.icon}`} />
+          <div className="min-w-0 flex-1 space-y-1">
+            {answer.message && <p className="text-slate-200">{answer.message}</p>}
+            {answer.cannot && <p className="text-slate-300"><b className="font-semibold text-amber-200">Das geht nicht:</b> {answer.cannot}</p>}
+          </div>
+          <button onClick={() => setAnswer(null)} title="Schließen" className="p-0.5 h-fit rounded text-slate-500 hover:text-slate-200"><X size={15} /></button>
+        </div>
+      )}
+
+      {cards.length ? (
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+          {cards.map((c, i) => (
+            <KiCard key={c.id} card={c} d={values[c.id]} fresh={fresh.includes(c.id)} marked={c.id === target} first={i === 0} last={i === cards.length - 1}
+              onMark={() => { setTarget(c.id === target ? null : c.id); input.current?.focus(); }} onMove={(by) => move(i, by)}
+              onWidth={() => change({ cards: cards.map((x) => (x.id === c.id ? { ...x, width: (x.width % 4) + 1 } : x)) })}
+              onRemove={() => { if (c.id === target) setTarget(null); change({ cards: cards.filter((x) => x.id !== c.id) }); }} />
+          ))}
+        </div>
+      ) : (
+        <div className="py-6 max-w-5xl">
+          <h2 className="text-lg font-semibold text-slate-100">Sag, was du sehen möchtest</h2>
+          <p className="text-sm text-slate-400 mt-1.5 leading-relaxed">Die Karten zeigen echte Zahlen aus Echtgeld-Depot, Sim-Depot, Umsätzen, Dividenden und Watchlist. Claude wählt nur die Darstellung und sieht deine Beträge nicht. Fehlen Daten für einen Wunsch, sagt es das.</p>
+          <div className="flex flex-wrap gap-2 mt-4">
+            {EXAMPLES.map((x) => <button key={x} disabled={busy} onClick={() => { setText(x); ask(x); }} className="px-3 py-2 rounded-xl border border-slate-800 bg-slate-900/60 text-sm text-slate-300 hover:border-sky-500/50 hover:text-sky-200 disabled:opacity-50">{x}</button>)}
+          </div>
+          <h2 className="text-lg font-semibold text-slate-100 mt-8 mb-3">Oder nimm fertige Bausteine</h2>
+          {!busy && <Blocks kit={kit} onAdd={addReady} />}
+        </div>
+      )}
+    </div>
+  );
+}

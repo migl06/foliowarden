@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Menu, X
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X
 } from 'lucide-react';
 import { SimStart, SimOverview, SimPositionCards, SimClosedTrades, SimForecasts, AgentView, simModelName } from './Simulation';
 import Dashboard from './Dashboard';
+import KiDashboard from './KiDashboard';
+import { useNarrow } from './Fold';
 import { useAutoReveal } from './anim';
 import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, SyncView, StockDetailView } from './Views';
@@ -17,6 +19,7 @@ import { updateFavicon } from './favicon';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
+  { id: 'ki', label: 'KI-Dashboard', icon: Sparkles, pc: true },
   { id: 'positions', label: 'Positionen', icon: Table2 },
   { id: 'trades', label: 'Handel', icon: ArrowLeftRight },
   { id: 'structure', label: 'Struktur', icon: Layers },
@@ -210,7 +213,10 @@ function LiveEmpty() {
 }
 
 export default function App() {
-  const [tab, setTab] = useState('dashboard'); // app always opens on the dashboard
+  const [picked, setTab] = useState('dashboard'); // app always opens on the dashboard
+  const narrow = useNarrow();
+  const onPc = !narrow && !window.__depotLocal; // the AI dashboard needs the PC and its screen
+  const tab = picked === 'ki' && !onPc ? 'dashboard' : picked;
   const [more, setMore] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [account, setAccountState] = useAccount();
@@ -387,7 +393,7 @@ export default function App() {
     simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} onSelectRun={(id) => { simRunRef.current = id; loadData(); }} /> : null,
     simTabs: simRun ? { simtrades: <SimClosedTrades sim={sim} />, ...(book === 'ki' ? { forecast: <SimForecasts sim={sim} /> } : {}) } : null,
   };
-  const tabs = TABS.filter((t) => (isSim ? !t.real : !t.sim))
+  const tabs = TABS.filter((t) => (isSim ? !t.real : !t.sim) && (!t.pc || onPc))
     .map((t) => (t.id === 'agent' && book === 'regel' ? { ...t, label: 'Regeln', icon: Calculator } : t));
   const barIds = PHONE_TABS[isSim ? 'sim' : 'real'];
   const barTabs = barIds.map((id) => tabs.find((t) => t.id === id)).filter(Boolean);
@@ -456,6 +462,7 @@ export default function App() {
               )}
               {tab === 'agent' && simRun && <AgentView sim={sim} reload={loadData} />}
             </>}
+            {tab === 'ki' && <KiDashboard refreshSec={refreshSec} />}
             {tab === 'watchlist' && <WatchlistView openStock={setStock} refreshSec={refreshSec} />}
             {tab === 'research' && <ResearchView ctx={ctx} />}
             {tab === 'sync' && !isSim && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} />}
