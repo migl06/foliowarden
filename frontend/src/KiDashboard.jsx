@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
-  Sparkles, Send, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Undo2, Plus, X, CircleCheck, CircleAlert, CircleHelp, MessageSquarePlus, LayoutGrid,
+  Sparkles, Send, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Undo2, Plus, X, CircleCheck, CircleAlert, CircleHelp, MessageSquarePlus, LayoutGrid, Group, Ungroup,
 } from 'lucide-react';
 import { LineChart, BarChart, Donut, HBars } from './charts';
 import { PALETTE, compactEur, eur, monthLabel, num, pct, shortDate, tone, toDeDate } from './utils';
 import { confirmDialog } from './dialog';
+import { moveCard, moveGroup, segments, ungroup } from './kiLayout';
 
 const EXAMPLES = [
   'Gewinne nach Branche als Balken, daneben die Verteilung',
@@ -217,15 +218,68 @@ function useRows() {
   return [ref, rows];
 }
 
-function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onSize, onRemove }) {
+/** What lies under the pointer, seen from the card or group being dragged: where would a drop put it? */
+function dropTarget(kind, node, x, y) {
+  for (const el of document.elementsFromPoint(x, y)) {
+    let t = el.closest('[data-drop]');
+    if (!t || node.contains(t)) continue;
+    if (kind === 'group') t = t.closest('[data-drop="group"]') || t; // a group goes around other groups, never into them
+    const { drop, id } = t.dataset, box = t.getBoundingClientRect();
+    if (drop === 'card') return { card: id, after: x > box.left + box.width / 2 };
+    if (drop === 'group') return kind === 'group' ? { group: id, after: y > box.top + box.height / 2 } : { group: id };
+    if (kind === 'card') return {}; // the field for "out of the group"
+  }
+  return null;
+}
+
+/** Dragging cards and groups by their headers. Pointer events, so that it also works with a finger. */
+function useDrag(onDrop) {
+  const [drag, setDrag] = useState(null); // {kind, id, dx, dy, to}
+  const stop = useRef(null);
+  useEffect(() => () => stop.current?.(), []);
+  const handle = (kind, id) => (e) => {
+    if (e.button !== 0 || stop.current || e.target.closest('button, input')) return;
+    const node = e.currentTarget.closest('[data-drop]'), x = e.pageX, y = e.pageY;
+    let now = null;
+    const move = (ev) => {
+      if (!now && Math.hypot(ev.pageX - x, ev.pageY - y) < 6) return; // a click is not a drag
+      if (ev.clientY > window.innerHeight - 40) window.scrollBy(0, 16);
+      else if (ev.clientY < 90) window.scrollBy(0, -16);
+      now = { kind, id, dx: ev.clientX + window.scrollX - x, dy: ev.clientY + window.scrollY - y, to: dropTarget(kind, node, ev.clientX, ev.clientY) };
+      setDrag(now);
+    };
+    const end = (keep) => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('keydown', esc);
+      stop.current = null;
+      setDrag(null);
+      if (keep && now?.to) onDrop(kind, id, now.to);
+    };
+    const up = () => end(true), cancel = () => end(false), esc = (ev) => ev.key === 'Escape' && end(false);
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
+    window.addEventListener('keydown', esc);
+    stop.current = () => end(false);
+    e.preventDefault(); // no text selection while pulling
+  };
+  return [drag, handle];
+}
+
+const dragStyle = (drag) => drag && { transform: `translate(${drag.dx}px, ${drag.dy}px)`, transition: 'none' };
+
+function KiCard({ card, d, fresh, marked, first, last, drag, side, onGrab, onMark, onMove, onSize, onRemove }) {
   const [ref, rows] = useRows();
   const [frame, setFrame] = useState(null); // the empty frame while the corner is being dragged
   const body = useMemo(() => <CardBody card={card} d={d} />, [card, d]); // not drawn again for every pixel
   const btn = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800 disabled:opacity-30';
   return (
-    <section ref={ref} style={{ gridRowEnd: `span ${rows}`, height: card.height || undefined, '--md': spanOf(card.width, COLS / 2), '--xl': spanOf(card.width, COLS / 4) }}
-      className={`group relative @container flex flex-col self-start min-w-0 mr-3 [grid-column:span_120] md:[grid-column:var(--md)] xl:[grid-column:var(--xl)] rounded-2xl border bg-slate-900/60 p-4 transition-colors ${frame ? 'z-30 !border-transparent !bg-transparent select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
-      <header className={`flex items-start gap-2 mb-3 ${frame ? 'invisible' : ''}`}>
+    <section ref={ref} data-drop="card" data-id={card.id} style={{ gridRowEnd: `span ${rows}`, height: card.height || undefined, '--md': spanOf(card.width, COLS / 2), '--xl': spanOf(card.width, COLS / 4), ...dragStyle(drag) }}
+      className={`group relative @container flex flex-col self-start min-w-0 mr-3 [grid-column:span_120] md:[grid-column:var(--md)] xl:[grid-column:var(--xl)] rounded-2xl border bg-slate-900/60 p-4 transition-colors ${drag ? 'z-40 !bg-slate-900 shadow-2xl shadow-black/60 !border-sky-500/70 opacity-90' : ''} ${frame ? 'z-30 !border-transparent !bg-transparent select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
+      {side && <div className={`absolute inset-y-0 w-1 rounded-full bg-sky-400 ${side === 'after' ? '-right-2' : '-left-2'}`} />}
+      <header onPointerDown={onGrab} title="Ziehen zum Verschieben" className={`flex items-start gap-2 mb-3 touch-none select-none ${drag ? 'cursor-grabbing' : 'cursor-grab'} ${frame ? 'invisible' : ''}`}>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-slate-200">{card.title}</h3>
           <p className="text-[11px] leading-snug text-slate-500 mt-0.5">{d?.note || ''}</p>
@@ -248,6 +302,29 @@ function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onSize, o
       </>}
       <ResizeCorner width={card.width} height={card.height || 0} frame={frame} onFrame={setFrame}
         onDone={(size) => { setFrame(null); if (size.width !== card.width || size.height !== (card.height || 0)) onSize(size); }} />
+    </section>
+  );
+}
+
+/** Cards that belong together: a frame over the full width with its own grid. */
+function CardGroup({ group, drag, into, side, naming, onGrab, onNaming, onRename, onDissolve, children }) {
+  const btn = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800';
+  return (
+    <section data-drop="group" data-id={group.id} style={dragStyle(drag)}
+      className={`group/frame relative rounded-2xl border p-3 transition-colors ${drag ? 'z-40 bg-slate-900 shadow-2xl shadow-black/60 border-sky-500/70 opacity-90' : into ? 'border-sky-500/70 bg-sky-500/5' : 'border-slate-700/70 bg-slate-900/30'}`}>
+      {side && <div className={`absolute inset-x-0 h-1 rounded-full bg-sky-400 ${side === 'after' ? '-bottom-2' : '-top-2'}`} />}
+      <header onPointerDown={onGrab} title="Ziehen verschiebt die ganze Gruppe" className={`flex items-center gap-2 px-1 pb-2 touch-none select-none ${drag ? 'cursor-grabbing' : 'cursor-grab'}`}>
+        {naming ? (
+          <input autoFocus defaultValue={group.title} maxLength={40} aria-label="Name der Gruppe" onFocus={(e) => e.target.select()}
+            onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = group.title; e.target.blur(); } }}
+            onBlur={(e) => onRename(e.target.value.trim())} className="px-2 py-0.5 rounded-lg text-sm font-semibold bg-slate-800 border border-sky-500/50 outline-none w-56" />
+        ) : <h3 className="text-sm font-semibold text-slate-100" onDoubleClick={onNaming}>{group.title}</h3>}
+        <div className="ml-auto flex opacity-0 group-hover/frame:opacity-100 focus-within:opacity-100 transition-opacity">
+          <button className={btn} title="Gruppe umbenennen" onClick={onNaming}><Pencil size={14} /></button>
+          <button className={btn} title="Gruppe auflösen (die Karten bleiben)" onClick={onDissolve}><Ungroup size={15} /></button>
+        </div>
+      </header>
+      {children}
     </section>
   );
 }
@@ -295,9 +372,11 @@ export default function KiDashboard({ refreshSec }) {
   const board = boards?.find((b) => b.id === active) || boards?.[0];
   const cards = useMemo(() => board?.cards || [], [board]);
   const picked = cards.find((c) => c.id === target);
+  const groups = useMemo(() => board?.groups || [], [board]);
+  const [naming, setNaming] = useState(null); // group whose name is being typed
 
   // values are calculated by the server from the current depot data, without the AI. Only what they depend on triggers a reload, not moving or widening
-  const wanted = useMemo(() => JSON.stringify(cards.map((c) => ({ ...c, width: 1 })).sort((a, b) => (a.id < b.id ? -1 : 1))), [cards]);
+  const wanted = useMemo(() => JSON.stringify(cards.map((c) => ({ ...c, width: 1, group: undefined })).sort((a, b) => (a.id < b.id ? -1 : 1))), [cards]);
   const load = useCallback(() => {
     const list = JSON.parse(wanted);
     if (!list.length) return Promise.resolve();
@@ -341,7 +420,29 @@ export default function KiDashboard({ refreshSec }) {
     change({ cards: [...cards, ...added] });
     setFresh(added.map((c) => c.id)); setAnswer(null);
   };
-  const move = (i, by) => { const next = [...cards]; [next[i], next[i + by]] = [next[i + by], next[i]]; change({ cards: next }); };
+  const [drag, grab] = useDrag((kind, id, to) => {
+    const next = (kind === 'card' ? moveCard : moveGroup)(cards, id, to);
+    if (next !== cards && next.some((c, i) => c.id !== cards[i].id || c.group !== cards[i].group)) change({ cards: next });
+  });
+  const addGroup = () => {
+    const id = `g${Date.now().toString(36)}`;
+    change({ groups: [...groups, { id, title: 'Neue Gruppe' }] });
+    setNaming(id);
+    requestAnimationFrame(() => document.querySelector(`[data-drop="group"][data-id="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+  };
+  const side = (key, id) => (drag?.to?.[key] === id && drag.to.after != null ? (drag.to.after ? 'after' : 'before') : null);
+  const grid = (list) => (
+    <div className="grid grid-flow-row-dense -mr-3" style={{ gridAutoRows: ROW, gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
+      {list.map((c, i) => (
+        <KiCard key={c.id} card={c} d={values[c.id]} fresh={fresh.includes(c.id)} marked={c.id === target} first={i === 0} last={i === list.length - 1}
+          drag={drag?.kind === 'card' && drag.id === c.id ? drag : null} side={side('card', c.id)} onGrab={grab('card', c.id)}
+          onMark={() => { setTarget(c.id === target ? null : c.id); input.current?.focus(); }}
+          onMove={(by) => change({ cards: moveCard(cards, c.id, { card: list[i + by].id, after: by > 0 }) })}
+          onSize={(size) => change({ cards: cards.map((x) => (x.id === c.id ? { ...x, ...size } : x)) })}
+          onRemove={() => { if (c.id === target) setTarget(null); change({ cards: cards.filter((x) => x.id !== c.id) }); }} />
+      ))}
+    </div>
+  );
 
   const ask = async (wish = text) => {
     if (!wish.trim() || busy || !board) return;
@@ -374,6 +475,7 @@ export default function KiDashboard({ refreshSec }) {
         <button disabled={busy} onClick={addBoard} title="Neues Dashboard" className="p-2 rounded-full border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-600"><Plus size={15} /></button>
         <div className="ml-auto flex items-center gap-1 text-sm text-slate-400">
           <button aria-expanded={showKit} disabled={busy} onClick={() => setShowKit(!showKit)} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 ${showKit ? 'text-sky-300' : ''}`}><LayoutGrid size={15} />Bausteine</button>
+          <button disabled={busy || groups.length >= 24} onClick={addGroup} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800"><Group size={15} />Neue Gruppe</button>
           <button disabled={!undo.length || busy} onClick={back} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><Undo2 size={15} />Rückgängig</button>
           <button disabled={busy} onClick={() => setRenaming(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800"><Pencil size={14} />Umbenennen</button>
           <button disabled={boards.length < 2 || busy} onClick={removeBoard} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><Trash2 size={14} />Löschen</button>
@@ -410,14 +512,20 @@ export default function KiDashboard({ refreshSec }) {
         </div>
       )}
 
-      {cards.length ? (
-        <div className="grid grid-flow-row-dense -mr-3" style={{ gridAutoRows: ROW, gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
-          {cards.map((c, i) => (
-            <KiCard key={c.id} card={c} d={values[c.id]} fresh={fresh.includes(c.id)} marked={c.id === target} first={i === 0} last={i === cards.length - 1}
-              onMark={() => { setTarget(c.id === target ? null : c.id); input.current?.focus(); }} onMove={(by) => move(i, by)}
-              onSize={(size) => change({ cards: cards.map((x) => (x.id === c.id ? { ...x, ...size } : x)) })}
-              onRemove={() => { if (c.id === target) setTarget(null); change({ cards: cards.filter((x) => x.id !== c.id) }); }} />
-          ))}
+      {cards.length || groups.length ? (
+        <div className="space-y-3">
+          {segments(cards, groups).map(({ group, cards: list }, i) => (group ? (
+            <CardGroup key={group.id} group={group} naming={naming === group.id}
+              drag={drag?.kind === 'group' && drag.id === group.id ? drag : null} into={drag?.kind === 'card' && drag.to?.group === group.id}
+              side={drag?.kind === 'group' ? side('group', group.id) : null} onGrab={grab('group', group.id)} onNaming={() => setNaming(group.id)}
+              onRename={(title) => { setNaming(null); if (title && title !== group.title) change({ groups: groups.map((g) => (g.id === group.id ? { ...g, title } : g)) }); }}
+              onDissolve={() => change({ groups: groups.filter((g) => g.id !== group.id), cards: ungroup(cards, group.id) })}>
+              {list.length ? grid(list) : <p className="rounded-xl border border-dashed border-slate-700 py-8 text-center text-sm text-slate-500">Karten an ihrer Überschrift hierher ziehen</p>}
+            </CardGroup>
+          ) : <div key={`run${i}`}>{grid(list)}</div>))}
+          {drag?.kind === 'card' && cards.find((c) => c.id === drag.id)?.group && (
+            <div data-drop="out" className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-30 rounded-xl border border-dashed px-6 py-3 text-sm shadow-2xl ${drag.to && !drag.to.card && !drag.to.group ? 'border-sky-400 bg-sky-950 text-sky-100' : 'border-slate-600 bg-slate-900 text-slate-300'}`}>Hier ablegen: aus der Gruppe nehmen</div>
+          )}
         </div>
       ) : (
         <div className="py-6 max-w-5xl">

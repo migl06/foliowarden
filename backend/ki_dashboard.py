@@ -335,7 +335,8 @@ def check(card):
     width = min(max(round(width, 3), 0.7), 4) if isinstance(width, (int, float)) and width > 0 else 1 if kind == "number" else 2
     height = card.get("height")   # pixels; 0 = as tall as the content
     height = min(max(int(height), 120), 800) if isinstance(height, (int, float)) and height > 0 else 0
-    return {"id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or CATALOG[source]["label"], "kind": kind, "source": source,
+    group = _str(card.get("group"), 20)   # set by hand, the model does not know groups
+    return {**({"group": group} if group else {}), "id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or CATALOG[source]["label"], "kind": kind, "source": source,
             "label": label, "fields": values, "aggregate": agg, "bucket": bucket, "period": period, "filters": filters, "sort_by": sort_by,
             "order": "asc" if card.get("order") == "asc" else "desc", "limit": min(max(int(limit), 0), 100), "width": width, "height": height}
 
@@ -592,13 +593,22 @@ def load_all():
 def save_all(d):
     boards = []
     for b in (d.get("dashboards") or [])[:20]:
+        groups = {}
+        for g in (b.get("groups") or [])[:MAX_CARDS]:
+            gid = _str(g.get("id"), 20)
+            if gid:
+                groups[gid] = {"id": gid, "title": _str(g.get("title"), 40) or "Gruppe"}
         cards = []
         for c in (b.get("cards") or [])[:MAX_CARDS]:
             try:
-                cards.append(check(c))
+                card = check(c)
             except (AskError, KeyError, TypeError, ValueError):
                 continue
-        boards.append({"id": _str(b.get("id"), 20) or uuid.uuid4().hex[:8], "name": _str(b.get("name"), 40) or "Dashboard", "cards": cards})
+            if card.get("group") not in groups:
+                card.pop("group", None)
+            cards.append(card)
+        boards.append({"id": _str(b.get("id"), 20) or uuid.uuid4().hex[:8], "name": _str(b.get("name"), 40) or "Dashboard", "cards": cards,
+                       **({"groups": list(groups.values())} if groups else {})})
     if not boards:
         raise AskError("Mindestens ein Dashboard muss bleiben.")
     set_setting(STORE_KEY, json.dumps({"dashboards": boards}, ensure_ascii=False))
@@ -721,7 +731,7 @@ def _apply(answer, cards, read):
             problems.append("Die Karte, die geändert werden soll, gibt es nicht.")
             continue
         old = next(c for c in cards if c["id"] == r["id"])
-        card = {**r["card"], "height": old.get("height")}   # sizes set by hand: the model only knows 1, 2 and 4
+        card = {**r["card"], "height": old.get("height"), "group": old.get("group")}   # set by hand: the model only knows the widths 1, 2 and 4
         if card.get("width") == min((1, 2, 4), key=lambda w: abs(w - old["width"])):
             card["width"] = old["width"]
         new = usable(card, r["id"])
@@ -755,7 +765,7 @@ def ask(text, cards, card_id=None, earlier=None):
     if not _busy.acquire(blocking=False):
         raise AskError("Eine Anfrage läuft schon.")
     try:
-        prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nKarten auf dem Dashboard:\n{json.dumps(current, ensure_ascii=False) if current else 'keine'}\n"
+        prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nKarten auf dem Dashboard:\n{json.dumps([{k: v for k, v in c.items() if k != 'group'} for c in current], ensure_ascii=False) if current else 'keine'}\n"
         if earlier:
             prompt += "Vorherige Wünsche, älteste zuerst:\n" + "\n".join(f"- {_str(t, 200)}" for t in earlier[-4:]) + "\n"
         if card_id and any(c["id"] == card_id for c in current):
