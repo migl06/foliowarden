@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Timer, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Menu, X
 } from 'lucide-react';
 import { SimStart, SimOverview, SimPositionCards, SimClosedTrades, SimForecasts, AgentView, simModelName } from './Simulation';
 import Dashboard from './Dashboard';
@@ -28,6 +28,9 @@ const TABS = [
 // tabs that show depot data; in the Sim account without a running simulation they show the start card
 const DEPOT_TABS = ['dashboard', 'positions', 'trades', 'structure'];
 
+// on the phone the bar at the bottom has room for four tabs, the others are behind "Mehr"
+const PHONE_TABS = { real: ['dashboard', 'positions', 'trades', 'watchlist'], sim: ['dashboard', 'positions', 'trades', 'agent'] };
+
 /** Which depot the app shows: the real one or Claude's Sim-Depot (on the phone read-only: data copied from the PC). */
 function useAccount() {
   const [account, setAccount] = useState(() => {
@@ -52,7 +55,7 @@ const ACCOUNT_STYLE = {
 };
 
 /** Dropdown in the header to pick the account the whole app shows. */
-function AccountMenu({ account, onChange, model, live }) {
+function AccountMenu({ account, onChange, model, live, named }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
   useEffect(() => {
@@ -69,7 +72,7 @@ function AccountMenu({ account, onChange, model, live }) {
     <div ref={ref} className="relative shrink-0">
       <button onClick={() => setOpen((o) => !o)} title="Konto wechseln" aria-haspopup="listbox" aria-expanded={open}
         className={`flex items-center gap-1.5 pl-2.5 pr-2 py-1.5 rounded-xl border text-sm font-medium whitespace-nowrap transition ${ACCOUNT_STYLE[account]}`}>
-        <CurIcon size={15} /><span className="hidden sm:inline">{cur.label}</span>{account !== 'real' && model && <span className="hidden lg:inline text-xs font-normal opacity-70">· {model}</span>}<ChevronDown size={14} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
+        <CurIcon size={15} /><span className={named ? '' : 'hidden sm:inline'}>{cur.label}</span>{account !== 'real' && model && <span className="hidden 2xl:inline text-xs font-normal opacity-70">· {model}</span>}<ChevronDown size={14} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div role="listbox" className="fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-2 sm:w-80 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
@@ -208,6 +211,8 @@ function LiveEmpty() {
 
 export default function App() {
   const [tab, setTab] = useState('dashboard'); // app always opens on the dashboard
+  const [more, setMore] = useState(false);
+  const [signalsOpen, setSignalsOpen] = useState(false);
   const [account, setAccountState] = useAccount();
   const isSim = account !== 'real';             // Sim-Depot of the AI agent or the control group without AI
   const book = bookOf(account);
@@ -366,7 +371,7 @@ export default function App() {
   }, [portfolio?.summary?.day_change_amount, portfolio?.summary?.day_change_percent, account]);
 
   const showSignals = () => {
-    setTab('dashboard');
+    setStock(null); setTab('dashboard'); setSignalsOpen(true);
     setTimeout(() => document.getElementById('signals-panel')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
   };
 
@@ -376,6 +381,7 @@ export default function App() {
     analysis, analytics, openStock: setStock, reloadData: loadData, advisor,
     // real depot: return without the effect of deposits (as in the chart); dividing by all purchases would count reinvested money again
     totalReturnPct: isSim ? portfolio.summary?.all_time_profit_percent : history[history.length - 1]?.twr,
+    signalsOpen, setSignalsOpen,
     account: isSim ? 'sim' : 'real', book, // both Sim-Depots share the sim views
     sim: simRun ? sim : null, openAgent: () => setTab('agent'),
     simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} onSelectRun={(id) => { simRunRef.current = id; loadData(); }} /> : null,
@@ -383,6 +389,10 @@ export default function App() {
   };
   const tabs = TABS.filter((t) => (isSim ? !t.real : !t.sim))
     .map((t) => (t.id === 'agent' && book === 'regel' ? { ...t, label: 'Regeln', icon: Calculator } : t));
+  const barIds = PHONE_TABS[isSim ? 'sim' : 'real'];
+  const barTabs = barIds.map((id) => tabs.find((t) => t.id === id)).filter(Boolean);
+  const moreTabs = tabs.filter((t) => !barIds.includes(t.id));
+  const go = (id) => { setStock(null); setMore(false); setTab(id); window.scrollTo(0, 0); };
   const s = ctx.summary;
   const syncing = ['connecting', 'waiting_for_2fa', 'fetching'].some((x) => sync.musterbroker.status === x || sync.bank.status === x);
 
@@ -396,16 +406,16 @@ export default function App() {
             <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[10px]" />
             <span className="hidden 2xl:inline">DepotLive</span>
           </div>
-          <AccountMenu account={account} onChange={setAccount} model={account === 'sim' || account === 'live' ? simModelName(sim) : account === 'regel' ? 'ohne KI' : null} live={health?.live?.configured} />
+          <AccountMenu account={account} onChange={setAccount} model={account === 'sim' || account === 'live' ? simModelName(sim) : account === 'regel' ? 'ohne KI' : null} live={health?.live?.configured} named={tab === 'dashboard' && !stock} />
           <nav className="hidden md:flex gap-0.5 ml-2 min-w-0">
             {tabs.map(({ id, label, icon: Icon }) => (
-              <button key={id} title={label} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-2 px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
+              <button key={id} title={label} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-1.5 2xl:gap-2 px-2.5 2xl:px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
                 <Icon size={16} /><span className="hidden xl:inline">{label}</span>{id === 'sync' && syncing && <Loader2 size={12} className="animate-spin text-sky-400" />}
               </button>
             ))}
           </nav>
           <div className="ml-auto flex items-center gap-1.5 sm:gap-3 shrink-0">
-            <div className="text-right leading-tight whitespace-nowrap sm:min-w-[9.5rem]">
+            <div className={`text-right leading-tight whitespace-nowrap sm:min-w-[9.5rem] ${tab === 'dashboard' && !stock ? 'hidden md:block' : ''}`}>
               <div className="text-sm font-semibold tabular-nums">{eur(s.total_value)}</div>
               <div className={`text-xs tabular-nums ${tone(s.day_change_amount)}`}>{signedEur(s.day_change_amount)} · {pct(s.day_change_percent)}</div>
             </div>
@@ -423,7 +433,7 @@ export default function App() {
         </div>
       </header>
 
-      <main ref={mainRef} className="relative max-w-[1800px] mx-auto px-4 sm:px-6 py-6">
+      <main ref={mainRef} className="relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6">
         {loading ? (
           <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
         ) : stock ? (
@@ -453,13 +463,27 @@ export default function App() {
         )}
       </main>
 
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 grid grid-cols-7 pb-[env(safe-area-inset-bottom)]">
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button key={id} onClick={() => { setStock(null); setTab(id); }} className={`flex flex-col items-center gap-1 py-2.5 text-[10px] ${tab === id && !stock ? 'text-sky-400' : 'text-slate-500'}`}>
-            <Icon size={19} />{label}
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 grid grid-cols-5 pb-[env(safe-area-inset-bottom)]">
+        {barTabs.map(({ id, label, icon: Icon }) => (
+          <button key={id} onClick={() => go(id)} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${tab === id && !stock && !more ? 'text-sky-400' : 'text-slate-400'}`}>
+            <Icon size={20} />{label}
           </button>
         ))}
+        <button onClick={() => setMore(!more)} aria-expanded={more} className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] ${more || moreTabs.some((t) => t.id === tab) ? 'text-sky-400' : 'text-slate-400'}`}>
+          {syncing ? <Loader2 size={20} className="animate-spin" /> : more ? <X size={20} /> : <Menu size={20} />}Mehr
+        </button>
       </nav>
+      {more && (
+        <div className="md:hidden fixed inset-0 z-[35] bg-black/60 flex items-end" onClick={() => setMore(false)}>
+          <div className="w-full rounded-t-2xl border-t border-slate-700 bg-slate-900 p-3 pb-[calc(5rem+env(safe-area-inset-bottom))] space-y-1" onClick={(e) => e.stopPropagation()}>
+            {moreTabs.map(({ id, label, icon: Icon }) => (
+              <button key={id} data-nav onClick={() => go(id)} className={`w-full flex items-center gap-3 px-3 py-3.5 rounded-xl text-sm text-left ${tab === id ? 'bg-slate-800 text-white' : 'text-slate-200'}`}>
+                <Icon size={19} className="text-slate-400" />{label}{id === 'sync' && syncing && <span className="ml-auto text-xs text-sky-300">läuft gerade</span>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <AlertToasts adv={advisor} onOpen={showSignals} />
     </div>

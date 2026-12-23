@@ -5,6 +5,8 @@ import {
 import { AlertsPanel } from './Signals';
 import { WIDGETS, DEFAULT_CONFIG, newWidget } from './widgets';
 import { Reveal } from './anim';
+import { useNarrow } from './Fold';
+import { PhoneHome } from './Phone';
 
 const SPAN_CLASS = {
   1: '',
@@ -111,6 +113,7 @@ export default function Dashboard({ ctx, config, onChange }) {
   const [dragFrom, setDragFrom] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const sim = ctx.account === 'sim';
+  const narrow = useNarrow();
   const shown = visibleWidgets(config.views, sim);
 
   const setView = (id, patch) => onChange({ ...config, views: config.views.map((v) => (v.id === id ? { ...v, ...patch } : v)) });
@@ -142,6 +145,17 @@ export default function Dashboard({ ctx, config, onChange }) {
   const jump = (id) => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const sections = config.views.filter((v) => editing || shown[v.id].length);
   const pickerView = config.views.find((v) => v.id === picker);
+
+  if (narrow && !editing) {
+    const viewOf = (id) => config.views.find((v) => v.widgets.some((w) => w.id === id));
+    return (
+      <div className="space-y-4">
+        <PhoneHome ctx={ctx} widgets={config.views.flatMap((v) => shown[v.id])}
+          onOpts={(id, opts) => { const v = viewOf(id); updateWidget(v, id, { ...v.widgets.find((w) => w.id === id), opts }); }} />
+        <button onClick={() => setEditing(true)} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm border border-slate-800 text-slate-300"><SlidersHorizontal size={15} />Karten anpassen</button>
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-5">

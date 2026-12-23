@@ -18,7 +18,7 @@ const RANGES = [
   { v: 'YTD', l: 'Seit Jahresbeginn' }, { v: '1Y', l: '1 Jahr' }, { v: 'MAX', l: 'Alles' }, { v: 'CUSTOM', l: 'Eigener Zeitraum' },
 ];
 
-const sliceRange = (points, opts) => {
+export const sliceRange = (points, opts) => {
   const range = opts.range;
   if (!points?.length) return [];
   if (range === 'CUSTOM') {
@@ -51,7 +51,7 @@ const Empty = ({ children }) => <div className="text-sm text-slate-500 py-8 text
 
 /* ---------- widget renderers ---------- */
 
-function Kpis({ ctx, opts }) {
+export function kpiItems(ctx) {
   const s = ctx.summary;
   const sim = ctx.account === 'sim';
   const last = ctx.history?.[ctx.history.length - 1];
@@ -61,7 +61,7 @@ function Kpis({ ctx, opts }) {
   const day = { label: 'Heute', value: signedEur(s.day_change_amount), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount };
   const open = { label: 'Offene Positionen', value: signedEur(s.total_profit_loss), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss };
   const short = ctx.sim?.predictions?.short;
-  const items = sim ? [
+  return sim ? [
     { label: 'Depotwert', value: eur(s.total_value), sub: grey(`Start ${eur(s.start_capital, 0)}`) },
     day,
     { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), sub: <><span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>{s.benchmark_return_pct != null && grey(` · MSCI ${pct(s.benchmark_return_pct)}`)}</>, t: s.all_time_profit },
@@ -80,6 +80,10 @@ function Kpis({ ctx, opts }) {
     { label: 'Verkauft', value: signedEur(s.realized_profit), sub: grey(`${ctx.stats?.sell_count ?? 0} Verkäufe`), t: s.realized_profit },
     { label: 'Dividenden p. a.', value: eur(s.annual_dividends, 0), sub: grey('geschätzt') },
   ];
+}
+
+function Kpis({ ctx, opts }) {
+  const items = kpiItems(ctx);
   return (
     <div className={`grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : 'grid-cols-2 md:grid-cols-4 xl:grid-cols-7'}`}>
       {items.map((it) => (
@@ -1238,6 +1242,7 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
   const [localView, setLocalView] = useState(opts.view);
   const view = (onOpts ? opts.view : localView) === 'assets' ? 'assets' : 'depots';
   const set = (v) => { setLocalView(v); if (onOpts) onOpts({ ...opts, view: v }); };
+  if (opts.compact) return <DepotsCompared ctx={ctx} opts={opts} onOpts={onOpts} />;
   return (
     <div>
       <div className="flex gap-1 p-1 mb-3 rounded-xl bg-slate-950/50 border border-slate-800 w-fit">
@@ -1321,6 +1326,29 @@ function DepotsCompared({ ctx, opts, onOpts }) {
   const hasHeadToHead = realRet != null && kiRet != null;
   const headDiff = hasHeadToHead ? kiRet - realRet : null;
   const headEur = headDiff != null ? (BASE_CAPITAL * headDiff) / 100 : null;
+
+  // small screen: one line per depot instead of the cards
+  if (opts.compact) {
+    return (
+      <div>
+        <p className="text-xs text-slate-500">Rendite{series?.from ? ` ab ${fmtDate(series.from)}` : ''}</p>
+        <div className="flex gap-1 my-2 -mx-1">{DEPOT_RANGES.map(([v, l]) => <button key={v} aria-pressed={range === v} className={`${chip(range === v)} flex-1 py-2 !px-1 whitespace-nowrap`} onClick={() => set(v)}>{({ SIM: 'Sim-Start' })[v] || l.replace('Wochen', 'Wo.').replace('Woche', 'Wo.').replace('Monate', 'Mon.').replace('Monat', 'Mon.')}</button>)}</div>
+        {!sims && <Empty>Lade Vergleich …</Empty>}
+        {series?.empty && <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>}
+        <ul className="space-y-2.5">
+          {(series?.items || []).map((i) => {
+            const ret = i.r?.ret;
+            return (
+              <li key={i.id}>
+                <div className="flex justify-between text-sm"><span className={i.text}>{i.label}</span><span className={`tabular-nums font-medium ${tone(ret)}`}>{ret != null ? pct(ret) : 'zu wenig Daten'}</span></div>
+                <div className="h-1.5 rounded-full bg-slate-800/80 mt-1 overflow-hidden"><div className="h-full rounded-full" style={{ width: ret == null ? 0 : `${Math.max(2, (Math.abs(ret) / maxAbs) * 100)}%`, backgroundColor: ret < 0 ? '#fb7185' : i.barColor }} /></div>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+    );
+  }
 
   return (
     <div>
