@@ -104,40 +104,49 @@ function CardBody({ card, d }) {
 const STEPS = [1, 2, 4]; // quarter, half, full: three quarters mostly leaves a gap
 const STEP_LABEL = { 1: 'Schmal', 2: 'Halb', 4: 'Voll' };
 
-/** Corner at the bottom right: drag it sideways, the card snaps to the next step. Arrow keys work too. */
-function ResizeCorner({ width, onPreview, onDone }) {
+const SETTLE_MS = 200;
+
+/** Corner at the bottom right. While it is dragged an empty frame follows the pointer; on release it glides to the nearest step. */
+function ResizeCorner({ width, frame, onFrame, onDone }) {
   const drag = useRef(null);
   const down = (e) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || frame) return;
     const card = e.currentTarget.closest('section');
     const grid = getComputedStyle(card.parentElement);
     const cols = grid.gridTemplateColumns.split(' ').map(parseFloat);
     const gap = parseFloat(grid.columnGap) || 0;
     const px = (w) => Math.min(w, cols.length) * (cols[0] + gap) - gap;
-    const steps = STEPS.filter((w) => w <= cols.length);
-    const from = card.offsetWidth;
-    // a card at the right edge has little room to pull into, so its steps move closer together
-    const room = Math.max(10, (window.innerWidth - e.clientX) * 0.5);
-    const last = (px(steps.at(-1)) + px(steps.at(-2) ?? steps.at(-1))) / 2 - from;
-    drag.current = { x: e.clientX, from, px, steps, squeeze: last > room ? last / room : 1, now: width };
+    const from = card.offsetWidth, full = px(cols.length);
+    const toRight = card.parentElement.getBoundingClientRect().right - card.getBoundingClientRect().left;
+    // a card at the right edge has little room to pull into: there a short pull goes further and the frame grows to the left
+    const room = Math.max(10, (window.innerWidth - e.clientX) * 0.8);
+    drag.current = {
+      x: e.clientX, from, full, px, steps: STEPS.filter((w) => w <= cols.length), squeeze: Math.max(1, (full - from) / room),
+      at: (w) => ({ w, left: Math.min(0, toRight - w) }),
+    };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
-    onPreview(width);
+    show(from);
+  };
+  const show = (w, settle = false) => {
+    const g = drag.current;
+    const near = g.steps.reduce((a, b) => (Math.abs(g.px(b) - w) < Math.abs(g.px(a) - w) ? b : a));
+    const step = g.px(near) === g.px(width) ? width : near; // on a narrow window half and full look the same: keep what was set
+    g.step = step;
+    onFrame({ ...g.at(settle ? g.px(step) : w), target: g.at(g.px(step)), step, settle });
   };
   const move = (e) => {
     const g = drag.current;
     if (!g) return;
     const dx = e.clientX - g.x;
-    if (Math.abs(dx) < 4 && g.now === width) return;
-    const want = g.from + (dx > 0 ? dx * g.squeeze : dx);
-    const next = g.steps.reduce((a, b) => (Math.abs(g.px(b) - want) < Math.abs(g.px(a) - want) ? b : a));
-    if (next !== g.now) { g.now = next; onPreview(next); }
+    show(Math.min(g.full, Math.max(g.px(1) * 0.8, g.from + (dx > 0 ? dx * g.squeeze : dx))));
   };
   const end = (keep) => () => {
     const g = drag.current;
     if (!g) return;
+    if (keep) show(g.px(g.step), true); else show(g.from, true);
     drag.current = null;
-    onDone(keep ? g.now : width);
+    setTimeout(() => onDone(keep ? g.step : width), SETTLE_MS);
   };
   const key = (e) => {
     const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
@@ -148,18 +157,20 @@ function ResizeCorner({ width, onPreview, onDone }) {
   };
   return (
     <button type="button" title="Ziehen, um die Breite zu ändern" aria-label="Breite ändern, Pfeiltasten links und rechts" onPointerDown={down} onPointerMove={move} onPointerUp={end(true)} onPointerCancel={end(false)} onKeyDown={key}
-      className="absolute bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 cursor-ew-resize touch-none text-white/25 group-hover:text-white/70 hover:!text-white focus-visible:text-white outline-none transition-colors">
+      style={frame ? { right: 'auto', left: frame.left + frame.w - 33, transition: frame.settle ? `left ${SETTLE_MS}ms ease-out` : 'none' } : undefined}
+      className={`absolute z-10 bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 cursor-ew-resize touch-none outline-none ${frame ? 'text-white' : 'text-white/25 group-hover:text-white/70 hover:!text-white focus-visible:text-white transition-colors'}`}>
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12.5 2v2.5a8 8 0 0 1-8 8H2" /></svg>
     </button>
   );
 }
 
 function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onWidth, onRemove }) {
-  const [preview, setPreview] = useState(null); // width while the corner is being dragged
+  const [frame, setFrame] = useState(null); // the empty frame while the corner is being dragged
+  const body = useMemo(() => <CardBody card={card} d={d} />, [card, d]); // not drawn again for every pixel
   const btn = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800 disabled:opacity-30';
   return (
-    <section className={`group relative @container min-w-0 rounded-2xl border bg-slate-900/60 p-4 transition-colors ${SPAN[preview ?? card.width] || ''} ${preview ? 'border-white/60 select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
-      <header className="flex items-start gap-2 mb-3">
+    <section className={`group relative @container min-w-0 rounded-2xl border bg-slate-900/60 p-4 transition-colors ${SPAN[card.width] || ''} ${frame ? 'z-30 !border-transparent !bg-transparent select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
+      <header className={`flex items-start gap-2 mb-3 ${frame ? 'invisible' : ''}`}>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-slate-200">{card.title}</h3>
           <p className="text-[11px] leading-snug text-slate-500 mt-0.5">{d?.note || ''}</p>
@@ -171,9 +182,16 @@ function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onWidth, 
           <button className={`${btn} hover:text-rose-300`} title="Löschen" onClick={onRemove}><Trash2 size={14} /></button>
         </div>
       </header>
-      <CardBody card={card} d={d} />
-      {preview && <span className="absolute bottom-2 right-9 px-2 py-0.5 rounded-md bg-white text-slate-950 text-xs font-medium pointer-events-none">{STEP_LABEL[preview] || 'Breit'}</span>}
-      <ResizeCorner width={card.width} onPreview={setPreview} onDone={(w) => { setPreview(null); if (w !== card.width) onWidth(w); }} />
+      <div className={frame ? 'invisible' : ''}>{body}</div>
+      {frame && <>
+        <div className="absolute -inset-y-px rounded-2xl border border-slate-600 bg-slate-800/40" style={{ left: frame.target.left - 1, width: frame.target.w }} />
+        <div className="absolute -inset-y-px rounded-2xl border border-white/80 bg-slate-900 shadow-2xl shadow-black/60 p-4 overflow-hidden"
+          style={{ left: frame.left - 1, width: frame.w, transition: frame.settle ? `left ${SETTLE_MS}ms ease-out, width ${SETTLE_MS}ms ease-out` : 'none' }}>
+          <div className="text-sm font-semibold text-slate-200 truncate">{card.title}</div>
+          <span className="absolute bottom-2.5 right-10 px-2 py-0.5 rounded-md bg-white text-slate-950 text-xs font-medium">{STEP_LABEL[frame.step] || 'Breit'}</span>
+        </div>
+      </>}
+      <ResizeCorner width={card.width} frame={frame} onFrame={setFrame} onDone={(w) => { setFrame(null); if (w !== card.width) onWidth(w); }} />
     </section>
   );
 }
