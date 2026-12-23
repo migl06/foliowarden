@@ -51,7 +51,7 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
   if (!def) return null;
   const Comp = def.Comp;
   return (
-    <Reveal as="section" delay={(index % 2) * 90}
+    <Reveal as="section" delay={(index % 2) * 90} data-ki={`widget:${w.type}`}
       draggable={editing}
       onDragStart={() => drag.set(index)}
       onDragOver={(e) => editing && e.preventDefault()}

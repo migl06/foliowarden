@@ -35,3 +35,11 @@
   .fade-up { animation: none; }
   .reveal { opacity: 1; transform: none; transition: none; }
 }
+
+/* "Zeig mir" of the question panel: a pulsing frame around the place */
+[data-ki] { scroll-margin-top: 5rem; }   /* keep the start of it below the header */
+.ki-point { border: 2px solid #38bdf8; box-shadow: 0 0 0 4px rgb(56 189 248 / .18), 0 0 24px rgb(56 189 248 / .45); animation: kiPulse 1s ease-in-out infinite; }
+@keyframes kiPulse {
+  50% { box-shadow: 0 0 0 9px rgb(56 189 248 / .07), 0 0 34px rgb(56 189 248 / .65); }
+}
+@media (prefers-reduced-motion: reduce) { .ki-point { animation: none; } }

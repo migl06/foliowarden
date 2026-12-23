@@ -21,7 +21,7 @@ const niceTicks = (min, max, n = 4) => {
 };
 
 /** Multi-series line/area chart with hover tooltip and 2-point range measurement. series: [{key,label,color,area,dashed}] */
-export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFormat = compactEur, tipFormat = eur, zeroLine = false, rangeMeasure = true }) {
+export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFormat = compactEur, tipFormat = eur, zeroLine = false, rangeMeasure = true, mark = null }) {
   const [ref, width] = useWidth();
   const [hover, setHover] = useState(null);
   const [dateA, setDateA] = useState(null);
@@ -42,6 +42,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   const y = (v) => pad.t + ih - ((v - min) / (max - min)) * ih;
   const ticks = niceTicks(min, max);
   const xt = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (data.length - 1)));
+  const marked = mark ? data.findIndex((d) => d.date === mark) : -1;   // a day "Zeig mir" points at
 
   // Find index by date string (robust against live price updates without resetting selection)
   const findIdx = (dStr) => {
@@ -243,6 +244,12 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
           <g>
             <line x1={x(hover)} x2={x(hover)} y1={pad.t} y2={pad.t + ih} stroke="#64748b" />
             {series.map((s) => data[hover][s.key] != null && <circle key={s.key} cx={x(hover)} cy={y(data[hover][s.key])} r="4" fill={s.color} stroke="#0f172a" strokeWidth="2" />)}
+          </g>
+        )}
+        {marked >= 0 && data[marked][series[0].key] != null && (
+          <g pointerEvents="none">
+            <line x1={x(marked)} x2={x(marked)} y1={pad.t} y2={pad.t + ih} stroke="#38bdf8" strokeDasharray="3 3" />
+            <circle data-ki={`day:${mark}`} cx={x(marked)} cy={y(data[marked][series[0].key])} r="7" fill="#38bdf8" fillOpacity="0.35" stroke="#38bdf8" strokeWidth="2" />
           </g>
         )}
       </svg>

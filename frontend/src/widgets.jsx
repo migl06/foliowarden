@@ -11,6 +11,7 @@ import { CountUp, GrowBar, Reveal } from './anim';
 import { analyzeStrategy } from './local/strategy';
 import { compareReturns, GROUPS } from './local/compare';
 import { comparePositions, PERIODS } from './local/positionCompare';
+import { useKiTarget } from './kiPoint';
 import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
 const RANGES = [
@@ -195,8 +196,13 @@ function useMultipleBenchmarkPoints(benchmarkIds, range) {
   }, [cache, idsKey, rng]);
 }
 
-function ValueChart({ ctx, opts, onOpts }) {
-  const set = (patch) => onOpts && onOpts({ ...opts, ...patch });
+function ValueChart({ ctx, opts: saved, onOpts }) {
+  // "Zeig mir" on a single day: show the whole course with that day marked, without changing the saved settings
+  const kiTarget = useKiTarget();
+  const [markDay, setMarkDay] = useState(null);
+  useEffect(() => { setMarkDay(kiTarget?.key.startsWith('day:') ? kiTarget.key.slice(4) : null); }, [kiTarget?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  const opts = useMemo(() => (markDay ? { ...saved, range: 'MAX' } : saved), [saved, markDay]);
+  const set = (patch) => { if (patch.range) setMarkDay(null); onOpts?.({ ...saved, ...patch }); };
   const intraday = useIntradayHistory(ctx.account === 'sim' ? null : opts.range, ctx.summary?.total_value);
   const isIntraday = INTRADAY_RANGES.includes(opts.range);
   const useIntraday = isIntraday && !!intraday?.length;
@@ -502,7 +508,7 @@ function ValueChart({ ctx, opts, onOpts }) {
               <Stat label="Depotwert jetzt" value={eur(last.value)} sub={<span className="text-slate-500">am Anfang {eur(first.value)}</span>} />
             </div>
           </div>
-          <LineChart data={data} series={series} height={300} zeroLine={opts.mode !== 'value'}
+          <LineChart data={data} series={series} height={300} zeroLine={opts.mode !== 'value'} mark={markDay}
             xFormat={(d, full) => (d.length > 10
               ? new Date(d).toLocaleString('de-DE', opts.range === '1D' && !full ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
               : full ? new Date(d).toLocaleDateString('de-DE') : shortDate(d))}
