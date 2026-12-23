@@ -3,6 +3,7 @@
 import { run, nextRun, checkRules } from './advisor';
 import { updateAllQuotes } from './market';
 import { refreshWidget } from './widget';
+import { autoSync, autoActive } from './backup';
 
 // WorkManager wakes up every ~15 min; ask for slightly less so a slightly early wake-up isn't skipped
 export const BG_INTERVAL_MS = 14 * 60e3;
@@ -20,7 +21,8 @@ function nextMarketOpen(from) {
 /** Next run: every ~15 min while trading; at night / on weekends only when the scheduled analysis is due. */
 export async function nextBackgroundRun(now = new Date()) {
   let next = now.getTime() + BG_INTERVAL_MS;
-  if (!marketOpen(new Date(next))) next = nextMarketOpen(next);
+  // with automatic sync also at night: the PC may have news at any time
+  if (!marketOpen(new Date(next)) && !(await autoActive().catch(() => false))) next = nextMarketOpen(next);
   try { const n = await nextRun(now); if (n) next = Math.min(next, n.getTime()); } catch { /* keep default */ }
   return next;
 }
@@ -28,20 +30,27 @@ export async function nextBackgroundRun(now = new Date()) {
 export async function runBackgroundJob() {
   const log = (m) => window.DepotBg?.log(String(m));
   const now = new Date();
+  // first, so that analysis, alarms and widget see the new data
+  try { const r = await autoSync('background'); if (r) log(`pc sync ${r.imported ? 'imported' : r.success ? 'unchanged' : 'failed'}`); } catch (e) { log(`pc sync failed: ${e?.message || e}`); }
+  let analyse = false;
   try {
     const due = await nextRun(now);
-    if (due && due.getTime() <= now.getTime() + 60e3) {
+    analyse = !!due && due.getTime() <= now.getTime() + 60e3;
+    if (analyse) {
       log('analysis start');
       const r = await run('scheduled');
       log(`analysis done ${JSON.stringify(r.run)}`);
-    } else {
+    } else if (marketOpen(now)) {
       const q = await updateAllQuotes();
       log(`quotes ${q.length}`);
     }
   } catch (e) {
     log(`analysis failed: ${e?.message || e}`);
   }
-  try { const f = await checkRules(); if (f.length) log(`alarms fired: ${f.length}`); } catch (e) { log(`alarms failed: ${e?.message || e}`); }
+  // outside trading hours prices stand still: a daily alarm must not ring at midnight
+  if (analyse || marketOpen(now)) {
+    try { const f = await checkRules(); if (f.length) log(`alarms fired: ${f.length}`); } catch (e) { log(`alarms failed: ${e?.message || e}`); }
+  }
   await refreshWidget();
   window.DepotBg.done(await nextBackgroundRun(new Date()));
 }

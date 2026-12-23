@@ -45,6 +45,7 @@ import ki_dashboard
 import simulation
 import safety
 import device_sync
+import phone_state
 import profile_form
 import logging
 
@@ -654,14 +655,19 @@ def backtest_run(background_tasks: BackgroundTasks):
 
 def _phone_sync(request: dict) -> dict:
     """One exchange with a paired phone: merge its watchlists + alert rules two-way (union, newer edit wins, explicit
-    deletions win), then hand back everything including the merged state."""
-    wl = watchlists.merge(watchlists.load(), request.get("watchlists"))
-    watchlists.save(wl)
-    ar = alert_rules.merge(alert_rules.load(), request.get("alert_rules"))
-    alert_rules.save(ar)
+    deletions win), then hand back everything including the merged state. A phone that names the stamp of its last sync
+    ("have") only gets told that nothing changed; older apps don't send one and always get everything."""
+    for store, theirs in ((watchlists, request.get("watchlists")), (alert_rules, request.get("alert_rules"))):
+        mine = store.load()
+        merged = store.merge(mine, theirs)
+        if merged != mine:
+            store.save(merged)
+    stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
+    if request.get("have") == stamp:
+        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at}
     data = json.loads(SafeJSONResponse(backup_export()).body)   # same clean-up (NaN, ...) as the HTTP answers
     log_sync("Handy-Sync", "success", "Erfolgreich mit Smartphone synchronisiert")
-    return data
+    return {"data": data, "stamp": stamp, "depot_at": depot_at}
 
 
 @app.post("/api/sync/device/pair")

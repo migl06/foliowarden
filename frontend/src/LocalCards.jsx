@@ -137,9 +137,20 @@ function QrScannerModal({ onScan, onClose }) {
 export function BackupCard({ reloadAll }) {
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState(null);
-  const [paired, setPaired] = useState(false);
+  const [pc, setPc] = useState({ paired: false, auto: true });
+  const paired = pc.paired;
   const [scanning, setScanning] = useState(false);
-  useEffect(() => { fetch('/api/backup/paired').then((r) => r.json()).then((d) => setPaired(!!d.paired)).catch(() => {}); }, []);
+  const loadPc = () => fetch('/api/backup/paired').then((r) => r.json()).then(setPc).catch(() => {});
+  useEffect(() => {
+    loadPc();
+    window.addEventListener('depot:sync', loadPc);
+    return () => window.removeEventListener('depot:sync', loadPc);
+  }, []);
+  const toggleAuto = async (on) => {
+    setPc((p) => ({ ...p, auto: on }));
+    await post('/api/backup/auto', { on }).catch(() => {});
+    loadPc();
+  };
 
   const run = async (key, fn) => {
     setBusy(key); setMsg(null);
@@ -151,13 +162,12 @@ export function BackupCard({ reloadAll }) {
       setMsg({ ok: false, text: e.message });
     } finally {
       setBusy(null);
+      loadPc();
     }
   };
 
   const sync = (qr) => run('sync', async () => {
-    const r = await post('/api/backup/device-sync', { qr });
-    setPaired(true);
-    return r;
+    return post('/api/backup/device-sync', { qr });
   });
   const handleScan = (qr) => {
     setScanning(false);
@@ -208,6 +218,20 @@ export function BackupCard({ reloadAll }) {
             {paired ? 'Neu koppeln' : 'QR-Code scannen'}
           </button>
         </div>
+
+        {paired && (
+          <div className="space-y-1.5">
+            <label className="flex items-center gap-2 text-xs text-slate-200 cursor-pointer">
+              <input type="checkbox" className="w-4 h-4 accent-sky-500" checked={pc.auto} onChange={(e) => toggleAuto(e.target.checked)} />
+              Automatisch abgleichen
+            </label>
+            <p className="text-[11px] text-slate-500">
+              {pc.checked_at ? `Stand von ${new Date(pc.checked_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}` : 'Noch kein Stand vom PC'}
+            </p>
+            {pc.kept && <p className="text-[11px] text-amber-300">Dein Abruf am Handy ist neuer, das Depot wurde nicht überschrieben. „Jetzt abgleichen“ nimmt den Stand vom PC.</p>}
+            {pc.error && <p className="text-[11px] text-rose-300">{pc.error}</p>}
+          </div>
+        )}
 
         {msg && (
           <div className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${msg.ok ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-rose-500/15 border-rose-500/30 text-rose-300'}`}>

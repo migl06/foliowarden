@@ -18,7 +18,11 @@ const setState = (broker, status, message) => { STATE[broker] = { ...STATE[broke
 
 /* ---------------------------------------------------------------- musterbroker */
 
+/** The phone's depot now holds something the PC may not have: the automatic sync must not overwrite it with older data. */
+const markLocalDepot = () => db.kvSet('local_depot_at', Date.now());
+
 async function savemusterbroker({ positions, transactions, depots, skipped }) {
+  await markLocalDepot();
   for (const t of transactions) if (t.shares > 0) await db.addTransaction(t);
   const allTx = await db.getTransactions('musterbroker', 5000);
   const isinByName = {};
@@ -101,6 +105,7 @@ export async function startmusterbroker() {
 /* ---------------------------------------------------------------- Beispielbank */
 
 async function saveBank(rows) {
+  await markLocalDepot();
   const existing = await db.getPositions();
   const ingPrev = existing.filter((p) => p.broker === 'Beispielbank');
   const fresh = [];
@@ -158,6 +163,7 @@ export async function importPdfFiles(form) {
     try {
       const txs = parseBrokerDocument(await extractText(await f.arrayBuffer()), f.name);
       if (!txs.length) { results.push({ filename: f.name, success: false, message: `Keine Wertpapierabrechnung in '${f.name}' erkannt.` }); continue; }
+      await markLocalDepot();
       for (const tx of txs) {
         await db.addTransaction(tx);
         // a real statement replaces the synthetic Beispielbank start lot

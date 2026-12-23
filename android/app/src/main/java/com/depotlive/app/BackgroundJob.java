@@ -23,9 +23,12 @@ import androidx.work.WorkManager;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -132,6 +135,27 @@ public class BackgroundJob extends Worker {
                     new Handler(Looper.getMainLooper()).post(() -> {
                         if (wv == null) return;
                         wv.evaluateJavascript("window.__depotBgCb(" + id + "," + st + "," + JSONObject.quote(b == null ? "" : b) + ","
+                                + (err == null ? "null" : JSONObject.quote(err)) + ")", null);
+                    });
+                }).start();
+            }
+
+            /** Sync with the paired PC (see IrohSync.kt); args as for the pcSync plugin call. */
+            @JavascriptInterface
+            public void pcSync(int id, String args) {
+                new Thread(() -> {
+                    String body = null, error = null;
+                    try {
+                        JSONObject a = new JSONObject(args);
+                        List<String> addrs = new ArrayList<>();
+                        JSONArray list = a.optJSONArray("addrs");
+                        for (int i = 0; list != null && i < list.length(); i++) addrs.add(list.optString(i));
+                        body = IrohSync.exchange(ctx, a.getString("id"), a.optString("relay", ""), addrs, a.getString("request"));
+                    } catch (Exception e) { error = String.valueOf(e.getMessage()); }
+                    final String b = body, err = error;
+                    new Handler(Looper.getMainLooper()).post(() -> {
+                        if (wv == null) return;
+                        wv.evaluateJavascript("window.__depotBgCb(" + id + ",200," + JSONObject.quote(b == null ? "" : b) + ","
                                 + (err == null ? "null" : JSONObject.quote(err)) + ")", null);
                     });
                 }).start();

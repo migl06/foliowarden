@@ -4,7 +4,9 @@ A phone is paired once: it scans a QR code carrying this PC's public key and a o
 it on the PC. From then on only that phone's key is accepted. State (our secret key, paired phones) lives next to the
 database and is only readable by the user.
 
-Protocol (one bidirectional stream): the phone sends one JSON request and finishes, the PC answers with one JSON object.
+Protocol (one bidirectional stream): the phone sends one JSON request and finishes, the PC answers with one JSON object:
+{"ok": true, "data": ..., "stamp": ..., "changed_at": ...}. A request with "have": <stamp> gets "unchanged": true instead
+of "data" while nothing changed.
 Counterpart: android/app/src/main/java/com/depotlive/app/IrohSync.kt and frontend/src/local/backup.js.
 """
 import asyncio
@@ -28,7 +30,7 @@ CONFIRM_TIMEOUT_S = 90
 MAX_REQUEST = 2 << 20      # watchlists + alert rules of the phone
 MAX_PARALLEL = 4
 
-_handler = None            # request dict -> response payload; set by start()
+_handler = None            # request dict -> fields of the reply; set by start()
 _endpoint = None
 _accept_task = None
 _pairing = None            # {"key", "expires", "pending": {"id", "name", "answer"} | None}
@@ -136,7 +138,9 @@ async def _exchange(incoming):
         reply = {"ok": False, "error": refusal}
     else:
         try:
-            reply = {"ok": True, "data": await asyncio.to_thread(_handler, request)}
+            reply = {"ok": True, **await asyncio.to_thread(_handler, request)}
+            if "stamp" in reply:
+                reply["changed_at"] = _changed_at(reply["stamp"])
             _touch(peer)
         except Exception:
             log.exception("Handy-Sync fehlgeschlagen")
@@ -183,6 +187,16 @@ def _touch(peer):
     if peer in state["devices"]:
         state["devices"][peer]["last_sync"] = time.time()
         _save(state)
+
+
+def _changed_at(stamp):
+    """Since when the PC has the data of this stamp (noticed when a phone first asked)."""
+    state = _load()
+    seen = state.get("data")
+    if not seen or seen["stamp"] != stamp:
+        seen = state["data"] = {"stamp": stamp, "since": time.time()}
+        _save(state)
+    return seen["since"]
 
 
 # ---------------------------------------------------------------- used by the PC's own web UI

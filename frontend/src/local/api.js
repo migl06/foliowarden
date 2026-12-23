@@ -156,8 +156,13 @@ on('GET', '/api/health', async () => ({ ok: true, problems: [], live: (await sim
 /* backup */
 on('GET', '/api/backup/export', () => BK.exportData());
 on('POST', '/api/backup/import', ({ b }) => BK.importData(b));
-on('GET', '/api/backup/paired', async () => ({ paired: await BK.pairedPc() }));
-on('POST', '/api/backup/device-sync', ({ b }) => BK.syncWithPc(b));
+on('GET', '/api/backup/paired', () => BK.pcStatus());
+on('POST', '/api/backup/auto', async ({ b }) => { const r = await BK.setAuto(b.on); await SYNC.scheduleBackground(); return r; });
+on('POST', '/api/backup/device-sync', async ({ b }) => {
+  const r = await BK.syncWithPc(b);
+  if (b.qr) await SYNC.scheduleBackground();   // from now on the background worker syncs too
+  return r;
+});
 on('POST', '/api/backup/save-file', () => BK.saveBackupFile());
 on('POST', '/api/backup/restore-previous', () => BK.restorePrevious());
 

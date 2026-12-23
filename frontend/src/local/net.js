@@ -33,6 +33,19 @@ const viaBgBridge = (url, timeoutMs) => new Promise((resolve, reject) => {
   window.DepotBg.webGet(id, url, timeoutMs);
 });
 
+/** One request to the paired PC (IrohSync.kt), from the app or from the background worker. */
+export function pcSync(args) {
+  if (typeof window !== 'undefined' && window.DepotBg) {
+    if (!window.DepotBg.pcSync) return Promise.reject(new Error('Abgleich im Hintergrund nicht möglich'));
+    return new Promise((resolve, reject) => {
+      const id = ++bgSeq;
+      bgPending.set(id, { resolve, reject });
+      window.DepotBg.pcSync(id, JSON.stringify(args));
+    });
+  }
+  return Native.pcSync(args);
+}
+
 export async function getText(url, { timeoutMs = 25000 } = {}) {
   await acquire();
   try {

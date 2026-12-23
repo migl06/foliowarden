@@ -403,6 +403,13 @@ export default function App() {
     loadData();
   };
 
+  // phone: the automatic sync brought new data
+  useEffect(() => {
+    const onSync = (e) => { if (e.detail?.imported) reloadAll(); };
+    window.addEventListener('depot:sync', onSync);
+    return () => window.removeEventListener('depot:sync', onSync);
+  }, [reloadAll]);
+
   // "Zeig mir" of the question panel: switch to the depot, run and tab; the view itself and the frame follow (kiPoint)
   const kiTarget = useKiTarget();
   useEffect(() => {
