@@ -381,6 +381,7 @@ export default function KiDashboard({ refreshSec }) {
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState(null); // {status, message, cannot, asked}
   const [fresh, setFresh] = useState([]);
+  const [suggest, setSuggest] = useState([]); // the AI's questions: put these cards into that group?
   const [target, setTarget] = useState(null); // card the next wish is about
   const [renaming, setRenaming] = useState(false);
   const [undo, setUndo] = useState([]); // earlier states of all dashboards, newest last
@@ -419,7 +420,7 @@ export default function KiDashboard({ refreshSec }) {
     post('/api/ki/dashboards', { dashboards: next }).catch((e) => setAnswer({ status: 'error', message: `Nicht gespeichert: ${e.message}` }));
   };
   const change = (patch) => store(boards.map((b) => (b.id === board.id ? { ...b, ...patch } : b)));
-  const choose = (id) => { setActive(id); setTarget(null); setAnswer(null); setFresh([]); try { localStorage.setItem('depot.kiBoard', id); } catch { /* private mode */ } };
+  const choose = (id) => { setActive(id); setTarget(null); setAnswer(null); setFresh([]); setSuggest([]); try { localStorage.setItem('depot.kiBoard', id); } catch { /* private mode */ } };
   const addBoard = () => {
     const id = `b${Date.now().toString(36)}`;
     store([...boards, { id, name: `Dashboard ${boards.length + 1}`, cards: [] }]);
@@ -434,7 +435,7 @@ export default function KiDashboard({ refreshSec }) {
   const back = () => {
     const prev = undo[undo.length - 1];
     setUndo((u) => u.slice(0, -1));
-    setAnswer(null); setFresh([]); setTarget(null);
+    setAnswer(null); setFresh([]); setTarget(null); setSuggest([]);
     store(prev, false);
   };
   const addReady = (list) => {
@@ -468,13 +469,23 @@ export default function KiDashboard({ refreshSec }) {
     </div>
   );
 
+  const withColors = (added) => [...groups, ...added.map((g, i) => ({ ...g, color: COLOR_NAMES[(groups.length + i) % COLOR_NAMES.length] }))];
+  const inOrder = (list, all) => segments(list, all).flatMap((s) => s.cards);
+  const question = suggest.map((q) => ({ ...q, found: cards.filter((c) => q.cards.includes(c.id) && c.group !== q.group.id) })).find((q) => q.found.length);
+  const reply = (yes) => {
+    setSuggest((list) => list.filter((q) => q.group.id !== question.group.id));
+    if (!yes) return;
+    const all = groups.some((g) => g.id === question.group.id) ? groups : withColors([question.group]);
+    change({ groups: all, cards: inOrder(cards.map((c) => (question.found.includes(c) ? { ...c, group: question.group.id } : c)), all) });
+  };
+
   const ask = async (wish = text) => {
     if (!wish.trim() || busy || !board) return;
-    setBusy(true); setAnswer(null); setFresh([]);
+    setBusy(true); setAnswer(null); setFresh([]); setSuggest([]);
     try {
-      const res = await post('/api/ki/ask', { text: wish, cards, card_id: picked?.id || null, earlier: earlier.current[board.id] || [] });
+      const res = await post('/api/ki/ask', { text: wish, cards, card_id: picked?.id || null, groups, earlier: earlier.current[board.id] || [] });
       earlier.current[board.id] = [...(earlier.current[board.id] || []), wish].slice(-4);
-      if (res.status === 'done' || res.status === 'partly') { setValues((v) => ({ ...v, ...res.data })); change({ cards: res.cards }); setFresh(res.changed); setText(''); setTarget(null); }
+      if (res.status === 'done' || res.status === 'partly') { setValues((v) => ({ ...v, ...res.data })); const all = withColors(res.groups); change({ groups: all, cards: inOrder(res.cards, all) }); setSuggest(res.suggest); setFresh(res.changed); setText(''); setTarget(null); }
       setAnswer({ ...res, asked: wish });
     } catch (e) {
       setAnswer({ status: 'error', message: e.message, asked: wish });
@@ -533,6 +544,15 @@ export default function KiDashboard({ refreshSec }) {
             {answer.cannot && <p className="text-slate-300"><b className="font-semibold text-amber-200">Das geht nicht:</b> {answer.cannot}</p>}
           </div>
           <button onClick={() => setAnswer(null)} title="Schließen" className="p-0.5 h-fit rounded text-slate-500 hover:text-slate-200"><X size={15} /></button>
+        </div>
+      )}
+
+      {question && !busy && (
+        <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-violet-500/30 bg-violet-500/[0.07] px-4 py-3 text-sm">
+          <Group size={17} className="shrink-0 text-violet-300" />
+          <p className="min-w-0 flex-1 text-slate-200">In die Gruppe <b className="font-semibold">„{question.group.title}“</b> ordnen: {question.found.map((c) => c.title).join(', ')}?</p>
+          <button onClick={() => reply(true)} className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-medium">Ja</button>
+          <button onClick={() => reply(false)} className="px-4 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800">Nein</button>
         </div>
       )}
 

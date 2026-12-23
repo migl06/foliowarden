@@ -966,6 +966,7 @@ class KiAsk(KiCards):
     text: str
     card_id: Optional[str] = None
     earlier: list[str] = []
+    groups: list[dict[str, Any]] = []
 
 
 def _ki(fn, *args):
@@ -993,7 +994,7 @@ def ki_data(body: KiCards):
 
 @app.post("/api/ki/ask")
 def ki_ask(body: KiAsk):
-    return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier)
+    return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier, body.groups)
 
 
 @app.get("/api/network-info")

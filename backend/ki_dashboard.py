@@ -163,8 +163,13 @@ TEMPLATES = {
 }
 
 
+def _block_card(key):
+    """A ready-made card without its "group": there that is the heading in the list of blocks, not a group on a dashboard."""
+    return {k: v for k, v in BLOCKS[key].items() if k != "group"}
+
+
 def blocks():
-    return {"blocks": [{"id": k, "group": b["group"], "title": b["title"], "kind": b["kind"], "card": check(b)} for k, b in BLOCKS.items()],
+    return {"blocks": [{"id": k, "group": b["group"], "title": b["title"], "kind": b["kind"], "card": check(_block_card(k))} for k, b in BLOCKS.items()],
             "templates": [{"name": n, "blocks": ids} for n, ids in TEMPLATES.items()]}
 
 
@@ -630,12 +635,15 @@ _CARD = {"type": "object", "additionalProperties": False,
                         "filters": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["field", "op", "value"],
                                                                "properties": {"field": {"type": "string"}, "op": _enum(OPS), "value": {"type": "string"}}}},
                         "sort_by": {"type": "string"}, "order": _enum(["asc", "desc"]), "limit": {"type": "integer"}, "width": {"type": "integer", "enum": [1, 2, 4]}}}
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["blocks", "add", "replace", "remove", "message", "cannot"],
+SCHEMA = {"type": "object", "additionalProperties": False, "required": ["blocks", "add", "replace", "remove", "groups", "message", "cannot"],
           "properties": {"blocks": {"type": "array", "items": _enum(BLOCKS)},
                          "add": {"type": "array", "items": _CARD},
                          "replace": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["id", "card"],
                                                                 "properties": {"id": {"type": "string"}, "card": _CARD}}},
-                         "remove": {"type": "array", "items": {"type": "string"}}, "message": {"type": "string"}, "cannot": {"type": "string"}}}
+                         "remove": {"type": "array", "items": {"type": "string"}},
+                         "groups": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["title", "cards"],
+                                                               "properties": {"title": {"type": "string"}, "cards": {"type": "array", "items": {"type": "string"}}}}},
+                         "message": {"type": "string"}, "cannot": {"type": "string"}}}
 
 
 def _catalog_text():
@@ -672,6 +680,7 @@ Antwort:
 - blocks: Kennungen fertiger Bausteine, die dazukommen. Nimm sie, wo sie den Wunsch genau treffen, das geht am schnellsten.
 - add: neue Karten für alles, was kein Baustein genau trifft (anderer Zeitraum, Filter, andere Darstellung). replace: bestehende Karte vollständig neu beschreiben. remove: Kennungen zum Löschen. Ändere nur, was der Nutzer meint.
 - cannot: was sich mit dem Katalog nicht zeigen lässt und welche Daten dafür fehlen, ein kurzer Satz in Du-Form; sonst leer. Zeig in diesem Fall nichts Ähnliches als Ersatz. Ist nur ein Teil unmöglich, liefere den möglichen Teil als Karte und nenne den Rest hier.
+- groups: Karten, die thematisch zusammengehören, als Gruppe mit kurzem Titel. cards nennt jede Karte so: vorhandene mit ihrer Kennung, neue Bausteine mit der Baustein-Kennung, die Einträge aus add mit neu1, neu2 … in ihrer Reihenfolge. Prüfe, wenn du Karten dazunimmst oder der Nutzer ordnen will, auch die vorhandenen Karten ohne Gruppe. Passt eine Karte in eine bestehende Gruppe, nimm genau deren Titel. Nur was wirklich zusammengehört, sonst leer. Die App gruppiert neue Karten sofort und fragt den Nutzer, bevor sie vorhandene verschiebt: behaupte in message nicht, vorhandene Karten seien schon gruppiert.
 - message: ein kurzer Satz, was du getan hast, ohne Zahlenwerte; leer, wenn du nichts getan hast. Ist der Wunsch unverständlich, ändere nichts und stell hier eine kurze Rückfrage.
 Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas anderem gehören in cannot."""
 
@@ -707,11 +716,13 @@ def _clean(text):
     return "" if re.search(r"\d\s*(€|%|euro|prozent)", text, re.I) else text
 
 
-def _apply(answer, cards, read):
+def _apply(answer, cards, read, refs=None):
     """New card list plus reasons for everything that was not accepted."""
     cards, problems, changed, values = [dict(c) for c in cards], [], [], {}
 
-    def usable(card, cid):
+    refs = {} if refs is None else refs   # how the model names a new card -> its id
+
+    def usable(card, cid, ref=None):
         try:
             c = check({**card, "id": cid})
             values[cid] = calculate(c, read)
@@ -719,6 +730,8 @@ def _apply(answer, cards, read):
                 problems.append(f"„{c['title']}“: Dazu gibt es in deinen Daten keinen Eintrag ({note(c)}).")
                 return None
             changed.append(cid)
+            if ref:
+                refs[ref] = cid
             return c
         except AskError as e:
             problems.append(f"„{_str(card.get('title'), 60)}“: {e}")
@@ -741,20 +754,53 @@ def _apply(answer, cards, read):
             cards = [new if c["id"] == r["id"] else c for c in cards]
     removed = [i for i in answer.get("remove") or [] if i in ids]
     cards = [c for c in cards if c["id"] not in removed]
-    wanted = [BLOCKS[b] for b in dict.fromkeys(answer.get("blocks") or []) if b in BLOCKS] + (answer.get("add") or [])
-    _load({a.get("source") for a in wanted if a.get("source") in CATALOG}, read)
-    for a in wanted:
+    wanted = [(b, _block_card(b)) for b in dict.fromkeys(answer.get("blocks") or []) if b in BLOCKS]
+    wanted += [(f"neu{i}", a) for i, a in enumerate(answer.get("add") or [], 1)]
+    _load({a.get("source") for _, a in wanted if a.get("source") in CATALOG}, read)
+    for ref, a in wanted:
         if len(cards) >= MAX_CARDS:
             problems.append(f"Mehr als {MAX_CARDS} Karten passen nicht auf ein Dashboard.")
             break
-        new = usable(a, uuid.uuid4().hex[:8])
+        new = usable(a, uuid.uuid4().hex[:8], ref)
         if new:
             cards.append(new)
     return cards, problems, changed, removed, {i: values[i] for i in changed}
 
 
-def ask(text, cards, card_id=None, earlier=None):
-    """What the user wants -> {status, message, cannot, cards, changed}. Nothing is stored here."""
+def _group(wanted, cards, refs, groups):
+    """The model's groups -> (cards, groups to create, questions for the user). Only cards made just now are sorted in right
+    away; a card that was already there moves only after the user said yes."""
+    cards = [dict(c) for c in cards]
+    by_id = {c["id"]: c for c in cards}
+    named = {g["title"].casefold(): g for g in groups}
+    fresh, taken = set(refs.values()), set()
+    created, questions = [], []
+    for w in wanted or []:
+        title = _str(w.get("title"), 40)
+        ids = [refs.get(r, r) for r in w.get("cards") or []]
+        loose = [i for i in dict.fromkeys(ids) if i in by_id and i not in taken and not by_id[i].get("group")]
+        group = named.get(title.casefold())
+        if not title or not loose or (not group and len(loose) < 2) or (not group and len(groups) + len(created) >= MAX_CARDS):
+            continue
+        taken.update(loose)
+        new = [i for i in loose if i in fresh]
+        old = [i for i in loose if i not in fresh]
+        is_new = not group
+        group = group or {"id": f"g{uuid.uuid4().hex[:8]}", "title": title}
+        if new and (not is_new or len(new) > 1):
+            for i in new:
+                by_id[i]["group"] = group["id"]
+            if is_new:
+                created.append(group)
+        else:
+            old = loose   # one new card alone makes no group: ask about all of them together
+        if old:
+            questions.append({"group": group, "cards": old})
+    return cards, created, questions
+
+
+def ask(text, cards, card_id=None, earlier=None, groups=None):
+    """What the user wants -> {status, message, cannot, cards, changed, groups, suggest}. Nothing is stored here."""
     text = _str(text, 1000)
     if not text:
         raise AskError("Schreib kurz, was du sehen möchtest.")
@@ -764,10 +810,13 @@ def ask(text, cards, card_id=None, earlier=None):
             current.append(check(c))
         except (AskError, KeyError, TypeError, ValueError):
             continue
+    groups = [{"id": _str(g.get("id"), 20), "title": _str(g.get("title"), 40)} for g in (groups or [])[:MAX_CARDS]]
     if not _busy.acquire(blocking=False):
         raise AskError("Eine Anfrage läuft schon.")
     try:
-        prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nKarten auf dem Dashboard:\n{json.dumps([{k: v for k, v in c.items() if k != 'group'} for c in current], ensure_ascii=False) if current else 'keine'}\n"
+        prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nKarten auf dem Dashboard:\n{json.dumps(current, ensure_ascii=False) if current else 'keine'}\n"
+        if groups:
+            prompt += f"Gruppen (das Feld group einer Karte nennt ihre Kennung):\n{json.dumps(groups, ensure_ascii=False)}\n"
         if earlier:
             prompt += "Vorherige Wünsche, älteste zuerst:\n" + "\n".join(f"- {_str(t, 200)}" for t in earlier[-4:]) + "\n"
         if card_id and any(c["id"] == card_id for c in current):
@@ -775,14 +824,17 @@ def ask(text, cards, card_id=None, earlier=None):
         prompt += f"\nWunsch des Nutzers:\n{text}"
         read = _reader()
         answer = _run_model(prompt)
-        new, problems, changed, removed, values = _apply(answer, current, read)
+        refs = {}
+        new, problems, changed, removed, values = _apply(answer, current, read, refs)
         if problems and not changed and not removed and not answer.get("cannot"):   # one chance to correct itself
             answer = _run_model(f"{prompt}\n\nDein erster Vorschlag ging nicht:\n" + "\n".join(problems) + "\nKorrigiere ihn. Geht es mit dem Katalog nicht, dann nur cannot.")
-            new, problems, changed, removed, values = _apply(answer, current, read)
+            refs = {}
+            new, problems, changed, removed, values = _apply(answer, current, read, refs)
+        new, created, questions = _group(answer.get("groups"), new, refs, groups)
     finally:
         _busy.release()
     cannot = " ".join(x for x in [_clean(answer.get("cannot")), *problems] if x)
-    done = bool(changed or removed)
+    done = bool(changed or removed or questions)
     message = _clean(answer.get("message"))
     if done and not message:
         message = "Erledigt."
@@ -791,4 +843,5 @@ def ask(text, cards, card_id=None, earlier=None):
     if not done and not cannot and not message:
         message = "Das habe ich nicht verstanden. Beschreib bitte genauer, was du sehen möchtest."
     status = "partly" if done and cannot else "done" if done else "impossible" if cannot else "question"
-    return {"status": status, "message": message if done or status == "question" else "", "cannot": cannot, "cards": new, "changed": changed, "data": values}
+    return {"status": status, "message": message if done or status == "question" else "", "cannot": cannot, "cards": new, "changed": changed, "data": values,
+            "groups": created, "suggest": questions}
