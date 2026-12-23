@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles, Send, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Undo2, Plus, X, CircleCheck, CircleAlert, CircleHelp, MessageSquarePlus, LayoutGrid,
 } from 'lucide-react';
@@ -41,7 +41,23 @@ const fmt = (v, type, signed) => {
   return String(v);
 };
 
+/** Gives its child the height that is left in a card of fixed height; otherwise the usual one. */
+function Fill({ on, usual, children }) {
+  const ref = useRef(null);
+  const [h, setH] = useState(usual);
+  useLayoutEffect(() => {
+    if (!on) return undefined;
+    const o = new ResizeObserver(() => setH(ref.current.clientHeight));
+    o.observe(ref.current);
+    return () => o.disconnect();
+  }, [on]);
+  if (!on) return children(usual);
+  return <div ref={ref} className="relative flex-1 min-h-[100px]"><div className="absolute inset-x-0 top-0">{children(Math.max(100, h))}</div></div>;
+}
+
 function CardBody({ card, d }) {
+  const fixed = !!card.height;
+  const scroll = fixed ? '' : 'max-h-[28rem]'; // a card of fixed height scrolls as a whole
   if (!d) return <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-slate-600" /></div>;
   if (d.error) return <p className="text-sm text-amber-200/90 py-4">{d.error}</p>;
   if (!d.rows.length) return <p className="text-sm text-slate-500 py-4">Dazu gibt es gerade keine Daten.</p>;
@@ -59,7 +75,7 @@ function CardBody({ card, d }) {
     if (d.rows.length < 2) return <p className="text-sm text-slate-500 py-4">Für eine Linie gibt es noch zu wenige Tage.</p>;
     const lines = d.columns.slice(1);
     return (
-      <>
+      <div className={fixed ? 'h-full flex flex-col' : ''}>
         {lines.length > 1 && (
           <div className="flex flex-wrap gap-x-4 gap-y-1 mb-2 text-xs text-slate-400">
             {lines.map((c, i) => {
@@ -68,15 +84,15 @@ function CardBody({ card, d }) {
             })}
           </div>
         )}
-        <LineChart data={d.rows.map((r) => ({ ...r, date: r[first.key] }))} series={lines.map((c, i) => ({ key: c.key, label: c.label, color: PALETTE[i % PALETTE.length], area: lines.length === 1 }))}
-          height={260} zeroLine={lines.every((c) => SIGNED.test(c.key))} xFormat={axis} yFormat={percent ? (v) => plainPct(v, 0) : second.type === 'eur' ? compactEur : (v) => num(v, 0)}
-          tipFormat={(v) => fmt(v, second.type, SIGNED.test(second.key))} />
-      </>
+        <Fill on={fixed} usual={260}>{(height) => <LineChart data={d.rows.map((r) => ({ ...r, date: r[first.key] }))} series={lines.map((c, i) => ({ key: c.key, label: c.label, color: PALETTE[i % PALETTE.length], area: lines.length === 1 }))}
+          height={height} zeroLine={lines.every((c) => SIGNED.test(c.key))} xFormat={axis} yFormat={percent ? (v) => plainPct(v, 0) : second.type === 'eur' ? compactEur : (v) => num(v, 0)}
+          tipFormat={(v) => fmt(v, second.type, SIGNED.test(second.key))} />}</Fill>
+      </div>
     );
   }
   if (kind === 'table') {
     return (
-      <div className="overflow-auto max-h-[28rem] -mx-1">
+      <div className={`overflow-x-auto ${fixed ? '' : 'overflow-y-auto'} ${scroll} -mx-1`}>
         <table className="w-full text-sm">
           <thead className="sticky top-0 bg-slate-900"><tr className="text-xs text-slate-500">
             {d.columns.map((c, i) => <th key={c.key} className={`font-medium py-1.5 px-1 whitespace-nowrap ${i && !['text', 'date', 'month'].includes(c.type) ? 'text-right' : 'text-left'}`}>{c.label}</th>)}
@@ -97,17 +113,23 @@ function CardBody({ card, d }) {
   const rows = d.rows.map((r) => ({ label: fmt(r[first.key], first.type), value: r[second.key] ?? 0 }));
   const show = (v) => fmt(v, second.type, signed);
   if (kind === 'donut' && second.type === 'eur') return <Donut slices={rows} centerTop="Summe" centerBottom={eur(rows.reduce((s, r) => s + r.value, 0), 0)} />;
-  if (kind === 'column') return <BarChart data={rows} colorByTone={signed} format={second.type === 'eur' ? compactEur : show} tipFormat={show} />;
-  return <div className="max-h-[28rem] overflow-y-auto pr-1"><HBars rows={rows} format={show} colorByTone={signed} /></div>;
+  if (kind === 'column') return <Fill on={fixed} usual={220}>{(height) => <BarChart data={rows} height={height} colorByTone={signed} format={second.type === 'eur' ? compactEur : show} tipFormat={show} />}</Fill>;
+  return <div className={`${scroll} overflow-y-auto pr-1`}><HBars rows={rows} format={show} colorByTone={signed} /></div>;
 }
 
 const STEPS = [1, 2, 4]; // quarter, half, full: three quarters mostly leaves a gap
 const STEP_LABEL = { 1: 'Schmal', 2: 'Halb', 4: 'Voll' };
 
 const SETTLE_MS = 200;
+// cards snap to these heights, or to the height of another card so that bottoms line up
+const H_STEP = 40, H_MIN = 120, H_MAX = 800, ROW = 4, GAP = 12;
+const clampH = (h) => Math.min(H_MAX, Math.max(H_MIN, h));
+
+// the system's resize arrows look dated on many desktops
+const CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M7 13V7h6M17 11v6h-6" stroke="#020617" stroke-width="5"/><path d="M7 7l10 10M7 13V7h6M17 11v6h-6" stroke="white" stroke-width="2"/></svg>')}") 12 12, nwse-resize`;
 
 /** Corner at the bottom right. While it is dragged an empty frame follows the pointer; on release it glides to the nearest step. */
-function ResizeCorner({ width, frame, onFrame, onDone }) {
+function ResizeCorner({ width, height, frame, onFrame, onDone }) {
   const drag = useRef(null);
   const down = (e) => {
     if (e.button !== 0 || frame) return;
@@ -121,55 +143,80 @@ function ResizeCorner({ width, frame, onFrame, onDone }) {
     // a card at the right edge has little room to pull into: there a short pull goes further and the frame grows to the left
     const room = Math.max(10, (window.innerWidth - e.clientX) * 0.8);
     drag.current = {
-      x: e.clientX, from, full, px, steps: STEPS.filter((w) => w <= cols.length), squeeze: Math.max(1, (full - from) / room),
+      x: e.clientX, y: e.pageY, from, tall: card.offsetHeight, full, px, steps: STEPS.filter((w) => w <= cols.length), squeeze: Math.max(1, (full - from) / room),
+      others: [...card.parentElement.children].filter((c) => c !== card).map((c) => c.offsetHeight),
       at: (w) => ({ w, left: Math.min(0, toRight - w) }),
     };
     e.currentTarget.setPointerCapture(e.pointerId);
     e.preventDefault();
-    show(from);
+    show(from, card.offsetHeight);
   };
-  const show = (w, settle = false) => {
+  const show = (w, h, settle = false) => {
     const g = drag.current;
     const near = g.steps.reduce((a, b) => (Math.abs(g.px(b) - w) < Math.abs(g.px(a) - w) ? b : a));
     const step = g.px(near) === g.px(width) ? width : near; // on a narrow window half and full look the same: keep what was set
+    const level = g.others.find((o) => Math.abs(o - h) <= H_STEP / 2);
+    const kept = Math.abs(h - g.tall) < H_STEP / 2; // a pull sideways leaves the height alone
+    const tall = kept ? g.tall : clampH(level ?? Math.round(h / H_STEP) * H_STEP);
     g.step = step;
-    onFrame({ ...g.at(settle ? g.px(step) : w), target: g.at(g.px(step)), step, settle });
+    g.high = kept ? height : tall;
+    onFrame({ ...g.at(settle ? g.px(step) : w), h: settle ? tall : h, target: { ...g.at(g.px(step)), h: tall }, step, settle });
   };
   const move = (e) => {
     const g = drag.current;
     if (!g) return;
+    if (e.clientY > window.innerHeight - 24) window.scrollBy(0, 16);
     const dx = e.clientX - g.x;
-    show(Math.min(g.full, Math.max(g.px(1) * 0.8, g.from + (dx > 0 ? dx * g.squeeze : dx))));
+    show(Math.min(g.full, Math.max(g.px(1) * 0.8, g.from + (dx > 0 ? dx * g.squeeze : dx))), Math.min(H_MAX, Math.max(H_MIN * 0.8, g.tall + e.pageY - g.y)));
   };
   const end = (keep) => () => {
     const g = drag.current;
     if (!g) return;
-    if (keep) show(g.px(g.step), true); else show(g.from, true);
+    const next = keep ? { width: g.step, height: g.high } : { width, height };
+    if (keep) show(g.px(g.step), g.high || g.tall, true); else show(g.from, g.tall, true);
     drag.current = null;
-    setTimeout(() => onDone(keep ? g.step : width), SETTLE_MS);
+    setTimeout(() => onDone(next), SETTLE_MS);
   };
   const key = (e) => {
-    const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    const by = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] }[e.key];
     if (!by) return;
     e.preventDefault();
-    const next = by > 0 ? STEPS.find((w) => w > width) : STEPS.findLast((w) => w < width);
-    if (next) onDone(next);
+    const [dw, dh] = by;
+    const wide = dw > 0 ? STEPS.find((w) => w > width) : dw < 0 ? STEPS.findLast((w) => w < width) : null;
+    if (wide) onDone({ width: wide, height });
+    if (dh) onDone({ width, height: clampH((Math.round(e.currentTarget.closest('section').offsetHeight / H_STEP) + dh) * H_STEP) });
   };
   return (
-    <button type="button" title="Ziehen, um die Breite zu ändern" aria-label="Breite ändern, Pfeiltasten links und rechts" onPointerDown={down} onPointerMove={move} onPointerUp={end(true)} onPointerCancel={end(false)} onKeyDown={key}
-      style={frame ? { right: 'auto', left: frame.left + frame.w - 33, transition: frame.settle ? `left ${SETTLE_MS}ms ease-out` : 'none' } : undefined}
-      className={`absolute z-10 bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 cursor-ew-resize touch-none outline-none ${frame ? 'text-white' : 'text-white/25 group-hover:text-white/70 hover:!text-white focus-visible:text-white transition-colors'}`}>
+    <button type="button" title="Ziehen für Breite und Höhe, Doppelklick: Höhe automatisch" aria-label="Größe ändern, Pfeiltasten" onPointerDown={down} onPointerMove={move} onPointerUp={end(true)} onPointerCancel={end(false)} onKeyDown={key}
+      onDoubleClick={() => onDone({ width, height: 0 })}
+      style={{ cursor: CURSOR, ...(frame && { right: 'auto', bottom: 'auto', left: frame.left + frame.w - 33, top: frame.h - 33, transition: frame.settle ? `left ${SETTLE_MS}ms ease-out, top ${SETTLE_MS}ms ease-out` : 'none' }) }}
+      className={`absolute z-10 bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 touch-none outline-none ${frame ? 'text-white' : 'text-white/25 group-hover:text-white/70 hover:!text-white focus-visible:text-white transition-colors'}`}>
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12.5 2v2.5a8 8 0 0 1-8 8H2" /></svg>
     </button>
   );
 }
 
-function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onWidth, onRemove }) {
+/** How many of the grid's fine rows a card covers, so that cards of any height stack without holes. */
+function useRows() {
+  const ref = useRef(null);
+  const [rows, setRows] = useState(60);
+  useLayoutEffect(() => {
+    const measure = () => setRows(Math.ceil((ref.current.offsetHeight + GAP) / ROW));
+    measure();
+    const o = new ResizeObserver(measure);
+    o.observe(ref.current);
+    return () => o.disconnect();
+  }, []);
+  return [ref, rows];
+}
+
+function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onSize, onRemove }) {
+  const [ref, rows] = useRows();
   const [frame, setFrame] = useState(null); // the empty frame while the corner is being dragged
   const body = useMemo(() => <CardBody card={card} d={d} />, [card, d]); // not drawn again for every pixel
   const btn = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800 disabled:opacity-30';
   return (
-    <section className={`group relative @container min-w-0 rounded-2xl border bg-slate-900/60 p-4 transition-colors ${SPAN[card.width] || ''} ${frame ? 'z-30 !border-transparent !bg-transparent select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
+    <section ref={ref} style={{ gridRowEnd: `span ${rows}`, height: card.height || undefined }} className={`group relative @container flex flex-col self-start min-w-0 rounded-2xl border bg-slate-900/60 p-4 transition-colors ${SPAN[card.width] || ''} ${frame ? 'z-30 !border-transparent !bg-transparent select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
       <header className={`flex items-start gap-2 mb-3 ${frame ? 'invisible' : ''}`}>
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-slate-200">{card.title}</h3>
@@ -182,16 +229,17 @@ function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onWidth, 
           <button className={`${btn} hover:text-rose-300`} title="Löschen" onClick={onRemove}><Trash2 size={14} /></button>
         </div>
       </header>
-      <div className={frame ? 'invisible' : ''}>{body}</div>
+      <div className={`${card.height ? 'flex-1 min-h-0 overflow-auto' : ''} ${frame ? 'invisible' : ''}`}>{body}</div>
       {frame && <>
-        <div className="absolute -inset-y-px rounded-2xl border border-slate-600 bg-slate-800/40" style={{ left: frame.target.left - 1, width: frame.target.w }} />
-        <div className="absolute -inset-y-px rounded-2xl border border-white/80 bg-slate-900 shadow-2xl shadow-black/60 p-4 overflow-hidden"
-          style={{ left: frame.left - 1, width: frame.w, transition: frame.settle ? `left ${SETTLE_MS}ms ease-out, width ${SETTLE_MS}ms ease-out` : 'none' }}>
+        <div className="absolute -top-px rounded-2xl border border-slate-600 bg-slate-800/40" style={{ left: frame.target.left - 1, width: frame.target.w, height: frame.target.h }} />
+        <div className="absolute -top-px rounded-2xl border border-white/80 bg-slate-900 shadow-2xl shadow-black/60 p-4 overflow-hidden"
+          style={{ left: frame.left - 1, width: frame.w, height: frame.h, transition: frame.settle ? `left ${SETTLE_MS}ms ease-out, width ${SETTLE_MS}ms ease-out, height ${SETTLE_MS}ms ease-out` : 'none' }}>
           <div className="text-sm font-semibold text-slate-200 truncate">{card.title}</div>
           <span className="absolute bottom-2.5 right-10 px-2 py-0.5 rounded-md bg-white text-slate-950 text-xs font-medium">{STEP_LABEL[frame.step] || 'Breit'}</span>
         </div>
       </>}
-      <ResizeCorner width={card.width} frame={frame} onFrame={setFrame} onDone={(w) => { setFrame(null); if (w !== card.width) onWidth(w); }} />
+      <ResizeCorner width={card.width} height={card.height || 0} frame={frame} onFrame={setFrame}
+        onDone={(size) => { setFrame(null); if (size.width !== card.width || size.height !== (card.height || 0)) onSize(size); }} />
     </section>
   );
 }
@@ -355,11 +403,11 @@ export default function KiDashboard({ refreshSec }) {
       )}
 
       {cards.length ? (
-        <div className="grid grid-flow-row-dense grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="grid grid-flow-row-dense grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-x-3" style={{ gridAutoRows: ROW }}>
           {cards.map((c, i) => (
             <KiCard key={c.id} card={c} d={values[c.id]} fresh={fresh.includes(c.id)} marked={c.id === target} first={i === 0} last={i === cards.length - 1}
               onMark={() => { setTarget(c.id === target ? null : c.id); input.current?.focus(); }} onMove={(by) => move(i, by)}
-              onWidth={(width) => change({ cards: cards.map((x) => (x.id === c.id ? { ...x, width } : x)) })}
+              onSize={(size) => change({ cards: cards.map((x) => (x.id === c.id ? { ...x, ...size } : x)) })}
               onRemove={() => { if (c.id === target) setTarget(null); change({ cards: cards.filter((x) => x.id !== c.id) }); }} />
           ))}
         </div>

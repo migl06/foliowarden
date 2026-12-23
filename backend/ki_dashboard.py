@@ -332,9 +332,11 @@ def check(card):
     if sort_by and sort_by not in fields:
         sort_by = ""
     width = card.get("width") if card.get("width") in (1, 2, 3, 4) else 1 if kind == "number" else 2
+    height = card.get("height")   # pixels; 0 = as tall as the content
+    height = min(max(int(height), 120), 800) if isinstance(height, (int, float)) and height > 0 else 0
     return {"id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or CATALOG[source]["label"], "kind": kind, "source": source,
             "label": label, "fields": values, "aggregate": agg, "bucket": bucket, "period": period, "filters": filters, "sort_by": sort_by,
-            "order": "asc" if card.get("order") == "asc" else "desc", "limit": min(max(int(limit), 0), 100), "width": width}
+            "order": "asc" if card.get("order") == "asc" else "desc", "limit": min(max(int(limit), 0), 100), "width": width, "height": height}
 
 
 def _number(text):
@@ -717,7 +719,8 @@ def _apply(answer, cards, read):
         if r.get("id") not in ids:
             problems.append("Die Karte, die geändert werden soll, gibt es nicht.")
             continue
-        new = usable(r["card"], r["id"])
+        height = next(c.get("height") for c in cards if c["id"] == r["id"])   # set by hand, the model does not know it
+        new = usable({**r["card"], "height": height}, r["id"])
         if new:
             cards = [new if c["id"] == r["id"] else c for c in cards]
     removed = [i for i in answer.get("remove") or [] if i in ids]
