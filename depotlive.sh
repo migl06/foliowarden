@@ -21,9 +21,10 @@ wait_ready() {
   return 1
 }
 
-# Everything that must be fine before new code runs: it compiles, imports, the offline tests pass.
+# Everything that must be fine before new code runs: it compiles, a running simulation has its rules, it imports, the offline tests pass.
 preflight() {
   "$PY" -W ignore -m compileall -q "$ROOT/backend" "$ROOT/tests" >/dev/null || { echo "Syntaxfehler im Backend – nicht neu gestartet."; return 1; }
+  "$PY" -W ignore "$ROOT/backend/safety.py" profile || { echo "Nicht neu gestartet."; return 1; }
   local tmp ok; tmp="$(mktemp -d)" || return 1      # an empty data folder: importing must not touch the real one
   (cd "$ROOT/backend" && DEPOTLIVE_HOME="$tmp" DEPOTLIVE_DB= "$PY" -W ignore -c "import main") >/dev/null 2>&1; ok=$?
   rm -rf "$tmp"
