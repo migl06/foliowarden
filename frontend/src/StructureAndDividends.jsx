@@ -375,7 +375,7 @@ export default function StructureAndDividends({
             </p>
 
             {/* Donut and Legend Grid */}
-            <div className="flex flex-col sm:flex-row items-center gap-8 my-2">
+            <div className="flex flex-col sm:flex-row items-center sm:items-start gap-8 my-2">
               {/* SVG Donut */}
               <div className="relative w-48 h-48 shrink-0 flex items-center justify-center">
                 <svg ref={donutRef} className="w-full h-full -rotate-90" viewBox="0 0 200 200">
