@@ -54,9 +54,9 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
       onDragStart={() => drag.set(index)}
       onDragOver={(e) => editing && e.preventDefault()}
       onDrop={() => { if (editing && drag.from != null) onMove(drag.from, index); drag.set(null); }}
-      className={`min-w-0 rounded-2xl border bg-slate-900/60 backdrop-blur p-5 ${SPAN_CLASS[w.span]} ${editing ? 'border-sky-500/40 border-dashed' : 'border-slate-800'}`}
+      className={`@container min-w-0 rounded-2xl border bg-slate-900/60 backdrop-blur p-4 ${SPAN_CLASS[w.span]} ${editing ? 'border-sky-500/40 border-dashed' : 'border-slate-800'}`}
     >
-      <header className="flex items-center gap-2 mb-4">
+      <header className="flex items-center gap-2 mb-3">
         {editing && <GripVertical size={16} className="text-slate-600 cursor-grab" />}
         <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{(ctx.book === 'live' && def.liveTitle) || (ctx.account === 'sim' && def.simTitle) || def.title}</h3>
         {editing && (
@@ -144,7 +144,7 @@ export default function Dashboard({ ctx, config, onChange }) {
   const pickerView = config.views.find((v) => v.id === picker);
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center gap-2">
         <div className="flex gap-1.5 overflow-x-auto">
           {sections.map((v) => (
@@ -171,9 +171,9 @@ export default function Dashboard({ ctx, config, onChange }) {
       {/* Automatische Analyse: Kauf-/Verkaufs-/Tausch-Hinweise */}
       {sim ? ctx.simPanel : <div id="signals-panel"><AlertsPanel ctx={ctx} /></div>}
 
-      {sections.map((view) => (
+      {sections.map((view, i) => (
         <section key={view.id} id={`sec-${view.id}`} className="space-y-4 scroll-mt-20">
-          <Reveal className="flex flex-wrap items-center gap-3">
+          {(editing || i > 0) && <Reveal className="flex flex-wrap items-center gap-3">
             <div className="min-w-0">
               {renaming === view.id ? (
                 <input autoFocus value={view.name} onChange={(e) => setView(view.id, { name: e.target.value })} onBlur={() => setRenaming(null)} onKeyDown={(e) => e.key === 'Enter' && setRenaming(null)}
@@ -192,9 +192,9 @@ export default function Dashboard({ ctx, config, onChange }) {
                 <button title="Löschen" onClick={() => deleteView(view)} disabled={config.views.length < 2} className="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400 disabled:opacity-30"><Trash2 size={14} /></button>
               </div>
             )}
-          </Reveal>
+          </Reveal>}
 
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
             {(editing ? view.widgets : shown[view.id]).map((w, i) => (
               <WidgetCard key={w.id} w={w} ctx={ctx} editing={editing} index={i} count={view.widgets.length}
                 onUpdate={(nw) => updateWidget(view, w.id, nw)} onMove={(from, to) => move(view, from, to)}

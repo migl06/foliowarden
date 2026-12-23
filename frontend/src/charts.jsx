@@ -431,7 +431,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
   const r = size / 2 - 14, c = 2 * Math.PI * r;
   let acc = 0;
   return (
-    <div className="flex flex-col sm:flex-row items-center gap-5 min-w-0">
+    <div className="flex flex-col @lg:flex-row items-center gap-4 min-w-0">
       <div ref={growRef} className="relative shrink-0" style={{ width: size, height: size }}>
         <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
           <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#1e293b" strokeWidth="18" />
@@ -457,7 +457,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="truncate text-slate-300">{s.label}</span>
             <span className="ml-auto text-slate-400 tabular-nums">{((s.value / total) * 100).toFixed(1)} %</span>
-            <span className="w-24 text-right text-slate-200 tabular-nums">{eur(s.value, 0)}</span>
+            <span className="w-16 text-right text-slate-200 tabular-nums">{eur(s.value, 0)}</span>
           </li>
         ))}
       </ul>

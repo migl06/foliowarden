@@ -7,7 +7,7 @@ import Dashboard from './Dashboard';
 import { useAutoReveal } from './anim';
 import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, SyncView, StockDetailView } from './Views';
-import { DEFAULT_CONFIG, CONFIG_VERSION, WIDGETS, newWidget } from './widgets';
+import { DEFAULT_CONFIG, CONFIG_VERSION, GLANCE_LAYOUT, WIDGETS, newWidget } from './widgets';
 import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts } from './Signals';
 import WatchlistView from './Watchlists';
@@ -128,7 +128,18 @@ const sanitizeConfig = (cfg) => {
       }
     }
   }
-  return { seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
+  // one-time: the first view becomes the compact overview. Settings of its cards stay, cards that are not part of it (added by
+  // the user) follow below; "compare" is now the second view of "depot_compare"
+  if (!cfg.seen?.includes('glance')) {
+    const old = views[0].widgets;
+    const known = [...GLANCE_LAYOUT.map(([t]) => t), 'compare'];
+    const elsewhere = new Set(views.slice(1).flatMap((v) => v.widgets.map((w) => w.type)));
+    views[0] = { ...views[0], widgets: [
+      ...GLANCE_LAYOUT.filter(([t]) => !elsewhere.has(t) || old.some((w) => w.type === t)).map(([t, span]) => ({ ...(old.find((w) => w.type === t) || newWidget(t)), span })),
+      ...old.filter((w) => !known.includes(w.type)),
+    ] };
+  }
+  return { seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top', 'glance'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
 };
 
 /** Red bar when the PC's data check (backups, sim ledger, golden replay) finds something. On the phone /api/health only carries the real-money connection state from the last sync. */
@@ -366,7 +377,7 @@ export default function App() {
     // real depot: return without the effect of deposits (as in the chart); dividing by all purchases would count reinvested money again
     totalReturnPct: isSim ? portfolio.summary?.all_time_profit_percent : history[history.length - 1]?.twr,
     account: isSim ? 'sim' : 'real', book, // both Sim-Depots share the sim views
-    sim: simRun ? sim : null,
+    sim: simRun ? sim : null, openAgent: () => setTab('agent'),
     simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} onSelectRun={(id) => { simRunRef.current = id; loadData(); }} /> : null,
     simTabs: simRun ? { simtrades: <SimClosedTrades sim={sim} />, ...(book === 'ki' ? { forecast: <SimForecasts sim={sim} /> } : {}) } : null,
   };

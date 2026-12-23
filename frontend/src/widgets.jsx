@@ -11,6 +11,7 @@ import { CountUp, GrowBar, Reveal } from './anim';
 import { analyzeStrategy } from './local/strategy';
 import { compareReturns, GROUPS } from './local/compare';
 import { comparePositions, PERIODS } from './local/positionCompare';
+import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
 const RANGES = [
   { v: '1M', l: '1 Monat' }, { v: '3M', l: '3 Monate' }, { v: '6M', l: '6 Monate' },
@@ -41,6 +42,11 @@ const Stat = ({ label, value, sub, className = '' }) => (
   </div>
 );
 
+/** Explanations stay one click away instead of filling the card. */
+const Explain = ({ children }) => (
+  <details className="mt-3 text-[11px] text-slate-500"><summary className="cursor-pointer select-none hover:text-slate-300">Was bedeuten die Zahlen?</summary><div className="mt-1 leading-relaxed">{children}</div></details>
+);
+
 const Empty = ({ children }) => <div className="text-sm text-slate-500 py-8 text-center">{children}</div>;
 
 /* ---------- widget renderers ---------- */
@@ -48,20 +54,34 @@ const Empty = ({ children }) => <div className="text-sm text-slate-500 py-8 text
 function Kpis({ ctx, opts }) {
   const s = ctx.summary;
   const sim = ctx.account === 'sim';
-  const items = [
-    sim
-      ? { label: 'Depotwert', value: eur(s.total_value), sub: <span className="text-slate-500">davon {eur(s.cash, 0)} frei · Start {eur(s.start_capital, 0)}</span> }
-      : { label: 'Depotwert', value: eur(s.total_value), sub: <span className="text-slate-500">Einstand {eur(s.total_cost, 0)}</span> },
-    { label: 'Heute', value: signedEur(s.day_change_amount), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount },
-    { label: 'Unrealisiert', value: signedEur(s.total_profit_loss), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss },
-    { label: 'Realisiert', value: signedEur(s.realized_profit), sub: <span className="text-slate-500">{ctx.stats?.sell_count ?? 0} Verkäufe</span>, t: s.realized_profit },
-    { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), sub: <span title={sim ? undefined : 'Rendite ohne den Einfluss von Ein- und Auszahlungen, wie im Depotverlauf'} className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>, t: s.all_time_profit },
-    sim
-      ? { label: 'vs. MSCI World', value: s.vs_benchmark_pct == null ? '–' : pct(s.vs_benchmark_pct), sub: <span className="text-slate-500">ETF seit Start {pct(s.benchmark_return_pct)}</span>, t: s.vs_benchmark_pct }
-      : { label: 'Dividenden p. a.', value: eur(s.annual_dividends, 0), sub: <span className="text-slate-500">geschätzt</span> },
+  const last = ctx.history?.[ctx.history.length - 1];
+  const invested = last?.net_invested > 0 ? last.net_invested : null; // paid in minus paid out
+  const onMoney = invested ? (s.all_time_profit / invested) * 100 : null;
+  const grey = (x) => <span className="text-slate-500">{x}</span>;
+  const day = { label: 'Heute', value: signedEur(s.day_change_amount), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount };
+  const open = { label: 'Offene Positionen', value: signedEur(s.total_profit_loss), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss };
+  const short = ctx.sim?.predictions?.short;
+  const items = sim ? [
+    { label: 'Depotwert', value: eur(s.total_value), sub: grey(`Start ${eur(s.start_capital, 0)}`) },
+    day,
+    { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), sub: <><span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>{s.benchmark_return_pct != null && grey(` · MSCI ${pct(s.benchmark_return_pct)}`)}</>, t: s.all_time_profit },
+    open,
+    { label: 'Verkauft', value: signedEur(s.realized_profit), sub: grey(`${ctx.stats?.sell_count ?? 0} Verkäufe`), t: s.realized_profit },
+    { label: 'Freies Geld', value: eur(s.cash), sub: grey(`${num(s.total_value ? (s.cash / s.total_value) * 100 : 0, 0)} % des Depots`) },
+    { label: 'Trefferquote', value: ctx.sim?.summary?.win_rate == null ? '–' : `${num(ctx.sim.summary.win_rate, 0)} %`,
+      sub: grey(`${ctx.sim?.summary?.stop_outs ?? 0} Stop-Loss${short?.evaluated ? ` · Prognosen ${short.hits}/${short.evaluated}` : ''}`) },
+  ] : [
+    { label: 'Depotwert', value: eur(s.total_value), sub: grey(`Einstand ${eur(s.total_cost, 0)}`) },
+    day,
+    { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), t: s.all_time_profit, sub: onMoney == null ? <span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>
+      : <span title="Gewinn geteilt durch das Geld, das du eingezahlt hast"><span className={tone(onMoney)}>{pct(onMoney, 1)}</span>{grey(' auf dein Geld')}</span> },
+    { label: 'Rendite der Aktien', value: pct(ctx.totalReturnPct, 1), t: ctx.totalReturnPct, sub: <span title="Zeitgewichtet: wie sich deine Aktien entwickelt haben, unabhängig davon, wann wie viel Geld darin steckte. Nur diese Zahl ist mit einem Index vergleichbar.">{grey('zeitgewichtet, ohne Einzahlungen')}</span> },
+    open,
+    { label: 'Verkauft', value: signedEur(s.realized_profit), sub: grey(`${ctx.stats?.sell_count ?? 0} Verkäufe`), t: s.realized_profit },
+    { label: 'Dividenden p. a.', value: eur(s.annual_dividends, 0), sub: grey('geschätzt') },
   ];
   return (
-    <div className={`grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : 'grid-cols-2 md:grid-cols-3 xl:grid-cols-6'}`}>
+    <div className={`grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : 'grid-cols-2 md:grid-cols-4 xl:grid-cols-7'}`}>
       {items.map((it) => (
         <div key={it.label}>
           <div className="text-xs uppercase tracking-wide text-slate-500">{it.label}</div>
@@ -359,12 +379,12 @@ function ValueChart({ ctx, opts, onOpts }) {
   const ownPct = last && last.capital > 0 ? (last.gain / last.capital) * 100 : null;
   const gainStat = last && {
     label: 'Gewinn im Zeitraum', value: <span className={tone(last.gain)}>{signedEur(last.gain)}</span>,
-    sub: <span className="text-slate-500">{opts.mode === 'value' ? 'Depotwert minus eingezahltes Geld' : 'ohne Einzahlungen'}{ownPct != null && <> · <span className={tone(ownPct)}>{pct(ownPct, 1)}</span> auf dein Geld</>}</span>,
+    sub: <span className="text-slate-500">{opts.mode === 'value' ? 'Depotwert minus eingezahltes Geld' : 'ohne Einzahlungen'}</span>,
   };
   const moneyStat = last && {
-    label: ownPct != null ? 'Rendite auf eingesetztes Geld' : 'Rendite im Zeitraum',
+    label: ownPct != null ? 'Rendite auf dein Geld' : 'Rendite im Zeitraum',
     value: <span className={tone(ownPct ?? last.gainPct)}>{ownPct != null ? pct(ownPct, 1) : pct(last.gainPct)}</span>,
-    sub: <span className="text-slate-500">Zeigt, wie viel Prozent du auf dein tatsächlich eingesetztes Geld verdient hast: {signedEur(last.gain, 0)} auf {eur(last.capital, 0)}.</span>,
+    sub: <span className="text-slate-500">{signedEur(last.gain, 0)} auf {eur(last.capital, 0)}</span>,
   };
   const twrStat = last && {
     label: 'Rendite (zeitgewichtet)', value: <span className={tone(last.gainPct)}>{pct(last.gainPct, 1)}</span>,
@@ -478,15 +498,15 @@ function ValueChart({ ctx, opts, onOpts }) {
               <Stat label="Depotwert jetzt" value={eur(last.value)} sub={<span className="text-slate-500">am Anfang {eur(first.value)}</span>} />
             </div>
           </div>
-          <LineChart data={data} series={series} zeroLine={opts.mode !== 'value'}
+          <LineChart data={data} series={series} height={300} zeroLine={opts.mode !== 'value'}
             xFormat={(d, full) => (d.length > 10
               ? new Date(d).toLocaleString('de-DE', opts.range === '1D' && !full ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
               : full ? new Date(d).toLocaleDateString('de-DE') : shortDate(d))}
             yFormat={isPct ? (v) => `${num(v, 1)} %` : compactEur}
             tipFormat={opts.mode === 'gain' ? signedEur : isPct ? (v) => pct(v) : eur} />
-          <p className="text-[11px] text-slate-500 mt-2">
+          <Explain>
             Alles gilt nur für den gewählten Zeitraum. Einzahlungen zählen nicht als Gewinn: Wenn du 1.000 € einzahlst, steigt der Depotwert, aber nicht Gewinn oder Rendite.
-          </p>
+          </Explain>
         </>
       )}
     </div>
@@ -1093,12 +1113,12 @@ function CompareWidget({ ctx, opts, onOpts }) {
       {!rows && !failed && <Empty>Lade aktuelle Vergleichswerte …</Empty>}
       {failed && <Empty>Vergleichswerte konnten nicht geladen werden.</Empty>}
       {rows && (
-        <div className="space-y-1.5">
+        <div className="space-y-1.5 max-h-96 overflow-y-auto pr-1">
           {all.map((r) => (
             <div key={r.id} className={`rounded-lg px-2.5 py-1.5 ${r.me ? 'bg-sky-500/10 ring-1 ring-sky-500/40' : ''}`}>
               <div className="flex items-baseline gap-2 text-sm">
                 <span className={`font-medium ${r.me ? 'text-sky-200' : 'text-slate-200'}`}>{r.label}</span>
-                <span className="text-[11px] text-slate-500 truncate hidden sm:inline">{r.me ? 'Prozentuale Entwicklung deiner Aktien, unabhängig vom Geldeinsatz' : `${GROUPS[r.group]}${r.note ? ` · ${r.note}` : ''}`}</span>
+                <span className="text-[11px] text-slate-500 truncate hidden @xl:inline">{r.me ? 'Prozentuale Entwicklung deiner Aktien, unabhängig vom Geldeinsatz' : `${GROUPS[r.group]}${r.note ? ` · ${r.note}` : ''}`}</span>
                 <span className={`ml-auto tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret, 1)}</span>
                 <span className="tabular-nums text-xs text-slate-400 w-24 text-right">{signedEur(r.eur, 0)}</span>
               </div>
@@ -1112,11 +1132,11 @@ function CompareWidget({ ctx, opts, onOpts }) {
           )}
         </div>
       )}
-      <p className="text-[11px] text-slate-500 mt-3">
+      <Explain>
         <b className="text-slate-400">Prozent und Euro in der Liste:</b> Die Prozente und Balken zeigen die prozentuale Entwicklung deiner Aktien, unabhängig davon, wie viel Geld jeweils darin steckte. Nur so lässt sich dein Depot mit einem Index vergleichen. Die Prozentzahl neben deinem Gewinn oben teilt dagegen deinen Gewinn durch das Geld, das du insgesamt eingesetzt hast, und kann deshalb abweichen.<br />
         Die Beträge in € zeigen, was dasselbe eingesetzte Geld ({eur(own.capital, 0)}) im gleichen Zeitraum in der jeweiligen Anlage verdient hätte, vor Steuern und Gebühren.
         Fonds mit Ausschüttungen; Inflation und Tagesgeld zeigen, was bloßes Halten bzw. Sparen gebracht hätte. Daten live von Yahoo Finance, EZB und Eurostat (Immobilien: nur Quartalswerte, mit Verzögerung).
-      </p>
+      </Explain>
     </div>
   );
 }
@@ -1179,9 +1199,9 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
           {rows.some((r) => r.ret == null) && <p className="text-[11px] text-slate-500">Nicht abrufbar: {rows.filter((r) => r.ret == null).map((r) => r.name).join(', ')}</p>}
         </div>
       )}
-      <p className="text-[11px] text-slate-500 mt-3">
+      <Explain>
         Jede Position zählt gleich, egal wie groß sie in deinem Depot ist: Es zählt nur die Kursentwicklung in Prozent über den gewählten Zeitraum (Ausschüttungen eingerechnet, Fremdwährungen in Euro). So siehst du, was am besten läuft, ohne dass große Positionen das Bild verzerren. Tippen öffnet die Aktie.
-      </p>
+      </Explain>
     </div>
   );
 }
@@ -1213,7 +1233,26 @@ function windowReturn(points, fromIso) {
   };
 }
 
+/** One card for all comparisons: against the AI agent, the rules and the index, or against other investments. */
 function DepotCompareWidget({ ctx, opts, onOpts }) {
+  const [localView, setLocalView] = useState(opts.view);
+  const view = (onOpts ? opts.view : localView) === 'assets' ? 'assets' : 'depots';
+  const set = (v) => { setLocalView(v); if (onOpts) onOpts({ ...opts, view: v }); };
+  return (
+    <div>
+      <div className="flex gap-1 p-1 mb-3 rounded-xl bg-slate-950/50 border border-slate-800 w-fit">
+        {[['depots', 'Depots'], ['assets', 'Andere Anlagen']].map(([v, l]) => (
+          <button key={v} onClick={() => set(v)} className={`px-3 py-1 rounded-lg text-xs transition ${view === v ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}>{l}</button>
+        ))}
+      </div>
+      {view === 'assets'
+        ? <CompareWidget ctx={ctx} opts={{ range: opts.assetRange || 'MAX' }} onOpts={onOpts && ((o) => onOpts({ ...opts, assetRange: o.range }))} />
+        : <DepotsCompared ctx={ctx} opts={opts} onOpts={onOpts} />}
+    </div>
+  );
+}
+
+function DepotsCompared({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range);
   const cur = onOpts ? opts.range : localRange;
   const range = DEPOT_RANGES.some(([v]) => v === cur) ? cur : 'SIM';
@@ -1239,6 +1278,9 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
   const series = useMemo(() => {
     if (!sims) return null;
     const ki = sims.ki?.history?.points || [], regel = sims.regel?.history?.points || [];
+    // the index in euros comes along with the simulation's history (from its start on)
+    const withBm = [ki, regel].find((h) => h[0]?.benchmark) || [];
+    const msci = withBm.filter((p) => p.benchmark).map((p) => ({ date: p.date, twr: (p.benchmark / withBm[0].benchmark - 1) * 100 }));
     const simStart = [ki[0]?.date, regel[0]?.date].filter(Boolean).map((d) => d.slice(0, 10)).sort()[0] || null;
     const lastDate = [ki, regel, realPts].map((a) => a[a.length - 1]?.date?.slice(0, 10)).filter(Boolean).sort().pop();
     if (!lastDate) return { empty: true };
@@ -1259,6 +1301,7 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
         { id: 'real', label: 'Echtgeld', sub: 'dein Depot', r: realPts?.length ? windowReturn(realPts, from) : null, cls: 'border-sky-500/40 bg-sky-500/10', text: 'text-sky-200', barColor: '#38bdf8' },
         { id: 'ki', label: 'KI-Agent', sub: 'Sim-Depot mit KI', r: ki.length ? windowReturn(ki, from) : null, cls: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-200', barColor: '#f59e0b' },
         { id: 'regel', label: 'Algorithmus', sub: 'Regel-Depot ohne KI', r: regel.length ? windowReturn(regel, from) : null, cls: 'border-teal-500/40 bg-teal-500/10', text: 'text-teal-200', barColor: '#14b8a6' },
+        { id: 'msci', label: 'MSCI World', sub: 'einfach kaufen und halten', r: msci.length ? windowReturn(msci, from) : null, cls: 'border-slate-700 bg-slate-800/40', text: 'text-slate-200', barColor: '#94a3b8' },
       ],
     };
   }, [sims, realPts, range]);
@@ -1289,7 +1332,7 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
       {series?.empty && <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>}
 
       {hasHeadToHead && (
-        <div className={`mb-3 p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
+        <div className={`mb-3 p-3 rounded-xl border flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-2 ${
           headDiff > 0.05
             ? 'border-amber-500/30 bg-amber-500/[0.08] text-amber-200'
             : headDiff < -0.05
@@ -1311,20 +1354,20 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
               </span>
             </div>
           </div>
-          <div className="text-xs sm:text-right shrink-0 font-medium tabular-nums opacity-90 pl-7 sm:pl-0">
+          <div className="hidden @2xl:block text-xs text-right shrink-0 font-medium tabular-nums opacity-90">
             {pct(kiRet)} <span className="opacity-60">(KI)</span> vs. {pct(realRet)} <span className="opacity-60">(Du)</span>
           </div>
         </div>
       )}
 
       {series?.items && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-3">
+        <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-2">
           {series.items.map((i) => {
             const ret = i.r?.ret;
             const normProfit = ret != null ? (BASE_CAPITAL * ret) / 100 : null;
             const normEnd = ret != null ? BASE_CAPITAL + normProfit : null;
             return (
-              <div key={i.id} className={`rounded-xl border p-3 flex flex-col justify-between ${i.cls} ${ctx.account === i.id ? 'ring-1 ring-white/20' : ''}`}>
+              <div key={i.id} className={`rounded-xl border p-3 flex flex-col justify-between ${i.cls} ${(ctx.account === 'real' ? 'real' : ctx.book) === i.id ? 'ring-1 ring-white/20' : ''}`}>
                 <div>
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-semibold ${i.text}`}>{i.label}</span>
@@ -1359,7 +1402,7 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
           })}
         </div>
       )}
-      <p className="text-[11px] text-slate-500 mt-3">KI-Agent und Algorithmus handeln mit Spielgeld nach denselben Regeln; dein Echtgeld-Depot läuft daneben. „Seit Sim-Start“ vergleicht alle drei ab dem Tag, an dem die Simulation begonnen hat. Die Prozente sind zeitgewichtet (TWR), Ein- und Auszahlungen verzerren sie nicht – so siehst du genau, wer bei gleichem Startkapital mehr Rendite erwirtschaftet hat.</p>
+      <Explain>KI-Agent und Algorithmus handeln mit Spielgeld nach denselben Regeln; dein Echtgeld-Depot läuft daneben. „Seit Sim-Start“ vergleicht alle ab dem Tag, an dem die Simulation begonnen hat. Die Prozente sind zeitgewichtet (TWR), Ein- und Auszahlungen verzerren sie nicht – so siehst du genau, wer bei gleichem Startkapital mehr Rendite erwirtschaftet hat.</Explain>
     </div>
   );
 }
@@ -1376,8 +1419,11 @@ export const WIDGETS = {
     defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '', benchmarks: ['dax'] } },
   compare: { title: 'Vergleich mit anderen Anlagen', desc: 'Dein Gewinn im Vergleich zu MSCI World, Gold, Immobilien, Staatsanleihen, Bitcoin & Co. (live)', icon: Scale, span: 4, Comp: CompareWidget,
     options: [sel('range', 'Zeitraum', CMP_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'MAX' } },
-  depot_compare: { title: 'Echtgeld vs. KI vs. Algorithmus', desc: 'Rendite deines Echtgeld-Depots gegen das KI-Sim-Depot und das Regel-Depot, über gleiche Zeiträume', icon: Scale, span: 4, Comp: DepotCompareWidget,
-    options: [sel('range', 'Zeitraum', DEPOT_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'SIM' } },
+  depot_compare: { title: 'Vergleich', desc: 'Dein Depot, KI-Agent, Algorithmus und MSCI World über gleiche Zeiträume; umschaltbar auf andere Anlagen', icon: Scale, span: 1, Comp: DepotCompareWidget,
+    options: [sel('range', 'Zeitraum', DEPOT_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'SIM', view: 'depots' } },
+  positions_glance: { title: 'Positionen auf einen Blick', desc: 'Je Position heute, Gewinn und Anteil; in der Simulation mit Stop, Kurs und Ziel', icon: Table2, span: 2, Comp: PositionsGlance, options: [], defaults: {} },
+  upcoming: { title: 'Steht an', desc: 'Nächste Runde, Quartalszahlen, Dividenden, Börsenpausen und Positionen nahe an Stop oder Ziel', icon: CalendarDays, span: 1, Comp: Upcoming, options: [], defaults: {} },
+  latest: { title: 'Letzte Umsätze', simTitle: 'Letzte Runde', liveTitle: 'Letzte Runde', desc: 'Echtgeld: neueste Käufe und Verkäufe. Simulation: Ergebnis der letzten Runde', icon: History, span: 1, Comp: LatestWidget, options: [], defaults: {} },
   position_compare: { title: 'Positionen im Vergleich', desc: 'Welche Position läuft am besten? Alle gleich gewichtet, in % über Zeiträume wie 1 Woche oder 1 Monat', icon: Scale, span: 4, Comp: PositionCompareWidget,
     options: [sel('range', 'Zeitraum', PERIODS)], defaults: { range: '1W' } },
   allocation: { title: 'Verteilung', desc: 'Nach Position, Branche, Land oder Broker', icon: PieChart, span: 2, Comp: Allocation,
@@ -1415,12 +1461,20 @@ export const newWidget = (type) => ({ id: `${type}-${Date.now().toString(36)}${_
 
 // bump `version` to roll a new default layout out to devices that stored an older one
 export const CONFIG_VERSION = 2;
+const at = (type, span) => ({ ...newWidget(type), span });
+// four columns: the row spans add up to 4 so that no gaps are left
+export const GLANCE_LAYOUT = [
+  ['kpis', 4],
+  ['value_chart', 2], ['depot_compare', 1], ['upcoming', 1],
+  ['positions_glance', 2], ['latest', 1], ['allocation', 1],
+  ['position_compare', 2], ['movers', 1], ['risk', 1],
+];
 export const DEFAULT_CONFIG = {
   version: CONFIG_VERSION,
-  seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top'],
+  seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top', 'glance'],
   active: 'overview',
   views: [
-    { id: 'overview', name: 'Überblick', widgets: ['kpis', 'value_chart', 'allocation', 'movers', 'depot_compare', 'compare', 'position_compare', 'risk'].map(newWidget) },
+    { id: 'overview', name: 'Überblick', widgets: GLANCE_LAYOUT.map(([t, span]) => at(t, span)) },
     { id: 'signals', name: 'Signale', widgets: ['signals', 'holdings_check', 'candidates'].map(newWidget) },
   ],
 };
