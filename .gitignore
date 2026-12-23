@@ -10,6 +10,10 @@ pdf_uploads/*.pdf
 # personal data: depot DB, broker snapshots, cached prices, postbox documents
 data/
 pdf_uploads/
+# left behind by backend/move_data.py: the old folders and a note in place of data/
+/data
+/data-alt-*
+/pdf_uploads-alt-*
 *.apk
 *.cpuprofile
 
