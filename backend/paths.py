@@ -1,0 +1,127 @@
+"""The only place that knows where the user's data lives. Everything else asks here.
+
+Data folder, first match wins:
+    1. DEPOTLIVE_HOME from the environment
+    2. data/ inside the project, if a depot database lies there (installations from before the split)
+    3. ~/.local/share/depotlive
+
+DEPOTLIVE_DB moves the database alone; the files that belong to it (backups, references, broker files) stay beside it.
+Command line:  python backend/paths.py    prints the data folder in use
+"""
+import os
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DB_NAME = "depot.db"
+
+
+# ---------------------------------------------------------------- folders
+
+def project_data_dir(root=ROOT):
+    return os.path.join(root, "data")
+
+
+def default_dir():
+    return os.path.join(os.path.expanduser("~"), ".local", "share", "depotlive")
+
+
+def data_dir(root=ROOT):
+    home = os.environ.get("DEPOTLIVE_HOME")
+    if home:
+        return os.path.abspath(os.path.expanduser(home))
+    old = project_data_dir(root)
+    # the second copy counts as well: with a lost depot.db the app must not start empty somewhere else
+    if any(os.path.exists(p) for p in (os.path.join(old, DB_NAME), copy_path(os.path.join(old, DB_NAME)))):
+        return old
+    return default_dir()
+
+
+def pdf_dir(root=ROOT):
+    """Uploaded documents and the postbox. Older installations keep them next to data/, not inside."""
+    home = data_dir(root)
+    return os.path.join(root if home == project_data_dir(root) else home, "pdf_uploads")
+
+
+def postbox_dir():
+    return os.path.join(pdf_dir(), "postbox")
+
+
+def cache_dir():
+    return os.path.join(data_dir(), "cache")
+
+
+def agent_log_dir():
+    return os.path.join(data_dir(), "sim_agent")
+
+
+# ---------------------------------------------------------------- the database and the files beside it
+
+def db_path():
+    return os.environ.get("DEPOTLIVE_DB") or os.path.join(data_dir(), DB_NAME)
+
+
+def _beside(db, name):
+    return os.path.join(os.path.dirname(os.path.abspath(db)), name)
+
+
+def backup_dir(db):
+    return _beside(db, "backups")
+
+
+def copy_path(db):
+    return os.path.splitext(os.path.abspath(db))[0] + "-kopie.db"
+
+
+def golden_path(db):
+    return _beside(db, "sim_golden.json")
+
+
+def surface_path(db):
+    return _beside(db, "ai_surface.json")
+
+
+def sim_call_path(db):
+    return _beside(db, "sim_aufruf_referenz.json")
+
+
+def device_sync_path(db):
+    return _beside(db, "device_sync.json")
+
+
+def broker_config_path(db):
+    return _beside(db, "broker_live.json")
+
+
+def broker_orders_path(db):
+    return _beside(db, "broker_orders.db")
+
+
+def kill_path(db):
+    return _beside(db, "KILL_LIVE")
+
+
+# ---------------------------------------------------------------- creating things only the user can read
+
+def ensure_dir(path):
+    """Creates the folder and its missing parents with mode 700. Existing folders keep their mode."""
+    path = os.path.abspath(path)
+    if not os.path.isdir(path):
+        ensure_dir(os.path.dirname(path))
+        try:
+            os.mkdir(path, 0o700)
+        except FileExistsError:      # another process was faster
+            pass
+    return path
+
+
+def ensure_private_file(path):
+    """Creates an empty file with mode 600 if there is none. SQLite takes it as a new database and gives its journal the same
+    mode. An existing file is left alone."""
+    try:
+        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    except FileExistsError:
+        pass
+    return path
+
+
+if __name__ == "__main__":
+    print(data_dir())

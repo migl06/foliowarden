@@ -5,6 +5,7 @@ import logging
 from datetime import datetime
 import pypdf
 
+import paths
 from database import add_transaction, get_connection
 
 logger = logging.getLogger(__name__)
@@ -283,12 +284,12 @@ def import_pdf_document(pdf_source, filename=""):
         "transactions": imported
     }
 
-def scan_and_import_pdf_directory(directory_path="pdf_uploads"):
+def scan_and_import_pdf_directory(directory_path):
     """
     Scans a directory for PDF files and imports all contained broker transactions.
     """
     if not os.path.exists(directory_path):
-        os.makedirs(directory_path, exist_ok=True)
+        paths.ensure_dir(directory_path)
         return {"total_files": 0, "imported_count": 0, "results": []}
 
     results = []

@@ -10,6 +10,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+import paths
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
 
 from database import (
@@ -423,8 +424,7 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...)):
     """
     Imports historical broker Wertpapierabrechnung PDFs (Beispielbank, musterbroker, etc.)
     """
-    upload_dir = os.path.join(os.path.dirname(__file__), "..", "pdf_uploads")
-    os.makedirs(upload_dir, exist_ok=True)
+    upload_dir = paths.ensure_dir(paths.pdf_dir())
     
     results = []
     total_imported = 0
@@ -455,8 +455,7 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...)):
 
 @app.post("/api/transactions/scan-pdf-folder")
 def scan_pdf_folder():
-    upload_dir = os.path.join(os.path.dirname(__file__), "..", "pdf_uploads")
-    return scan_and_import_pdf_directory(upload_dir)
+    return scan_and_import_pdf_directory(paths.pdf_dir())
 
 @app.get("/api/portfolio/closed-trades")
 def get_closed_trades(broker: Optional[str] = None):

@@ -18,6 +18,7 @@ import time
 import iroh
 
 import database
+import paths
 
 log = logging.getLogger("device_sync")
 
@@ -37,7 +38,7 @@ _lock = asyncio.Lock()
 
 
 def _state_path():
-    return os.path.join(os.path.dirname(os.path.abspath(database.DB_PATH)), "device_sync.json")
+    return paths.device_sync_path(database.DB_PATH)
 
 
 def _load():
@@ -50,7 +51,7 @@ def _load():
 
 def _save(state):
     path = _state_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
+    paths.ensure_dir(os.path.dirname(path))
     tmp = path + ".tmp"
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
         json.dump(state, f, indent=1)
