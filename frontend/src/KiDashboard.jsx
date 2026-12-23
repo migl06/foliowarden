@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Sparkles, Send, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Undo2, Plus, X, CircleCheck, CircleAlert, CircleHelp, MessageSquarePlus, Maximize2, LayoutGrid,
+  Sparkles, Send, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Undo2, Plus, X, CircleCheck, CircleAlert, CircleHelp, MessageSquarePlus, LayoutGrid,
 } from 'lucide-react';
 import { LineChart, BarChart, Donut, HBars } from './charts';
 import { PALETTE, compactEur, eur, monthLabel, num, pct, shortDate, tone, toDeDate } from './utils';
@@ -101,10 +101,64 @@ function CardBody({ card, d }) {
   return <div className="max-h-[28rem] overflow-y-auto pr-1"><HBars rows={rows} format={show} colorByTone={signed} /></div>;
 }
 
+const STEPS = [1, 2, 4]; // quarter, half, full: three quarters mostly leaves a gap
+const STEP_LABEL = { 1: 'Schmal', 2: 'Halb', 4: 'Voll' };
+
+/** Corner at the bottom right: drag it sideways, the card snaps to the next step. Arrow keys work too. */
+function ResizeCorner({ width, onPreview, onDone }) {
+  const drag = useRef(null);
+  const down = (e) => {
+    if (e.button !== 0) return;
+    const card = e.currentTarget.closest('section');
+    const grid = getComputedStyle(card.parentElement);
+    const cols = grid.gridTemplateColumns.split(' ').map(parseFloat);
+    const gap = parseFloat(grid.columnGap) || 0;
+    const px = (w) => Math.min(w, cols.length) * (cols[0] + gap) - gap;
+    const steps = STEPS.filter((w) => w <= cols.length);
+    const from = card.offsetWidth;
+    // a card at the right edge has little room to pull into, so its steps move closer together
+    const room = Math.max(10, (window.innerWidth - e.clientX) * 0.5);
+    const last = (px(steps.at(-1)) + px(steps.at(-2) ?? steps.at(-1))) / 2 - from;
+    drag.current = { x: e.clientX, from, px, steps, squeeze: last > room ? last / room : 1, now: width };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    e.preventDefault();
+    onPreview(width);
+  };
+  const move = (e) => {
+    const g = drag.current;
+    if (!g) return;
+    const dx = e.clientX - g.x;
+    if (Math.abs(dx) < 4 && g.now === width) return;
+    const want = g.from + (dx > 0 ? dx * g.squeeze : dx);
+    const next = g.steps.reduce((a, b) => (Math.abs(g.px(b) - want) < Math.abs(g.px(a) - want) ? b : a));
+    if (next !== g.now) { g.now = next; onPreview(next); }
+  };
+  const end = (keep) => () => {
+    const g = drag.current;
+    if (!g) return;
+    drag.current = null;
+    onDone(keep ? g.now : width);
+  };
+  const key = (e) => {
+    const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
+    if (!by) return;
+    e.preventDefault();
+    const next = by > 0 ? STEPS.find((w) => w > width) : STEPS.findLast((w) => w < width);
+    if (next) onDone(next);
+  };
+  return (
+    <button type="button" title="Ziehen, um die Breite zu ändern" aria-label="Breite ändern, Pfeiltasten links und rechts" onPointerDown={down} onPointerMove={move} onPointerUp={end(true)} onPointerCancel={end(false)} onKeyDown={key}
+      className="absolute bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 cursor-ew-resize touch-none text-white/25 group-hover:text-white/70 hover:!text-white focus-visible:text-white outline-none transition-colors">
+      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12.5 2v2.5a8 8 0 0 1-8 8H2" /></svg>
+    </button>
+  );
+}
+
 function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onWidth, onRemove }) {
+  const [preview, setPreview] = useState(null); // width while the corner is being dragged
   const btn = 'p-1.5 rounded-lg text-slate-500 hover:text-slate-200 hover:bg-slate-800 disabled:opacity-30';
   return (
-    <section className={`group @container min-w-0 rounded-2xl border bg-slate-900/60 p-4 transition-colors ${SPAN[card.width] || ''} ${marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
+    <section className={`group relative @container min-w-0 rounded-2xl border bg-slate-900/60 p-4 transition-colors ${SPAN[preview ?? card.width] || ''} ${preview ? 'border-white/60 select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
       <header className="flex items-start gap-2 mb-3">
         <div className="min-w-0 flex-1">
           <h3 className="text-sm font-semibold text-slate-200">{card.title}</h3>
@@ -114,11 +168,12 @@ function KiCard({ card, d, fresh, marked, first, last, onMark, onMove, onWidth, 
           <button className={`${btn} ${marked ? 'text-sky-300' : ''}`} title="Mit Worten ändern" onClick={onMark}><MessageSquarePlus size={15} /></button>
           <button className={btn} title="Nach vorn" disabled={first} onClick={() => onMove(-1)}><ChevronLeft size={15} /></button>
           <button className={btn} title="Nach hinten" disabled={last} onClick={() => onMove(1)}><ChevronRight size={15} /></button>
-          <button className={btn} title="Breite ändern" onClick={onWidth}><Maximize2 size={14} /></button>
           <button className={`${btn} hover:text-rose-300`} title="Löschen" onClick={onRemove}><Trash2 size={14} /></button>
         </div>
       </header>
       <CardBody card={card} d={d} />
+      {preview && <span className="absolute bottom-2 right-9 px-2 py-0.5 rounded-md bg-white text-slate-950 text-xs font-medium pointer-events-none">{STEP_LABEL[preview] || 'Breit'}</span>}
+      <ResizeCorner width={card.width} onPreview={setPreview} onDone={(w) => { setPreview(null); if (w !== card.width) onWidth(w); }} />
     </section>
   );
 }
@@ -286,7 +341,7 @@ export default function KiDashboard({ refreshSec }) {
           {cards.map((c, i) => (
             <KiCard key={c.id} card={c} d={values[c.id]} fresh={fresh.includes(c.id)} marked={c.id === target} first={i === 0} last={i === cards.length - 1}
               onMark={() => { setTarget(c.id === target ? null : c.id); input.current?.focus(); }} onMove={(by) => move(i, by)}
-              onWidth={() => change({ cards: cards.map((x) => (x.id === c.id ? { ...x, width: (x.width % 4) + 1 } : x)) })}
+              onWidth={(width) => change({ cards: cards.map((x) => (x.id === c.id ? { ...x, width } : x)) })}
               onRemove={() => { if (c.id === target) setTarget(null); change({ cards: cards.filter((x) => x.id !== c.id) }); }} />
           ))}
         </div>

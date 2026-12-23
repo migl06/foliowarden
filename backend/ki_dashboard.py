@@ -614,7 +614,7 @@ _CARD = {"type": "object", "additionalProperties": False,
                         "fields": {"type": "array", "items": {"type": "string"}}, "aggregate": _enum(AGGS), "bucket": _enum(BUCKETS), "period": _enum(PERIODS),
                         "filters": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["field", "op", "value"],
                                                                "properties": {"field": {"type": "string"}, "op": _enum(OPS), "value": {"type": "string"}}}},
-                        "sort_by": {"type": "string"}, "order": _enum(["asc", "desc"]), "limit": {"type": "integer"}, "width": {"type": "integer", "enum": [1, 2, 3, 4]}}}
+                        "sort_by": {"type": "string"}, "order": _enum(["asc", "desc"]), "limit": {"type": "integer"}, "width": {"type": "integer", "enum": [1, 2, 4]}}}
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["blocks", "add", "replace", "remove", "message", "cannot"],
           "properties": {"blocks": {"type": "array", "items": _enum(BLOCKS)},
                          "add": {"type": "array", "items": _CARD},
@@ -650,7 +650,7 @@ Karte:
 - aggregate: none, wenn jede Zeile für sich steht; sonst sum, avg, min, max, count, last. count darf ohne fields stehen
 - bucket: fasst ein Datum als label zusammen
 - period: Zeitraum; filters: Einschränkungen, für Namen contains mit dem kürzesten eindeutigen Namensteil. Ein Datum steht als JJJJ-MM-TT
-- sort_by, order, limit: leer und 0, wenn egal. width: 1 schmal bis 4 volle Breite
+- sort_by, order, limit: leer und 0, wenn egal. width: 1 schmal, 2 halbe, 4 volle Breite
 - title: kurz, ohne Zahlenwerte
 
 Antwort:
