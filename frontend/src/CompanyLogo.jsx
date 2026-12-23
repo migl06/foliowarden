@@ -34,13 +34,14 @@ export function CompanyLogo({ symbol = '', isin = '', name = '', size = 32, clas
 
   // Candidate URLs in priority order
   const urls = [];
-  if (isinClean && isinClean.length === 12) {
+  const invented = rawSym.endsWith('.DEMO') || isinClean.startsWith('XXDEMO'); // demo.py: would match a real company's logo
+  if (invented) { /* initials only */ } else if (isinClean && isinClean.length === 12) {
     urls.push(`https://assets.parqet.com/logos/isin/${encodeURIComponent(isinClean)}`);
   }
-  if (rawSym) {
+  if (rawSym && !invented) {
     urls.push(`https://assets.parqet.com/logos/symbol/${encodeURIComponent(rawSym)}`);
   }
-  if (cleanSym && cleanSym !== rawSym) {
+  if (cleanSym && cleanSym !== rawSym && !invented) {
     urls.push(`https://assets.parqet.com/logos/symbol/${encodeURIComponent(cleanSym)}`);
   }
 

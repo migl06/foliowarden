@@ -9,6 +9,7 @@ from datetime import datetime, timedelta
 import yfinance as yf
 
 import json
+import demo
 from database import get_positions, get_transactions, get_setting, set_setting
 from trade_history import calculate_closed_trades, chronological, effective_price, parse_date
 from market_data import resolve_symbol_from_isin, get_eur_exchange_rate, _MINOR_CCY
@@ -97,6 +98,9 @@ def _to_eur(currency):
 def _fetch_closes(symbols, start):
     """Returns ({symbol: {date(YYYY-MM-DD): close_in_EUR}}, {symbol: [(split date, new shares per old one)]})."""
     def load(sym):
+        if demo.is_demo(sym):
+            found = {d: c for d, c in demo.closes(sym).items() if d >= start.strftime("%Y-%m-%d")}
+            return (found, []) if found else None
         try:
             t = yf.Ticker(sym)
             hist = t.history(start=start.strftime("%Y-%m-%d"), auto_adjust=False)
@@ -303,6 +307,9 @@ def _intraday_bars(sym, period, interval):
     if hit and time.time() - hit[0] < 60:
         return hit[1]
     bars = []
+    if demo.is_demo(sym):      # invented companies have daily prices only: one bar a day stands in
+        days = {"1d": 2, "5d": 5, "1mo": 22}.get(period, 5)
+        return [(datetime.strptime(d, "%Y-%m-%d").replace(hour=17, minute=30), c) for d, c in list(demo.closes(sym).items())[-days:]]
     try:
         t = yf.Ticker(sym)
         h = t.history(period=period, interval=interval, auto_adjust=False)

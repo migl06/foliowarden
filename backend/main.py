@@ -10,6 +10,7 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+import demo
 import paths
 import rulebook
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
@@ -716,6 +717,9 @@ def dev_proxy(url: str):
     from urllib.parse import urlparse
     from fastapi.responses import Response
     global _PROXY_SESSION
+    invented = demo.chart(urlparse(url).path.rsplit("/", 1)[-1]) if "/v8/finance/chart/" in url else None
+    if invented:
+        return SafeJSONResponse(invented)
     host = urlparse(url).hostname or ""
     if not (host == "yahoo.com" or host.endswith(".yahoo.com") or host == "www.tradegatebsx.com"):
         raise HTTPException(status_code=400, detail="Nur Yahoo- und Tradegate-Adressen erlaubt")
@@ -816,7 +820,7 @@ def portfolio_stats():
 def health():
     """Data safety status: integrity, sim ledger vs. backups, golden replay. The UI shows a banner when ok is false."""
     import broker
-    return {**safety.status(), "live": broker.public_status()}
+    return {**safety.status(), "live": broker.public_status(), "demo": os.path.exists(paths.demo_path())}
 
 
 @app.get("/api/ui-config")

@@ -207,6 +207,11 @@ function HealthBanner({ h }) {
   const live = h.live?.configured ? h.live : null;
   return (
     <>
+      {h.demo && (
+        <div className="bg-sky-950/90 border-b border-sky-500/50 text-sky-100 text-sm px-4 py-1.5 text-center font-medium" role="status">
+          Beispieldepot: Alle Firmen und Zahlen sind erfunden.
+        </div>
+      )}
       {live && (
         <div className={`${live.dry_run ? 'bg-amber-950/90 border-amber-500/50 text-amber-100' : 'bg-rose-800 border-rose-400 text-white'} border-b text-sm px-4 py-1.5 text-center font-medium`} role="status">
           {live.dry_run

@@ -35,6 +35,13 @@ def data_dir(root=ROOT):
     return default_dir()
 
 
+def use_home(home):
+    """Makes `home` the data folder of this process. A database moved elsewhere by DEPOTLIVE_DB does not come along. Only
+    before the database module is loaded."""
+    os.environ["DEPOTLIVE_HOME"] = home
+    os.environ.pop("DEPOTLIVE_DB", None)
+
+
 def pdf_dir(root=ROOT):
     """Uploaded documents and the postbox. Older installations keep them next to data/, not inside."""
     home = data_dir(root)
@@ -52,6 +59,11 @@ def cache_dir():
 def profile_dir():
     """The user's private rules, stock list and instructions, see rulebook.py."""
     return os.path.join(data_dir(), "profil")
+
+
+def demo_path():
+    """Only in a folder made by demo.py: the invented companies and their prices."""
+    return os.path.join(data_dir(), "demo.json")
 
 
 def agent_log_dir():

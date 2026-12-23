@@ -295,7 +295,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
       {error && (
         <div className="py-20 text-center rounded-2xl bg-slate-900 border border-slate-800">
           <div className="text-rose-400 font-semibold mb-2">Keine Daten gefunden</div>
-          <p className="text-xs text-slate-500">Bitte Symbol ({key}) oder ISIN überprüfen.</p>
+          <p className="text-xs text-slate-500">{String(key).toUpperCase().endsWith('.DEMO') ? 'Diese Firma ist erfunden (Beispieldepot). Für sie gibt es keinen Chart und keine Analyse.' : <>Bitte Symbol ({key}) oder ISIN überprüfen.</>}</p>
         </div>
       )}
 
