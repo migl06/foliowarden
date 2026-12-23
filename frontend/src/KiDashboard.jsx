@@ -282,7 +282,7 @@ export default function KiDashboard({ refreshSec }) {
       )}
 
       {cards.length ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div className="grid grid-flow-row-dense grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
           {cards.map((c, i) => (
             <KiCard key={c.id} card={c} d={values[c.id]} fresh={fresh.includes(c.id)} marked={c.id === target} first={i === 0} last={i === cards.length - 1}
               onMark={() => { setTarget(c.id === target ? null : c.id); input.current?.focus(); }} onMove={(by) => move(i, by)}
