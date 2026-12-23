@@ -182,7 +182,6 @@ async def auto_exit_watcher():
 class SettingsUpdate(BaseModel):
     sync_mode: str # "manual", "15m", "1h", "4h"
     bank_user: Optional[str] = None
-    mb_user: Optional[str] = None
 
 def _stock_keys(isin, name):
     """Keys under which a position and its booked transactions recognise the same stock. The portal can list a share under
@@ -511,15 +510,14 @@ def cancel_ing():
 
 @app.post("/api/sync/musterbroker/trigger")
 def trigger_musterbroker_sync(background_tasks: BackgroundTasks, body: Optional[BrokerTriggerRequest] = None):
-    phone = (body.user if body and body.user else None) or get_setting("mb_user", "")
+    phone = body.user if body and body.user else None
     pin = body.pin if body and body.pin else None
-    if phone:
-        set_setting("mb_user", phone)
-    # PIN is strictly kept in memory and never persisted
+    # Phone number and PIN are strictly kept in memory; drop the number an older version stored
+    set_setting("mb_user", "")
     postbox_from = (body.postbox_from if body and body.postbox_from else None) or get_setting("mb_postbox_from", "01.01.2020")
     set_setting("mb_postbox_from", postbox_from)
     background_tasks.add_task(run_musterbroker_autosync, phone, pin, postbox_from)
-    return {"success": True, "message": "musterbroker Synchronisation gestartet. Warte auf SMS-TAN..."}
+    return {"success": True, "message": "musterbroker Synchronisation gestartet."}
 
 @app.post("/api/sync/musterbroker/trigger-manual")
 def trigger_musterbroker_manual(background_tasks: BackgroundTasks, body: Optional[BrokerTriggerRequest] = None):
@@ -546,7 +544,6 @@ def get_app_settings():
         "bank_user": get_setting("bank_user", ""),
         "bank_configured": get_setting("bank_configured", "false"),
         "bank_last_sync": get_setting("bank_last_sync", "Nie"),
-        "mb_user": get_setting("mb_user", ""),
         "mb_last_sync": get_setting("mb_last_sync", "Nie"),
         "mb_postbox_from": get_setting("mb_postbox_from", "01.01.2020"),
         "fints_product_id": get_setting("fints_product_id", "")
@@ -558,8 +555,6 @@ def update_app_settings(settings: SettingsUpdate):
     if settings.bank_user is not None:
         set_setting("bank_user", settings.bank_user)
         set_setting("bank_configured", "true" if settings.bank_user else "false")
-    if settings.mb_user is not None:
-        set_setting("mb_user", settings.mb_user)
     return {"success": True, "message": "Einstellungen gespeichert"}
 
 # ---------------------------------------------------------------- advisor & alerts
