@@ -156,7 +156,8 @@ on('GET', '/api/health', async () => ({ ok: true, problems: [], live: (await sim
 /* backup */
 on('GET', '/api/backup/export', () => BK.exportData());
 on('POST', '/api/backup/import', ({ b }) => BK.importData(b));
-on('POST', '/api/backup/import-url', ({ b }) => BK.importFromUrl(b));
+on('GET', '/api/backup/paired', async () => ({ paired: await BK.pairedPc() }));
+on('POST', '/api/backup/device-sync', ({ b }) => BK.syncWithPc(b));
 on('POST', '/api/backup/save-file', () => BK.saveBackupFile());
 on('POST', '/api/backup/restore-previous', () => BK.restorePrevious());
 

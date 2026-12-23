@@ -2,7 +2,6 @@ import os
 import asyncio
 import json
 import math
-import socket
 from datetime import date
 from typing import Any, Optional
 from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Request
@@ -15,7 +14,7 @@ from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
 
 from database import (
     init_db, get_positions, get_transactions,
-    get_setting, set_setting, get_latest_sync_logs
+    get_setting, set_setting, get_latest_sync_logs, log_sync
 )
 from market_data import (
     update_all_positions_quotes,
@@ -42,6 +41,7 @@ import ki_chat
 import ki_dashboard
 import simulation
 import safety
+import device_sync
 import logging
 
 class CodeSubmit(BaseModel):
@@ -120,6 +120,15 @@ async def startup_event():
     asyncio.create_task(alert_rules_worker())
     if AUTO_EXIT:
         asyncio.create_task(auto_exit_watcher())
+    try:   # reachable for paired phones only; no network must not keep the app from starting
+        await asyncio.wait_for(device_sync.start(_phone_sync), 15)
+    except Exception as e:
+        logging.getLogger(__name__).error("Handy-Sync nicht gestartet: %s", e)
+
+
+@app.on_event("shutdown")
+async def shutdown_event():
+    await device_sync.stop()
 
 
 # ---------------------------------------------------------------- auto exit when the last browser tab closes
@@ -644,163 +653,49 @@ def backtest_run(background_tasks: BackgroundTasks):
     return {"started": True}
 
 
-# ---------------------------------------------------------------- phone app pairing & sync support
+# ---------------------------------------------------------------- phone sync (transport: device_sync.py, over iroh)
 
-_PAIRING_SESSION = {
-    "pin": None,
-    "token": None,
-    "created_at": 0.0,
-    "expires_at": 0.0,
-    "sync_completed_at": 0.0,
-    "client_ip": None,
-    "failed_attempts": 0,
-}
-MAX_PAIR_ATTEMPTS = 10   # wrong PINs before the session is invalidated (6 digits are otherwise brute-forceable)
+def _phone_sync(request: dict) -> dict:
+    """One exchange with a paired phone: merge its watchlists + alert rules two-way (union, newer edit wins, explicit
+    deletions win), then hand back everything including the merged state."""
+    wl = watchlists.merge(watchlists.load(), request.get("watchlists"))
+    watchlists.save(wl)
+    ar = alert_rules.merge(alert_rules.load(), request.get("alert_rules"))
+    alert_rules.save(ar)
+    data = json.loads(SafeJSONResponse(backup_export()).body)   # same clean-up (NaN, ...) as the HTTP answers
+    log_sync("Handy-Sync", "success", "Erfolgreich mit Smartphone synchronisiert")
+    return data
 
-_VIRTUAL_IFACES = ("lo", "proton", "pvpn", "ipv6leak", "tun", "wg", "tailscale", "docker", "br-", "veth", "virbr")
 
-def get_primary_lan_ip():
-    """IPv4 address of the Wi-Fi/Ethernet interface the phone can reach – never a VPN tunnel address."""
-    import subprocess
-    try:
-        out = subprocess.check_output(["ip", "-4", "-o", "addr", "show", "scope", "global"], text=True)
-    except Exception:
-        return None
-    try:
-        route = subprocess.check_output(["ip", "-4", "route", "show", "default"], text=True).split()
-        default_dev = route[route.index("dev") + 1]
-    except Exception:
-        default_dev = None
-    candidates = []
-    for line in out.splitlines():
-        parts = line.split()
-        dev, ip = parts[1], parts[3].split("/")[0]
-        if not dev.startswith(_VIRTUAL_IFACES):
-            candidates.append((dev != default_dev, ip))
-    return min(candidates)[1] if candidates else None
+@app.post("/api/sync/device/pair")
+async def device_pair():
+    return await device_sync.begin_pairing()
 
-@app.post("/api/sync/pair/create")
-async def sync_pair_create():
-    import secrets, time, json
-    lan_ip = get_primary_lan_ip()
-    if not lan_ip:
-        raise HTTPException(status_code=503, detail="Kein WLAN/LAN gefunden – PC und Handy müssen im selben Netz sein.")
-    pin = f"{secrets.randbelow(900000) + 100000}"
-    token = secrets.token_hex(16)
-    now = time.time()
-    _PAIRING_SESSION.update({
-        "pin": pin,
-        "token": token,
-        "created_at": now,
-        "expires_at": now + 600,  # 10 minutes
-        "sync_completed_at": 0.0,
-        "client_ip": None,
-        "failed_attempts": 0,
-    })
-    try:
-        await _start_lan_listener(lan_ip)
-    except OSError as e:
-        _PAIRING_SESSION.update({"pin": None, "token": None, "expires_at": 0.0})
-        raise HTTPException(status_code=503, detail=f"Sync-Port {lan_ip}:{PORT} konnte nicht geöffnet werden: {e}")
-    base_url = f"http://{lan_ip}:{PORT}"
-    qr_data = json.dumps({
-        "app": "DepotLive",
-        "url": base_url,
-        "pin": pin,
-        "token": token
-    })
-    return {
-        "success": True,
-        "pin": pin,
-        "token": token,
-        "expires_in": 600,
-        "lan_ip": lan_ip,
-        "port": PORT,
-        "base_url": base_url,
-        "qr_data": qr_data,
-    }
 
-@app.get("/api/sync/pair/status")
-def sync_pair_status():
-    import time
-    now = time.time()
-    active = _PAIRING_SESSION["expires_at"] > now
-    completed = _PAIRING_SESSION["sync_completed_at"] > 0
-    lan_ip = get_primary_lan_ip() or "127.0.0.1"
-    base_url = f"http://{lan_ip}:{PORT}"
-    return {
-        "active": active,
-        "pin": _PAIRING_SESSION["pin"] if active else None,
-        "expires_in": max(0, int(_PAIRING_SESSION["expires_at"] - now)) if active else 0,
-        "completed": completed,
-        "completed_at": _PAIRING_SESSION["sync_completed_at"],
-        "client_ip": _PAIRING_SESSION.get("client_ip"),
-        "base_url": base_url,
-    }
-
-@app.post("/api/sync/pair/cancel")
-async def sync_pair_cancel():
-    _PAIRING_SESSION.update({
-        "pin": None,
-        "token": None,
-        "expires_at": 0.0,
-        "sync_completed_at": 0.0,
-    })
-    await _stop_lan_listener()
+@app.post("/api/sync/device/cancel")
+async def device_cancel():
+    await device_sync.cancel_pairing()
     return {"success": True}
 
-def _check_pairing(request: Request, pin: Optional[str], token: Optional[str]):
-    """LAN clients need the current pairing PIN/token. Returns (client_host, valid_pair)."""
-    import time
-    client_host = getattr(request.client, "host", "")
-    is_local = client_host in ("127.0.0.1", "::1", "localhost")
-    valid_pair = False
-    if _PAIRING_SESSION["expires_at"] > time.time():
-        clean_pin = (pin or "").replace(" ", "").strip()
-        clean_token = (token or "").strip()
-        if clean_pin and clean_pin == _PAIRING_SESSION.get("pin"):
-            valid_pair = True
-        elif clean_token and clean_token == _PAIRING_SESSION.get("token"):
-            valid_pair = True
-    if not is_local and not valid_pair:
-        _PAIRING_SESSION["failed_attempts"] += 1
-        if _PAIRING_SESSION["failed_attempts"] >= MAX_PAIR_ATTEMPTS:
-            _PAIRING_SESSION.update({"pin": None, "token": None, "expires_at": 0.0})
-        raise HTTPException(
-            status_code=401,
-            detail="Zugriff verweigert: Bitte auf dem PC 'Mit Smartphone synchronisieren' starten und den 6-stelligen PIN eingeben."
-        )
-    return client_host, valid_pair
+
+@app.get("/api/sync/device/status")
+def device_status():
+    return device_sync.status()
 
 
-@app.post("/api/sync/merge")
-def sync_merge(request: Request, body: dict[str, Any], pin: Optional[str] = None, token: Optional[str] = None):
-    """Second half of the phone sync: the phone sends its watchlists + alert rules, the PC merges them two-way
-    (union, newer edit wins, explicit deletions win) and returns the merged state for the phone to store."""
-    _check_pairing(request, pin, token)
-    wl = watchlists.merge(watchlists.load(), body.get("watchlists"))
-    watchlists.save(wl)
-    ar = alert_rules.merge(alert_rules.load(), body.get("alert_rules"))
-    alert_rules.save(ar)
-    return {"watchlists": wl, "alert_rules": ar}
+@app.post("/api/sync/device/confirm")
+async def device_confirm(body: dict[str, Any]):
+    return {"success": device_sync.confirm(body.get("id"), body.get("allow") is True)}
+
+
+@app.post("/api/sync/device/remove")
+async def device_remove(body: dict[str, Any]):
+    return {"success": await device_sync.remove(body.get("id"))}
 
 
 @app.get("/api/backup/export")
-def backup_export(request: Request, pin: Optional[str] = None, token: Optional[str] = None):
-    """All depot data in the phone app's backup format. Protected by pairing PIN/token for LAN clients."""
-    import time
-    now = time.time()
-    client_host, valid_pair = _check_pairing(request, pin, token)
-
-    if valid_pair:
-        _PAIRING_SESSION["sync_completed_at"] = now
-        _PAIRING_SESSION["client_ip"] = client_host
-        try:
-            from database import log_sync
-            log_sync("Handy-Sync", "success", f"Erfolgreich mit Smartphone ({client_host}) synchronisiert")
-        except Exception:
-            pass
-
+def backup_export():
+    """All depot data in the phone app's backup format."""
     from database import get_connection
     conn = get_connection()
     positions = [dict(r) for r in conn.execute("SELECT * FROM positions").fetchall()]
@@ -1443,65 +1338,6 @@ def sim_agent_run():
     subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "sim_agent.py"), "--manual"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     return {"started": True, "message": "Runde des KI-Agenten gestartet – das dauert ein paar Minuten."}
-
-
-# ---------------------------------------------------------------- temporary LAN listener for the phone sync
-# The main server is bound to localhost only. While a pairing session is active, a second listener on the
-# Wi-Fi address serves just the endpoints the phone app needs (PIN-protected), and closes again as soon as
-# the sync is done or the session expires/is cancelled. Outside of a pairing session nothing listens on the LAN.
-import contextlib
-import uvicorn
-
-SYNC_DONE_GRACE_S = 60   # keep the listener open briefly after export so the phone can send /api/sync/merge
-
-sync_app = FastAPI(title="DepotLive Sync", docs_url=None, redoc_url=None, openapi_url=None)
-sync_app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"])
-sync_app.add_api_route("/api/backup/export", backup_export, methods=["GET"])
-sync_app.add_api_route("/api/sync/merge", sync_merge, methods=["POST"])
-sync_app.add_api_route("/DepotLive.apk", download_apk, methods=["GET"])
-
-_LAN_LISTENER: dict = {"server": None, "task": None}
-
-
-class _EmbeddedServer(uvicorn.Server):
-    """Runs inside the main server's event loop; the main server keeps the process signal handlers."""
-    @contextlib.contextmanager
-    def capture_signals(self):
-        yield
-
-
-async def _start_lan_listener(host: str):
-    await _stop_lan_listener()
-    # Bind ourselves so a busy port raises OSError here instead of uvicorn calling sys.exit() inside a task.
-    sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
-    sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-    try:
-        sock.bind((host, PORT))
-    except OSError:
-        sock.close()
-        raise
-    server = _EmbeddedServer(uvicorn.Config(sync_app, lifespan="off", log_level="warning", access_log=False))
-    _LAN_LISTENER.update(server=server, task=asyncio.create_task(server.serve(sockets=[sock])))
-    asyncio.create_task(_lan_listener_watcher(server))
-
-
-async def _stop_lan_listener():
-    server, task = _LAN_LISTENER["server"], _LAN_LISTENER["task"]
-    _LAN_LISTENER.update(server=None, task=None)
-    if server:
-        server.should_exit = True
-        with contextlib.suppress(Exception):
-            await asyncio.wait_for(task, 5)
-
-
-async def _lan_listener_watcher(server):
-    import time
-    while _LAN_LISTENER["server"] is server:
-        await asyncio.sleep(2)
-        now = time.time()
-        done_at = _PAIRING_SESSION["sync_completed_at"]
-        if _PAIRING_SESSION["expires_at"] <= now or (done_at and now - done_at > SYNC_DONE_GRACE_S):
-            await _stop_lan_listener()
 
 
 # Serve frontend build in production / single-server mode

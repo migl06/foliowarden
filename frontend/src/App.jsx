@@ -497,7 +497,7 @@ export default function App() {
         ) : (
           <>
             {isSim && sim?.error && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
-              <div className="text-sm text-slate-400 py-16 text-center">{window.__depotLocal ? 'Noch keine Simulationsdaten auf dem Handy. Am Laptop „Mit Smartphone synchronisieren“ starten und hier abgleichen, dann erscheint das Sim-Depot.' : (account === 'live' ? 'Das Echtgeld-Depot konnte nicht geladen werden. Läuft das Backend?' : 'Das Sim-Depot konnte nicht geladen werden. Läuft das Backend?')}</div>
+              <div className="text-sm text-slate-400 py-16 text-center">{window.__depotLocal ? 'Noch keine Simulationsdaten auf dem Handy. Unter Sync mit dem PC abgleichen, dann erscheint das Sim-Depot.' : (account === 'live' ? 'Das Echtgeld-Depot konnte nicht geladen werden. Läuft das Backend?' : 'Das Sim-Depot konnte nicht geladen werden. Läuft das Backend?')}</div>
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>

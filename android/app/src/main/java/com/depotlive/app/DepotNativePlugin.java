@@ -51,6 +51,29 @@ public class DepotNativePlugin extends Plugin {
         if (instance != null) instance.notifyListeners("brokerClosed", new JSObject());
     }
 
+    /* ------------------------------------------------------------ sync with the PC (iroh, see IrohSync.kt) */
+
+    @PluginMethod
+    public void pcSync(PluginCall call) {
+        String id = call.getString("id");
+        String relay = call.getString("relay", "");
+        String request = call.getString("request");
+        if (id == null || request == null) { call.reject("Kopplungsdaten fehlen"); return; }
+        java.util.List<String> addrs = new java.util.ArrayList<>();
+        com.getcapacitor.JSArray list = call.getArray("addrs", new com.getcapacitor.JSArray());
+        for (int i = 0; i < list.length(); i++) addrs.add(list.optString(i));
+        io.execute(() -> {
+            try {
+                JSObject ret = new JSObject();
+                ret.put("body", IrohSync.exchange(getContext(), id, relay, addrs, request));
+                call.resolve(ret);
+            } catch (Exception e) {
+                android.util.Log.w("IrohSync", e);
+                call.reject("PC nicht erreichbar. Läuft DepotLive am PC? (" + e.getMessage() + ")");
+            }
+        });
+    }
+
     /* ------------------------------------------------------------ files */
 
     @PluginMethod

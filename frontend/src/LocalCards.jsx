@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { Database, Download, Upload, Loader2, RefreshCw, QrCode, X, KeyRound, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Database, Download, Upload, Loader2, RefreshCw, QrCode, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import jsQR from 'jsqr';
 import { Native, isNative } from './local/net';
 
@@ -57,7 +57,7 @@ function QrScannerModal({ onScan, onClose }) {
         }
       } catch (err) {
         console.error('Camera open error:', err);
-        setError('Kamera konnte nicht geöffnet werden (' + (err.name || err.message || 'Berechtigung verweigert') + '). Bitte nutze die PIN-Eingabe.');
+        setError('Kamera konnte nicht geöffnet werden (' + (err.name || err.message || 'Berechtigung verweigert') + ').');
       }
     }
 
@@ -118,7 +118,7 @@ function QrScannerModal({ onScan, onClose }) {
               onClick={onClose}
               className="px-4 py-2 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold"
             >
-              PIN manuell eingeben
+              Schließen
             </button>
           </div>
         ) : (
@@ -133,14 +133,13 @@ function QrScannerModal({ onScan, onClose }) {
   );
 }
 
-/** Phone version: data lives on the device – sync with PC over LAN and offline backup. */
+/** Phone version: data lives on the device – sync with the paired PC and offline backup. */
 export function BackupCard({ reloadAll }) {
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState(null);
-  const [pcUrl, setPcUrl] = useState(() => localStorage.getItem('depot.pcUrl') || '198.51.100.20:8642');
-  const [pin, setPin] = useState('');
-  const [showManual, setShowManual] = useState(true);
+  const [paired, setPaired] = useState(false);
   const [scanning, setScanning] = useState(false);
+  useEffect(() => { fetch('/api/backup/paired').then((r) => r.json()).then((d) => setPaired(!!d.paired)).catch(() => {}); }, []);
 
   const run = async (key, fn) => {
     setBusy(key); setMsg(null);
@@ -155,39 +154,15 @@ export function BackupCard({ reloadAll }) {
     }
   };
 
-  const handleScan = (scannedData) => {
+  const sync = (qr) => run('sync', async () => {
+    const r = await post('/api/backup/device-sync', { qr });
+    setPaired(true);
+    return r;
+  });
+  const handleScan = (qr) => {
     setScanning(false);
-    run('sync', async () => {
-      let payload = { url: pcUrl, pin: '' };
-      try {
-        if (scannedData.startsWith('{')) {
-          const parsed = JSON.parse(scannedData);
-          payload.url = parsed.url || pcUrl;
-          payload.pin = parsed.pin || '';
-          payload.token = parsed.token || '';
-        } else if (scannedData.includes('?')) {
-          const u = new URL(scannedData.startsWith('http') ? scannedData : `http://${scannedData}`);
-          payload.url = `${u.protocol}//${u.host}`;
-          payload.pin = u.searchParams.get('pin') || '';
-          payload.token = u.searchParams.get('token') || '';
-        } else {
-          payload.url = scannedData;
-        }
-      } catch {
-        payload.url = scannedData;
-      }
-      if (payload.url) {
-        setPcUrl(payload.url);
-        localStorage.setItem('depot.pcUrl', payload.url);
-      }
-      return post('/api/backup/import-url', payload);
-    });
-  };
-
-  const handleManualSync = () => {
-    if (!pcUrl.trim()) return;
-    localStorage.setItem('depot.pcUrl', pcUrl.trim());
-    run('sync', () => post('/api/backup/import-url', { url: pcUrl.trim(), pin: pin.trim() }));
+    setMsg({ ok: true, text: 'Jetzt am PC auf „Koppeln“ klicken …' });
+    sync(qr);
   };
 
   const importFile = (e) => {
@@ -205,67 +180,34 @@ export function BackupCard({ reloadAll }) {
         <div className="flex items-center justify-between">
           <div className="text-sm font-semibold text-slate-100 flex items-center gap-2">
             <RefreshCw size={16} className="text-sky-400" />
-            Mit PC synchronisieren (WLAN)
+            Mit PC synchronisieren
           </div>
           <span className="text-[10px] px-2 py-0.5 rounded-full bg-sky-500/10 border border-sky-500/20 text-sky-300">
-            Lokal &amp; Sicher
+            Verschlüsselt
           </span>
         </div>
         <p className="text-xs text-slate-400 leading-relaxed">
-          Aktualisiere deine Depotdaten direkt von deinem PC im selben Heimnetzwerk. Keine Daten verlassen dein Zuhause.
+          {paired ? 'Dieses Handy ist mit deinem PC gekoppelt. DepotLive muss am PC laufen.'
+            : 'Einmal koppeln: am PC unter Sync „Handy koppeln“ wählen und den Code hier scannen.'}
         </p>
 
         <div className="flex flex-wrap gap-2 pt-1">
-          <button
-            type="button"
-            className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition"
-            disabled={!!busy}
-            onClick={() => setScanning(true)}
-          >
-            <QrCode size={15} />
-            QR-Code am PC scannen
-          </button>
-
-          <button
-            type="button"
-            className={btn}
-            onClick={() => setShowManual((v) => !v)}
-          >
-            <KeyRound size={13} />
-            {showManual ? 'PIN ausblenden' : 'Mit PIN verbinden'}
-          </button>
-        </div>
-
-        {showManual && (
-          <div className="pt-2 border-t border-slate-800/80 space-y-2.5">
-            <div className="text-[11px] text-slate-400">
-              Gib die Adresse deines PCs und den auf dem PC angezeigten 6-stelligen Code ein:
-            </div>
-            <div className="grid sm:grid-cols-2 gap-2">
-              <input
-                className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 min-w-0"
-                placeholder="PC-Adresse z. B. 192.168.178.20:8642"
-                value={pcUrl}
-                onChange={(e) => setPcUrl(e.target.value)}
-              />
-              <input
-                className="bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-slate-100 tracking-widest font-mono text-center"
-                placeholder="6-stelliger PIN"
-                maxLength={6}
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-              />
-            </div>
+          {paired && (
             <button
-              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-800 hover:bg-slate-700 text-slate-100 border border-slate-700 disabled:opacity-40"
-              disabled={!!busy || !pcUrl.trim() || !pin.trim()}
-              onClick={handleManualSync}
+              type="button"
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs font-semibold bg-sky-500 hover:bg-sky-400 text-slate-950 transition disabled:opacity-50"
+              disabled={!!busy}
+              onClick={() => sync()}
             >
-              {busy === 'sync' ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+              {busy === 'sync' ? <Loader2 size={15} className="animate-spin" /> : <RefreshCw size={15} />}
               Jetzt abgleichen
             </button>
-          </div>
-        )}
+          )}
+          <button type="button" className={btn} disabled={!!busy} onClick={() => setScanning(true)}>
+            <QrCode size={15} />
+            {paired ? 'Neu koppeln' : 'QR-Code scannen'}
+          </button>
+        </div>
 
         {msg && (
           <div className={`p-3 rounded-xl border text-xs flex items-center gap-2 ${msg.ok ? 'bg-emerald-500/15 border-emerald-500/30 text-emerald-300' : 'bg-rose-500/15 border-rose-500/30 text-rose-300'}`}>
