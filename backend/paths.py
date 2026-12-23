@@ -49,6 +49,11 @@ def cache_dir():
     return os.path.join(data_dir(), "cache")
 
 
+def profile_dir():
+    """The user's private rules, stock list and instructions, see rulebook.py."""
+    return os.path.join(data_dir(), "profil")
+
+
 def agent_log_dir():
     return os.path.join(data_dir(), "sim_agent")
 

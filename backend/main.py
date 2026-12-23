@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
 import paths
+import rulebook
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
 
 from database import (
@@ -701,7 +702,8 @@ def backup_export():
     alerts = advisor.list_alerts(active_only=False, limit=500)
     return {"app": "DepotLive", "version": 1, "source": "pc", "positions": positions, "transactions": transactions,
             "settings": settings, "alerts": alerts, "sync_logs": list(reversed(logs)),
-            "watchlists": watchlists.load(), "alert_rules": alert_rules.load(), "sim_snapshot": _sim_snapshot()}
+            "watchlists": watchlists.load(), "alert_rules": alert_rules.load(), "sim_snapshot": _sim_snapshot(),
+            "device_rules": rulebook.device_rules()}
 
 
 _PROXY_SESSION = None
