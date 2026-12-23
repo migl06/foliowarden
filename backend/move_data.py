@@ -12,7 +12,6 @@ import hashlib
 import os
 import shutil
 import socket
-import sqlite3
 import stat
 import subprocess
 import sys
@@ -20,6 +19,7 @@ import urllib.parse
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dbaccess  # noqa: E402
 import paths  # noqa: E402
 
 
@@ -119,14 +119,14 @@ def databases(folder, files):
         if not info or not _is_database(path):
             continue
         # immutable: reading must not leave lock or journal files behind
-        conn = sqlite3.connect(f"file:{urllib.parse.quote(path)}?mode=ro&immutable=1", uri=True)
+        conn = dbaccess.connect(urllib.parse.quote(path), readonly=True, immutable=True)
         try:
             res = conn.execute("PRAGMA integrity_check").fetchone()[0]
             if res != "ok":
                 raise MoveError(f"{path} ist beschädigt: {res}")
             tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")]
             out[name] = {t: conn.execute('SELECT COUNT(*) FROM "{}"'.format(t.replace('"', '""'))).fetchone()[0] for t in tables}
-        except sqlite3.Error as e:
+        except dbaccess.Error as e:
             raise MoveError(f"{path} lässt sich nicht lesen: {e}")
         finally:
             conn.close()
