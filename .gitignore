@@ -12,3 +12,6 @@ data/
 pdf_uploads/
 *.apk
 *.cpuprofile
+
+# private to this machine, never published
+local/
