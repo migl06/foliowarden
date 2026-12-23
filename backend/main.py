@@ -38,6 +38,7 @@ from trading_calendar import market_closed_today, position_market_closed
 import backtest
 import watchlists
 import alert_rules
+import ki_chat
 import ki_dashboard
 import simulation
 import safety
@@ -943,11 +944,11 @@ def save_ui_config(config: dict[str, Any]):
 
 # ---------------------------------------------------------------- KI-Dashboard (only used by the PC version)
 
-def _sim_payload(book):
+def _sim_payload(book, run_id=None):
     import sim_account
     with simulation.use_book(book):
         try:
-            return sim_account.account()
+            return sim_account.account(run_id)
         except simulation.SimError:
             return {}
 
@@ -995,6 +996,30 @@ def ki_data(body: KiCards):
 @app.post("/api/ki/ask")
 def ki_ask(body: KiAsk):
     return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier, body.groups)
+
+
+class KiQuestion(BaseModel):
+    text: str
+    account: str = "real"
+    tab: str = ""
+    earlier: list[dict[str, Any]] = []
+
+
+class KiTool(BaseModel):
+    token: str
+    tool: str
+    args: dict[str, Any] = {}
+
+
+@app.post("/api/ki/chat")
+def ki_chat_ask(body: KiQuestion):
+    return _ki(ki_chat.ask, body.text, body.account, body.tab, body.earlier, PORT)
+
+
+@app.post("/api/ki/chat/tool")
+def ki_chat_tool(body: KiTool):
+    """For kichat_mcp.py while a question runs; the token is only valid that long."""
+    return _ki(ki_chat.tool, body.token, body.tool, body.args)
 
 
 @app.get("/api/network-info")
