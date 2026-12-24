@@ -1,0 +1,3 @@
+#!/bin/sh
+# The same for the commit message, which also must not name an AI as author.
+exec python3 "$(git rev-parse --show-toplevel)/tools/privacy_check.py" --message "$1"
