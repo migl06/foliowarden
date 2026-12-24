@@ -476,7 +476,7 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...)):
         try:
             content = await file.read()
             # Save copy to disk for safety & archive
-            save_path = os.path.join(upload_dir, file.filename)
+            save_path = os.path.join(upload_dir, os.path.basename(file.filename.replace("\\", "/")))   # never outside the folder
             with open(save_path, "wb") as f:
                 f.write(content)
             
