@@ -193,6 +193,10 @@ def views(page, wide):
                 more.nth(i).click()
                 settle()
                 yield from inner(f"{account}-more{i}")
+        if wide:
+            page.locator("header [data-settings]").click()   # on the phone it is one of the entries behind "Mehr"
+            settle()
+            yield from inner(f"{account}-settings")
         page.locator("header button[aria-haspopup=listbox]").first.click()
         settle(300)
         yield f"{account}-accounts"

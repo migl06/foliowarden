@@ -1,6 +1,6 @@
 """The MCP access for other AIs: read-only tools on the user's depot, limited to what the user has shared.
 
-Two ways in, both only on this computer and both with a token from "Sync → KI-Zugang" (mcp_access.py):
+Two ways in, both only on this computer and both with a token from "Einstellungen → KI-Zugang" (mcp_access.py):
     stdio   python backend/mcp_share.py          the AI program starts it; token in DEPOTLIVE_MCP_TOKEN. Works without the app.
     HTTP    http://127.0.0.1:<port>/mcp          part of the running app; token as "Authorization: Bearer …"
 
@@ -247,7 +247,7 @@ def main():
         _share()
     except mcp_access.Denied:
         # keep running with no tools: a program that ends at once only shows up as "failed" in the AI
-        print(f"{appinfo.NAME}: Kein gültiger Zugang in {TOKEN_ENV}. In der App unter Sync → KI-Zugang einrichten.", file=sys.stderr)
+        print(f"{appinfo.NAME}: Kein gültiger Zugang in {TOKEN_ENV}. In der App unter Einstellungen → KI-Zugang einrichten.", file=sys.stderr)
     import main as app      # noqa: F401  fills ki_dashboard.LOADERS with the app's own calculations
     server.run("stdio")
 

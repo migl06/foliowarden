@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X, Settings
 } from 'lucide-react';
 import { SimStart, SimOverview } from './SimOverview';
 import { simModelName } from './simRun';
@@ -14,6 +14,7 @@ import { useAutoReveal } from './anim';
 import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, StockDetailView } from './Views';
 import { SyncView } from './Sync';
+import { SettingsView } from './Settings';
 import { DEFAULT_CONFIG, CONFIG_VERSION, GLANCE_LAYOUT, WIDGETS, newWidget } from './widgets';
 import { useComparisons } from './comparisonList';
 import { eur, signedEur, pct, tone } from './utils';
@@ -39,6 +40,8 @@ const TABS = [
   { id: 'research', get label() { return t('tab.research'); }, icon: Search },
   { id: 'sync', get label() { return t('tab.sync'); }, icon: CloudDownload, real: true },
   { id: 'agent', get label() { return t('tab.agent'); }, icon: Bot, sim: true },
+  // on the PC the gear at the top right, on the phone behind "Mehr"
+  { id: 'settings', get label() { return t('common.settings'); }, icon: Settings, gear: true },
 ];
 // tabs that show depot data; in the Sim account without a running simulation they show the start card
 const DEPOT_TABS = ['dashboard', 'positions', 'trades', 'structure'];
@@ -314,7 +317,7 @@ export default function App() {
   const tab = picked === 'ki' && !onPc ? 'dashboard' : picked;
   const [more, setMore] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
-  const [syncPage, setSyncPage] = useState('depots');
+  const [settingsPage, setSettingsPage] = useState('notify');
   const [account, setAccountState] = useAccount();
   const isSim = account !== 'real';             // Sim-Depot of the AI agent or the control group without AI
   const book = bookOf(account);
@@ -556,7 +559,7 @@ export default function App() {
           </div>
           <AccountMenu account={account} onChange={setAccount} model={account === 'sim' || account === 'live' ? simModelName(sim) : account === 'regel' ? t('account.no_ai') : null} live={health?.live?.configured} named={tab === 'dashboard' && !stock} />
           <nav ref={tabsRef} className="group/tabs hidden md:flex gap-0.5 ml-2 min-w-0">
-            {tabs.map(({ id, label, icon: Icon }) => (
+            {tabs.filter((x) => !x.gear).map(({ id, label, icon: Icon }) => (
               <button key={id} title={label} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-1.5 2xl:gap-2 px-2.5 2xl:px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
                 <Icon size={16} /><span className={`hidden xl:inline ${tab === id && !stock ? '' : 'group-data-compact/tabs:hidden'}`}>{label}</span>{id === 'sync' && syncing && <Loader2 size={12} className="animate-spin text-sky-400" />}
               </button>
@@ -569,6 +572,8 @@ export default function App() {
             </div>
             {!isSim && advisor.data?.bell && <AlertBell adv={advisor} onClick={showSignals} />}
             <RefreshControl seconds={refreshSec} onSeconds={setRefreshSec} busy={refreshing} onRefresh={refreshPrices} />
+            <button type="button" data-settings onClick={() => go('settings')} title={t('common.settings')} aria-label={t('common.settings')} aria-current={tab === 'settings' && !stock ? 'page' : undefined}
+              className={`hidden md:block p-2 rounded-xl ${tab === 'settings' && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}><Settings size={18} /></button>
           </div>
         </div>
       </header>
@@ -576,7 +581,9 @@ export default function App() {
       <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc ? ' !pb-20' : ''}`}>
         <Fragment key={lang}>
         {account === 'real' && !loading && !stock && <DayBanner />}
-        {loading ? (
+        {tab === 'settings' && !stock ? (
+          <SettingsView page={settingsPage} onPage={setSettingsPage} phone={settings.local_mode} />
+        ) : loading ? (
           <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
         ) : stock ? (
           <StockDetailView stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />
@@ -604,7 +611,7 @@ export default function App() {
             {tab === 'ki' && <KiDashboard refreshSec={refreshSec} />}
             {tab === 'watchlist' && <div data-ki="view:watchlist"><WatchlistView openStock={setStock} refreshSec={refreshSec} /></div>}
             {tab === 'research' && <ResearchView ctx={ctx} />}
-            {tab === 'sync' && !isSim && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} page={syncPage} onPage={setSyncPage} />}
+            {tab === 'sync' && !isSim && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} />}
           </>
         )}
         </Fragment>
@@ -634,7 +641,7 @@ export default function App() {
 
       {advisor.data?.bell && <>
         {signalsOpen && <AlertsDrawer adv={advisor} onClose={closeSignals} openStock={(x) => { closeSignals(); setStock(x); }}
-          onSettings={() => { closeSignals(); setSyncPage('notify'); if (isSim) setAccount('real'); go('sync'); }} />}
+          onSettings={() => { closeSignals(); setSettingsPage('notify'); go('settings'); }} />}
         <AlertToasts adv={advisor} onOpen={showSignals} />
       </>}
       {onPc && <KiChat key={lang} account={account} tab={tab} />}

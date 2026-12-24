@@ -3,16 +3,12 @@ import { AlertCircle, CheckCircle2, ChevronRight, Loader2, Lock, QrCode, Refresh
 import { qrSvg as buildQr } from './qr';
 import { load as fetchNow, useData } from './cache';
 import { Card, inputCls, btnPrimary, btnGhost } from './Views';
-import Notifications from './Notifications';
-import { SurpriseSettings } from './Surprise';
-import AiAccess from './AiAccess';
-import AppCard from './AppCard';
 import { BackupCard } from './LocalCards';
 import { toDeDate, toIsoDate } from './utils';
 import { Rich } from './lang';
-import { t, date, getChoice, languages, offered, setLanguage } from './i18n';
+import { t, date } from './i18n';
 
-/* Tab "Settings": broker accounts, devices, notifications, language */
+/* Tab "Sync": broker accounts, the phone or backups, and how often prices are fetched */
 const statusColor = { idle: 'text-slate-400', success: 'text-emerald-400', error: 'text-rose-400' };
 const btnSmall = 'px-2.5 py-1.5 rounded-lg text-xs border border-slate-700 text-slate-300 hover:bg-slate-800';
 
@@ -155,49 +151,11 @@ export function PhoneSyncCard() {
   );
 }
 
-/** Translated by a machine and not checked by a native speaker. */
-const MACHINE = ['fr', 'es'];
-
-/** The language of the interface, the notifications and the widget. Each device has its own choice; App.jsx reloads on a change. */
-function LanguageCard() {
-  const [choice, setChosen] = useState(getChoice);
-  const [error, setError] = useState('');
-  const own = languages().find(([code]) => code === offered(navigator.language))[1];
-  const pick = async (code) => {
-    setError('');
-    try { await setLanguage(code); setChosen(code); } catch { setError(t('common.save_failed')); }
-  };
-  return (
-    <Card title={t('language.title')}>
-      <div className="space-y-2" role="radiogroup" aria-label={t('language.title')}>
-        {[['auto', t('language.auto', { name: own })], ...languages()].map(([code, name]) => (
-          <label key={code} className="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer">
-            <input type="radio" name="language" className="w-4 h-4 accent-sky-500" checked={choice === code} onChange={() => pick(code)} />{name}
-            {MACHINE.includes(code) && <span className="text-[11px] text-slate-500">{t('language.machine')}</span>}
-          </label>
-        ))}
-      </div>
-      <p className="text-[11px] text-slate-500 mt-3">{t('language.note')}</p>
-      {error && <div className="text-xs text-rose-400 mt-2">{error}</div>}
-    </Card>
-  );
-}
-
-export function SyncView({ page, onPage, ...props }) {
+export function SyncView(props) {
   const phone = props.settings.local_mode;
   return (
     <div className={`${phone ? 'max-w-2xl' : 'max-w-3xl'} mx-auto space-y-4`}>
-      <div className="flex flex-wrap gap-1.5" role="tablist">
-        {[['depots', phone ? t('sync.tab_phone') : t('sync.tab_depots')], ['notify', t('sync.tab_notify')], ['surprise', t('sync.tab_surprise')], ['language', t('language.title')], ...(phone ? [] : [['ai', t('sync.tab_ai')]])].map(([id, label]) => (
-          <button key={id} role="tab" aria-selected={page === id} onClick={() => onPage(id)}
-            className={`px-3.5 py-1.5 rounded-full text-sm border ${page === id ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'border-slate-800 text-slate-400 hover:bg-slate-800'}`}>{label}</button>
-        ))}
-      </div>
-      {page === 'notify' ? <Notifications phone={phone} />
-        : page === 'surprise' ? <SurpriseSettings />
-        : page === 'language' ? <LanguageCard />
-        : page === 'ai' && !phone ? <AiAccess />
-        : phone ? <BackupCard reloadAll={props.reloadAll} /> : <PcSyncView {...props} />}
+      {phone ? <BackupCard reloadAll={props.reloadAll} /> : <PcSyncView {...props} />}
     </div>
   );
 }
@@ -387,8 +345,6 @@ sync.bank.challenge_type === 'CODE_INPUT' ? (
           ))}
         </div>
       </Card>
-
-      <AppCard Card={Card} />
 
       {login.broker && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))]" onClick={() => setLogin({ broker: null, user: '', pin: '' })}>

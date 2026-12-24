@@ -1,5 +1,5 @@
 """
-The ways out of the app: a desktop notification and ntfy (set a topic under Sync -> Benachrichtigungen and subscribe to it
+The ways out of the app: a desktop notification and ntfy (set a topic under Einstellungen -> Benachrichtigungen and subscribe to it
 in the ntfy app; works while the phone app is closed, the server can be self-hosted). Whether something is sent at all is
 decided in notifications.py.
 """
