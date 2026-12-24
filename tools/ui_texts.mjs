@@ -15,7 +15,7 @@ const CLASS_WORD = /^(flex|grid|block|hidden|inline|relative|absolute|fixed|stic
 const QUIET_CALLS = /^(console\.\w+|t|msg|term|fetch|localStorage\.\w+|sessionStorage\.\w+|.*\.(includes|startsWith|endsWith|indexOf|split|replace|replaceAll|querySelector|querySelectorAll|closest|addEventListener|removeEventListener|getItem|setItem|append|test|match|localeCompare|getAttribute|setAttribute|hasAttribute|createElement|getContext|dispatchEvent|toLocaleDateString|toLocaleTimeString|toLocaleString)|new (Set|RegExp|Event|CustomEvent|URL|Intl\..*)|load|peek|put|prefetch|useData|useMany|getSetting|setSetting|kvGet|kvSet|kvDel|kvUpdate|on|import)$/;
 
 // names, addresses and commands: the same in every language
-const NEUTRAL = /^(DepotLive|ntfy|Claude Code|Claude Desktop|Codex|ChatGPT|musterbroker|Beispielbank|Yahoo|Tradegate|Token|http:\/\/\S*|\.\/\S+( check)?|\.localhost|localhost\S*|\/etc\/hosts|127\.0\.0\.1 name|python backend\/.*|claude mcp add [^]*|\[mcp_servers[^]*|(Read|Edit)\([^]*|WebFetch\([^]*|URL: \{url\}[^]*|[{}\d\s\p{P}\p{S}]*(\{\w+\}[\s\p{P}\p{S}\d]*)+)$/u;
+const NEUTRAL = /^(DepotLive|ntfy|Claude Code|Claude Desktop|Codex|ChatGPT|TradingView|EUR \(€\)|musterbroker|Beispielbank|Yahoo|Tradegate|Token|http:\/\/\S*|\.\/\S+( check)?|\.localhost|localhost\S*|\/etc\/hosts|127\.0\.0\.1 name|python backend\/.*|claude mcp add [^]*|\[mcp_servers[^]*|(Read|Edit)\([^]*|WebFetch\([^]*|URL: \{url\}[^]*|[{}\d\s\p{P}\p{S}]*(\{\w+\}[\s\p{P}\p{S}\d]*)+)$/u;
 
 const letters = (s) => /\p{L}{2,}/u.test(s) && !/^[a-z]+(-[a-z0-9]+)+$/.test(s);
 

@@ -12,6 +12,7 @@ import {
   Maximize2,
   Minimize2,
 } from 'lucide-react';
+import { date, fmtDate, fmtNumber, getLang, number, percent, t, toDate } from './i18n';
 
 const CURRENCY_SYMBOLS = {
   EUR: '€',
@@ -32,11 +33,25 @@ const CURRENCY_SYMBOLS = {
 export function formatCurrencyPrice(val, curr = 'EUR') {
   if (val == null || isNaN(val)) return '–';
   const sym = CURRENCY_SYMBOLS[curr] || curr;
-  const numStr = Number(val).toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  // German writes "1,00 €" and "$ 1,00"; the other languages their own way
+  if (getLang() !== 'de' && curr !== 'GBp') {
+    try { return fmtNumber(Number(val), { style: 'currency', currency: curr }); } catch { /* not a currency code */ }
+  }
+  const numStr = number(Number(val));
   if (sym === '€') return `${numStr} €`;
   if (sym === '$' || sym === '£' || sym === '¥') return `${sym} ${numStr}`;
   return `${numStr} ${sym}`;
 }
+
+/** The dates of a chart come written the German way; other languages get them written again. */
+function pointLabel(p, period) {
+  if (!p) return '';
+  if (getLang() === 'de' || !p.full_date) return p.date || '';
+  const how = { '1d': 'time', '5d': 'moment', '1mo': 'short' }[period];
+  return how ? date(p.full_date, how) : fmtDate(toDate(p.full_date), { month: '2-digit', year: '2-digit' });
+}
+const fullLabel = (p, period) => (getLang() === 'de' || !p?.full_date ? p?.full_date || p?.date : date(p.full_date, ['1d', '5d'].includes(period) ? 'full' : 'date'));
+const PERIODS = () => [['1d', t('range_btn.1D')], ['5d', t('chart_pro.5d')], ['1mo', t('range_btn.1M')], ['6mo', t('range_btn.6M')], ['1y', t('range_btn.1Y')], ['5y', t('chart_pro.5y')]];
 
 export function resolveTradingViewSymbol(symbol) {
   if (!symbol) return 'NASDAQ:AAPL';
@@ -62,23 +77,23 @@ export function TradingViewEmbed({ symbol, isFullscreen = false, onToggleFullscr
     timezone: 'Europe/Berlin',
     theme: 'dark',
     style: '1',
-    locale: 'de',
+    locale: getLang(),
     toolbar_bg: '#0f172a',
     enable_publishing: false,
     allow_symbol_change: true,
     calendar: false,
     hide_top_toolbar: false,
     support_host: 'https://www.tradingview.com',
-  }), [tvSymbol]);
+  }), [tvSymbol, getLang()]);
 
-  const iframeSrc = `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=de#${encodeURIComponent(JSON.stringify(config))}`;
+  const iframeSrc = `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=${getLang()}#${encodeURIComponent(JSON.stringify(config))}`;
 
   return (
     <div className={`relative rounded-2xl overflow-hidden border border-slate-700 bg-slate-950/80 shadow-xl ${isFullscreen ? 'flex-1 flex flex-col min-h-0' : 'mb-4'}`}>
       <div className="flex items-center justify-between px-3 py-2 bg-slate-800/80 border-b border-slate-700/80 text-xs shrink-0">
         <div className="flex items-center gap-2 text-slate-300">
           <Globe size={14} className="text-sky-400" />
-          <span className="font-semibold">TradingView Advanced Chart</span>
+          <span className="font-semibold">TradingView Advanced Chart</span>{/* i18n-ok: product name */}
           <span className="text-[11px] text-slate-400 bg-slate-900/80 px-2 py-0.5 rounded border border-slate-700">
             {tvSymbol}
           </span>
@@ -88,20 +103,20 @@ export function TradingViewEmbed({ symbol, isFullscreen = false, onToggleFullscr
             <button
               onClick={onToggleFullscreen}
               className="flex items-center gap-1 text-[11px] px-2 py-1 rounded-lg bg-slate-700/80 hover:bg-slate-700 text-slate-200 transition"
-              title={isFullscreen ? 'Vollbild schließen' : 'Vollbild auf diesem PC'}
+              title={isFullscreen ? t('chart_pro.full_close') : t('chart_pro.full_here')}
             >
               {isFullscreen ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
-              <span>{isFullscreen ? 'Verkleinern' : 'Vollbild (PC)'}</span>
+              <span>{isFullscreen ? t('chart_pro.shrink') : t('chart_pro.full_pc')}</span>
             </button>
           )}
           <a
             href={`https://www.tradingview.com/symbols/${encodeURIComponent(tvSymbol)}/`}
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener noreferrer" // i18n-ok
             className="flex items-center gap-1 text-[11px] text-sky-400 hover:text-sky-300 transition px-1.5 py-1"
-            title="In neuem Tab auf TradingView.com öffnen"
+            title={t('chart_pro.tv_open')}
           >
-            <span>Auf TradingView.com</span>
+            <span>{t('chart_pro.tv_on')}</span>
             <ExternalLink size={12} />
           </a>
         </div>
@@ -128,7 +143,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   const [showTarget, setShowTarget] = useState(true);
   const [isAddingLine, setIsAddingLine] = useState(false);
   const [newLinePrice, setNewLinePrice] = useState('');
-  const [newLineLabel, setNewLineLabel] = useState('Support');
+  const [newLineLabel, setNewLineLabel] = useState('Support'); // i18n-ok: stored
   const [newLineColor, setNewLineColor] = useState('#f59e0b');
   const [isFullscreen, setIsFullscreen] = useState(false);
 
@@ -169,7 +184,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     const line = {
       id: Date.now().toString(),
       priceEur,
-      label: newLineLabel.trim() || 'Linie',
+      label: newLineLabel.trim() || t('chart_pro.line'),
       color: newLineColor,
     };
     saveLines([...customLines, line]);
@@ -316,8 +331,8 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   const handleMouseLeave = () => setCrosshair(null);
   const handleTouch = (e) => {
     lastTouch.current = Date.now();
-    const t = e.touches[0];
-    if (t) moveTo(t.clientX, t.clientY); else setCrosshair(null);
+    const touch = e.touches[0];
+    if (touch) moveTo(touch.clientX, touch.clientY); else setCrosshair(null);
   };
 
   const handleChartClick = () => {
@@ -349,7 +364,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       const price = isOrig ? stock.buy_price / eurRate : stock.buy_price;
       list.push({
         id: 'buy_price',
-        label: `Einstand ${formatCurrencyPrice(price, activeCurrency)}`,
+        label: t('chart_pro.cost', { price: formatCurrencyPrice(price, activeCurrency) }),
         price,
         color: '#38bdf8',
         dashed: true,
@@ -362,7 +377,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       if (low52) {
         list.push({
           id: '52w_low',
-          label: `52W Tief ${formatCurrencyPrice(low52, activeCurrency)}`,
+          label: t('chart_pro.low52', { low52: formatCurrencyPrice(low52, activeCurrency) }),
           price: low52,
           color: '#ef4444',
           dashed: true,
@@ -371,7 +386,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       if (high52) {
         list.push({
           id: '52w_high',
-          label: `52W Hoch ${formatCurrencyPrice(high52, activeCurrency)}`,
+          label: t('chart_pro.high52', { high52: formatCurrencyPrice(high52, activeCurrency) }),
           price: high52,
           color: '#10b981',
           dashed: true,
@@ -384,7 +399,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       if (tp) {
         list.push({
           id: 'target_price',
-          label: `Ziel ${formatCurrencyPrice(tp, activeCurrency)}`,
+          label: t('chart_pro.target', { tp: formatCurrencyPrice(tp, activeCurrency) }),
           price: tp,
           color: '#10b981',
           dashed: true,
@@ -406,7 +421,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     }
 
     return list;
-  }, [showBuyPrice, show52w, showTarget, customLines, currencyMode, stock, data, eurRate, activeCurrency]);
+  }, [showBuyPrice, show52w, showTarget, customLines, currencyMode, stock, data, eurRate, activeCurrency, getLang()]);
 
   // SVG Area path
   const areaPath = useMemo(() => {
@@ -439,20 +454,20 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
               className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition ${
                 chartType === 'area' ? 'bg-slate-700 text-sky-300' : 'text-slate-400 hover:text-slate-200'
               }`}
-              title="Flächen-Linienchart"
+              title={t('chart_pro.area_title')}
             >
               <TrendingUp size={12} />
-              <span>Fläche</span>
+              <span>{t('chart_pro.area')}</span>
             </button>
             <button
               onClick={() => setChartType('candles')}
               className={`px-2 py-0.5 rounded text-[11px] font-medium flex items-center gap-1 transition ${
                 chartType === 'candles' ? 'bg-slate-700 text-sky-300' : 'text-slate-400 hover:text-slate-200'
               }`}
-              title="Kerzenchart (Candlesticks)"
+              title={t('chart_pro.candles_title')}
             >
               <CandlestickChart size={12} />
-              <span>Kerzen</span>
+              <span>{t('chart_pro.candles')}</span>
             </button>
           </div>
 
@@ -490,7 +505,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   : 'text-slate-500 border-slate-800 hover:text-slate-300'
               }`}
             >
-              Einstand
+              {t('chart_pro.cost_short')}
             </button>
           )}
           {data?.target_price && (
@@ -502,7 +517,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   : 'text-slate-500 border-slate-800 hover:text-slate-300'
               }`}
             >
-              Kursziel
+              {t('chart_pro.price_target')}
             </button>
           )}
           {data?.fifty_two_week_high && (
@@ -526,7 +541,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
             }`}
           >
             <Plus size={12} />
-            <span>Linie</span>
+            <span>{t('chart_pro.line')}</span>
           </button>
         </div>
       </div>
@@ -536,10 +551,10 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
         <div className="flex flex-wrap items-center gap-2 p-2 mb-3 rounded-xl bg-slate-950/60 border border-amber-500/30 text-xs shrink-0">
           <span className="text-amber-400 font-semibold flex items-center gap-1">
             <Sliders size={13} />
-            Neue Linie:
+            {t('chart_pro.new_line')}
           </span>
           <div className="flex items-center gap-1">
-            <span className="text-slate-400">Kurs:</span>
+            <span className="text-slate-400">{t('chart_pro.price')}</span>
             <input
               type="text"
               placeholder="z.B. 210.50"
@@ -551,10 +566,10 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
             <span className="text-slate-400">{CURRENCY_SYMBOLS[activeCurrency] || activeCurrency}</span>
           </div>
           <div className="flex items-center gap-1">
-            <span className="text-slate-400">Name:</span>
+            <span className="text-slate-400">{t('chart_pro.name')}</span>
             <input
               type="text"
-              placeholder="Support / Widerstand"
+              placeholder={t('chart_pro.support')}
               value={newLineLabel}
               onChange={(e) => setNewLineLabel(e.target.value)}
               className="bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-100 w-32"
@@ -574,7 +589,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
             onClick={handleAddLine}
             className="px-2.5 py-1 rounded bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold ml-auto text-xs"
           >
-            Hinzufügen
+            {t('common.add')}
           </button>
           <button
             onClick={() => setIsAddingLine(false)}
@@ -589,7 +604,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       <div className="flex flex-wrap items-center justify-between text-xs mb-2 px-1 text-slate-400 tabular-nums shrink-0">
         <div className="flex items-center gap-3">
           <span className="text-slate-300 font-medium">
-            {activePt?.full_date || activePt?.date || '–'}
+            {fullLabel(activePt, period) || '–'}
           </span>
           {activePt?.open != null && (
             <div className="flex items-center gap-2 text-[11px]">
@@ -602,9 +617,9 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
         </div>
         <div className="flex items-center gap-2">
           <span className={`font-semibold ${periodChgPct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-            {periodChgPct >= 0 ? '+' : ''}{periodChgPct.toFixed(2)} %
+            {periodChgPct >= 0 ? '+' : ''}{percent(periodChgPct)}
           </span>
-          <span className="text-[10px] text-slate-500">im Zeitraum</span>
+          <span className="text-[10px] text-slate-500">{t('chart_pro.in_period')}</span>
         </div>
       </div>
 
@@ -810,7 +825,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                 fontSize="9"
                 fontWeight="medium"
               >
-                {activePt?.date || ''}
+                {pointLabel(activePt, period)}
               </text>
             </g>
           )}
@@ -822,7 +837,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
         <div className="flex flex-wrap items-center gap-1.5 mt-3 pt-2.5 border-t border-slate-800/80 text-[11px] shrink-0">
           <span className="text-slate-500 text-[10px] uppercase font-semibold mr-1 flex items-center gap-1">
             <Crosshair size={12} />
-            Linien:
+            {t('chart_pro.lines')}
           </span>
           {refLines.map((rl) => (
             <div
@@ -836,7 +851,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                 <button
                   onClick={() => handleDeleteLine(rl.id)}
                   className="text-slate-400 hover:text-rose-400 p-0.5 ml-0.5 transition"
-                  title="Linie entfernen"
+                  title={t('chart_pro.remove_line')}
                 >
                   <Trash2 size={11} />
                 </button>
@@ -844,7 +859,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
             </div>
           ))}
           <span className="text-[10px] text-slate-500 ml-auto hidden sm:inline">
-            Tipp: Klick auf den Chart setzt Linie auf den Kurs
+            {t('chart_pro.tip')}
           </span>
         </div>
       )}
@@ -866,7 +881,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
             }`}
           >
             <TrendingUp size={13} />
-            <span>Aktienchart</span>
+            <span>{t('chart_pro.stock_chart')}</span>
           </button>
           <button
             onClick={() => setViewMode('tradingview')}
@@ -883,7 +898,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
 
         {/* Right: Period Buttons & Fullscreen button */}
         <div className="flex items-center gap-1">
-          {[['1d', '1T'], ['5d', '5T'], ['1mo', '1M'], ['6mo', '6M'], ['1y', '1J'], ['5y', '5J']].map(([p, l]) => (
+          {PERIODS().map(([p, l]) => (
             <button
               key={p}
               onClick={() => onPeriodChange(p)}
@@ -899,10 +914,10 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
           <button
             onClick={() => setIsFullscreen(true)}
             className="px-2.5 py-1 rounded-lg text-xs font-medium text-slate-300 bg-slate-800 hover:bg-slate-700 border border-slate-700 flex items-center gap-1.5 transition ml-1"
-            title="Chart im Vollbild-Popup öffnen"
+            title={t('chart_pro.popup')}
           >
             <Maximize2 size={13} className="text-sky-400" />
-            <span className="hidden sm:inline">Vollbild</span>
+            <span className="hidden sm:inline">{t('chart_pro.full')}</span>
           </button>
         </div>
       </div>
@@ -941,7 +956,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                 </span>
                 {data?.day_change_percent != null && (
                   <span className={`text-xs font-semibold tabular-nums ${data.day_change_percent >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                    {data.day_change_percent >= 0 ? '+' : ''}{data.day_change_percent}% heute
+                    {t('chart_pro.today_change', { change: `${data.day_change_percent >= 0 ? '+' : ''}${percent(data.day_change_percent)}` })}
                   </span>
                 )}
               </div>
@@ -959,7 +974,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                     }`}
                   >
                     <TrendingUp size={12} />
-                    <span>Aktienchart</span>
+                    <span>{t('chart_pro.stock_chart')}</span>
                   </button>
                   <button
                     onClick={() => setViewMode('tradingview')}
@@ -976,7 +991,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
 
                 {/* Period switcher inside fullscreen */}
                 <div className="hidden md:flex gap-1">
-                  {[['1d', '1T'], ['5d', '5T'], ['1mo', '1M'], ['6mo', '6M'], ['1y', '1J'], ['5y', '5J']].map(([p, l]) => (
+                  {PERIODS().map(([p, l]) => (
                     <button
                       key={p}
                       onClick={() => onPeriodChange(p)}
@@ -995,10 +1010,10 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                 <button
                   onClick={() => setIsFullscreen(false)}
                   className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white border border-slate-700 text-xs font-semibold transition ml-1"
-                  title="Vollbild-Popup schließen (Esc)"
+                  title={t('chart_pro.popup_close')}
                 >
                   <X size={16} />
-                  <span>Schließen</span>
+                  <span>{t('common.close')}</span>
                 </button>
               </div>
             </div>
