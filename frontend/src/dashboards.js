@@ -49,6 +49,14 @@ export function kiCard({ id, type: _type, width, height, group, span: _span, ki:
   return { ...(group ? { group } : {}), id, type: 'ki', span: width || 2, height: height || 0, ki: spec };
 }
 
+/** The depot an AI card reads, if it is not the one of the dashboard it sits on: its figures then need a sign.
+    Watchlists belong to no depot, a comparison of several depots names them itself. */
+export function foreignDepot({ source, fields = [] }, depot) {
+  if (!source || source === 'watchlist' || fields.some((f) => f === 'ki_twr' || f === 'regel_twr')) return null;
+  const read = source.startsWith('sim_') ? 'ki' : 'real';
+  return read === (depot === 'sim' ? 'ki' : depot) ? null : read;
+}
+
 const random = () => Math.random().toString(36).slice(2, 9);
 export const newId = (prefix) => `${prefix}-${random()}`;
 

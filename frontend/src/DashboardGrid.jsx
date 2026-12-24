@@ -8,6 +8,8 @@ import { Reveal } from './anim';
 import { ChartRoom } from './charts';
 import { COLS, MAX_H, MIN_H, STEP_H, snapHeight, snapSpan } from './cardLayout';
 import { known, preset, t } from './i18n';
+import { foreignDepot } from './dashboards.js';
+import { DepotTag } from './depotKind';
 
 const GAP = 12;
 const colsPer = () => (window.matchMedia('(min-width: 80rem)').matches ? COLS / 4 : COLS / 2); // two quarters fill a narrower window
@@ -234,12 +236,13 @@ export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, s
   );
 }
 
-export function KiCard({ card, column, d, editing, preview, mark, fresh, marked, slot, delay, onGrab, onMark, onMove, onSize, onRemove }) {
+export function KiCard({ card, depot, column, d, editing, preview, mark, fresh, marked, slot, delay, onGrab, onMark, onMove, onSize, onRemove }) {
   const [frame, setFrame] = useState(null);
   const spec = useMemo(() => ({ ...card.ki, height: card.height }), [card.ki, card.height]);
   const body = useMemo(() => <CardBody card={spec} d={d} />, [spec, d]); // not drawn again for every pixel
   const title = known('kid', card.ki.title);
   const fixed = !!card.height;
+  const other = foreignDepot(card.ki, depot);
   // a set height is the least one: in its row the card is as tall as its neighbours, its content never makes it taller
   return (
     <Reveal as="section" delay={delay} data-drop="card" data-flip={card.id} data-id={card.id} onPointerDown={editing ? onGrab : undefined}
@@ -250,7 +253,7 @@ export function KiCard({ card, column, d, editing, preview, mark, fresh, marked,
         <header className={`flex items-start gap-2 mb-3 ${editing ? 'touch-none' : ''}`}>
           {editing && <Grip name={title} onMove={onMove} className="-mt-0.5" />}
           <div className="min-w-0 flex-1">
-            <h3 className="text-sm font-semibold text-slate-200">{title}</h3>
+            <h3 className="text-sm font-semibold text-slate-200">{title}{other && <span className="ml-2 align-middle"><DepotTag id={other} /></span>}</h3>
             <p className="text-[11px] leading-snug text-slate-500 mt-0.5">{d?.note || ''}</p>
           </div>
           {editing && (

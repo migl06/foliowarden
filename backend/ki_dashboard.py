@@ -786,6 +786,8 @@ Eigene Karte:
 - sort_by, order, limit: leer und 0, wenn egal. width: 1 schmal, 2 halbe, 4 volle Breite
 - title: kurz, ohne Zahlenwerte
 
+Eigene Karten lesen immer ihre Quelle, nicht das offene Dashboard. Auf dem Dashboard eines Sim-Depots nimm Echtgeld-Quellen nur, wenn der Nutzer ausdrücklich das Echtgeld meint: sonst normale Karten oder beim KI-Agenten die sim_*-Quellen.
+
 Antwort:
 - widgets: normale Karten, die dazukommen. Nimm sie vor eigenen Karten, wenn eine den Wunsch trifft. width 1 bis 4 Viertel, 0 für die übliche Breite; height in Pixeln (120 bis 1200), 0 für die Höhe des Inhalts.
 - blocks: Kennungen fertiger Bausteine, die dazukommen. Nimm sie, wo sie den Wunsch genau treffen, das geht am schnellsten.

@@ -285,7 +285,7 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
             onMove: (by) => step(c.id, by), onRemove: () => remove(c.id),
           };
           return c.type === 'ki' ? (
-            <KiCard key={c.id} {...common} d={proposal?.data[c.id] || values[c.id]} marked={c.id === target}
+            <KiCard key={c.id} {...common} depot={depot} d={proposal?.data[c.id] || values[c.id]} marked={c.id === target}
               onMark={() => { finish(); setTarget(c.id); setWishing(true); }}
               onSize={({ span, height }) => { snapshot(); update(c.id, { span, height }); }} />
           ) : (
