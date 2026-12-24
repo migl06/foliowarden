@@ -75,7 +75,8 @@ function format(kind, opts) {
 export const locale = () => LOCALES[lang]._meta.locale;
 export const fmtNumber = (v, opts) => format('NumberFormat', opts).format(v);
 export const fmtDate = (v, opts) => format('DateTimeFormat', opts).format(v);
-const digits = (d) => ({ minimumFractionDigits: d, maximumFractionDigits: d });
+// Spanish would leave out the separator in four-digit numbers, the backend does not
+const digits = (d) => ({ minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
 export const number = (v, d = 2) => fmtNumber(v, digits(d));
 export const euro = (v, d = 2) => fmtNumber(v, { style: 'currency', currency: 'EUR', ...digits(d) });
 /** "12,3 %" in German, "12.3%" in English; also for a number that is text already. */
@@ -98,7 +99,8 @@ export function toDate(v) {
 }
 export function date(v, f = 'date') {
   const d = toDate(v);
-  return Number.isNaN(d.getTime()) ? String(v ?? '') : fmtDate(d, DATES[f] || DATES.date);
+  // Spanish writes "5/11" even when two digits are asked for, the backend writes "05/11"
+  return Number.isNaN(d.getTime()) ? String(v ?? '') : fmtDate(d, DATES[f] || DATES.date).replace(/(?<!\d)\d(?=\/)/g, '0$&');
 }
 
 /* ---------- texts ---------- */

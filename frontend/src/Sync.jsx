@@ -155,6 +155,9 @@ export function PhoneSyncCard() {
   );
 }
 
+/** Translated by a machine and not checked by a native speaker. */
+const MACHINE = ['fr', 'es'];
+
 /** The language of the interface, the notifications and the widget. Each device has its own choice; App.jsx reloads on a change. */
 function LanguageCard() {
   const [choice, setChosen] = useState(getChoice);
@@ -170,6 +173,7 @@ function LanguageCard() {
         {[['auto', t('language.auto', { name: own })], ...languages()].map(([code, name]) => (
           <label key={code} className="flex items-center gap-2.5 text-sm text-slate-200 cursor-pointer">
             <input type="radio" name="language" className="w-4 h-4 accent-sky-500" checked={choice === code} onChange={() => pick(code)} />{name}
+            {MACHINE.includes(code) && <span className="text-[11px] text-slate-500">{t('language.machine')}</span>}
           </label>
         ))}
       </div>

@@ -1127,6 +1127,7 @@
   "language.auto": "Same as the device ({name})",
   "language.title": "Language",
   "language.note": "Takes effect at once on this device, also for notifications. What the AI agent writes in the Sim depot and anything already saved stays in its language.",
+  "language.machine": "translated automatically",
 
   "sim.ask_capital": "How much real money (in €) may the AI agent manage? The rest of your account is not touched.",
   "sim.start_confirm": "Start a new simulation? Earlier runs are not deleted: positions, trades and log stay available under “Runs”.",

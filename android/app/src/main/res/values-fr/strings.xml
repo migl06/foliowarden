@@ -1,0 +1,24 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_small_label">DepotLive compact</string>
+    <string name="widget_description">Valeur du portefeuille, aujourd’hui et au total, avec vos positions</string>
+    <string name="widget_small_description">Valeur du portefeuille, aujourd’hui et au total</string>
+    <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
+    <string name="native_locale">fr-FR</string>
+    <string name="native_euro">{n} €</string>
+    <string name="native_percent">{n} %</string>
+    <string name="native_updated">État au {time}</string>
+    <string name="native_today">AUJOURD’HUI</string>
+    <string name="native_total">TOTAL</string>
+    <string name="native_position">POSITION</string>
+    <string name="native_open_app">Ouvrir l’application</string>
+    <string name="native_capture">Lire</string>
+    <string name="native_cancel">Annuler</string>
+    <string name="native_pair_data_missing">Données d’association manquantes</string>
+    <string name="native_pc_unreachable">PC inaccessible. DepotLive tourne-t-il sur le PC ? ({error})</string>
+    <string name="native_channel_alerts">Signaux pour acheter ou vendre</string>
+    <string name="native_channel_alerts_text">Signaux importants de l’analyse automatique du portefeuille</string>
+    <string name="native_channel_info">Informations</string>
+    <string name="native_channel_info_text">Indications moins importantes (dates, mouvements)</string>
+    <string name="native_sign_in">Connexion</string>
+</resources>

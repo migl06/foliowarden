@@ -1127,6 +1127,7 @@
   "language.auto": "Wie das Gerät ({name})",
   "language.title": "Sprache",
   "language.note": "Gilt sofort auf diesem Gerät, auch für Benachrichtigungen. Was der KI-Agent im Sim-Depot schreibt und alles, was schon gespeichert ist, bleibt in seiner Sprache.",
+  "language.machine": "automatisch übersetzt",
 
   "sim.ask_capital": "Wie viel Echtgeld (in €) darf der KI-Agent verwalten? Der Rest deines Kontos bleibt unberührt.",
   "sim.start_confirm": "Neue Simulation starten? Frühere Läufe werden nicht gelöscht: Positionen, Trades und Protokoll bleiben unter „Läufe“ abrufbar.",
