@@ -1567,6 +1567,18 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse
 
 DIST_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
+
+
+def _built_file(path):
+    """The file of the built interface behind a URL path, or None. "..", "//etc" or a link must never lead out of that folder."""
+    root = os.path.realpath(DIST_DIR)
+    try:
+        found = os.path.realpath(os.path.join(root, path))
+        return found if found.startswith(root + os.sep) and os.path.isfile(found) else None
+    except ValueError:      # a NUL character in the path
+        return None
+
+
 if os.path.exists(DIST_DIR):
     assets_dir = os.path.join(DIST_DIR, "assets")
     if os.path.exists(assets_dir):
@@ -1578,13 +1590,13 @@ if os.path.exists(DIST_DIR):
         # a page in place of these would tell an MCP client that there is a login to be found
         if full_path.startswith(("api/", ".well-known/")):
             raise HTTPException(status_code=404, detail="Not Found")
-        file_path = os.path.join(DIST_DIR, full_path)
+        file_path = _built_file(full_path)
         no_cache = {
             "Cache-Control": "no-cache, no-store, must-revalidate",
             "Pragma": "no-cache",
             "Expires": "0",
         }
-        if os.path.exists(file_path) and os.path.isfile(file_path):
+        if file_path:
             if full_path.endswith(".html"):
                 return FileResponse(file_path, headers=no_cache)
             return FileResponse(file_path)
