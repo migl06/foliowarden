@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X, Settings
 } from 'lucide-react';
@@ -15,7 +15,8 @@ import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, StockDetailView } from './Views';
 import { SyncView } from './Sync';
 import { SettingsView } from './Settings';
-import { DEFAULT_CONFIG, CONFIG_VERSION, GLANCE_LAYOUT, WIDGETS, newWidget } from './widgets';
+import { WIDGETS } from './widgets';
+import { standard, asViews, fromViews } from './dashboards.js';
 import { useComparisons } from './comparisonList';
 import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts, AlertsDrawer } from './Signals';
@@ -179,55 +180,6 @@ function RefreshControl({ seconds, onSeconds, busy, onRefresh }) {
   );
 }
 
-const sanitizeConfig = (cfg) => {
-  if (!cfg?.views?.length || cfg.version !== CONFIG_VERSION) return DEFAULT_CONFIG;
-  const views = cfg.views
-    .map((v) => ({ ...v, widgets: (v.widgets || []).filter((w) => WIDGETS[w.type]).map((w) => ({ ...w, opts: { ...WIDGETS[w.type].defaults, ...w.opts, ...(w.type === 'value_chart' ? { mode: { profit: 'gain', percent: 'twr' }[w.opts?.mode] || w.opts?.mode || 'value' } : {}) } })) }))
-    .filter((v) => v.id);
-  if (!views.length) return DEFAULT_CONFIG;
-  // one-time: put new default widgets into the existing first view without touching the user's layout
-  if (!cfg.seen?.includes('compare') && !views.some((v) => v.widgets.some((w) => w.type === 'compare'))) {
-    const w = views[0].widgets, at = Math.max(0, w.findIndex((x) => x.type === 'value_chart') + 1);
-    views[0] = { ...views[0], widgets: [...w.slice(0, at), newWidget('compare'), ...w.slice(at)] };
-  }
-  // one-time: comparison widgets go below "Verteilung" and "Gewinner & Verlierer", the position comparison is new
-  if (!cfg.seen?.includes('order2')) {
-    const w = views[0].widgets;
-    const cmp = w.find((x) => x.type === 'compare') || newWidget('compare');
-    const pc = w.find((x) => x.type === 'position_compare') || newWidget('position_compare');
-    const rest = w.filter((x) => x !== cmp && x !== pc);
-    const at = Math.max(0, ...rest.map((x, i) => (['allocation', 'movers'].includes(x.type) ? i + 1 : 0)), rest.findIndex((x) => x.type === 'value_chart') + 1);
-    views[0] = { ...views[0], widgets: [...rest.slice(0, at), cmp, pc, ...rest.slice(at)] };
-  }
-  if (!cfg.seen?.includes('depot_compare') && !views.some((v) => v.widgets.some((w) => w.type === 'depot_compare'))) {
-    const w = views[0].widgets, at = Math.max(0, w.findIndex((x) => x.type === 'compare'));
-    views[0] = { ...views[0], widgets: [...w.slice(0, at), newWidget('depot_compare'), ...w.slice(at)] };
-  }
-  if (!cfg.seen?.includes('depot_cmp_top')) {
-    for (const v of views) {
-      const dcIdx = v.widgets.findIndex((x) => x.type === 'depot_compare');
-      const cmpIdx = v.widgets.findIndex((x) => x.type === 'compare');
-      if (dcIdx !== -1 && cmpIdx !== -1 && dcIdx > cmpIdx) {
-        const [dc] = v.widgets.splice(dcIdx, 1);
-        const newCmpIdx = v.widgets.findIndex((x) => x.type === 'compare');
-        v.widgets.splice(newCmpIdx, 0, dc);
-      }
-    }
-  }
-  // one-time: the first view becomes the compact overview. Settings of its cards stay, cards that are not part of it (added by
-  // the user) follow below; "compare" is now the second view of "depot_compare"
-  if (!cfg.seen?.includes('glance')) {
-    const old = views[0].widgets;
-    const known = [...GLANCE_LAYOUT.map(([t]) => t), 'compare'];
-    const elsewhere = new Set(views.slice(1).flatMap((v) => v.widgets.map((w) => w.type)));
-    views[0] = { ...views[0], widgets: [
-      ...GLANCE_LAYOUT.filter(([t]) => !elsewhere.has(t) || old.some((w) => w.type === t)).map(([t, span]) => ({ ...(old.find((w) => w.type === t) || newWidget(t)), span })),
-      ...old.filter((w) => !known.includes(w.type)),
-    ] };
-  }
-  return { seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top', 'glance'], version: CONFIG_VERSION, active: views.some((v) => v.id === cfg.active) ? cfg.active : views[0].id, views };
-};
-
 /** Red bar when the PC's data check (backups, sim ledger, golden replay) finds something. On the phone /api/health only carries the real-money connection state from the last sync. */
 function useHealth() {
   const [h, setH] = useState(null);
@@ -345,8 +297,8 @@ export default function App() {
   const [sync, setSync] = useState({ bank: { status: 'idle', message: '' }, musterbroker: { status: 'idle', message: '' } });
   const [logs, setLogs] = useState([]);
   const [settings, setSettings] = useState({});
-  const [config, setConfig] = useState(() => {
-    try { return sanitizeConfig(JSON.parse(localStorage.getItem('depot.config'))); } catch { return DEFAULT_CONFIG; }
+  const [depots, setDepots] = useState(() => {   // depot -> its dashboards
+    try { return JSON.parse(localStorage.getItem('depot.dashboards')) || {}; } catch { return {}; }
   });
   const [configReady, setConfigReady] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -411,9 +363,12 @@ export default function App() {
 
   useEffect(() => {
     loadData(); loadSync();
-    getJson('/api/ui-config').then((c) => { if (c?.views) setConfig(sanitizeConfig(c)); }).catch(() => {}).finally(() => setConfigReady(true));
+    let again;   // nothing is saved before the dashboards are there, so keep asking
+    const loadDashboards = () => getJson('/api/dashboards').then((d) => { setDepots(d.depots); setConfigReady(true); })
+      .catch(() => { again = setTimeout(loadDashboards, 3000); });
+    loadDashboards();
     const t = setInterval(loadSync, 2500);
-    return () => clearInterval(t);
+    return () => { clearInterval(t); clearTimeout(again); };
   }, [loadData, loadSync]);
 
   // another language: what the server put into words is fetched again, computed texts below are made again (key of the content)
@@ -433,15 +388,28 @@ export default function App() {
     prevStatus.current = cur;
   }, [sync, loadData]);
 
-  // persist layout (localStorage + server so phone and PC share it)
-  useEffect(() => {
-    localStorage.setItem('depot.config', JSON.stringify(config));
-    if (!configReady) return;
-    const t = setTimeout(() => {
-      fetch('/api/ui-config', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(config) }).catch(() => {});
+  // The dashboard tab shows the depot's first dashboard. Changes go to the server (phone and PC share it) once typing
+  // pauses; only what the user changed is sent. localStorage holds it for the first frame.
+  useEffect(() => { localStorage.setItem('depot.dashboards', JSON.stringify(depots)); }, [depots]);
+  const classic = useComparisons()?.classic;
+  const standardBoard = () => standard(account, account !== 'real' || !!classic);
+  const config = useMemo(() => asViews(depots[account]?.[0] || standard(account, account !== 'real' || !!classic), WIDGETS), [depots, account, classic]);
+  const unsaved = useRef({});
+  const saveTimer = useRef(null);
+  const setConfig = (next) => {
+    const [old, ...others] = depots[account] || [standardBoard()];
+    const first = fromViews(next, old, WIDGETS);
+    setDepots({ ...depots, [account]: [first, ...others] });
+    if (!configReady) return;   // the server's own version is still on its way
+    unsaved.current[account] = first;
+    clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(() => {
+      for (const [depot, changed] of Object.entries(unsaved.current)) {
+        fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ depot, first: changed }) }).catch(() => {});
+      }
+      unsaved.current = {};
     }, 600);
-    return () => clearTimeout(t);
-  }, [config, configReady]);
+  };
 
   useEffect(() => { if (accountRef.current === 'live') loadData(); }, [liveReady, loadData]);
 
@@ -634,7 +602,7 @@ export default function App() {
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>
-              {tab === 'dashboard' && <Dashboard ctx={ctx} config={config} onChange={setConfig} />}
+              {tab === 'dashboard' && <Dashboard ctx={ctx} config={config} onChange={setConfig} standard={() => asViews(standardBoard(), WIDGETS)} />}
               {tab === 'dashboard' && <DailyQuote />}
               {tab === 'positions' && <div className="space-y-4" data-ki="view:positions"><PositionsView ctx={ctx} />{simRun && <SimPositionCards sim={sim} />}</div>}
               {tab === 'trades' && <div data-ki="view:trades"><TradesView key={account} ctx={ctx} /></div>}

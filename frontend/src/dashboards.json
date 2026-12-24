@@ -1,0 +1,24 @@
+{
+  "types": {"kpis": 4, "value_chart": 4, "compare": 4, "depot_compare": 1, "positions_glance": 2, "upcoming": 1, "latest": 1,
+    "position_compare": 4, "allocation": 2, "movers": 2, "monthly": 2, "monthly_returns": 4, "positions": 4, "stock_pnl": 2,
+    "trade_stats": 2, "costs": 2, "dividends": 2, "risk": 2, "activity": 2, "signals": 2, "holdings_check": 2, "candidates": 2,
+    "model_check": 2, "strategy": 2, "goal": 2},
+  "start": [["kpis", 4], ["value_chart", 4], ["positions_glance", 2], ["allocation", 1], ["depot_compare", 1]],
+  "standard": {
+    "sim": [
+      ["kpis", 4, {"layout": "compact"}],
+      ["value_chart", 2, {"range": "3M", "mode": "gain", "showCost": true, "from": "", "to": "", "benchmarks": ["dax"]}],
+      ["latest", 1], ["depot_compare", 1, {"range": "SIM", "view": "depots"}],
+      ["positions_glance", 2], ["allocation", 1, {"groupBy": "position", "style": "donut"}], ["risk", 1],
+      ["position_compare", 2, {"range": "1W"}], ["movers", 1, {"metric": "day"}], ["upcoming", 1]
+    ],
+    "regel": [
+      ["kpis", 4, {"layout": "compact"}],
+      ["value_chart", 2, {"range": "3M", "mode": "gain", "showCost": true, "from": "", "to": "", "benchmarks": ["dax"]}],
+      ["activity", 1, {"count": "5"}], ["depot_compare", 1, {"range": "SIM", "view": "depots"}],
+      ["positions_glance", 2], ["allocation", 1, {"groupBy": "position", "style": "donut"}], ["risk", 1],
+      ["position_compare", 2, {"range": "1W"}], ["movers", 1, {"metric": "day"}], ["upcoming", 1]
+    ],
+    "live": "sim"
+  }
+}

@@ -50,6 +50,7 @@ import alert_rules
 import notifications
 import comparisons
 import ki_chat
+import dashboards
 import ki_dashboard
 import mcp_access
 import mcp_share
@@ -151,6 +152,7 @@ async def startup_event():
     notifications.migrate()
     simulation.init_sim_tables()
     comparisons.migrate()
+    dashboards.migrate()
     try:   # backup + integrity check on every start; a failure here must never keep the app from starting
         await asyncio.get_running_loop().run_in_executor(None, safety.maintain)
     except Exception as e:
@@ -969,20 +971,23 @@ def health():
     return {**i18n.fresh(safety.status()), "live": broker.public_status(), "demo": os.path.exists(paths.demo_path())}
 
 
-@app.get("/api/ui-config")
-def get_ui_config():
-    import json
-    raw = get_setting("ui_config", "")
-    try:
-        return json.loads(raw) if raw else {}
-    except ValueError:
-        return {}
+class DashboardSave(BaseModel):
+    depot: str
+    dashboards: Optional[list[dict[str, Any]]] = None
+    first: Optional[dict[str, Any]] = None   # only the dashboard tab's one; the depot's others stay
 
-@app.post("/api/ui-config")
-def save_ui_config(config: dict[str, Any]):
-    import json
-    set_setting("ui_config", json.dumps(config))
-    return {"success": True}
+
+@app.get("/api/dashboards")
+def get_dashboards():
+    return dashboards.view()
+
+
+@app.post("/api/dashboards")
+def save_dashboards(body: DashboardSave):
+    try:
+        return {"success": True, "dashboards": dashboards.save(body.depot, body.dashboards, body.first)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 # ---------------------------------------------------------------- KI-Dashboard (only used by the PC version)
 
@@ -1023,12 +1028,12 @@ def _ki(fn, *args):
 @app.get("/api/ki/dashboards")
 def ki_dashboards():
     ki_dashboard.preload()
-    return {**ki_dashboard.load_all(), **ki_dashboard.blocks()}
+    return {**dashboards.ki_load(), **ki_dashboard.blocks()}
 
 
 @app.post("/api/ki/dashboards")
 def ki_dashboards_save(body: dict[str, Any]):
-    return _ki(ki_dashboard.save_all, body)
+    return _ki(dashboards.ki_save, body)
 
 
 @app.post("/api/ki/data")

@@ -2,8 +2,7 @@ import { useState } from 'react';
 import {
   SlidersHorizontal, Check, Plus, X, ChevronLeft, ChevronRight, Settings2, Trash2, Copy, RotateCcw, GripVertical, Pencil,
 } from 'lucide-react';
-import { WIDGETS, DEFAULT_CONFIG, CLASSIC_CONFIG, newWidget } from './widgets';
-import { useComparisons } from './comparisonList';
+import { WIDGETS, newWidget } from './widgets';
 import { Reveal } from './anim';
 import { useNarrow } from './Fold';
 import { fillRows, useMedia } from './grid';
@@ -114,13 +113,12 @@ const visibleWidgets = (views, sim, bell) => {
   })]));
 };
 
-export default function Dashboard({ ctx, config, onChange }) {
+export default function Dashboard({ ctx, config, onChange, standard }) {
   const [editing, setEditing] = useState(false);
   const [picker, setPicker] = useState(null); // section id the widget is added to
   const [dragFrom, setDragFrom] = useState(null);
   const [renaming, setRenaming] = useState(null);
   const sim = ctx.account === 'sim';
-  const classic = useComparisons()?.classic;
   const narrow = useNarrow();
   const wide = useMedia('(min-width: 1280px)'), medium = useMedia('(min-width: 768px)');
   const columns = wide ? 4 : medium ? 2 : 1;
@@ -151,7 +149,7 @@ export default function Dashboard({ ctx, config, onChange }) {
     onChange({ ...config, active: views[0].id, views });
   };
   const reset = async () => {
-    if (await confirmDialog(t('dash.reset_ask'), { confirmLabel: t('common.reset'), danger: true })) { onChange(classic ? CLASSIC_CONFIG : DEFAULT_CONFIG); setEditing(false); }
+    if (await confirmDialog(t('dash.reset_ask'), { confirmLabel: t('common.reset'), danger: true })) { onChange(standard()); setEditing(false); }
   };
   const jump = (id) => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const sections = config.views.filter((v) => editing || shown[v.id].length);

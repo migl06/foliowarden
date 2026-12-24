@@ -13,6 +13,7 @@ import * as AR from './alertRules';
 import * as N from './notify';
 import * as S from './surprise';
 import * as C from './comparisons';
+import * as D from './dashboards';
 import { linePoints } from './compare';
 import * as TX from './tax';
 import * as L from './language';
@@ -113,8 +114,8 @@ on('POST', '/api/settings', async ({ b }) => {
 });
 on('GET', '/api/comparisons', () => C.view());
 on('POST', '/api/comparisons', ({ b }) => C.save(b.items));
-on('GET', '/api/ui-config', async () => { await C.migrate(); try { return JSON.parse((await db.getSetting('ui_config', '')) || '{}'); } catch { return {}; } });
-on('POST', '/api/ui-config', async ({ b }) => { await db.setSetting('ui_config', JSON.stringify(b)); return { success: true }; });
+on('GET', '/api/dashboards', () => D.view());
+on('POST', '/api/dashboards', async ({ b }) => ({ success: true, dashboards: await D.save(b.depot, b.dashboards, b.first) }));
 on('GET', '/api/language', () => L.settings());
 on('POST', '/api/language', ({ b }) => L.save(b));
 on('GET', '/api/network-info', () => ({ local_mode: true }));

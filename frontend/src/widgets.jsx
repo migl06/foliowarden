@@ -17,7 +17,6 @@ import { load, useData, useMany } from './cache';
 import { t, tx, term, preset, date, fmtDate, getLang } from './i18n';
 import { benchmarkKey, chartItems, chosenLines, hasSim, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
 import { ManageComparisons } from './Comparisons';
-import COMPARISON_DATA from './comparisons.json';
 import { Placeholder } from './Placeholder';
 import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
@@ -1442,18 +1441,3 @@ export const WIDGETS = {
 
 let _id = 0;
 export const newWidget = (type) => ({ id: `${type}-${Date.now().toString(36)}${_id++}`, type, span: WIDGETS[type].span, opts: { ...WIDGETS[type].defaults } });
-
-// bump `version` to roll a new default layout out to devices that stored an older one
-export const CONFIG_VERSION = 2;
-const at = (type, span) => ({ ...newWidget(type), span });
-// four columns: the row spans add up to 4 so that no gaps are left
-export const GLANCE_LAYOUT = COMPARISON_DATA.classic_layout.views[0].widgets.map((w) => [w.type, w.span]);
-const START_LAYOUT = [['kpis', 4], ['value_chart', 4], ['positions_glance', 2], ['allocation', 1], ['depot_compare', 1]];
-export const DEFAULT_CONFIG = {
-  version: CONFIG_VERSION,
-  seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top', 'glance'],
-  active: 'overview',
-  views: [{ id: 'overview', name: 'Überblick' /* i18n-ok: stored, shown through preset() */, widgets: START_LAYOUT.map(([t, span]) => at(t, span)) }],
-};
-/** The layout of users from before the list of comparisons. */
-export const CLASSIC_CONFIG = COMPARISON_DATA.classic_layout;

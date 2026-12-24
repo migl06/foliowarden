@@ -23,7 +23,6 @@ from datetime import date, timedelta
 
 import ai_models
 import i18n
-from database import get_setting, set_setting
 from i18n import t
 from trade_history import parse_date
 
@@ -31,7 +30,7 @@ log = logging.getLogger(__name__)
 
 MODEL = ai_models.DASHBOARD
 TIMEOUT_S = 90
-STORE_KEY = "ki_dashboards"
+STORE_KEY = "ki_dashboards"   # the old store, only read by dashboards.migrate()
 MAX_CARDS = 24
 GROUP_COLORS = ("sky", "violet", "emerald", "amber", "rose", "teal")
 _busy = threading.Lock()
@@ -604,43 +603,6 @@ def data(cards):
             log.exception("KI-Dashboard: Karte nicht berechenbar")
             out[cid] = {"error": t("kid.unavailable")}
     return out
-
-
-# ---------------------------------------------------------------- stored dashboards
-
-def load_all():
-    try:
-        d = json.loads(get_setting(STORE_KEY, "") or "{}")
-    except ValueError:
-        d = {}
-    boards = [b for b in d.get("dashboards", []) if isinstance(b, dict) and b.get("id")]
-    return {"dashboards": boards or [{"id": "main", "name": "Mein Dashboard", "cards": []}]}   # i18n-ok: preset, translated on screen
-
-
-def save_all(d):
-    boards = []
-    for b in (d.get("dashboards") or [])[:20]:
-        groups = {}
-        for g in (b.get("groups") or [])[:MAX_CARDS]:
-            gid = _str(g.get("id"), 20)
-            if gid:
-                color = g.get("color")
-                groups[gid] = {"id": gid, "title": _str(g.get("title"), 40) or "Gruppe", **({"color": color} if color in GROUP_COLORS else {})}   # i18n-ok: preset, translated on screen
-        cards = []
-        for c in (b.get("cards") or [])[:MAX_CARDS]:
-            try:
-                card = check(c)
-            except (AskError, KeyError, TypeError, ValueError):
-                continue
-            if card.get("group") not in groups:
-                card.pop("group", None)
-            cards.append(card)
-        boards.append({"id": _str(b.get("id"), 20) or uuid.uuid4().hex[:8], "name": _str(b.get("name"), 40) or "Dashboard", "cards": cards,   # i18n-ok: preset, translated on screen
-                       **({"groups": list(groups.values())} if groups else {})})
-    if not boards:
-        raise AskError(t("kid.keep_one"))
-    set_setting(STORE_KEY, json.dumps({"dashboards": boards}, ensure_ascii=False))
-    return {"dashboards": boards}
 
 
 # ---------------------------------------------------------------- asking the model
