@@ -1,5 +1,5 @@
 // Backup: export all on-device data as JSON, import it again (or import the PC server's export).
-import { kvGet, kvSet, kvDel } from './db';
+import { kvGet, kvSet, kvDel, txDateKey } from './db';
 import { Native, isNative, pcSync } from './net';
 import { merge as mergeWatchlists } from './watchlists';
 import { merge as mergeRules } from './alertRules';
@@ -128,6 +128,15 @@ async function phoneDepotIsNewer(pcDepotAt, firstSync) {
   });
 }
 
+/** Bookings entered on the phone (a statement, its own broker fetch) that the PC does not have: replacing the depot would lose them. */
+export async function onlyOnPhone(theirs) {
+  const same = (a, b) => a.broker === b.broker && a.isin === b.isin && ((a.order_no && a.order_no === b.order_no)
+    || (a.type === b.type && txDateKey(a.date) === txDateKey(b.date) && Math.abs(a.shares - b.shares) < 1e-4));
+  // the phone writes its own times in UTC (with Z), the PC's bookings come without; "Beispielbank-…" are start lots made up from the holdings
+  return ((await kvGet('transactions', [])) || []).filter((t) => /Z$/.test(t.created_at || '') && !/^Beispielbank-/.test(t.order_no || '')
+    && !theirs.some((p) => same(t, p)));
+}
+
 async function exchange({ qr, auto = false, busy } = {}) {
   let link = await kvGet(PC_LINK, null);
   let pair = '';
@@ -154,7 +163,7 @@ async function exchange({ qr, auto = false, busy } = {}) {
     return { success: true, unchanged: true, message: 'Schon auf dem neuesten Stand' };
   }
   if (busy?.()) return { success: false, message: 'Am Handy läuft gerade ein Broker-Abruf' };
-  const keepDepot = auto && await phoneDepotIsNewer(reply.depot_at, !state.stamp);
+  const keepDepot = auto && (await phoneDepotIsNewer(reply.depot_at, !state.stamp) || (await onlyOnPhone(reply.data?.transactions || [])).length > 0);
   const known = new Set(((await kvGet('alerts', [])) || []).map((a) => a.key));
   const res = await importData(reply.data, { auto, keepDepot });
   // rounds of the AI run on the PC: tell about new ones here too (ntfy was sent by the PC)

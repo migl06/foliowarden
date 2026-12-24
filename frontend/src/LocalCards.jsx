@@ -228,7 +228,7 @@ export function BackupCard({ reloadAll }) {
             <p className="text-[11px] text-slate-500">
               {pc.checked_at ? `Stand von ${new Date(pc.checked_at).toLocaleString('de-DE', { dateStyle: 'short', timeStyle: 'short' })}` : 'Noch kein Stand vom PC'}
             </p>
-            {pc.kept && <p className="text-[11px] text-amber-300">Dein Abruf am Handy ist neuer, das Depot wurde nicht überschrieben. „Jetzt abgleichen“ nimmt den Stand vom PC.</p>}
+            {pc.kept && <p className="text-[11px] text-amber-300">Am Handy liegen Daten, die der PC nicht hat. Das Depot wurde nicht überschrieben. „Jetzt abgleichen“ nimmt den Stand vom PC.</p>}
             {pc.error && <p className="text-[11px] text-rose-300">{pc.error}</p>}
           </div>
         )}
