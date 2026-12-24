@@ -814,7 +814,7 @@ function Costs({ ctx }) {
           <div className="text-xs uppercase tracking-wide text-slate-500">{t('costs.per_year')}</div>
           {years.map((y) => (
             <button key={y.year} onClick={() => setSel(sel === y.year ? 'ALL' : y.year)} className="w-full text-left">
-              <div className="flex justify-between text-xs text-slate-400"><span>{y.year}</span><span className="tabular-nums">{eur(y.total)} <span className="text-slate-500">{t('costs.split', { taxes: eur(y.taxes), fees: eur(y.fees) })}</span></span></div>
+              <div className="flex justify-between gap-2 text-xs text-slate-400"><span>{y.year}</span><span className="tabular-nums text-right">{eur(y.total)} <span className="text-slate-500">{t('costs.split', { taxes: eur(y.taxes), fees: eur(y.fees) })}</span></span></div>
               <div className="flex h-2 rounded bg-slate-800/60 overflow-hidden mt-0.5">
                 <div className="bg-rose-400/80" style={{ width: `${(y.taxes / maxYear) * 100}%` }} />
                 <div className="bg-amber-400/80" style={{ width: `${(y.fees / maxYear) * 100}%` }} />
@@ -857,7 +857,7 @@ function TradeStats({ ctx }) {
   ];
   return (
     <div className="space-y-6">
-      <div className="grid gap-6 md:grid-cols-[auto_1fr] items-center">
+      <div className="grid gap-6 @md:grid-cols-[auto_1fr] items-center">
         <div className="flex flex-col items-center gap-1.5">
           <Ring value={sm.win_rate || 0} max={100} size={150}
             label={<span className="text-2xl font-semibold tabular-nums"><CountUp value={sm.win_rate || 0} format={(v) => share(v)} /></span>}
@@ -890,7 +890,7 @@ function TradeStats({ ctx }) {
           </div>
         </div>
       </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-2 @lg:grid-cols-4 gap-3">
         {tiles.map(([l, v, sub], i) => (
           <Reveal key={l} delay={i * 90} className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
             <div className="text-[11px] uppercase tracking-wide text-slate-500">{l}</div>
