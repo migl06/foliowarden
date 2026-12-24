@@ -18,7 +18,7 @@ pdf_uploads/
 *.cpuprofile
 
 # private to this machine, never published
-local/
+/local/
 
 # personal settings of one clone
 .claude/settings.local.json
