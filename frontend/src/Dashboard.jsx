@@ -174,7 +174,7 @@ export default function Dashboard({ ctx, config, onChange }) {
         <div className="flex gap-1.5 overflow-x-auto">
           {sections.map((v) => (
             <button key={v.id} onClick={() => jump(v.id)}
-              className="px-3.5 py-1.5 rounded-full text-sm whitespace-nowrap border border-slate-800 bg-slate-900/60 text-slate-300 hover:border-sky-500/40 hover:text-sky-200 transition">{v.name}</button>
+              className="px-3.5 py-1.5 rounded-full text-sm whitespace-nowrap border border-slate-800 bg-slate-900/60 text-slate-300 hover:border-sky-500/40 hover:text-sky-200 transition">{viewName(v)}</button>
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">

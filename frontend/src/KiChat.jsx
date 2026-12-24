@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, Crosshair, MessageSquarePlus, PanelRight, PictureInPicture2, RotateCcw, Sparkles, Square, X } from 'lucide-react';
 import { KiPointer, pointAt } from './kiPoint';
 import { eur, signedEur, pct, num, tone, toDeDate } from './utils';
+import { t } from './i18n';
 
 /* The questions to the depot (PC only): a floating field at the bottom grows into a window over the page, which can
    also be pinned to the right. Ask in words, get an answer in words, the rows it rests on and "Zeig mir". */
@@ -272,7 +273,7 @@ export default function KiChat({ account, tab }) {
       got = res.ok ? body : { error: body.detail || 'Das hat nicht geklappt.' };
     } catch { got = { error: 'Die App ist nicht erreichbar.' }; }
     if (control.signal.aborted) return;
-    if (cancelled.current && got.error === 'Eine Frage läuft schon.') got = { error: 'Die abgebrochene Frage läuft noch zu Ende. Versuch es gleich noch einmal.' };
+    if (cancelled.current && got.error === t('ai.question_running')) got = { error: 'Die abgebrochene Frage läuft noch zu Ende. Versuch es gleich noch einmal.' };
     else cancelled.current = false;
     setMessages((list) => [...list.slice(0, -1), { question: q, ...got }]);
     setBusy(false);
