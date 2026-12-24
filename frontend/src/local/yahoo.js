@@ -1,5 +1,6 @@
 // Yahoo Finance access (charts, quotes, fundamentals, search, FX) with memory + IndexedDB caching.
 import { getJson, getText } from './net';
+import { t } from '../i18n.js';
 import { kvGet, kvSet, kvUpdate } from './db';
 
 const Q = 'https://query1.finance.yahoo.com';
@@ -17,7 +18,7 @@ const isoDay = (ts, offset = 0) => new Date((ts + offset) * 1000).toISOString().
 
 function parseChart(d) {
   const r = d?.chart?.result?.[0];
-  if (!r) throw new Error(d?.chart?.error?.description || 'Keine Kursdaten');
+  if (!r) throw new Error(d?.chart?.error?.description || t('err.no_prices'));
   const ts = r.timestamp || [];
   const q = r.indicators?.quote?.[0] || {};
   const adj = r.indicators?.adjclose?.[0]?.adjclose;
@@ -114,7 +115,7 @@ async function getCrumb(force = false) {
   await getText('https://fc.yahoo.com/').catch(() => {});
   const r = await getText(`${Q}/v1/test/getcrumb`);
   const c = (r.body || '').trim();
-  if (r.status !== 200 || !c || c.length > 40 || c.includes('<')) throw new Error('Yahoo-Anmeldung (Crumb) fehlgeschlagen');
+  if (r.status !== 200 || !c || c.length > 40 || c.includes('<')) throw new Error(t('err.yahoo_login'));
   crumb = c;
   return crumb;
 }
@@ -135,13 +136,13 @@ export async function summary(symbol) {
         if (r.status === 401 || r.status === 403 || /invalid crumb/i.test(r.body)) { lastErr = new Error('crumb'); continue; }
         const d = JSON.parse(r.body);
         const res = d?.quoteSummary?.result?.[0];
-        if (!res) { lastErr = new Error(d?.quoteSummary?.error?.description || 'keine Daten'); break; }
+        if (!res) { lastErr = new Error(d?.quoteSummary?.error?.description || t('err.no_data')); break; }
         await kvSet(key, { time: Date.now(), data: res });
         return res;
       } catch (e) { lastErr = e; }
     }
     if (stored) return stored.data;
-    throw lastErr || new Error('Fundamentaldaten nicht verfügbar');
+    throw lastErr || new Error(t('err.no_fundamentals'));
   });
 }
 

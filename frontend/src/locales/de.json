@@ -1654,6 +1654,10 @@
   "err.empty_positions": "Leere Positionsliste von {broker} – bestehende Positionen bleiben unverändert.",
   "err.not_on_phone": "Nicht verfügbar in der Handy-Version: {path}",
   "err.bad_answer": "Ungültige Antwort von {host}",
+  "err.no_prices": "Keine Kursdaten",
+  "err.yahoo_login": "Yahoo-Anmeldung (Crumb) fehlgeschlagen",
+  "err.no_data": "keine Daten",
+  "err.no_fundamentals": "Fundamentaldaten nicht verfügbar",
 
   "pdf.only": "Nur PDF-Dateien werden unterstützt.",
   "pdf.failed": "Fehler beim Verarbeiten: {error}",

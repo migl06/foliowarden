@@ -1654,6 +1654,10 @@
   "err.empty_positions": "Empty list of positions from {broker}. The existing positions stay unchanged.",
   "err.not_on_phone": "Not available in the phone version: {path}",
   "err.bad_answer": "Invalid answer from {host}",
+  "err.no_prices": "No price data",
+  "err.yahoo_login": "Yahoo sign-in (crumb) failed",
+  "err.no_data": "no data",
+  "err.no_fundamentals": "Company figures are not available",
 
   "pdf.only": "Only PDF files are supported.",
   "pdf.failed": "Error while processing: {error}",
