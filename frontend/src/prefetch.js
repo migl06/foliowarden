@@ -1,8 +1,8 @@
 // Everything the tabs show, asked for in the background after the start (see the rule in cache.js).
-import { peek, prefetch } from './cache';
+import { keep, peek, prefetch } from './cache';
 import { compareRequest, intradayKey, positionRequest, DEPOT_KEYS } from './widgets';
 import { chartItems, chosenLines, lineRequest, COMPARISONS } from './comparisonList';
-import { kiDataRequest } from './KiDashboard';
+import { kiRequest } from './KiCards';
 import { taxSimRequest } from './TaxTracker';
 
 /** One after the other, so that the screen's own requests are never queued behind a pile of these. */
@@ -10,22 +10,29 @@ async function inTurn(requests) {
   for (const [key, loader] of requests.filter(Boolean)) await prefetch(key, loader);
 }
 
+/** The values of the AI cards of all dashboards: there before their tab is opened, and kept up to date. */
+export function keepKiCards(boards) {
+  const requests = boards.map((b) => kiRequest(b.cards)).filter(Boolean);
+  keep(requests.map(([key]) => key));
+  inTurn(requests);
+}
+
 export async function prefetchTabs(shown) {
   await prefetch(COMPARISONS); // the price requests below depend on the list
   prefetchAll(shown, peek(COMPARISONS));
 }
 
-function prefetchAll({ account, live, onPc, config, history, positions }, list) {
+function prefetchAll({ account, live, onPc, cards, history, positions }, list) {
   const phone = !!window.__depotLocal;
   const real = account === 'real';
   const books = live ? ['ki', 'regel', 'live'] : ['ki', 'regel'];
   const own = [...DEPOT_KEYS, ...(live ? ['/api/sim/account?book=live'] : []), ...books.map((b) => `/api/sim/account/analysis?book=${b}`),
     '/api/portfolio', '/api/portfolio/closed-trades', '/api/transactions', '/api/portfolio/analysis', '/api/portfolio/analytics', '/api/portfolio/stats',
     '/api/alerts/settings', '/api/notifications', '/api/surprise', '/api/watchlists', '/api/alert-rules', '/api/costs/yearly', '/api/tax/yearly', '/api/tax/summary',
-    ...(phone ? ['/api/backup/paired'] : ['/api/sync/device/status', '/api/sim/profile', '/api/app', '/api/mcp']), ...(onPc ? ['/api/ki/dashboards'] : [])].map((k) => [k]);
+    ...(phone ? ['/api/backup/paired'] : ['/api/sync/device/status', '/api/sim/profile', '/api/app', '/api/mcp']), ...(onPc ? ['/api/ki/blocks'] : [])].map((k) => [k]);
   inTurn(own).then(() => {
     const first = real && positions[0];
-    inTurn([first && taxSimRequest(first, first.shares || 1), ...(onPc ? [kiDataRequest()] : [])]);
+    inTurn([first && taxSimRequest(first, first.shares || 1)]);
     // the price comparisons of the other depots, so that switching the account does not load either
     const others = books.map((b) => peek(`/api/sim/account?book=${b}`)).filter((d) => d?.portfolio)
       .map((d) => [d.portfolio.positions, d.history?.points]);
@@ -33,8 +40,7 @@ function prefetchAll({ account, live, onPc, config, history, positions }, list) 
     inTurn(others.flatMap(([p, h]) => cardRequests(p, h)));
   });
 
-  // prices: the cards of the dashboard with their own settings, and those of "Handel" with the default ones
-  const cards = config.views.flatMap((v) => v.widgets);
+  // prices: the cards of all dashboards with their own settings, and those of "Handel" with the default ones
   const cardRequests = (p, h) => [
     positionRequest(p, '1W'), compareRequest(h, 'MAX', list),
     ...cards.map((w) => {

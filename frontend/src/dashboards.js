@@ -1,5 +1,4 @@
 // The dashboards of each depot (format: docs/daten.md), shared by the app and the phone (frontend/src/local/dashboards.js).
-// The dashboard tab shows the first one of a depot: its loose cards as the first section, every group as a further one.
 import DATA from './dashboards.json' with { type: 'json' };
 import COMPARISONS from './comparisons.json' with { type: 'json' };
 
@@ -22,29 +21,51 @@ export function standard(depot, classic = true) {
 
 const MODES = { profit: 'gain', percent: 'twr' };   // names of older versions
 
-/** One stored dashboard -> the sections the dashboard tab draws. `known` are the cards this app can draw. */
-export function asViews(dashboard, known) {
-  const groups = dashboard.groups || [];
-  const cards = dashboard.cards.filter((c) => known[c.type]).map((c) => ({ ...c,
-    opts: { ...known[c.type].defaults, ...c.opts, ...(c.type === 'value_chart' ? { mode: MODES[c.opts?.mode] || c.opts?.mode || 'value' } : {}) } }));
-  const section = (id, name, list) => ({ id, name, widgets: list.map(({ group: _group, ...w }) => w) });
-  return { active: dashboard.id, views: [
-    section(dashboard.id, dashboard.name, cards.filter((c) => !groups.some((g) => g.id === c.group))),
-    ...groups.map((g) => section(g.id, g.title, cards.filter((c) => c.group === g.id))),
-  ] };
+/** A stored card as the app draws it: every option of its type has a value. `known` are the cards this app can draw. */
+export function prepared(card, known) {
+  if (card.type === 'ki') return card;
+  const mode = card.type === 'value_chart' ? { mode: MODES[card.opts?.mode] || card.opts?.mode || 'value' } : {};
+  return { ...card, opts: { ...known[card.type].defaults, ...card.opts, ...mode } };
 }
 
-/** The way back. What the tab can't draw (AI cards) stays from `previous`. */
-export function fromViews(config, previous, known) {
-  const [first, ...rest] = config.views;
-  const card = ({ id, type, span, opts }) => ({ id, type, span, opts });
-  const ids = new Set(rest.map((v) => v.id));
-  const colors = new Map((previous?.groups || []).map((g) => [g.id, g.color]));
-  return { id: first.id, name: first.name,
-    cards: [
-      ...first.widgets.map(card),
-      ...rest.flatMap((v) => v.widgets.map((w) => ({ ...card(w), group: v.id }))),
-      ...(previous?.cards || []).filter((c) => !known[c.type]).map(({ group, ...c }) => (ids.has(group) ? { ...c, group } : c)),
-    ],
-    ...(rest.length ? { groups: rest.map((v) => ({ id: v.id, title: v.name, ...(colors.get(v.id) ? { color: colors.get(v.id) } : {}) })) } : {}) };
+/** The cards to draw. While editing all of them; otherwise a card already shown further up (same type and settings) is
+    skipped, as are the full signal list (it is behind the bell) and in a Sim depot what only the real one has.
+    AI cards need `ki` (the PC). */
+export function shownCards(cards, { known, editing, sim, bell, ki }) {
+  const seen = new Set();
+  return cards.filter((c) => (c.type === 'ki' ? ki : known[c.type])).map((c) => prepared(c, known)).filter((c) => {
+    if (editing || c.type === 'ki') return true;
+    if (c.type === 'signals' && (!bell || (c.opts.filter || 'all') === 'all')) return false;
+    if (sim && known[c.type].realOnly) return false;
+    const key = `${c.type}:${JSON.stringify(c.opts)}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
+
+/** An AI card as the server names it (definition, width and height in one) -> as it is stored. */
+export function kiCard({ id, type: _type, width, height, group, span: _span, ki: _ki, ...spec }) {
+  return { ...(group ? { group } : {}), id, type: 'ki', span: width || 2, height: height || 0, ki: spec };
+}
+
+export const kiFlat = (c) => ({ ...(c.group ? { group: c.group } : {}), ...c.ki, id: c.id, width: c.span, height: c.height });
+
+/** The AI's new list of its cards put back among the others. A card that was there stays in its group. */
+export function mergeAsked(cards, asked) {
+  const fresh = new Map(asked.map((c) => [c.id, c]));
+  const kept = cards.flatMap((c) => {
+    if (c.type !== 'ki') return [c];
+    const now = fresh.get(c.id);
+    fresh.delete(c.id);
+    return now ? [kiCard({ ...now, group: c.group })] : [];
+  });
+  return [...kept, ...[...fresh.values()].map(kiCard)];
+}
+
+const random = () => Math.random().toString(36).slice(2, 9);
+export const newId = (prefix) => `${prefix}-${random()}`;
+
+/** A copy with ids of its own. */
+export const copyBoard = (board, name) => ({ ...board, id: newId('b'), name,
+  cards: board.cards.map((c) => ({ ...c, id: newId(c.type === 'ki' ? 'k' : c.type) })) });

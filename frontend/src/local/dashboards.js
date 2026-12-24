@@ -163,10 +163,10 @@ export async function view() {
   return { depots: Object.fromEntries(DEPOTS.map((name) => [name, depot(name)])) };
 }
 
-export async function save(name, dashboards, first) {
+export async function save(name, dashboards) {
   if (!DEPOTS.includes(name)) throw new Error(name);
-  const { raw, store, depot } = await load();
-  const boards = first ? [...clean([first]), ...depot(name).slice(1)] : clean(dashboards);
+  const { raw, store } = await load();
+  const boards = clean(dashboards);
   if (!boards.length) throw new Error(name);
   // what can't be read is put aside before something takes its place
   if (raw != null && (!store || (name in store.depots && !clean(store.depots[name]).length))) await setSetting('dashboards_broken', raw);

@@ -99,8 +99,12 @@ export function useMany(keys, loader) { // loader: one for all, or one per key
 
 export const useData = (key, loader) => useMany([key], loader)[0];
 
-// keys with "#" carry their request in the key (a dashboard's cards, a tax what-if): only kept while on screen
-const forgotten = (key, e) => key.includes('#') && !e.subs.size && entries.delete(key);
+let kept = new Set();
+/** The requests of the saved dashboards' cards: kept up to date although their cards are not on screen. */
+export function keep(keys) { kept = new Set(keys); }
+
+// keys with "#" carry their request in the key (a dashboard's cards, a tax what-if): only kept while on screen or saved
+const forgotten = (key, e) => key.includes('#') && !e.subs.size && !kept.has(key) && entries.delete(key);
 
 /** Reloads everything known, silently. */
 export function refreshAll() {
@@ -135,7 +139,7 @@ export function reloadAll() {
 // changes to these leave the depot as it is: only their own answers and the dashboard cards that list them are outdated
 const OWN_LISTS = /^\/api\/(watchlists|alert-rules|surprise|comparisons)/;
 // requests that change nothing a view shows
-const HARMLESS = /^\/api\/(heartbeat|app$|language|mcp|ui-storage|dashboards|ki\/(data|ask|dashboards)|tax\/simulate|surprise\/banner|portfolio\/refresh-prices|alerts\/(\d+\/)?(read|read-all|dismiss|test)$)/;
+const HARMLESS = /^\/api\/(heartbeat|app$|language|mcp|ui-storage|dashboards|ki\/(data|ask)|tax\/simulate|surprise\/banner|portfolio\/refresh-prices|alerts\/(\d+\/)?(read|read-all|dismiss|test)$)/;
 
 /** Every successful change sent through fetch outdates the cache; call once, after the phone's local API is installed. */
 export function watchChanges() {

@@ -1,4 +1,4 @@
-// Where the reader was in each depot, kept until the app is reloaded. An open tab of the dashboard would belong here too.
+// Where the reader was in each depot (tab, scroll position, open dashboard), kept until the app is reloaded.
 export function makePlaces() {
   const places = new Map();
   return {

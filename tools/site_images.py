@@ -25,7 +25,7 @@ TAGLINE = "Portfolio tracker for stocks and ETFs. Local. AI agents with limits."
 def views(page, lang):
     page.wait_for_timeout(5000)
     page.screenshot(path=os.path.join(OUT, f"{lang}-dashboard.png"))
-    for name, tab in (("positions", 2), ("structure", 4)):
+    for name, tab in (("positions", 1), ("structure", 3)):
         page.locator("header nav button").nth(tab).click()
         page.wait_for_timeout(2500)
         page.screenshot(path=os.path.join(OUT, f"{lang}-{name}.png"))

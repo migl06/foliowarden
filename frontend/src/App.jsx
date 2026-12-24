@@ -1,12 +1,11 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X, Settings
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Menu, X, Settings
 } from 'lucide-react';
 import { SimStart, SimOverview } from './SimOverview';
 import { simModelName } from './simRun';
 import { SimPositionCards, SimClosedTrades, SimForecasts, AgentView } from './Simulation';
 import Dashboard from './Dashboard';
-import KiDashboard from './KiDashboard';
 import KiChat from './KiChat';
 import { useKiTarget } from './kiPoint';
 import { useNarrow } from './Fold';
@@ -16,7 +15,7 @@ import { PositionsView, TradesView, ResearchView, StockDetailView } from './View
 import { SyncView } from './Sync';
 import { SettingsView } from './Settings';
 import { WIDGETS } from './widgets';
-import { standard, asViews, fromViews } from './dashboards.js';
+import { standard, prepared } from './dashboards.js';
 import { useComparisons } from './comparisonList';
 import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts, AlertsDrawer } from './Signals';
@@ -29,13 +28,12 @@ import { DayBanner, DailyQuote } from './Surprise';
 import { getJson, load, loadTogether, peek, put, invalidate, reloadAll as reloadCache } from './cache';
 import { makePlaces } from './places';
 import { Placeholder } from './Placeholder';
-import { prefetchTabs } from './prefetch';
+import { prefetchTabs, keepKiCards } from './prefetch';
 import { APP, t } from './i18n';
 import { Rich, useLang } from './lang';
 
 const TABS = [
   { id: 'dashboard', get label() { return t('tab.dashboard'); }, icon: LayoutDashboard },
-  { id: 'ki', get label() { return t('tab.ki'); }, icon: Sparkles, pc: true },
   { id: 'positions', get label() { return t('tab.positions'); }, icon: Table2 },
   { id: 'trades', get label() { return t('tab.trades'); }, icon: ArrowLeftRight },
   { id: 'structure', get label() { return t('tab.structure'); }, icon: Layers },
@@ -265,10 +263,10 @@ function LiveEmpty() {
 }
 
 export default function App() {
-  const [picked, setTab] = useState('dashboard'); // app always opens on the dashboard
+  const [tab, setTab] = useState('dashboard'); // app always opens on the dashboard
+  const [boardId, setBoardId] = useState(null); // open dashboard of the depot (null: the first)
   const narrow = useNarrow();
-  const onPc = !narrow && !window.__depotLocal; // the AI dashboard needs the PC and its screen
-  const tab = picked === 'ki' && !onPc ? 'dashboard' : picked;
+  const onPc = !narrow && !window.__depotLocal; // AI cards need the PC and its screen
   const [more, setMore] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState('notify');
@@ -388,28 +386,34 @@ export default function App() {
     prevStatus.current = cur;
   }, [sync, loadData]);
 
-  // The dashboard tab shows the depot's first dashboard. Changes go to the server (phone and PC share it) once typing
-  // pauses; only what the user changed is sent. localStorage holds it for the first frame.
+  // The dashboards of the depot. Changes go to the server (phone and PC share them) once typing pauses; only what the
+  // user changed is sent. localStorage holds them for the first frame.
   useEffect(() => { localStorage.setItem('depot.dashboards', JSON.stringify(depots)); }, [depots]);
   const classic = useComparisons()?.classic;
   const standardBoard = () => standard(account, account !== 'real' || !!classic);
-  const config = useMemo(() => asViews(depots[account]?.[0] || standard(account, account !== 'real' || !!classic), WIDGETS), [depots, account, classic]);
+  const boards = depots[account]?.length ? depots[account] : [standardBoard()];
   const unsaved = useRef({});
   const saveTimer = useRef(null);
-  const setConfig = (next) => {
-    const [old, ...others] = depots[account] || [standardBoard()];
-    const first = fromViews(next, old, WIDGETS);
-    setDepots({ ...depots, [account]: [first, ...others] });
-    if (!configReady) return;   // the server's own version is still on its way
-    unsaved.current[account] = first;
-    clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      for (const [depot, changed] of Object.entries(unsaved.current)) {
-        fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ depot, first: changed }) }).catch(() => {});
+  const setBoards = (update) => { // bound to the depot it was made for, also when an answer arrives later
+    const depot = account, start = standardBoard(), ready = configReady;
+    setDepots((all) => {
+      const next = update(all[depot]?.length ? all[depot] : [start]);
+      if (ready) {   // otherwise the server's own version is still on its way
+        unsaved.current[depot] = next;
+        clearTimeout(saveTimer.current);
+        saveTimer.current = setTimeout(() => {
+          for (const [name, list] of Object.entries(unsaved.current)) {
+            fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ depot: name, dashboards: list }) }).catch(() => {});
+          }
+          unsaved.current = {};
+        }, 600);
       }
-      unsaved.current = {};
-    }, 600);
+      return { ...all, [depot]: next };
+    });
   };
+  const allBoards = Object.values(depots).flat();
+  const kiCardsKey = JSON.stringify(allBoards.flatMap((b) => b.cards.filter((c) => c.type === 'ki').map((c) => c.ki)));
+  useEffect(() => { if (onPc && !loading) keepKiCards(allBoards); }, [kiCardsKey, onPc, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (accountRef.current === 'live') loadData(); }, [liveReady, loadData]);
 
@@ -446,10 +450,11 @@ export default function App() {
   // switching the account: clear the shown depot and load the other one
   const setAccount = (a) => {
     if (a === account) return;
-    const next = places.current.swap(account, { tab: picked, y: goal.current ?? (stock ? 0 : window.scrollY) }, a);
+    const next = places.current.swap(account, { tab, y: goal.current ?? (stock ? 0 : window.scrollY), board: boardId }, a);
     goal.current = next.y;
     holdStill();
     setTab(next.tab);
+    setBoardId(next.board ?? null);
     setSim(null);
     accountRef.current = a;
     simRunRef.current = null;
@@ -478,6 +483,12 @@ export default function App() {
     setStock(null);
     goal.current = null; // the frame scrolls to its place itself
     setTab(kiTarget.tab);
+    const [, type] = /^widget:(\w+)/.exec(kiTarget.key) || [];
+    if (type) { // the card may sit on another dashboard than the open one
+      const list = depots[kiTarget.account] || [];
+      const has = (b) => b?.cards.some((c) => c.type === type);
+      setBoardId((id) => (has(list.find((b) => b.id === id) || list[0]) ? id : list.find(has)?.id ?? null));
+    }
   }, [kiTarget?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const refreshPrices = async () => {
@@ -521,7 +532,8 @@ export default function App() {
   const holdings = (portfolio.positions || []).map((p) => p.isin || p.symbol).join(',');
   useEffect(() => {
     if (loading) return undefined;
-    const t = setTimeout(() => prefetchTabs({ account, live: liveReady, onPc, config, history, positions: portfolio.positions || [] }), 400);
+    const cards = boards.flatMap((b) => b.cards.filter((c) => WIDGETS[c.type]).map((c) => prepared(c, WIDGETS)));
+    const t = setTimeout(() => prefetchTabs({ account, live: liveReady, onPc, cards, history, positions: portfolio.positions || [] }), 400);
     return () => clearTimeout(t);
   }, [loading, account, liveReady, onPc, holdings, history.length, transactions.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -541,7 +553,7 @@ export default function App() {
     simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} onSelectRun={(id) => { simRunRef.current = id; loadData(); }} /> : null,
     simTabs: simRun ? { simtrades: <SimClosedTrades sim={sim} />, ...(book === 'ki' ? { forecast: <SimForecasts sim={sim} /> } : {}) } : null,
   };
-  const tabs = TABS.filter((t) => (isSim ? !t.real : !t.sim) && (!t.pc || onPc))
+  const tabs = TABS.filter((t) => (isSim ? !t.real : !t.sim))
     .map((x) => (x.id === 'agent' && book === 'regel' ? { ...x, label: t('tab.rules'), icon: Calculator } : x));
   const barIds = PHONE_TABS[isSim ? 'sim' : 'real'];
   const barTabs = barIds.map((id) => tabs.find((t) => t.id === id)).filter(Boolean);
@@ -593,7 +605,7 @@ export default function App() {
           <StockDetailView stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />
         ) : account === 'live' && !liveReady ? (
           <LiveEmpty />
-        ) : !isSim && bookedNothing && !portfolio.positions?.length && DEPOT_TABS.includes(tab) ? (
+        ) : !isSim && bookedNothing && !portfolio.positions?.length && DEPOT_TABS.includes(tab) && !(tab === 'dashboard' && onPc && boards.some((b) => b.cards.some((c) => c.type === 'ki'))) ? (
           <DepotEmpty onSync={() => setTab('sync')} />
         ) : (
           <>
@@ -602,7 +614,7 @@ export default function App() {
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>
-              {tab === 'dashboard' && <Dashboard ctx={ctx} config={config} onChange={setConfig} standard={() => asViews(standardBoard(), WIDGETS)} />}
+              {tab === 'dashboard' && <Dashboard ctx={ctx} boards={boards} boardId={boardId} onBoard={setBoardId} onChange={setBoards} standard={standardBoard} refreshSec={refreshSec} onPc={onPc} />}
               {tab === 'dashboard' && <DailyQuote />}
               {tab === 'positions' && <div className="space-y-4" data-ki="view:positions"><PositionsView ctx={ctx} />{simRun && <SimPositionCards sim={sim} />}</div>}
               {tab === 'trades' && <div data-ki="view:trades"><TradesView key={account} ctx={ctx} /></div>}
@@ -612,7 +624,6 @@ export default function App() {
               )}
               {tab === 'agent' && simRun && <AgentView sim={sim} reload={loadData} />}
             </>}
-            {tab === 'ki' && <KiDashboard refreshSec={refreshSec} />}
             {tab === 'watchlist' && <div data-ki="view:watchlist"><WatchlistView openStock={setStock} refreshSec={refreshSec} /></div>}
             {tab === 'research' && <ResearchView ctx={ctx} />}
             {tab === 'sync' && !isSim && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} />}

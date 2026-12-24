@@ -973,8 +973,7 @@ def health():
 
 class DashboardSave(BaseModel):
     depot: str
-    dashboards: Optional[list[dict[str, Any]]] = None
-    first: Optional[dict[str, Any]] = None   # only the dashboard tab's one; the depot's others stay
+    dashboards: list[dict[str, Any]]
 
 
 @app.get("/api/dashboards")
@@ -985,7 +984,7 @@ def get_dashboards():
 @app.post("/api/dashboards")
 def save_dashboards(body: DashboardSave):
     try:
-        return {"success": True, "dashboards": dashboards.save(body.depot, body.dashboards, body.first)}
+        return {"success": True, "dashboards": dashboards.save(body.depot, body.dashboards)}
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1025,15 +1024,10 @@ def _ki(fn, *args):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@app.get("/api/ki/dashboards")
-def ki_dashboards():
+@app.get("/api/ki/blocks")
+def ki_blocks():
     ki_dashboard.preload()
-    return {**dashboards.ki_load(), **ki_dashboard.blocks()}
-
-
-@app.post("/api/ki/dashboards")
-def ki_dashboards_save(body: dict[str, Any]):
-    return _ki(dashboards.ki_save, body)
+    return ki_dashboard.blocks()
 
 
 @app.post("/api/ki/data")

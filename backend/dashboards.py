@@ -73,13 +73,9 @@ def _ki_card(flat):
             "span": flat.get("width") or 2, "height": flat.get("height") or 0, "ki": spec}
 
 
-def _ki_flat(card):
-    return {**({"group": card["group"]} if card.get("group") else {}), **card["ki"], "id": card["id"],
-            "width": card["span"], "height": card["height"]}
-
-
-def _clean_card(raw, check_ki):
-    """One card, or None. check_ki runs the definition through ki_dashboard.check, as on every save."""
+def _clean_card(raw, check_ki, stored=()):
+    """One card, or None. check_ki runs the definition through ki_dashboard.check, as on every save; a definition that is
+    in `stored` already stays even if it no longer passes (the card then says why, and only the user removes it)."""
     group = raw.get("group") if isinstance(raw.get("group"), str) else None
     if raw.get("type") == "ki":
         if not isinstance(raw.get("ki"), dict):
@@ -90,7 +86,8 @@ def _clean_card(raw, check_ki):
                 # the check shortens group ids, the group itself is checked with the dashboard
                 return _ki_card({**ki.check(flat), "group": group})
             except (ki.AskError, AttributeError, KeyError, TypeError, ValueError, OverflowError):
-                return None
+                if raw["ki"] not in stored:
+                    return None
         span, height = flat["width"], flat["height"]
         return _ki_card({**flat, "width": min(max(span, 0.7), 4) if _number(span) else 2,
                          "height": int(height) if _number(height) else 0})
@@ -109,7 +106,7 @@ def _unique(wanted, taken):
     return wanted
 
 
-def clean(dashboards, check_ki=False):
+def clean(dashboards, check_ki=False, stored=()):
     """What may be stored and shown: known parts only, limited, with unique ids."""
     out, ids = [], set()
     for board in _dicts(dashboards)[:MAX_DASHBOARDS]:
@@ -124,7 +121,7 @@ def clean(dashboards, check_ki=False):
             is_ki = raw.get("type") == "ki"
             if counts[is_ki] >= (ki.MAX_CARDS if is_ki else MAX_CARDS):
                 continue
-            card = _clean_card(raw, check_ki)
+            card = _clean_card(raw, check_ki, stored)
             if not card:
                 continue
             counts[is_ki] += 1
@@ -282,17 +279,16 @@ def view():
     return {"depots": {depot: _depot(store, depot) for depot in DEPOTS}}
 
 
-def save(depot, dashboards=None, first=None):
-    """Replaces the list of one depot, or only its first dashboard (the one on the dashboard tab)."""
+def save(depot, dashboards):
+    """Replaces the list of one depot."""
     if depot not in DEPOTS:
         raise ValueError(depot)
     with _lock:
         migrate()
         store = _store()
-        if first is not None:
-            boards = clean([first], check_ki=True) + _depot(store, depot)[1:]
-        else:
-            boards = clean(dashboards, check_ki=True)
+        stored = [c["ki"] for boards in (store or {"depots": {}})["depots"].values() for b in clean(boards)
+                  for c in b["cards"] if c["type"] == "ki"]
+        boards = clean(dashboards, check_ki=True, stored=stored)
         if not boards:
             raise ValueError(t("kid.keep_one"))
         # what can't be read is put aside before something takes its place
@@ -303,28 +299,3 @@ def save(depot, dashboards=None, first=None):
         store["updated_at"] = datetime.now().isoformat()
         _write(store)
         return boards
-
-
-# ---------------------------------------------------------------- the AI dashboard tab: the real depot's further ones
-
-def ki_load():
-    boards = [{"id": b["id"], "name": b["name"], "cards": [_ki_flat(c) for c in b["cards"] if c["type"] == "ki"],
-               **({"groups": b["groups"]} if b.get("groups") else {})} for b in view()["depots"]["real"][1:]]
-    return {"dashboards": boards or [{"id": "main", "name": "Mein Dashboard", "cards": []}]}   # i18n-ok: preset, translated on screen
-
-
-def ki_save(body):
-    with _lock:
-        real = view()["depots"]["real"]
-        home, old = real[0], {b["id"]: b for b in real[1:]}
-        boards, taken = [], {home["id"]}
-        for b in _dicts(body.get("dashboards"))[:20]:
-            bid = _unique(_text(b.get("id"), 20), taken)
-            cards = [_ki_card(c) for c in _dicts(b.get("cards"))]
-            cards += [c for c in old.get(bid, {}).get("cards", []) if c["type"] != "ki"]   # the tab doesn't see them
-            boards.append({"id": bid, "name": _text(b.get("name"), 40), "cards": cards,
-                           "groups": [{**g, "title": _text(g.get("title"), 40) or "Gruppe"} for g in _dicts(b.get("groups"))[:ki.MAX_CARDS]]})   # i18n-ok: preset
-        if not boards:
-            raise ki.AskError(t("kid.keep_one"))
-        save("real", [home, *boards])
-        return ki_load()

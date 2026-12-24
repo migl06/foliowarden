@@ -151,6 +151,45 @@ def start(tmp, online=False):
     sys.exit(f"The server did not start, see {log.name}")
 
 
+def get(path):
+    with urllib.request.urlopen(URL + path, timeout=10) as r:
+        return json.load(r)
+
+
+def dashboard_tools(page, wide):
+    """The dashboard's own tools: a second dashboard with AI cards, the AI field, editing, the menus, an empty one."""
+    def click(selector, ms=500):
+        page.locator(selector).first.click()
+        page.wait_for_timeout(ms)
+
+    page.evaluate("() => localStorage.setItem('depot.account', 'real')")
+    before = get("/api/dashboards")["depots"]["real"]
+    blocks = {b["id"]: b["card"] for b in get("/api/ki/blocks")["blocks"]}
+    cards = [{"id": f"ui{i}", "type": "ki", "span": c.get("width") or 2, "height": 0, "ki": c}
+             for i, c in enumerate(list(blocks.values())[::5][:6])]
+    post("/api/dashboards", {"depot": "real", "dashboards": before + [{"id": "ui-ki", "name": "Test", "cards": cards}]})
+    page.reload()
+    page.wait_for_timeout(2500)
+    click("[data-board=ui-ki]", 1500)
+    yield "board-ai"
+    if wide:
+        click("main button[aria-expanded]:has(svg.lucide-sparkles)")
+        click("main form button:has(svg.lucide-layout-grid)")
+        yield "board-blocks"
+    click("main button:has(svg.lucide-sliders-horizontal)")
+    yield "board-edit"
+    menus = page.locator("main button[aria-haspopup=menu]")
+    for name, menu in (("board-menu", menus.first), ("board-new", menus.last)):
+        menu.click()
+        page.wait_for_timeout(300)
+        yield name
+        page.keyboard.press("Escape")
+    menus.last.click()
+    click("main [role=menuitem]", 900)   # an empty one
+    yield "board-empty"
+    post("/api/dashboards", {"depot": "real", "dashboards": before})
+
+
 def views(page, wide):
     """Walks through the app; yields a name for every state worth looking at."""
     def settle(ms=700):
@@ -202,6 +241,8 @@ def views(page, wide):
         yield f"{account}-accounts"
         page.keyboard.press("Escape")
 
+    yield from dashboard_tools(page, wide)
+
     # the question field, the alerts behind the bell and the view of one stock
     page.evaluate("() => localStorage.setItem('depot.account', 'real')")
     page.reload()
@@ -219,7 +260,7 @@ def views(page, wide):
         page.reload()
         settle(2500)
     if wide:
-        page.locator("header nav button").nth(2).click()
+        page.locator("header nav button").nth(1).click()
     else:
         page.locator("body > div nav.fixed button").nth(1).click()
     settle()
