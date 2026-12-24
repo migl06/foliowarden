@@ -2,6 +2,7 @@ import { GrowFill } from './anim';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, Calculator, ArrowRight, Settings2, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { eur, pct, tone } from './utils';
+import { percent, t } from './i18n';
 import { load as fetchNow, useData } from './cache';
 import { Placeholder } from './Placeholder';
 
@@ -67,7 +68,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
   };
 
   if (!taxData && !taxError) {
-    return <Placeholder h={620} className="rounded-2xl bg-slate-900 border border-slate-800">Lade Steuerdaten …</Placeholder>;
+    return <Placeholder h={620} className="rounded-2xl bg-slate-900 border border-slate-800">{t('tax.loading')}</Placeholder>;
   }
 
   const d = taxData || {
@@ -92,9 +93,9 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
               <ShieldCheck size={20} />
             </span>
             <div>
-              <h3 className="font-bold text-base text-white">Steuer & Sparerpauschbetrag {d.year}</h3>
+              <h3 className="font-bold text-base text-white">{t('tax.title', { year: d.year })}</h3>
               <p className="text-xs text-slate-400">
-                Automatischer Freibetrags-Tracker für realisierte Gewinne und Dividenden
+                {t('tax.subtitle')}
               </p>
             </div>
           </div>
@@ -118,11 +119,11 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
             ) : (
               <button
                 onClick={() => setEditingLimit(true)}
-                title="Freibetrag anpassen (z. B. 1.000 € Single / 2.000 € Verheiratet)"
+                title={t('tax.limit_title')}
                 className="flex items-center gap-1.5 px-2.5 py-1 text-xs rounded-xl bg-slate-800/80 hover:bg-slate-800 text-slate-400 hover:text-slate-200 border border-slate-700/60"
               >
                 <Settings2 size={13} />
-                <span>Limit anpassen</span>
+                <span>{t('tax.limit')}</span>
               </button>
             )}
           </div>
@@ -132,10 +133,10 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
         <div className="space-y-2">
           <div className="flex justify-between items-center text-xs">
             <span className="font-semibold text-slate-300">
-              {eur(d.allowance_used)} von {eur(d.allowance_total)} genutzt ({pctUsed.toFixed(1)} %)
+              {t('tax.used', { used: eur(d.allowance_used), total: eur(d.allowance_total), share: percent(pctUsed, 1) })}
             </span>
             <span className={`font-semibold ${d.allowance_remaining > 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {eur(d.allowance_remaining)} noch steuerfrei
+              {t('tax.still_free', { allowance_remaining: eur(d.allowance_remaining) })}
             </span>
           </div>
           <div className="w-full h-3 rounded-full bg-slate-950 overflow-hidden p-0.5 border border-slate-800">
@@ -155,19 +156,19 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
         {/* 4 Key Metric Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
           <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
-            <span className="text-[10px] uppercase font-bold text-slate-400 block">Freibetrag</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('tax.allowance')}</span>
             <span className="text-base font-black text-white">{eur(d.allowance_total)}</span>
           </div>
           <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
-            <span className="text-[10px] uppercase font-bold text-slate-400 block">Realisierter Gewinn YTD</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('tax.realized_ytd')}</span>
             <span className={`text-base font-black ${tone(d.net_realized_ytd)}`}>{eur(d.net_realized_ytd)}</span>
           </div>
           <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
-            <span className="text-[10px] uppercase font-bold text-emerald-400/90 block">Steuerfreier Puffer</span>
+            <span className="text-[10px] uppercase font-bold text-emerald-400/90 block">{t('tax.buffer')}</span>
             <span className="text-base font-black text-emerald-400">{eur(d.allowance_remaining)}</span>
           </div>
           <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
-            <span className="text-[10px] uppercase font-bold text-slate-400 block">Fällige Steuer YTD</span>
+            <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('tax.due_ytd')}</span>
             <span className="text-base font-black text-slate-200">{eur(d.estimated_tax_paid)}</span>
           </div>
         </div>
@@ -180,22 +181,22 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
             <Calculator size={20} />
           </span>
           <div>
-            <h3 className="font-bold text-base text-white">Verkaufs- & Steuer-Simulator</h3>
+            <h3 className="font-bold text-base text-white">{t('tax.simulator')}</h3>
             <p className="text-xs text-slate-400">
-              Prüfen Sie vor einem Verkauf exakt, wie viel Abgeltungsteuer anfällt und was netto ankommt
+              {t('tax.simulator_hint')}
             </p>
           </div>
         </div>
 
         {positions.length === 0 ? (
-          <p className="text-xs text-slate-500 py-3">Keine offenen Positionen zum Simulieren vorhanden.</p>
+          <p className="text-xs text-slate-500 py-3">{t('tax.no_positions')}</p>
         ) : (
           <div className="space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               {/* Position selector */}
               <div>
                 <label className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
-                  Position wählen
+                  {t('tax.choose')}
                 </label>
                 <select
                   value={selectedIsin}
@@ -204,7 +205,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                 >
                   {positions.map((p) => (
                     <option key={posKey(p)} value={posKey(p)}>
-                      {p.name}{positions.some((o) => o !== p && o.isin === p.isin) ? ` · ${p.broker}` : ''} ({p.shares} Stk. · {eur(p.current_price)})
+                      {t('tax.option', { name: p.name, x: positions.some((o) => o !== p && o.isin === p.isin) ? ` · ${p.broker}` : '', shares: p.shares, current_price: eur(p.current_price) })}
                     </option>
                   ))}
                 </select>
@@ -214,13 +215,13 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
               <div>
                 <div className="flex justify-between items-center mb-1.5">
                   <label className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                    Stückzahl verkaufen
+                    {t('tax.sell_shares')}
                   </label>
                   <button
                     onClick={() => setSimShares(activePos?.shares || 1)}
                     className="text-[11px] text-sky-400 hover:text-sky-300 font-semibold"
                   >
-                    Alles ({activePos?.shares || 0})
+                    {t('tax.all', { x: activePos?.shares || 0 })}
                   </button>
                 </div>
                 <div className="flex items-center gap-2">
@@ -247,20 +248,20 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
             </div>
 
             {/* Simulation Results Table */}
-            {!simResult && activePos && <Placeholder h={230} pending={!sim.error} className="rounded-2xl border border-slate-800/80">{sim.error ? 'Die Steuer konnte nicht berechnet werden.' : 'Lade Berechnung …'}</Placeholder>}
+            {!simResult && activePos && <Placeholder h={230} pending={!sim.error} className="rounded-2xl border border-slate-800/80">{sim.error ? t('tax.failed') : t('tax.calculating')}</Placeholder>}
             {simResult && (
               <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-3">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                   <div>
-                    <span className="text-slate-500 block">Brutto-Verkaufserlös:</span>
+                    <span className="text-slate-500 block">{t('tax.proceeds')}</span>
                     <span className="text-sm font-bold text-white">{eur(simResult.proceeds)}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block">Kaufwert (Einstand):</span>
+                    <span className="text-slate-500 block">{t('tax.cost')}</span>
                     <span className="text-sm font-medium text-slate-300">{eur(simResult.cost_basis)}</span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block">Realisierter Gewinn:</span>
+                    <span className="text-slate-500 block">{t('tax.realized')}</span>
                     <span className={`text-sm font-black ${tone(simResult.capital_gain)}`}>
                       {eur(simResult.capital_gain)}
                     </span>
@@ -270,32 +271,32 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                 <div className="pt-2 border-t border-slate-800/80 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                   {simResult.loss_applied > 0 && (
                     <div>
-                      <span className="text-slate-500 block">Verluste verrechnet:</span>
+                      <span className="text-slate-500 block">{t('tax.losses_used')}</span>
                       <span className="font-semibold text-emerald-400">{eur(simResult.loss_applied)}</span>
                     </div>
                   )}
                   <div>
-                    <span className="text-slate-500 block">Freibetrag genutzt:</span>
+                    <span className="text-slate-500 block">{t('tax.allowance_used')}</span>
                     <span className="font-semibold text-emerald-400">
                       {eur(simResult.allowance_applied)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block">Steuerpflichtiger Anteil:</span>
+                    <span className="text-slate-500 block">{t('tax.taxable')}</span>
                     <span className="font-semibold text-slate-300">
                       {eur(simResult.taxable_gain)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block">Voraussichtl. Steuer (26,38 %):</span>
+                    <span className="text-slate-500 block">{t('tax.expected', { rate: percent(26.38) })}</span>
                     <span className={`font-semibold ${simResult.estimated_tax > 0 ? 'text-rose-400' : 'text-slate-400'}`}>
                       {eur(simResult.estimated_tax)}
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block">Effektiver Steuersatz:</span>
+                    <span className="text-slate-500 block">{t('tax.effective')}</span>
                     <span className="font-semibold text-amber-400">
-                      {simResult.effective_tax_percent.toFixed(1)} %
+                      {percent(simResult.effective_tax_percent, 1)}
                     </span>
                   </div>
                 </div>
@@ -304,15 +305,15 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                 <div className="p-3 rounded-xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent border border-emerald-500/30 flex items-center justify-between">
                   <div>
                     <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400/90 block">
-                      Tatsächlicher Netto-Zufluss aufs Konto
+                      {t('tax.net')}
                     </span>
                     <span className="text-lg font-black text-emerald-300">
                       {eur(simResult.net_proceeds)}
                     </span>
                   </div>
                   <div className="text-right text-[11px] text-slate-400">
-                    <div>Freibetrag danach:</div>
-                    <div className="font-bold text-white">{eur(simResult.allowance_remaining_after)} frei</div>
+                    <div>{t('tax.after')}</div>
+                    <div className="font-bold text-white">{t('tax.free', { allowance_remaining_after: eur(simResult.allowance_remaining_after) })}</div>
                   </div>
                 </div>
               </div>
@@ -327,23 +328,23 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
 
 export function TaxYearsWidget() {
   const { data: d, error } = useData('/api/tax/yearly');
-  if (!d) return <Placeholder h={220} pending={!error} className="rounded-2xl bg-slate-900 border border-slate-800">{error ? 'Die Verlustverrechnung konnte nicht geladen werden.' : 'Lade Verlustverrechnung …'}</Placeholder>;
+  if (!d) return <Placeholder h={220} pending={!error} className="rounded-2xl bg-slate-900 border border-slate-800">{error ? t('tax.years_failed') : t('tax.years_loading')}</Placeholder>;
   const years = [...d.years].reverse();
   if (!years.length) return null;
   return (
     <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
       <div>
-        <h3 className="font-bold text-base text-white">Gewinne & Verluste je Jahr und Broker</h3>
-        <p className="text-xs text-slate-500">Gewinne und Verluste aller Broker werden verrechnet, nur der Rest wird besteuert (nach Freibetrag).</p>
+        <h3 className="font-bold text-base text-white">{t('tax.years_title')}</h3>
+        <p className="text-xs text-slate-500">{t('tax.years_hint')}</p>
       </div>
       {years.map((y) => (
         <div key={y.year} className="rounded-xl border border-slate-800 p-3 space-y-2">
           <div className="flex justify-between items-baseline">
             <span className="font-semibold text-white">{y.year}</span>
-            <span className={`tabular-nums font-semibold ${tone(y.net)}`}>Netto {eur(y.net)}</span>
+            <span className={`tabular-nums font-semibold ${tone(y.net)}`}>{t('tax.net_of', { net: eur(y.net) })}</span>
           </div>
           <table className="w-full text-xs tabular-nums">
-            <thead><tr className="text-slate-500 text-right"><th className="text-left font-medium">Broker</th><th className="font-medium">Gewinne</th><th className="font-medium">Verluste</th><th className="font-medium">Saldo</th></tr></thead>
+            <thead><tr className="text-slate-500 text-right"><th className="text-left font-medium">{t('common.broker')}</th><th className="font-medium">{t('tax.gains')}</th><th className="font-medium">{t('tax.losses')}</th><th className="font-medium">{t('tax.balance')}</th></tr></thead>
             <tbody>
               {Object.entries(y.brokers).map(([b, v]) => (
                 <tr key={b} className="border-t border-slate-800/60 text-right">
@@ -354,20 +355,20 @@ export function TaxYearsWidget() {
                 </tr>
               ))}
               <tr className="border-t border-slate-700 text-right font-semibold">
-                <td className="text-left py-1">Gesamt</td>
+                <td className="text-left py-1">{t('common.total')}</td>
                 <td className="text-emerald-400">{eur(y.gains)}</td><td className="text-rose-400">{eur(y.losses)}</td><td className={tone(y.net)}>{eur(y.net)}</td>
               </tr>
             </tbody>
           </table>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <div><span className="text-slate-500 block">Verrechnet</span>{eur(y.offset)}</div>
-            <div><span className="text-slate-500 block">Verlustvortrag{y.carry_in > 0 ? ' (aus Vorjahr)' : ''}</span>{y.carry_in > 0 ? `${eur(y.carry_in)} → ${eur(y.carry_out)}` : eur(y.carry_out)}</div>
-            <div><span className="text-slate-500 block">Steuerpfl. nach {eur(y.allowance, 0)} Freibetrag</span>{eur(y.taxable)}</div>
-            <div><span className="text-slate-500 block">Steuer fällig / bisher gezahlt</span>{eur(y.tax_due)} / {eur(y.tax_paid)}</div>
+            <div><span className="text-slate-500 block">{t('tax.offset')}</span>{eur(y.offset)}</div>
+            <div><span className="text-slate-500 block">{t(y.carry_in > 0 ? 'tax.carry_from_last' : 'tax.carry')}</span>{y.carry_in > 0 ? `${eur(y.carry_in)} → ${eur(y.carry_out)}` : eur(y.carry_out)}</div>
+            <div><span className="text-slate-500 block">{t('tax.taxable_after', { allowance: eur(y.allowance, 0) })}</span>{eur(y.taxable)}</div>
+            <div><span className="text-slate-500 block">{t('tax.due_paid')}</span>{eur(y.tax_due)} / {eur(y.tax_paid)}</div>
           </div>
         </div>
       ))}
-      <p className="text-[11px] text-slate-500">Schätzung: {d.rate_percent.toFixed(3).replace('.', ',')} % auf realisierte Kursgewinne (FIFO), ohne Dividenden, Aktien-/Sonstige-Verlusttöpfe und Kirchensteuer. Verluste bei einem Broker werden von ihm nur intern verrechnet – broker-übergreifend holst du sie über die Steuererklärung (Verlustbescheinigung) zurück.</p>
+      <p className="text-[11px] text-slate-500">{t('tax.estimate', { rate: percent(d.rate_percent, 3) })}</p>
     </div>
   );
 }
