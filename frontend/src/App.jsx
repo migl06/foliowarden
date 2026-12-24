@@ -396,6 +396,7 @@ export default function App() {
   const saveTimer = useRef(null);
   const holding = useRef(null); // depot whose dashboards are being edited: stored when that ends
   const [editingBoards, setEditingBoards] = useState(false);
+  const [previewing, setPreviewing] = useState(false); // a proposal of the AI has its bar at the bottom
   const saveBoards = useCallback(() => {
     clearTimeout(saveTimer.current);
     for (const [name, list] of Object.entries(unsaved.current)) {
@@ -629,7 +630,7 @@ export default function App() {
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>
-              {tab === 'dashboard' && <Dashboard ctx={ctx} boards={boards} boardId={boardId} onBoard={setBoardId} onChange={setBoards} standard={standardBoard} refreshSec={refreshSec} onPc={onPc} onEditing={holdBoards} />}
+              {tab === 'dashboard' && <Dashboard ctx={ctx} depot={account} onPreview={setPreviewing} boards={boards} boardId={boardId} onBoard={setBoardId} onChange={setBoards} standard={standardBoard} refreshSec={refreshSec} onPc={onPc} onEditing={holdBoards} />}
               {tab === 'dashboard' && <DailyQuote />}
               {tab === 'positions' && <div className="space-y-4" data-ki="view:positions"><PositionsView ctx={ctx} />{simRun && <SimPositionCards sim={sim} />}</div>}
               {tab === 'trades' && <div data-ki="view:trades"><TradesView key={account} ctx={ctx} /></div>}
@@ -674,7 +675,7 @@ export default function App() {
           onSettings={() => { closeSignals(); setSettingsPage('notify'); go('settings'); }} />}
         <AlertToasts adv={advisor} onOpen={showSignals} />
       </>}
-      {onPc && <KiChat key={lang} account={account} tab={tab} aside={editingBoards} />}
+      {onPc && <KiChat key={lang} account={account} tab={tab} aside={editingBoards || previewing} />}
       <DialogHost />
     </div>
   );

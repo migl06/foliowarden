@@ -176,6 +176,18 @@ def dashboard_tools(page, wide):
         click("main button[aria-expanded]:has(svg.lucide-sparkles)")
         click("main form button:has(svg.lucide-layout-grid)")
         yield "board-blocks"
+
+        def proposal(route):   # a proposal of the AI, made up: one card goes, one comes
+            sent = route.request.post_data_json["cards"]
+            made = {"id": "ui-new", "type": "upcoming", "span": 2, "opts": {}}
+            route.fulfill(json={"status": "done", "message": "", "cannot": "", "cards": sent[1:] + [made], "changed": [], "data": {}, "groups": []})
+
+        page.route("**/api/ki/ask", proposal)
+        page.locator("main form textarea").fill("Test")
+        click("main form button:has(svg.lucide-send)", 900)
+        yield "board-preview"
+        click("[data-discard]")
+        page.unroute("**/api/ki/ask")
     click("[data-edit]")
     yield "board-edit"
     click("main [role=toolbar] button", 900)   # "+ card"

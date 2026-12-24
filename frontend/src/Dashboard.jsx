@@ -1,15 +1,17 @@
 // The dashboard tab: the depot's dashboards as tabs, and the cards of the open one. Every change applies to that one only.
 import { useEffect, useRef, useState } from 'react';
-import { Plus, Sparkles, Undo2 } from 'lucide-react';
+import { Plus, Undo2 } from 'lucide-react';
 import { WIDGETS, newWidget } from './widgets';
 import { holdStill } from './anim';
 import { useNarrow } from './Fold';
 import { useMedia } from './grid';
 import { COLS, inOrder, segments, stepCard, stepGroup, ungroup, widths } from './cardLayout';
-import { copyBoard, kiCard, kiFlat, mergeAsked, newId, shownCards } from './dashboards.js';
+import { copyBoard, kiCard, newId, shownCards } from './dashboards.js';
 import { CardGroup, COLOR_NAMES, GROUP_COLORS, KiCard, WidgetCard, cardTitle, groupName } from './DashboardGrid';
 import CardPicker from './CardPicker';
-import EditBar from './EditBar';
+import EditBar, { ProposalBar } from './EditBar';
+import { accepted, preview } from './proposal.js';
+import { useWishes } from './wishes';
 import PhoneEdit from './PhoneEdit';
 import * as history from './editHistory';
 import { useFlip, useSortDrag } from './sortDrag';
@@ -27,13 +29,19 @@ const scrolling = () => (window.matchMedia('(prefers-reduced-motion: reduce)').m
 const colored = (added, have) => added.map((g, i) => ({ ...g, color: COLOR_NAMES[(have.length + i) % COLOR_NAMES.length] }));
 
 /** `boards` are the depot's dashboards, onChange(list => list) replaces them, `standard` is what the depot starts with.
-    onEditing(true) holds the saving back until onEditing(false): when editing ends or the dashboard is left. */
-export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, standard, refreshSec, onPc, onEditing }) {
+    onEditing(true) holds the saving back until onEditing(false): when editing ends or the dashboard is left.
+    onPreview(true) says that the bar of a proposal is on screen. */
+export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChange, standard, refreshSec, onPc, onEditing, onPreview }) {
   const board = boards.find((b) => b.id === boardId) || boards[0];
   const { cards } = board;
-  const groups = board.groups || [];
+  const store = useWishes();
+  const key = `${depot}:${board.id}`;
+  const wish = store.get(key);
+  const proposal = onPc ? wish.proposal : null;
+  const groups = proposal?.groups || board.groups || [];
   const [editing, setEditing] = useState(false);
-  const [wishing, setWishing] = useState(false); // the field for AI cards is open
+  const [wishing, setWishing] = useState(false); // the field for a wish to the AI is open
+  const [focus, setFocus] = useState(0);
   const [picker, setPicker] = useState(null);    // {group} the card is added to
   const [naming, setNaming] = useState(null);    // group whose name is being typed
   const [target, setTarget] = useState(null);    // AI card the next wish is about
@@ -43,7 +51,6 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
   const [arrived, setArrived] = useState(null);  // card just added from the picker
   const root = useRef(null);
   const snapshot = useFlip(root);
-  const earlier = useRef({});                    // wishes made per dashboard
   const latest = useRef(boards);
   latest.current = boards;
   const narrow = useNarrow();
@@ -67,6 +74,16 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
     node?.querySelector('[data-grip]')?.focus({ preventScroll: true });
     setArrived(null);
   }, [arrived]);
+
+  useEffect(() => {
+    onPreview?.(!!proposal);
+    return () => onPreview?.(false);
+  }, [!!proposal]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // a preview is not edited: this is for coming back to its dashboard while editing another one
+  useEffect(() => {
+    if (editing && (proposal || wish.busy)) finish();
+  }, [editing, !!proposal, wish.busy]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const change = (next, remember = true) => {
     const before = latest.current;
@@ -121,6 +138,7 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
   // ---- the dashboards themselves
   const choose = (id) => {
     holdStill(); // the other one is there at once
+    setWishing(false);
     setTarget(null); setFresh([]); setPicker(null); setNaming(null);
     onBoard(id);
   };
@@ -131,6 +149,7 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
       : { ...(kind === 'standard' ? standard() : { cards: [] }), id: newId('b'), name };
     change((list) => [...list, made]);
     choose(made.id);
+    if (kind === 'wish') { setWishing(true); setFocus((n) => n + 1); }
   };
   const duplicate = (b) => {
     if (boards.length >= MAX_BOARDS) return;
@@ -148,6 +167,7 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
     if (boards.length < 2 || !(await confirmDialog(t('kidash.delete_board', { name: boardName(b) }), { confirmLabel: t('common.delete'), danger: true }))) return;
     const at = boards.findIndex((x) => x.id === b.id);
     const rest = boards.filter((x) => x.id !== b.id);
+    store.clear(`${depot}:${b.id}`);
     change((list) => (list.length > 1 ? list.filter((x) => x.id !== b.id) : list));
     choose(rest[Math.max(0, at - 1)].id);
   };
@@ -199,8 +219,8 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
   const addWidget = (type) => added([inGroup(newWidget(type))]);
 
   // ---- AI cards
-  const kiCards = cards.filter((c) => c.type === 'ki').map(kiFlat);
-  const ready = (list) => list.slice(0, Math.max(0, MAX_KI - kiCards.length)).map((c, i) => kiCard({ ...c, id: `k${Date.now().toString(36)}${i}` }));
+  const kiCount = cards.filter((c) => c.type === 'ki').length;
+  const ready = (list) => list.slice(0, Math.max(0, MAX_KI - kiCount)).map((c, i) => kiCard({ ...c, id: `k${Date.now().toString(36)}${i}` }));
   const addReady = (list) => { // from the field for AI cards
     const made = ready(list);
     if (!made.length) return false;
@@ -214,29 +234,43 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
     added(made.map(inGroup));
     return true;
   };
-  const asked = (res) => {
+
+  // ---- wishes: the answer is shown first and only stored when the user applies it
+  const ask = (words) => {
+    setFresh([]);
+    return store.ask(key, words, { board, depot, cardId: target });
+  };
+  const toggleWish = () => {
+    if (editing) finish();
+    setTarget(null);
+    setWishing((w) => !w || editing);
+    setFocus((n) => n + 1);
+  };
+  const accept = () => {
+    const { base, cards: proposed, added: more, data } = proposal;
     patch((b) => {
-      const all = [...(b.groups || []), ...colored(res.groups, b.groups || [])];
-      const next = inOrder(mergeAsked(b.cards, res.cards), all);
+      const all = [...(b.groups || []), ...colored(more, b.groups || [])];
+      const next = inOrder(accepted(base, proposed, b.cards), all);
       // the answer already has the new values: nothing has to load for them
-      const request = kiRequest(next), known = { ...values, ...res.data };
+      const request = kiRequest(next), known = { ...values, ...data };
       if (request && next.every((c) => c.type !== 'ki' || known[c.id])) put(request[0], known);
       return { cards: next, ...(all.length ? { groups: all } : {}) };
     });
-    setFresh(res.changed); setWishing(true);
+    store.clear(key);
+    setWishing(false);
   };
-  const intoGroup = ({ group, found }) => patch((b) => {
-    const have = b.groups || [];
-    const all = have.some((g) => g.id === group.id) ? have : [...have, ...colored([group], have)];
-    const ids = new Set(found.map((c) => c.id));
-    return { groups: all, cards: inOrder(b.cards.map((c) => (ids.has(c.id) ? { ...c, group: group.id } : c)), all) };
-  });
+  const discard = () => {
+    store.clear(key);
+    setWishing(false);
+  };
 
   // ---- what is drawn
-  const list = drag?.cards || cards; // while dragging: the order it would have on release
-  const shown = shownCards(list, { known: WIDGETS, editing, sim, bell, ki: onPc });
-  const empty = !cards.length && !groups.length;
+  const view = proposal && preview(proposal.base, proposal.cards, groups);
+  const list = view?.cards || drag?.cards || cards; // while dragging: the order it would have on release
+  const shown = shownCards(list, { known: WIDGETS, editing: editing || !!view, sim, bell, ki: onPc });
+  const empty = !cards.length && !(board.groups || []).length;
   const compact = narrow && !editing; // the phone starts without tools
+  const waiting = new Set(onPc ? store.pending().filter((k) => k.startsWith(`${depot}:`)).map((k) => k.slice(depot.length + 1)) : []);
   const simple = narrow && editing;
 
   const grid = (row) => {
@@ -246,13 +280,13 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
       <div className="grid gap-y-3 -mr-3" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
         {row.map((c, i) => {
           const common = {
-            card: c, column: columns[i], editing, delay: (i % 2) * 90, fresh: fresh.includes(c.id),
+            card: c, column: columns[i], editing, preview: !!view, mark: view?.marks[c.id], delay: (i % 2) * 90, fresh: fresh.includes(c.id),
             slot: drag?.kind === 'card' && drag.id === c.id, onGrab: grab('card', c.id),
             onMove: (by) => step(c.id, by), onRemove: () => remove(c.id),
           };
           return c.type === 'ki' ? (
-            <KiCard key={c.id} {...common} d={values[c.id]} marked={c.id === target}
-              onMark={() => { setTarget(c.id === target ? null : c.id); setWishing(true); }}
+            <KiCard key={c.id} {...common} d={proposal?.data[c.id] || values[c.id]} marked={c.id === target}
+              onMark={() => { finish(); setTarget(c.id); setWishing(true); }}
               onSize={({ span, height }) => { snapshot(); update(c.id, { span, height }); }} />
           ) : (
             <WidgetCard key={c.id} {...common} ctx={ctx} onUpdate={(part) => update(c.id, part, editing)}
@@ -266,7 +300,8 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
   const tabs = (
     <DashboardTabs boards={boards} board={board} manage={!compact} onChoose={choose} onNew={addBoard} onDuplicate={duplicate}
       onRename={(b, name) => patch(() => ({ name }), b.id)} onShift={shift} onDelete={removeBoard}
-      editing={editing} onEdit={editing ? finish : start} />
+      editing={editing} onEdit={editing ? finish : start} previewing={!!proposal || wish.busy}
+      wishing={wishing} onWish={onPc && !narrow ? toggleWish : undefined} waiting={waiting} />
   );
   const picking = picker && (
     <CardPicker title={t('dash.add_to', { pickerView: picker.group ? groupName(groups.find((g) => g.id === picker.group) || {}) : boardName(board) })}
@@ -274,7 +309,7 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
       onWidget={addWidget} onBlocks={addBlocks} onClose={() => setPicker(null)} />
   );
 
-  if (compact && board === boards[0]) {
+  if (compact && board === boards[0] && !proposal) {
     return (
       <div className="space-y-4">
         {tabs}
@@ -291,28 +326,22 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
     <div ref={root} className="space-y-4">
       <div className="flex flex-wrap items-start gap-2">
         {tabs}
-        {!compact && (
-          <div className="ml-auto flex items-center gap-2">
-            {!editing && past.steps.length > 0 && <button onClick={back} title={t('kidash.undo')} aria-label={t('kidash.undo')} className={tool}><Undo2 size={15} className="my-0.5" /></button>}
-            {onPc && !empty && (
-              <button aria-expanded={wishing} onClick={() => { setWishing((w) => !w); setTarget(null); }} className={`${tool} ${wishing ? '!text-sky-300 !border-sky-500/40' : ''}`}><Sparkles size={15} />{t('dash.ai')}</button>
-            )}
-          </div>
+        {!compact && !editing && !proposal && past.steps.length > 0 && (
+          <button onClick={back} title={t('kidash.undo')} aria-label={t('kidash.undo')} className={`ml-auto ${tool}`}><Undo2 size={15} className="my-0.5" /></button>
         )}
       </div>
 
       {sim && !simple && ctx.simPanel}
 
-      {empty && (
+      {empty && !view && (
         <div className="flex flex-col items-center gap-3 text-center text-sm text-slate-500 py-10 border border-dashed border-slate-800 rounded-2xl">
           {t('dash.empty')}
           <button onClick={() => setPicker({ group: null })} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800"><Plus size={15} />{t('dash.add_widget')}</button>
         </div>
       )}
-      {onPc && (wishing || (empty && !editing)) && (
-        <KiWish key={`wish-${board.id}`} cards={kiCards} groups={groups} empty={empty} kit={kit} picked={cards.find((c) => c.id === target)}
-          onUnpick={() => setTarget(null)} onAdd={addReady} onDone={asked} onGroup={intoGroup}
-          earlier={{ get: () => earlier.current[board.id] || [], add: (wish) => { earlier.current[board.id] = [...(earlier.current[board.id] || []), wish].slice(-4); } }} />
+      {onPc && !editing && (wishing || wish.busy || wish.answer || empty) && (
+        <KiWish key={`wish-${key}`} wish={wish} empty={empty} kit={kit} picked={cards.find((c) => c.id === target)} focus={focus}
+          onAsk={ask} onCancel={() => store.cancel(key)} onDismiss={() => store.dismiss(key)} onUnpick={() => setTarget(null)} onAdd={addReady} />
       )}
 
       {!onPc && cards.some((c) => c.type === 'ki') && <p className="text-xs text-slate-500">{t('dash.ki_pc_only')}</p>}
@@ -342,6 +371,7 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
         <EditBar canUndo={past.steps.length > 0} onUndo={back} onAdd={() => setPicker({ group: null })} groupsFull={groups.length >= MAX_GROUPS}
           onGroup={narrow ? undefined : addGroup} onReset={reset} onCancel={cancel} onDone={finish} />
       )}
+      {proposal && <ProposalBar busy={wish.busy} onAccept={accept} onDiscard={discard} onMore={() => { setWishing(true); setFocus((n) => n + 1); }} />}
       {picking}
     </div>
   );

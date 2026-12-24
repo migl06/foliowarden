@@ -49,20 +49,6 @@ export function kiCard({ id, type: _type, width, height, group, span: _span, ki:
   return { ...(group ? { group } : {}), id, type: 'ki', span: width || 2, height: height || 0, ki: spec };
 }
 
-export const kiFlat = (c) => ({ ...(c.group ? { group: c.group } : {}), ...c.ki, id: c.id, width: c.span, height: c.height });
-
-/** The AI's new list of its cards put back among the others. A card that was there stays in its group. */
-export function mergeAsked(cards, asked) {
-  const fresh = new Map(asked.map((c) => [c.id, c]));
-  const kept = cards.flatMap((c) => {
-    if (c.type !== 'ki') return [c];
-    const now = fresh.get(c.id);
-    fresh.delete(c.id);
-    return now ? [kiCard({ ...now, group: c.group })] : [];
-  });
-  return [...kept, ...[...fresh.values()].map(kiCard)];
-}
-
 const random = () => Math.random().toString(36).slice(2, 9);
 export const newId = (prefix) => `${prefix}-${random()}`;
 

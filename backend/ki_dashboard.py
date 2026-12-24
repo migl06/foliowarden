@@ -1,5 +1,6 @@
 """
-KI-Dashboard (only on the PC): the user says in words what they want to see, Claude Sonnet turns that into cards.
+KI-Dashboard (only on the PC): the user says in words what they want to see, Claude Sonnet turns that into a proposal for
+the open dashboard: cards made from data, and the app's normal cards by type.
 
 The model never sees a number and never writes one. It gets the catalog below (which data exist, with which fields) and answers with
 card descriptions ("bars, profit per sector"). This module checks every description against the catalog, calculates the values from
@@ -32,8 +33,12 @@ MODEL = ai_models.DASHBOARD
 TIMEOUT_S = 90
 STORE_KEY = "ki_dashboards"   # the old store, only read by dashboards.migrate()
 MAX_CARDS = 24
+with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "src", "dashboards.json"),
+          encoding="utf-8") as _f:
+    SPANS = json.load(_f)["types"]   # normal cards and their usual width
 GROUP_COLORS = ("sky", "violet", "emerald", "amber", "rose", "teal")
 _busy = threading.Lock()
+_running = {"id": None, "proc": None, "cancelled": False}   # the request that holds _busy
 
 
 class AskError(Exception):
@@ -187,6 +192,114 @@ def _block_card(key):
 def blocks():
     return {"blocks": [{"id": k, "group": b["group"], "title": b["title"], "kind": b["kind"], "card": check(_block_card(k))} for k, b in BLOCKS.items()],
             "templates": [{"name": n, "blocks": ids} for n, ids in TEMPLATES.items()]}
+
+
+# ---------------------------------------------------------------- the normal cards
+# Everything the model may do with them. type: (title, what it shows, {option: (allowed values, default)}).
+# A tuple of texts is a choice, bool a switch, a list several of its entries, int a number the user names in the wish.
+# tests/test_ki_dashboard.py holds this against frontend/src/widgets.jsx.
+
+_COUNT = ("3", "5", "8")
+_POS_PERIODS = ("1D", "1W", "2W", "1M", "3M", "6M", "YTD", "1Y")
+WIDGETS = {  # i18n-ok
+    "kpis": ("Kennzahlen", "Depotwert, Heute, Gewinn, Rendite", {"layout": (("compact", "large"), "compact")}),  # i18n-ok
+    "value_chart": ("Wertentwicklung", "Diagramm des Depots, mit Vergleichslinien", {"range": (("1M", "3M", "6M", "YTD", "1Y", "MAX"), "3M"),  # i18n-ok
+                    "mode": (("gain", "twr", "value", "open"), "gain"), "showCost": (bool, True), "benchmarks": (["dax", "msci_world", "sp500"], [])}),
+    "compare": ("Vergleich", "Depot gegen Aktien und Indizes", {"range": (("3M", "6M", "YTD", "1Y", "MAX"), "MAX")}),  # i18n-ok
+    "depot_compare": ("Depotvergleich", "Echtgeld, KI-Agent und Algorithmus", {"range": (("1W", "2W", "1M", "3M", "SIM"), "SIM"),  # i18n-ok
+                      "view": (("depots", "assets"), "depots")}),
+    "positions_glance": ("Positionen kurz", "die größten Positionen", {}),  # i18n-ok
+    "upcoming": ("Termine", "nächste Quartalszahlen und Ex-Tage", {}),  # i18n-ok
+    "latest": ("Zuletzt", "letzter Kauf oder Verkauf, in einem Sim-Depot die letzte Runde", {}),  # i18n-ok
+    "position_compare": ("Positionen im Vergleich", "Kursverlauf der Positionen", {"range": (_POS_PERIODS, "1W")}),  # i18n-ok
+    "allocation": ("Aufteilung", "Anteile am Depot", {"groupBy": (("position", "sector", "country", "broker"), "position"),  # i18n-ok
+                   "style": (("donut", "bars"), "donut")}),
+    "movers": ("Tops und Flops", "beste und schwächste Positionen", {"metric": (("day", "total"), "day")}),  # i18n-ok
+    "monthly": ("Monate", "Balken je Monat", {"metric": (("twr", "gain", "realized", "bought", "sold", "taxes", "fees"), "twr")}),  # i18n-ok
+    "monthly_returns": ("Monatsrenditen", "Tabelle aller Monate", {"metric": (("twr", "gain"), "twr")}),  # i18n-ok
+    "positions": ("Positionen", "die ganze Tabelle", {"sort": (("total_value", "profit_loss_percent", "day_change_percent", "earnings_date", "name"), "total_value")}),  # i18n-ok
+    "stock_pnl": ("Gewinn je Aktie", "was jede Aktie gebracht hat", {}),  # i18n-ok
+    "trade_stats": ("Handelsstatistik", "Trefferquote und Haltedauer", {}),  # i18n-ok
+    "costs": ("Kosten", "Gebühren und Steuern", {}),  # i18n-ok
+    "dividends": ("Dividenden", "erwartete Dividenden", {}),  # i18n-ok
+    "risk": ("Risiko", "Schwankung und Klumpen", {}),  # i18n-ok
+    "activity": ("Letzte Umsätze", "Liste der Käufe und Verkäufe", {"count": (("5", "8", "15"), "8")}),  # i18n-ok
+    "signals": ("Hinweise", "Signale zu kaufen und verkaufen", {"filter": (("all", "action", "buy", "sell"), "all"), "count": (("3", "5", "10"), "5")}),  # i18n-ok
+    "holdings_check": ("Bestandsprüfung", "Prüfung der eigenen Positionen", {}),  # i18n-ok
+    "candidates": ("Kandidaten", "Aktien, die zur Strategie passen", {"count": (_COUNT, "5")}),  # i18n-ok
+    "model_check": ("Modellprüfung", "wie gut die Signale bisher waren", {}),  # i18n-ok
+    "strategy": ("Strategie", "die Regeln des Depots", {}),  # i18n-ok
+    "goal": ("Sparziel", "Fortschritt zu einem Betrag", {"target": (int, None)}),  # i18n-ok
+}  # i18n-ok
+REAL_ONLY = ("dividends", "signals", "holdings_check", "candidates", "model_check", "goal")   # not in a Sim depot
+DEPOT_NAMES = {"real": "Echtgeld-Depot", "sim": "Sim-Depot des KI-Agenten", "regel": "Sim-Depot des Algorithmus", "live": "Live-Depot des KI-Agenten"}  # i18n-ok
+MAX_WIDGETS = 40   # the model adds no normal card beyond this
+HEIGHTS = (120, 1200)   # pixels, as the corner of a card allows
+
+
+def _option(type_, key, value):
+    """The model's text for an option -> the stored value, or None if it is not allowed."""
+    allowed = WIDGETS[type_][2].get(key, (None,))[0]
+    text = str(value).strip()
+    if isinstance(allowed, tuple):
+        return text if text in allowed else None
+    if allowed is bool:
+        return {"true": True, "false": False}.get(text.lower())
+    if isinstance(allowed, list):
+        picked = [x.strip() for x in text.split(",") if x.strip()]
+        return picked if all(x in allowed for x in picked) else None
+    if allowed is int:
+        return int(text) if re.fullmatch(r"\d{1,9}", text) and int(text) > 0 else None
+    return None
+
+
+def _options(type_, wanted):
+    out = {}
+    for o in wanted or []:
+        value = _option(type_, o.get("key"), o.get("value"))
+        if value is None:
+            raise AskError(t("kid.bad_option", name=_str(o.get("key"), 30), card=shown(WIDGETS[type_][0])))
+        out[o["key"]] = value
+    return out
+
+
+def _shown_options(card):
+    """What the model may see of a card's settings: the choices from the list, never a number or a name the user put in."""
+    out = {}
+    for key, (allowed, _) in WIDGETS[card["type"]][2].items():
+        value = (card.get("opts") or {}).get(key)
+        if allowed is int or value is None:
+            continue
+        if isinstance(allowed, list):
+            out[key] = [x for x in value if x in allowed] if isinstance(value, list) else []
+        elif (allowed is bool and isinstance(value, bool)) or (isinstance(allowed, tuple) and value in allowed):
+            out[key] = value
+    return out
+
+
+def _kind_of(type_, opts):
+    """Two normal cards with the same answer here would show the same."""
+    full = {k: d for k, (_, d) in WIDGETS[type_][2].items()}
+    full.update({k: v for k, v in (opts or {}).items() if k in full})
+    return type_, json.dumps(full, sort_keys=True)
+
+
+def _widgets_text():
+    out = []
+    for type_, (title, what, options) in WIDGETS.items():
+        parts = []
+        for key, (allowed, default) in options.items():
+            if isinstance(allowed, tuple):
+                parts.append(f"{key} = {'|'.join(allowed)} (sonst {default})")  # i18n-ok
+            elif allowed is bool:
+                parts.append(f"{key} = true|false (sonst {'true' if default else 'false'})")  # i18n-ok
+            elif isinstance(allowed, list):
+                parts.append(f"{key} = Liste mit Komma aus {'|'.join(allowed)}")  # i18n-ok
+            else:
+                parts.append(f"{key} = ganze Zahl, nur wenn der Wunsch sie nennt")  # i18n-ok
+        only = " Nur im Echtgeld-Depot." if type_ in REAL_ONLY else ""  # i18n-ok
+        out.append(f"{type_}: {title}, {what}.{only}{' Optionen: ' + '; '.join(parts) if parts else ''}")  # i18n-ok
+    return "\n".join(out)
 
 
 # ---------------------------------------------------------------- data
@@ -618,15 +731,24 @@ _CARD = {"type": "object", "additionalProperties": False,
                         "filters": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["field", "op", "value"],
                                                                "properties": {"field": {"type": "string"}, "op": _enum(OPS), "value": {"type": "string"}}}},
                         "sort_by": {"type": "string"}, "order": _enum(["asc", "desc"]), "limit": {"type": "integer"}, "width": {"type": "integer", "enum": [1, 2, 4]}}}
-SCHEMA = {"type": "object", "additionalProperties": False, "required": ["blocks", "add", "replace", "remove", "groups", "message", "cannot"],
-          "properties": {"blocks": {"type": "array", "items": _enum(BLOCKS)},
-                         "add": {"type": "array", "items": _CARD},
-                         "replace": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["id", "card"],
-                                                                "properties": {"id": {"type": "string"}, "card": _CARD}}},
-                         "remove": {"type": "array", "items": {"type": "string"}},
-                         "groups": {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["title", "cards"],
-                                                               "properties": {"title": {"type": "string"}, "cards": {"type": "array", "items": {"type": "string"}}}}},
-                         "message": {"type": "string"}, "cannot": {"type": "string"}}}
+_OPTIONS = {"type": "array", "items": {"type": "object", "additionalProperties": False, "required": ["key", "value"],
+                                      "properties": {"key": {"type": "string"}, "value": {"type": "string"}}}}
+
+
+def _object(**properties):
+    return {"type": "object", "additionalProperties": False, "required": list(properties), "properties": properties}
+
+
+def _array(items):
+    return {"type": "array", "items": items}
+
+
+_TEXT, _INT = {"type": "string"}, {"type": "integer"}
+SCHEMA = _object(blocks=_array(_enum(BLOCKS)), add=_array(_CARD), replace=_array(_object(id=_TEXT, card=_CARD)),
+                 widgets=_array(_object(type=_enum(WIDGETS), width=_INT, height=_INT, options=_OPTIONS)),
+                 change=_array(_object(id=_TEXT, width=_INT, height=_INT, options=_OPTIONS)),
+                 remove=_array(_TEXT), order=_array(_TEXT), groups=_array(_object(title=_TEXT, cards=_array(_TEXT))),
+                 message=_TEXT, cannot=_TEXT)
 
 
 def _catalog_text():
@@ -643,13 +765,18 @@ def _catalog_text():
 def system_prompt():
     return f"""Du richtest das persönliche Dashboard in einer Depot-App ein. Der Nutzer sagt auf Deutsch, was er sehen will, oft mit Tippfehlern. Du beschreibst Karten, die App prüft sie und rechnet die Werte aus den echten Daten. Du siehst keine Werte.
 
-Datenkatalog (mehr gibt es nicht):
+Auf dem Dashboard liegen zwei Arten von Karten: normale Karten der App (type ist ihr Typ) und eigene Karten aus Daten (type ist ki).
+
+Normale Karten (Typ: Titel, Inhalt; mehr gibt es nicht):
+{_widgets_text()}
+
+Datenkatalog für eigene Karten (mehr gibt es nicht):
 {_catalog_text()}
 
-Fertige Bausteine (Kennung: Titel, Darstellung):
+Fertige eigene Karten (Bausteine; Kennung: Titel, Darstellung):
 {chr(10).join(f"{k}: {b['title']}, {b['kind']}" for k, b in BLOCKS.items())}
 
-Karte:
+Eigene Karte:
 - kind: {'; '.join(f'{k} = {v}' for k, v in KINDS.items())}
 - label: Feld, nach dem aufgeteilt wird (Beschriftung oder Zeitachse); leer bei number, bei table die erste Spalte
 - fields: Wertfelder; number, bar, column und donut genau eins, line bis fünf mit gleicher Einheit, table bis acht
@@ -660,10 +787,15 @@ Karte:
 - title: kurz, ohne Zahlenwerte
 
 Antwort:
+- widgets: normale Karten, die dazukommen. Nimm sie vor eigenen Karten, wenn eine den Wunsch trifft. width 1 bis 4 Viertel, 0 für die übliche Breite; height in Pixeln (120 bis 1200), 0 für die Höhe des Inhalts.
 - blocks: Kennungen fertiger Bausteine, die dazukommen. Nimm sie, wo sie den Wunsch genau treffen, das geht am schnellsten.
-- add: neue Karten für alles, was kein Baustein genau trifft (anderer Zeitraum, Filter, andere Darstellung). replace: bestehende Karte vollständig neu beschreiben. remove: Kennungen zum Löschen. Ändere nur, was der Nutzer meint.
+- add: neue eigene Karten für alles, was keine normale Karte und kein Baustein genau trifft (anderer Zeitraum, Filter, andere Darstellung). replace: bestehende eigene Karte vollständig neu beschreiben, nicht für normale Karten.
+- change: Größe jeder bestehenden Karte und Optionen normaler Karten. width 0 und height 0 heißen unverändert, height -1 heißt wieder so hoch wie der Inhalt. options nur die, die sich ändern.
+- remove: Kennungen zum Löschen. Ändere nur, was der Nutzer meint.
+- order: nur wenn Karten verschoben werden oder neue nicht ans Ende sollen: die neue Reihenfolge aller Karten. Vorhandene mit ihrer Kennung, neue Bausteine mit der Baustein-Kennung, die Einträge aus add mit neu1, neu2 …, die aus widgets mit w1, w2 … in ihrer Reihenfolge. Sonst leer.
 - cannot: was sich mit dem Katalog nicht zeigen lässt und welche Daten dafür fehlen, ein kurzer Satz in Du-Form; sonst leer. Zeig in diesem Fall nichts Ähnliches als Ersatz. Ist nur ein Teil unmöglich, liefere den möglichen Teil als Karte und nenne den Rest hier.
-- groups: Karten, die thematisch zusammengehören, als Gruppe mit kurzem Titel. cards nennt jede Karte so: vorhandene mit ihrer Kennung, neue Bausteine mit der Baustein-Kennung, die Einträge aus add mit neu1, neu2 … in ihrer Reihenfolge. Prüfe, wenn du Karten dazunimmst oder der Nutzer ordnen will, auch die vorhandenen Karten ohne Gruppe. Passt eine Karte in eine bestehende Gruppe, nimm genau deren Titel. Nur was wirklich zusammengehört, sonst leer. Die App gruppiert neue Karten sofort und fragt den Nutzer, bevor sie vorhandene verschiebt: behaupte in message nicht, vorhandene Karten seien schon gruppiert.
+- groups: Karten, die thematisch zusammengehören, als Gruppe mit kurzem Titel. cards nennt die Karten wie in order. Passt eine Karte in eine bestehende Gruppe, nimm genau deren Titel. Nur was wirklich zusammengehört oder der Nutzer ordnen will, sonst leer.
+Der Nutzer sieht deine Änderungen zuerst als Vorschau und übernimmt sie selbst.
 - message: ein kurzer Satz, was du getan hast, ohne Zahlenwerte; leer, wenn du nichts getan hast. Ist der Wunsch unverständlich, ändere nichts und stell hier eine kurze Rückfrage.
 Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas anderem gehören in cannot.{i18n.for_model("title, message, cannot und die Titel der Gruppen")}"""  # i18n-ok: read by the model
 
@@ -672,13 +804,25 @@ def _run_model(prompt):
     exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
     cmd = [exe, "-p", "--model", MODEL, "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config",
            "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system_prompt(), "--json-schema", json.dumps(SCHEMA)]
+    if _running.get("cancelled"):
+        raise AskError(t("kid.cancelled"))
     try:
-        res = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=TIMEOUT_S, cwd=tempfile.gettempdir(),
-                             env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
-    except subprocess.TimeoutExpired:
-        raise AskError(t("ai.timeout"))
+        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=tempfile.gettempdir(),
+                                env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
+        _running["proc"] = proc
+        if _running.get("cancelled"):
+            proc.kill()
+        try:
+            out_, err = proc.communicate(prompt, timeout=TIMEOUT_S)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.communicate()
+            raise AskError(t("ai.timeout"))
     except OSError:
         raise AskError(t("ai.no_claude"))
+    if _running.get("cancelled"):
+        raise AskError(t("kid.cancelled"))
+    res = subprocess.CompletedProcess(cmd, proc.returncode, out_, err)
     try:
         out = json.loads(res.stdout)
     except ValueError:
@@ -699,13 +843,13 @@ def _clean(text):
     return "" if re.search(r"€\s*\d|\d\s*(€|%|euro|prozent|per ?cent)", text, re.I) else text
 
 
-def _apply(answer, cards, read, refs=None):
-    """New card list plus reasons for everything that was not accepted."""
+def _apply(answer, cards, read, depot="real", refs=None):
+    """The dashboard's cards (as stored) after the model's answer, plus reasons for everything that was not accepted.
+    A card the answer does not touch comes back exactly as it was, also one this server does not know."""
     cards, problems, changed, values = [dict(c) for c in cards], [], [], {}
-
     refs = {} if refs is None else refs   # how the model names a new card -> its id
 
-    def usable(card, cid, ref=None):
+    def usable(card, cid):
         try:
             c = check({**card, "id": cid})
             values[cid] = calculate(c, read)
@@ -713,8 +857,6 @@ def _apply(answer, cards, read, refs=None):
                 problems.append(t("kid.no_entry", title=shown(c["title"]), note=note(c)))
                 return None
             changed.append(cid)
-            if ref:
-                refs[ref] = cid
             return c
         except AskError as e:
             problems.append(f"„{shown(_str(card.get('title'), 60))}“: {e}")  # i18n-ok
@@ -723,81 +865,181 @@ def _apply(answer, cards, read, refs=None):
             problems.append(f"„{shown(_str(card.get('title'), 60))}“: " + t("kid.unavailable"))  # i18n-ok
         return None
 
-    ids = {c["id"] for c in cards}
+    def size(entry):
+        width, height = entry.get("width") or 0, entry.get("height") or 0
+        if width not in (0, 1, 2, 3, 4) or not (height in (0, -1) or HEIGHTS[0] <= height <= HEIGHTS[1]):
+            raise AskError(t("kid.bad_size"))
+        return width, height
+
+    def doubled(card):
+        same = _kind_of(card["type"], card["opts"])
+        return any(c is not card and c.get("type") == card["type"] and c.get("id") != card["id"] and _kind_of(c["type"], c.get("opts")) == same
+                   for c in cards)
+
+    def by_id(cid):
+        return next((i for i, c in enumerate(cards) if c.get("id") == cid), None)
+
     for r in answer.get("replace") or []:
-        if r.get("id") not in ids:
+        at = by_id(r.get("id"))
+        if at is None or cards[at].get("type") != "ki":
             problems.append(t("kid.no_such_card"))
             continue
-        old = next(c for c in cards if c["id"] == r["id"])
-        card = {**r["card"], "height": old.get("height"), "group": old.get("group")}   # set by hand: the model only knows the widths 1, 2 and 4
-        if card.get("width") == min((1, 2, 4), key=lambda w: abs(w - old["width"])):
-            card["width"] = old["width"]
-        new = usable(card, r["id"])
+        old = cards[at]
+        card = dict(r.get("card") or {})
+        width = old.get("span") or 2
+        if card.get("width") == min((1, 2, 4), key=lambda w: abs(w - width)):   # the model only knows these, keep a width set by hand
+            card["width"] = width
+        new = usable({**card, "height": old.get("height"), "group": old.get("group")}, old["id"])
         if new:
-            cards = [new if c["id"] == r["id"] else c for c in cards]
-    removed = [i for i in answer.get("remove") or [] if i in ids]
-    cards = [c for c in cards if c["id"] not in removed]
+            cards[at] = _stored(new)
+
+    for entry in answer.get("change") or []:
+        at = by_id(entry.get("id"))
+        if at is None:
+            problems.append(t("kid.no_such_card"))
+            continue
+        card = dict(cards[at])
+        type_ = card.get("type")
+        try:
+            width, height = size(entry)
+            if entry.get("options"):
+                if type_ not in WIDGETS:
+                    raise AskError(t("kid.no_card_type", name=_str(type_, 30)))
+                card["opts"] = {**(card.get("opts") or {}), **_options(type_, entry["options"])}
+                if doubled(card):
+                    raise AskError(t("kid.already_there", card=shown(WIDGETS[type_][0])))
+        except AskError as e:
+            problems.append(str(e))
+            continue
+        if width:
+            card["span"] = width
+        if height > 0:
+            card["height"] = height
+        elif height == -1:
+            if type_ == "ki":
+                card["height"] = 0
+            else:
+                card.pop("height", None)
+        if card != cards[at]:
+            cards[at] = card
+            changed.append(card["id"])
+
+    removed = [i for i in dict.fromkeys(answer.get("remove") or []) if by_id(i) is not None]
+    cards = [c for c in cards if c.get("id") not in removed]
+
+    for i, entry in enumerate(answer.get("widgets") or [], 1):
+        type_ = entry.get("type")
+        if type_ not in WIDGETS:
+            problems.append(t("kid.no_card_type", name=_str(type_, 30)))
+            continue
+        name = shown(WIDGETS[type_][0])
+        if sum(c.get("type") != "ki" for c in cards) >= MAX_WIDGETS:
+            problems.append(t("kid.too_many_cards", n=MAX_WIDGETS))
+            break
+        try:
+            if type_ in REAL_ONLY and depot != "real":
+                raise AskError(t("kid.not_in_depot", card=name))
+            width, height = size(entry)
+            card = {"id": f"{type_}-{uuid.uuid4().hex[:8]}", "type": type_, "span": width or SPANS[type_],
+                    "opts": {**{k: d for k, (_, d) in WIDGETS[type_][2].items() if d is not None}, **_options(type_, entry.get("options"))}}
+            if height > 0:
+                card["height"] = height
+            if doubled(card):
+                raise AskError(t("kid.already_there", card=name))
+        except AskError as e:
+            problems.append(str(e))
+            continue
+        cards.append(card)
+        changed.append(card["id"])
+        refs[f"w{i}"] = card["id"]
+
     wanted = [(b, _block_card(b)) for b in dict.fromkeys(answer.get("blocks") or []) if b in BLOCKS]
     wanted += [(f"neu{i}", a) for i, a in enumerate(answer.get("add") or [], 1)]
     _load({a.get("source") for _, a in wanted if a.get("source") in CATALOG}, read)
     for ref, a in wanted:
-        if len(cards) >= MAX_CARDS:
+        if sum(c.get("type") == "ki" for c in cards) >= MAX_CARDS:
             problems.append(t("kid.too_many_cards", n=MAX_CARDS))
             break
-        new = usable(a, uuid.uuid4().hex[:8], ref)
+        new = usable(a, uuid.uuid4().hex[:8])
         if new:
-            cards.append(new)
-    return cards, problems, changed, removed, {i: values[i] for i in changed}
+            cards.append(_stored(new))
+            refs[ref] = new["id"]
+    return cards, problems, changed, removed, {i: values[i] for i in changed if i in values}
+
+
+def _stored(card):
+    """A checked AI card -> the form a dashboard keeps."""
+    spec = {k: v for k, v in card.items() if k not in ("id", "width", "height", "group")}
+    return {**({"group": card["group"]} if card.get("group") else {}), "id": card["id"], "type": "ki",
+            "span": card["width"], "height": card["height"], "ki": spec}
+
+
+def _order(cards, wanted, refs):
+    """The named cards change places among themselves, in the order given; all others stay where they are."""
+    ids = [refs.get(r, r) for r in wanted or []]
+    have = {c.get("id"): c for c in cards}
+    named = [have[i] for i in dict.fromkeys(ids) if i in have]
+    queue, moved = iter(named), {c["id"] for c in named}
+    return [next(queue) if c.get("id") in moved else c for c in cards]
 
 
 def _group(wanted, cards, refs, groups):
-    """The model's groups -> (cards, groups to create, questions for the user). Only cards made just now are sorted in right
-    away; a card that was already there moves only after the user said yes."""
+    """The model's groups -> (cards, groups to create). The user sees it in the preview before anything is kept."""
     cards = [dict(c) for c in cards]
-    by_id = {c["id"]: c for c in cards}
+    by_id = {c.get("id"): c for c in cards}
     named = {g["title"].casefold(): g for g in groups}
-    fresh, taken = set(refs.values()), set()
-    created, questions = [], []
+    taken, created = set(), []
     for w in wanted or []:
         title = _str(w.get("title"), 40)
         ids = [refs.get(r, r) for r in w.get("cards") or []]
-        loose = [i for i in dict.fromkeys(ids) if i in by_id and i not in taken and not by_id[i].get("group")]
+        loose = [i for i in dict.fromkeys(ids) if i in by_id and i not in taken]
         group = named.get(title.casefold())
+        if group:
+            loose = [i for i in loose if by_id[i].get("group") != group["id"]]
         if not title or not loose or (not group and len(loose) < 2) or (not group and len(groups) + len(created) >= MAX_CARDS):
             continue
+        if not group:
+            group = {"id": f"g{uuid.uuid4().hex[:8]}", "title": title}
+            created.append(group)
+        for i in loose:
+            by_id[i]["group"] = group["id"]
         taken.update(loose)
-        new = [i for i in loose if i in fresh]
-        old = [i for i in loose if i not in fresh]
-        is_new = not group
-        group = group or {"id": f"g{uuid.uuid4().hex[:8]}", "title": title}
-        if new and (not is_new or len(new) > 1):
-            for i in new:
-                by_id[i]["group"] = group["id"]
-            if is_new:
-                created.append(group)
-        else:
-            old = loose   # one new card alone makes no group: ask about all of them together
-        if old:
-            questions.append({"group": group, "cards": old})
-    return cards, created, questions
+    return cards, created
 
 
-def ask(text, cards, card_id=None, earlier=None, groups=None):
-    """What the user wants -> {status, message, cannot, cards, changed, groups, suggest}. Nothing is stored here."""
+def _for_model(card):
+    """A card as the model sees it: type, size and settings from the fixed lists, for an AI card its definition."""
+    size = {"width": card.get("span"), **({"height": card["height"]} if card.get("height") else {}),
+            **({"group": card["group"]} if card.get("group") else {})}
+    if card.get("type") == "ki":
+        spec = check({**(card.get("ki") or {}), "id": card.get("id"), "width": card.get("span"), "height": card.get("height")})
+        return {"id": card["id"], "type": "ki", **{k: v for k, v in spec.items() if k not in ("id", "width", "height", "group")}, **size}
+    title, _, options = WIDGETS[card["type"]]
+    return {"id": card["id"], "type": card["type"], "title": title, **size, **({"options": _shown_options(card)} if options else {})}
+
+
+def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", request=None):
+    """What the user wants -> {status, message, cannot, cards, changed, groups, data}. `cards` are the dashboard's cards as
+    stored; the answer is a proposal, nothing is stored here."""
     text = _str(text, 1000)
     if not text:
         raise AskError(t("ai.say_wish"))
+    if depot not in DEPOT_NAMES:
+        depot = "real"
+    cards = [c for c in cards if isinstance(c, dict) and isinstance(c.get("id"), str)][:200]
     current = []
-    for c in cards[:MAX_CARDS]:
+    for c in cards:
         try:
-            current.append(check(c))
-        except (AskError, KeyError, TypeError, ValueError):
+            current.append(_for_model(c))
+        except (AskError, AttributeError, KeyError, TypeError, ValueError, OverflowError):
             continue
-    groups = [{"id": _str(g.get("id"), 20), "title": _str(g.get("title"), 40)} for g in (groups or [])[:MAX_CARDS]]
+    groups = [{"id": _str(g.get("id"), 60), "title": _str(g.get("title"), 40)} for g in (groups or [])[:50]]
     if not _busy.acquire(blocking=False):
         raise AskError(t("ai.request_running"))
     try:
-        prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nKarten auf dem Dashboard:\n{json.dumps(current, ensure_ascii=False) if current else 'keine'}\n"  # i18n-ok
+        _running.update(id=request, proc=None, cancelled=False)
+        prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nEs ist das Dashboard: {DEPOT_NAMES[depot]}.\n"  # i18n-ok
+        prompt += f"Karten auf dem Dashboard, in ihrer Reihenfolge:\n{json.dumps(current, ensure_ascii=False) if current else 'keine'}\n"  # i18n-ok
         if groups:
             prompt += f"Gruppen (das Feld group einer Karte nennt ihre Kennung):\n{json.dumps(groups, ensure_ascii=False)}\n"  # i18n-ok
         if earlier:
@@ -808,16 +1050,18 @@ def ask(text, cards, card_id=None, earlier=None, groups=None):
         read = _reader()
         answer = _run_model(prompt)
         refs = {}
-        new, problems, changed, removed, values = _apply(answer, current, read, refs)
+        new, problems, changed, removed, values = _apply(answer, cards, read, depot, refs)
         if problems and not changed and not removed and not answer.get("cannot"):   # one chance to correct itself
             answer = _run_model(f"{prompt}\n\nDein erster Vorschlag ging nicht:\n" + "\n".join(problems) + "\nKorrigiere ihn. Geht es mit dem Katalog nicht, dann nur cannot.")  # i18n-ok
             refs = {}
-            new, problems, changed, removed, values = _apply(answer, current, read, refs)
-        new, created, questions = _group(answer.get("groups"), new, refs, groups)
+            new, problems, changed, removed, values = _apply(answer, cards, read, depot, refs)
+        new = _order(new, answer.get("order"), refs)
+        new, created = _group(answer.get("groups"), new, refs, groups)
     finally:
+        _running.update(id=None, proc=None)
         _busy.release()
-    cannot = " ".join(x for x in [_clean(answer.get("cannot")), *problems] if x)
-    done = bool(changed or removed or questions)
+    cannot = " ".join(x for x in [_clean(answer.get("cannot")), *dict.fromkeys(problems)] if x)
+    done = new != cards
     message = _clean(answer.get("message"))
     if done and not message:
         message = t("ai.done")
@@ -827,4 +1071,15 @@ def ask(text, cards, card_id=None, earlier=None, groups=None):
         message = t("ai.not_understood")
     status = "partly" if done and cannot else "done" if done else "impossible" if cannot else "question"
     return {"status": status, "message": message if done or status == "question" else "", "cannot": cannot, "cards": new, "changed": changed, "data": values,
-            "groups": created, "suggest": questions}
+            "groups": created}
+
+
+def cancel(request):
+    """Ends the model call of this request, so that the next wish does not have to wait for it."""
+    if not request or _running.get("id") != request:
+        return False
+    _running["cancelled"] = True
+    proc = _running.get("proc")
+    if proc:
+        proc.kill()
+    return True

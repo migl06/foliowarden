@@ -1015,6 +1015,8 @@ class KiAsk(KiCards):
     card_id: Optional[str] = None
     earlier: list[str] = []
     groups: list[dict[str, Any]] = []
+    depot: str = "real"
+    request: Optional[str] = None
 
 
 def _ki(fn, *args):
@@ -1037,7 +1039,16 @@ def ki_data(body: KiCards):
 
 @app.post("/api/ki/ask")
 def ki_ask(body: KiAsk):
-    return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier, body.groups)
+    return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier, body.groups, body.depot, body.request)
+
+
+class KiCancel(BaseModel):
+    request: str
+
+
+@app.post("/api/ki/cancel")
+def ki_cancel(body: KiCancel):
+    return {"cancelled": ki_dashboard.cancel(body.request)}
 
 
 class KiQuestion(BaseModel):

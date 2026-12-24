@@ -113,6 +113,14 @@ function Frames({ frame }) {
   );
 }
 
+const MARKS = { // i18n-ok
+  new: { key: 'kidash.mark_new', frame: '!border-emerald-500/80 !border-2', badge: 'bg-emerald-400 text-slate-950' },
+  changed: { key: 'kidash.mark_changed', frame: '!border-sky-500/80 !border-2', badge: 'bg-sky-400 text-slate-950' },
+  moved: { key: 'kidash.mark_moved', frame: '!border-sky-500/50 !border-dashed', badge: 'bg-slate-700 text-slate-100' },
+  removed: { key: 'kidash.mark_removed', frame: '!border-rose-500/60 !border-dashed', badge: 'bg-rose-400 text-slate-950', faded: 'opacity-35 grayscale' },
+};
+const Mark = ({ mark }) => (mark ? <span data-mark={mark} className={`absolute -top-2.5 right-3 z-10 px-2 py-0.5 rounded-full text-[11px] font-semibold ${MARKS[mark].badge}`}>{t(MARKS[mark].key)}</span> : null);
+
 const btn = 'p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-sky-400';
 const edited = 'border-slate-700 cursor-grab active:cursor-grabbing select-none';
 
@@ -176,7 +184,7 @@ export function WidgetOptions({ card, onUpdate }) {
   );
 }
 
-export function WidgetCard({ card, column, ctx, editing, fresh, slot, delay, onGrab, onUpdate, onMove, onSize, onRemove }) {
+export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, slot, delay, onGrab, onUpdate, onMove, onSize, onRemove }) {
   const def = WIDGETS[card.type];
   const [showOpts, setShowOpts] = useState(false);
   const [frame, setFrame] = useState(null);
@@ -199,8 +207,9 @@ export function WidgetCard({ card, column, ctx, editing, fresh, slot, delay, onG
   return (
     <Reveal as="section" delay={delay} data-ki={`widget:${card.type}`} data-drop="card" data-flip={card.id} data-id={card.id} onPointerDown={editing ? onGrab : undefined}
       style={{ gridColumn: `span ${column}`, minHeight: card.height || undefined }}
-      className={`relative @container min-w-0 mr-3 rounded-2xl border bg-slate-900/60 backdrop-blur p-4 ${slot ? 'drag-slot' : ''} ${frame ? 'z-30 select-none' : ''} ${fresh ? 'border-emerald-500/50' : editing ? edited : 'border-slate-800'}`}>
-      <header className={`flex items-center gap-2 mb-3 ${editing ? 'touch-none min-h-7' : ''}`}>
+      className={`relative @container min-w-0 mr-3 rounded-2xl border bg-slate-900/60 backdrop-blur p-4 ${slot ? 'drag-slot' : ''} ${frame ? 'z-30 select-none' : ''} ${fresh ? 'border-emerald-500/50' : editing ? edited : 'border-slate-800'} ${MARKS[mark]?.frame || ''}`}>
+      <Mark mark={mark} />
+      <header className={`flex items-center gap-2 mb-3 ${editing ? 'touch-none min-h-7' : ''} ${MARKS[mark]?.faded || ''}`}>
         {editing && <Grip name={title} onMove={onMove} />}
         <h3 className="min-w-0 text-[13px] font-semibold uppercase tracking-wider text-slate-400">{title}</h3>
         {editing && (
@@ -211,7 +220,7 @@ export function WidgetCard({ card, column, ctx, editing, fresh, slot, delay, onG
       </header>
       {editing && showOpts && <WidgetOptions card={card} onUpdate={onUpdate} />}
       {/* while editing a pull anywhere moves the card, nothing in it reacts */}
-      <div ref={body} inert={editing}>
+      <div ref={body} inert={editing || preview} className={MARKS[mark]?.faded}>
         {card.type === 'signals' && !ctx.advisor?.data?.bell
           ? <p className="text-sm text-slate-500 py-6 text-center">{t('dash.hidden_notify')}</p>
           : ctx.account === 'sim' && def.realOnly
@@ -225,7 +234,7 @@ export function WidgetCard({ card, column, ctx, editing, fresh, slot, delay, onG
   );
 }
 
-export function KiCard({ card, column, d, editing, fresh, marked, slot, delay, onGrab, onMark, onMove, onSize, onRemove }) {
+export function KiCard({ card, column, d, editing, preview, mark, fresh, marked, slot, delay, onGrab, onMark, onMove, onSize, onRemove }) {
   const [frame, setFrame] = useState(null);
   const spec = useMemo(() => ({ ...card.ki, height: card.height }), [card.ki, card.height]);
   const body = useMemo(() => <CardBody card={spec} d={d} />, [spec, d]); // not drawn again for every pixel
@@ -235,8 +244,9 @@ export function KiCard({ card, column, d, editing, fresh, marked, slot, delay, o
   return (
     <Reveal as="section" delay={delay} data-drop="card" data-flip={card.id} data-id={card.id} onPointerDown={editing ? onGrab : undefined}
       style={{ gridColumn: `span ${column}`, minHeight: card.height || undefined }}
-      className={`relative flex flex-col min-w-0 mr-3 rounded-2xl border bg-slate-900/60 ${slot ? 'drag-slot' : ''} ${frame ? 'z-30 select-none' : ''} ${marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : editing ? edited : 'border-slate-800'}`}>
-      <div className={`@container flex flex-col p-4 ${fixed ? 'absolute inset-0' : 'flex-1'}`}>
+      className={`relative flex flex-col min-w-0 mr-3 rounded-2xl border bg-slate-900/60 ${slot ? 'drag-slot' : ''} ${frame ? 'z-30 select-none' : ''} ${marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : editing ? edited : 'border-slate-800'} ${MARKS[mark]?.frame || ''}`}>
+      <Mark mark={mark} />
+      <div className={`@container flex flex-col p-4 ${fixed ? 'absolute inset-0' : 'flex-1'} ${MARKS[mark]?.faded || ''}`}>
         <header className={`flex items-start gap-2 mb-3 ${editing ? 'touch-none' : ''}`}>
           {editing && <Grip name={title} onMove={onMove} className="-mt-0.5" />}
           <div className="min-w-0 flex-1">
@@ -250,7 +260,7 @@ export function KiCard({ card, column, d, editing, fresh, marked, slot, delay, o
             </div>
           )}
         </header>
-        <div inert={editing} className={fixed ? 'flex-1 min-h-0 overflow-auto' : ''}>{body}</div>
+        <div inert={editing || preview} className={fixed ? 'flex-1 min-h-0 overflow-auto' : ''}>{body}</div>
       </div>
       {frame && <Frames frame={frame} />}
       {editing && <ResizeCorner span={card.span} height={card.height || 0} frame={frame} onFrame={setFrame}
