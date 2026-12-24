@@ -330,8 +330,8 @@ def check(card):
         bucket = "none"
     if agg != "none" and agg != "count":
         for v in values:
-            t, name, extra = spec(source, v)
-            if t not in NUMERIC:
+            kind_, name, extra = spec(source, v)
+            if kind_ not in NUMERIC:
                 if kind != "table":
                     raise AskError(t("kid.no_total", name=shown(name)))
             elif agg == "sum" and (extra.get("level") or extra.get("run")):
@@ -341,12 +341,12 @@ def check(card):
     filters = []
     for f in (card.get("filters") or [])[:6]:
         name, op, value = known(f.get("field")), f.get("op"), _str(f.get("value"))
-        t = spec(source, name)[0]
+        kind_ = spec(source, name)[0]
         if op not in OPS or not value:
             raise AskError(t("kid.bad_filter"))
-        if op in "<>" and t == "text":
+        if op in "<>" and kind_ == "text":
             raise AskError(t("kid.filter_type"))
-        if t in NUMERIC and _number(value) is None:
+        if kind_ in NUMERIC and _number(value) is None:
             raise AskError(t("kid.filter_number", name=shown(spec(source, name)[1])))
         filters.append({"field": name, "op": op, "value": value})
     limit = card.get("limit") or 0
