@@ -1357,7 +1357,7 @@
   "sim.may_data": "Kurse, Analysen und die Rangliste abrufen",
   "sim.may_news": "im Internet nach aktuellen News suchen",
   "sim.may_trade": "im {x} kaufen und verkaufen",
-  "sim.may_stops": "Depot",
+  "sim.may_stops": "Stops nachziehen",
   "sim.sim_portfolio": "Sim-Depot",
   "sim.may_journal": "ins Journal schreiben",
   "sim.not_real": "dein echtes Depot anfassen",
@@ -1424,6 +1424,7 @@
   "sim.may_not": "Darf nicht",
   "sim.summary_note": "Das ist eine Zusammenfassung. Der genaue Wortlaut, den der KI-Agent bei jeder Runde bekommt, steht unter „Alle Infos als Rohtext“.",
   "sim.day_eu_text": "Xetra, Paris, Amsterdam, Zürich",
+  "sim.portfolio": "Depot",
 
   "alert.no_backtest": "Noch kein Backtest vorhanden.",
   "alert.ev_momentum": {"one":"Backtest ({n} Zeitpunkt seit {since}): Aktien mit starkem Momentum und intaktem Aufwärtstrend brachten Ø {edge} p. a. mehr als der Durchschnitt, in {share} der Zeiträume.","other":"Backtest ({n} Zeitpunkte seit {since}): Aktien mit starkem Momentum und intaktem Aufwärtstrend brachten Ø {edge} p. a. mehr als der Durchschnitt, in {share} der Zeiträume."},

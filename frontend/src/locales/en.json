@@ -1424,6 +1424,7 @@
   "sim.may_not": "May not",
   "sim.summary_note": "This is a summary. The exact wording the AI agent gets in every round is under \"All details as raw text\".",
   "sim.day_eu_text": "Xetra, Paris, Amsterdam, Zurich",
+  "sim.portfolio": "portfolio",
 
   "alert.no_backtest": "No backtest yet.",
   "alert.ev_momentum": {"one":"Backtest ({n} point in time since {since}): stocks with strong momentum in an intact uptrend returned on average {edge} p.a. more than the average stock, in {share} of the periods.","other":"Backtest ({n} points in time since {since}): stocks with strong momentum in an intact uptrend returned on average {edge} p.a. more than the average stock, in {share} of the periods."},
