@@ -238,6 +238,16 @@ def term(kind, name, lang=None):
     return t(key, lang) if key in LOCALES[FALLBACK] else str(name or "")
 
 
+def known(area, text, lang=None):
+    """A German name the code and the model work with (a column of the AI dashboard, a preset title), as people read it:
+    the text of <area>.* that reads the same in German. Anything else, e.g. a name the user typed, stays."""
+    lang = lang or current()
+    if lang == "de":
+        return text
+    key = next((k for k, v in LOCALES["de"].items() if v == text and k.startswith(f"{area}.")), None)
+    return t(key, lang) if key else text
+
+
 def localized(row, fields=("title", "message", "evidence")):
     """An alert with its texts in the current language, if they were stored with their keys (data.i18n)."""
     kept = (row.get("data") or {}).get("i18n") if isinstance(row.get("data"), dict) else None

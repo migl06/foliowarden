@@ -5,15 +5,17 @@ import {
   Sparkles, Send, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Undo2, Plus, X, CircleCheck, CircleAlert, CircleHelp, MessageSquarePlus, LayoutGrid, Group, Ungroup,
 } from 'lucide-react';
 import { LineChart, BarChart, Donut, HBars } from './charts';
-import { PALETTE, compactEur, eur, monthLabel, num, pct, shortDate, tone, toDeDate } from './utils';
+import { PALETTE, compactEur, eur, monthLabel, num, pct, shortDate, tone } from './utils';
 import { confirmDialog } from './dialog';
+import { date, known, t } from './i18n';
+import { Rich } from './lang';
 import { moveCard, moveGroup, segments, ungroup } from './kiLayout';
 
 const EXAMPLES = [
-  'Gewinne nach Branche als Balken, daneben die Verteilung',
-  'Mein Depot gegen DAX und MSCI World dieses Jahr',
-  'Käufe und Verkäufe pro Monat',
-  'Welche Quartalszahlen stehen an?',
+  'kidash.example_1',
+  'kidash.example_2',
+  'kidash.example_3',
+  'kidash.example_4',
 ];
 const STATUS = {
   done: { Icon: CircleCheck, cls: 'border-emerald-500/30 bg-emerald-500/[0.06]', icon: 'text-emerald-400' },
@@ -26,7 +28,7 @@ const STATUS = {
 const post = async (url, body) => {
   const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : 'Der Server hat nicht geantwortet.');
+  if (!r.ok) throw new Error(typeof d.detail === 'string' ? d.detail : t('kidash.no_answer'));
   return d;
 };
 
@@ -39,7 +41,7 @@ const fmt = (v, type, signed) => {
   if (type === 'pct') return signed ? pct(v) : plainPct(v);
   if (type === 'int') return num(v, 0);
   if (type === 'num') return num(v, Number.isInteger(v) ? 0 : 2);
-  if (type === 'date') return toDeDate(String(v).slice(0, 10));
+  if (type === 'date') return date(String(v).slice(0, 10));
   if (type === 'month') return monthLabel(v);
   return String(v);
 };
@@ -63,7 +65,7 @@ function CardBody({ card, d }) {
   const scroll = fixed ? '' : 'max-h-[28rem]'; // a card of fixed height scrolls as a whole
   if (!d) return <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-slate-600" /></div>;
   if (d.error) return <p className="text-sm text-amber-200/90 py-4">{d.error}</p>;
-  if (!d.rows.length) return <p className="text-sm text-slate-500 py-4">Dazu gibt es gerade keine Daten.</p>;
+  if (!d.rows.length) return <p className="text-sm text-slate-500 py-4">{t('kidash.no_data')}</p>;
   const kind = d.kind || card.kind;
   const [first, second] = d.columns;
   if (kind === 'number') {
@@ -75,7 +77,7 @@ function CardBody({ card, d }) {
   if (kind === 'line') {
     const percent = second.type === 'pct';
     const axis = (x) => (first.type === 'month' || String(x).length === 7 ? monthLabel(x) : shortDate(x));
-    if (d.rows.length < 2) return <p className="text-sm text-slate-500 py-4">Für eine Linie gibt es noch zu wenige Tage.</p>;
+    if (d.rows.length < 2) return <p className="text-sm text-slate-500 py-4">{t('kidash.few_days')}</p>;
     const lines = d.columns.slice(1);
     return (
       <div className={fixed ? 'h-full flex flex-col' : ''}>
@@ -115,7 +117,7 @@ function CardBody({ card, d }) {
   const signed = SIGNED.test(second.key);
   const rows = d.rows.map((r) => ({ label: fmt(r[first.key], first.type), value: r[second.key] ?? 0 }));
   const show = (v) => fmt(v, second.type, signed);
-  if (kind === 'donut' && second.type === 'eur') return <Donut slices={rows} centerTop="Summe" centerBottom={eur(rows.reduce((s, r) => s + r.value, 0), 0)} />;
+  if (kind === 'donut' && second.type === 'eur') return <Donut slices={rows} centerTop={t('common.total')} centerBottom={eur(rows.reduce((s, r) => s + r.value, 0), 0)} />;
   if (kind === 'column') return <Fill on={fixed} usual={220}>{(height) => <BarChart data={rows} height={height} colorByTone={signed} format={second.type === 'eur' ? compactEur : show} tipFormat={show} />}</Fill>;
   return <div className={`${scroll} overflow-y-auto pr-1`}><HBars rows={rows} format={show} colorByTone={signed} /></div>;
 }
@@ -126,7 +128,7 @@ const SETTLE_MS = 200;
 const COLS = 120, W_MIN = 0.7, H_MIN = 120, H_MAX = 800, ROW = 4, GAP = 12, SNAP = 10, KEY_STEP = 20;
 const clampH = (h) => Math.min(H_MAX, Math.max(H_MIN, Math.round(h / ROW) * ROW));
 const colsPer = () => (window.matchMedia('(min-width: 80rem)').matches ? COLS / 4 : COLS / 2); // two quarters fill a narrower window
-const spanOf = (w, per) => `span ${Math.min(COLS, Math.round(w * per))}`;
+const spanOf = (w, per) => `span ${Math.min(COLS, Math.round(w * per))}`; // i18n-ok
 const snap = (v, marks) => marks.reduce((best, m) => (Math.abs(m - v) <= SNAP && Math.abs(m - v) < Math.abs(best - v) ? m : best), v);
 
 /** What a drag needs to know about the grid and the other cards, measured once when it starts. */
@@ -144,7 +146,7 @@ function measureGrid(card, width) {
 }
 
 // the system's resize arrows look dated on many desktops
-const CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M7 13V7h6M17 11v6h-6" stroke="#020617" stroke-width="5"/><path d="M7 7l10 10M7 13V7h6M17 11v6h-6" stroke="white" stroke-width="2"/></svg>')}") 12 12, nwse-resize`;
+const CURSOR = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7l10 10M7 13V7h6M17 11v6h-6" stroke="#020617" stroke-width="5"/><path d="M7 7l10 10M7 13V7h6M17 11v6h-6" stroke="white" stroke-width="2"/></svg>')}") 12 12, nwse-resize`; // i18n-ok
 
 /** Corner at the bottom right. While it is dragged an empty frame follows the pointer; on release it glides to the nearest step. */
 function ResizeCorner({ width, height, frame, onFrame, onDone }) {
@@ -197,7 +199,7 @@ function ResizeCorner({ width, height, frame, onFrame, onDone }) {
     else onDone({ width, height: clampH(card.offsetHeight + dh * KEY_STEP) });
   };
   return (
-    <button type="button" title="Ziehen für Breite und Höhe, Doppelklick: Höhe automatisch" aria-label="Größe ändern, Pfeiltasten" onPointerDown={down} onPointerMove={move} onPointerUp={end(true)} onPointerCancel={end(false)} onKeyDown={key}
+    <button type="button" title={t('kidash.resize')} aria-label={t('kidash.resize_keys')} onPointerDown={down} onPointerMove={move} onPointerUp={end(true)} onPointerCancel={end(false)} onKeyDown={key}
       onDoubleClick={() => onDone({ width, height: 0 })}
       style={{ cursor: CURSOR, ...(frame && { right: 'auto', bottom: 'auto', left: frame.left + frame.w - 33, top: frame.h - 33, transition: frame.settle ? `left ${SETTLE_MS}ms ease-out, top ${SETTLE_MS}ms ease-out` : 'none' }) }}
       className={`absolute z-10 bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 touch-none outline-none ${frame ? 'text-white' : 'text-white/25 group-hover:text-white/70 hover:!text-white focus-visible:text-white transition-colors'}`}>
@@ -224,10 +226,10 @@ function useRows() {
 function dropTarget(kind, node, x, y) {
   const own = kind === 'card' && node.parentElement.closest('[data-drop="group"]'); // the group the card comes from
   for (const el of document.elementsFromPoint(x, y)) {
-    let t = el.closest('[data-drop]');
-    if (!t || node.contains(t)) continue;
-    if (kind === 'group') t = t.closest('[data-drop="group"]') || t; // a group goes around other groups, never into them
-    const { drop, id } = t.dataset, box = t.getBoundingClientRect();
+    let hit = el.closest('[data-drop]');
+    if (!hit || node.contains(hit)) continue;
+    if (kind === 'group') hit = hit.closest('[data-drop="group"]') || hit; // a group goes around other groups, never into them
+    const { drop, id } = hit.dataset, box = hit.getBoundingClientRect();
     if (drop === 'card') return { card: id, after: x > box.left + box.width / 2 };
     if (drop === 'group') return kind === 'group' ? { group: id, after: y > box.top + box.height / 2 } : { group: id };
     if (kind === 'card') return {}; // the field for "out of the group"
@@ -274,7 +276,7 @@ function useDrag(onDrop) {
   return [drag, handle];
 }
 
-const dragStyle = (drag) => drag && { transform: `translate(${drag.dx}px, ${drag.dy}px)`, transition: 'none' };
+const dragStyle = (drag) => drag && { transform: `translate(${drag.dx}px, ${drag.dy}px)`, transition: 'none' }; // i18n-ok
 
 function KiCard({ card, d, fresh, marked, first, last, drag, side, onGrab, onMark, onMove, onSize, onRemove }) {
   const [ref, rows] = useRows();
@@ -285,16 +287,16 @@ function KiCard({ card, d, fresh, marked, first, last, drag, side, onGrab, onMar
     <section ref={ref} data-drop="card" data-id={card.id} style={{ gridRowEnd: `span ${rows}`, height: card.height || undefined, '--md': spanOf(card.width, COLS / 2), '--xl': spanOf(card.width, COLS / 4), ...dragStyle(drag) }}
       className={`group relative @container flex flex-col self-start min-w-0 mr-3 [grid-column:span_120] md:[grid-column:var(--md)] xl:[grid-column:var(--xl)] rounded-2xl border bg-slate-900/60 p-4 transition-colors ${drag ? 'z-40 !bg-slate-900 shadow-2xl shadow-black/60 !border-sky-500/70 opacity-90' : ''} ${frame ? 'z-30 !border-transparent !bg-transparent select-none' : marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : 'border-slate-800'}`}>
       {side && <div className={`absolute inset-y-0 w-1 rounded-full bg-sky-400 ${side === 'after' ? '-right-2' : '-left-2'}`} />}
-      <header onPointerDown={onGrab} title="Ziehen zum Verschieben" className={`flex items-start gap-2 mb-3 touch-none select-none ${drag ? 'cursor-grabbing' : 'cursor-grab'} ${frame ? 'invisible' : ''}`}>
+      <header onPointerDown={onGrab} title={t('kidash.drag')} className={`flex items-start gap-2 mb-3 touch-none select-none ${drag ? 'cursor-grabbing' : 'cursor-grab'} ${frame ? 'invisible' : ''}`}>
         <div className="min-w-0 flex-1">
-          <h3 className="text-sm font-semibold text-slate-200">{card.title}</h3>
+          <h3 className="text-sm font-semibold text-slate-200">{known('kid', card.title)}</h3>
           <p className="text-[11px] leading-snug text-slate-500 mt-0.5">{d?.note || ''}</p>
         </div>
         <div className="flex shrink-0 -mr-1.5 -mt-1 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity">
-          <button className={`${btn} ${marked ? 'text-sky-300' : ''}`} title="Mit Worten ändern" onClick={onMark}><MessageSquarePlus size={15} /></button>
-          <button className={btn} title="Nach vorn" disabled={first} onClick={() => onMove(-1)}><ChevronLeft size={15} /></button>
-          <button className={btn} title="Nach hinten" disabled={last} onClick={() => onMove(1)}><ChevronRight size={15} /></button>
-          <button className={`${btn} hover:text-rose-300`} title="Löschen" onClick={onRemove}><Trash2 size={14} /></button>
+          <button className={`${btn} ${marked ? 'text-sky-300' : ''}`} title={t('kidash.edit_words')} onClick={onMark}><MessageSquarePlus size={15} /></button>
+          <button className={btn} title={t('kidash.forward')} disabled={first} onClick={() => onMove(-1)}><ChevronLeft size={15} /></button>
+          <button className={btn} title={t('kidash.back')} disabled={last} onClick={() => onMove(1)}><ChevronRight size={15} /></button>
+          <button className={`${btn} hover:text-rose-300`} title={t('common.delete')} onClick={onRemove}><Trash2 size={14} /></button>
         </div>
       </header>
       <div className={`${card.height ? 'flex-1 min-h-0 overflow-auto' : ''} ${frame ? 'invisible' : ''}`}>{body}</div>
@@ -302,7 +304,7 @@ function KiCard({ card, d, fresh, marked, first, last, drag, side, onGrab, onMar
         <div className="absolute -top-px rounded-2xl border border-slate-600 bg-slate-800/40" style={{ left: frame.target.left - 1, width: frame.target.w, height: frame.target.h }} />
         <div className="absolute -top-px rounded-2xl border border-white/80 bg-slate-900 shadow-2xl shadow-black/60 p-4 overflow-hidden"
           style={{ left: frame.left - 1, width: frame.w, height: frame.h, transition: frame.settle ? `left ${SETTLE_MS}ms ease-out, width ${SETTLE_MS}ms ease-out, height ${SETTLE_MS}ms ease-out` : 'none' }}>
-          <div className="text-sm font-semibold text-slate-200 truncate">{card.title}</div>
+          <div className="text-sm font-semibold text-slate-200 truncate">{known('kid', card.title)}</div>
           <span className="absolute bottom-2.5 right-10 px-2 py-0.5 rounded-md bg-white text-slate-950 text-xs font-medium tabular-nums">{Math.round(frame.target.w)} × {Math.round(frame.target.h)}</span>
         </div>
       </>}
@@ -331,23 +333,23 @@ function CardGroup({ group, color, count, drag, into, side, naming, onGrab, onNa
     <section data-drop="group" data-id={group.id} style={dragStyle(drag)}
       className={`group/frame relative rounded-3xl border bg-gradient-to-b to-slate-900/20 p-3 transition-colors ${tint.frame} ${drag ? 'z-40 !bg-slate-900 shadow-2xl shadow-black/60 opacity-90' : into ? 'ring-2 ring-white/40' : ''}`}>
       {side && <div className={`absolute inset-x-0 h-1 rounded-full bg-sky-400 ${side === 'after' ? '-bottom-2' : '-top-2'}`} />}
-      <header onPointerDown={onGrab} title="Ziehen verschiebt die ganze Gruppe" className={`flex items-center gap-2.5 px-2 pt-0.5 pb-3 touch-none select-none ${drag ? 'cursor-grabbing' : 'cursor-grab'}`}>
+      <header onPointerDown={onGrab} title={t('kidash.drag_group')} className={`flex items-center gap-2.5 px-2 pt-0.5 pb-3 touch-none select-none ${drag ? 'cursor-grabbing' : 'cursor-grab'}`}>
         <span className={`w-2.5 h-2.5 shrink-0 rounded-full ${tint.dot}`} />
         {naming ? (
-          <input autoFocus defaultValue={group.title} maxLength={40} aria-label="Name der Gruppe" onFocus={(e) => e.target.select()}
+          <input autoFocus defaultValue={group.title} maxLength={40} aria-label={t('kidash.group_name')} onFocus={(e) => e.target.select()}
             onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = group.title; e.target.blur(); } }}
             onBlur={(e) => onRename(e.target.value.trim())} className="px-2 py-0.5 rounded-lg text-sm font-semibold bg-slate-800 border border-sky-500/50 outline-none w-56" />
-        ) : <h3 className={`text-[15px] font-semibold tracking-tight ${tint.title}`} onDoubleClick={onNaming}>{group.title}</h3>}
+        ) : <h3 className={`text-[15px] font-semibold tracking-tight ${tint.title}`} onDoubleClick={onNaming}>{known('kid', group.title)}</h3>}
         <span className={`px-2 py-0.5 rounded-full text-[11px] font-medium tabular-nums ${tint.badge}`}>{count}</span>
         <div className="ml-auto flex items-center opacity-0 group-hover/frame:opacity-100 focus-within:opacity-100 transition-opacity">
           {COLOR_NAMES.map((n) => (
-            <button key={n} title="Farbe der Gruppe" aria-label={`Farbe ${n}`} aria-pressed={n === color} onClick={() => onColor(n)} className="p-1">
+            <button key={n} title={t('kidash.group_color')} aria-label={t('kidash.color', { n })} aria-pressed={n === color} onClick={() => onColor(n)} className="p-1">
               <span className={`block w-3 h-3 rounded-full ${GROUP_COLORS[n].dot} ${n === color ? 'ring-2 ring-white/80' : 'opacity-60 hover:opacity-100'}`} />
             </button>
           ))}
           <span className="w-px h-4 mx-1.5 bg-slate-700" />
-          <button className={btn} title="Gruppe umbenennen" onClick={onNaming}><Pencil size={14} /></button>
-          <button className={btn} title="Gruppe auflösen (die Karten bleiben)" onClick={onDissolve}><Ungroup size={15} /></button>
+          <button className={btn} title={t('kidash.group_rename')} onClick={onNaming}><Pencil size={14} /></button>
+          <button className={btn} title={t('kidash.group_dissolve')} onClick={onDissolve}><Ungroup size={15} /></button>
         </div>
       </header>
       {children}
@@ -362,12 +364,12 @@ function Blocks({ kit, onAdd }) {
   const chip = 'px-3 py-1.5 rounded-lg border border-slate-800 bg-slate-900/60 text-sm text-slate-300 hover:border-sky-500/50 hover:text-sky-200';
   return (
     <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 space-y-3">
-      <div className="flex flex-wrap items-center gap-2"><span className="w-24 text-xs text-slate-500">Vorlagen</span>
-        {kit.templates.map((t) => <button key={t.name} className={`${chip} font-medium !text-sky-200 !border-sky-500/30`} onClick={() => onAdd(t.blocks.map((id) => by[id].card))}>{t.name}</button>)}
+      <div className="flex flex-wrap items-center gap-2"><span className="w-24 text-xs text-slate-500">{t('kidash.templates')}</span>
+        {kit.templates.map((tpl) => <button key={tpl.name} className={`${chip} font-medium !text-sky-200 !border-sky-500/30`} onClick={() => onAdd(tpl.blocks.map((id) => by[id].card))}>{known('kid', tpl.name)}</button>)}
       </div>
       {groups.map((g) => (
-        <div key={g} className="flex items-start gap-2"><span className="w-24 shrink-0 pt-2 text-xs text-slate-500">{g}</span>
-          <div className="flex flex-wrap gap-2">{kit.blocks.filter((b) => b.group === g).map((b) => <button key={b.id} className={chip} onClick={() => onAdd([b.card])}>{b.title}</button>)}</div>
+        <div key={g} className="flex items-start gap-2"><span className="w-24 shrink-0 pt-2 text-xs text-slate-500">{known('kid', g)}</span>
+          <div className="flex flex-wrap gap-2">{kit.blocks.filter((b) => b.group === g).map((b) => <button key={b.id} className={chip} onClick={() => onAdd([b.card])}>{known('kid', b.title)}</button>)}</div>
         </div>
       ))}
     </div>
@@ -410,7 +412,7 @@ export default function KiDashboard({ refreshSec }) {
 
   useEffect(() => { if (stored.data) setBoards(stored.data.dashboards); }, [stored.data]);
   useEffect(() => {
-    if (stored.error && !stored.data) { setBoards([]); setAnswer({ status: 'error', message: 'Die gespeicherten Dashboards konnten nicht geladen werden. Läuft das Backend?' }); }
+    if (stored.error && !stored.data) { setBoards([]); setAnswer({ status: 'error', message: t('kidash.load_failed') }); }
   }, [stored.error, stored.data]);
   const board = boards?.find((b) => b.id === active) || boards?.[0];
   const cards = useMemo(() => board?.cards || [], [board]);
@@ -428,25 +430,25 @@ export default function KiDashboard({ refreshSec }) {
     : error ? Object.fromEntries(cards.map((c) => [c.id, last.current[c.id] || { error: error.message }])) : last.current;
   useEffect(() => {
     if (!key) return undefined;
-    const t = setInterval(() => document.visibilityState === 'visible' && fetchNow(key).catch(() => {}), Math.max(refreshSec || 0, 60) * 1000);
-    return () => clearInterval(t);
+    const timer = setInterval(() => document.visibilityState === 'visible' && fetchNow(key).catch(() => {}), Math.max(refreshSec || 0, 60) * 1000);
+    return () => clearInterval(timer);
   }, [key, refreshSec]);
 
   const store = (next, remember = true) => {
     if (remember) setUndo((u) => [...u.slice(-29), boards]);
     setBoards(next);
     put('/api/ki/dashboards', { ...peek('/api/ki/dashboards'), dashboards: next });
-    post('/api/ki/dashboards', { dashboards: next }).catch((e) => setAnswer({ status: 'error', message: `Nicht gespeichert: ${e.message}` }));
+    post('/api/ki/dashboards', { dashboards: next }).catch((e) => setAnswer({ status: 'error', message: t('kidash.not_saved', { message: e.message }) }));
   };
   const change = (patch) => store(boards.map((b) => (b.id === board.id ? { ...b, ...patch } : b)));
   const choose = (id) => { setActive(id); setTarget(null); setAnswer(null); setFresh([]); setSuggest([]); try { localStorage.setItem('depot.kiBoard', id); } catch { /* private mode */ } };
   const addBoard = () => {
     const id = `b${Date.now().toString(36)}`;
-    store([...boards, { id, name: `Dashboard ${boards.length + 1}`, cards: [] }]);
+    store([...boards, { id, name: `Dashboard ${boards.length + 1}`, cards: [] }]); // i18n-ok
     choose(id);
   };
   const removeBoard = async () => {
-    if (!(await confirmDialog(`„${board.name}“ mit allen Karten löschen?`, { confirmLabel: 'Löschen', danger: true }))) return;
+    if (!(await confirmDialog(t('kidash.delete_board', { name: known('kid', board.name) }), { confirmLabel: t('common.delete'), danger: true }))) return;
     const rest = boards.filter((b) => b.id !== board.id);
     store(rest);
     choose(rest[0].id);
@@ -460,7 +462,7 @@ export default function KiDashboard({ refreshSec }) {
   const addReady = (list) => {
     const room = Math.max(0, 24 - cards.length);
     const added = list.slice(0, room).map((c, i) => ({ ...c, id: `k${Date.now().toString(36)}${i}` }));
-    if (!added.length) { setAnswer({ status: 'error', message: 'Mehr als 24 Karten passen nicht auf ein Dashboard.' }); return; }
+    if (!added.length) { setAnswer({ status: 'error', message: t('kidash.too_many') }); return; }
     change({ cards: [...cards, ...added] });
     setFresh(added.map((c) => c.id)); setAnswer(null);
   };
@@ -470,7 +472,7 @@ export default function KiDashboard({ refreshSec }) {
   });
   const addGroup = () => {
     const id = `g${Date.now().toString(36)}`;
-    change({ groups: [...groups, { id, title: 'Neue Gruppe', color: COLOR_NAMES[groups.length % COLOR_NAMES.length] }] });
+    change({ groups: [...groups, { id, title: t('kidash.new_group'), color: COLOR_NAMES[groups.length % COLOR_NAMES.length] }] });
     setNaming(id);
     requestAnimationFrame(() => document.querySelector(`[data-drop="group"][data-id="${id}"]`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
   };
@@ -520,35 +522,35 @@ export default function KiDashboard({ refreshSec }) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         {boards.map((b) => (b.id === board.id && renaming ? (
-          <input key={b.id} autoFocus defaultValue={b.name} maxLength={40} aria-label="Name des Dashboards" onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = b.name; e.target.blur(); } }}
+          <input key={b.id} autoFocus defaultValue={b.name} maxLength={40} aria-label={t('kidash.board_name')} onKeyDown={(e) => { if (e.key === 'Enter') e.target.blur(); if (e.key === 'Escape') { e.target.value = b.name; e.target.blur(); } }}
             onBlur={(e) => { setRenaming(false); const name = e.target.value.trim(); if (name && name !== b.name) change({ name }); }}
             className="px-3 py-1.5 rounded-full text-sm bg-slate-800 border border-sky-500/50 outline-none w-44" />
         ) : (
-          <button key={b.id} disabled={busy} onClick={() => choose(b.id)} className={`px-3.5 py-1.5 rounded-full text-sm whitespace-nowrap border transition ${b.id === board.id ? 'border-sky-500/50 bg-sky-500/10 text-sky-200' : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-600'}`}>{b.name}</button>
+          <button key={b.id} disabled={busy} onClick={() => choose(b.id)} className={`px-3.5 py-1.5 rounded-full text-sm whitespace-nowrap border transition ${b.id === board.id ? 'border-sky-500/50 bg-sky-500/10 text-sky-200' : 'border-slate-800 bg-slate-900/60 text-slate-300 hover:border-slate-600'}`}>{known('kid', b.name)}</button>
         )))}
-        <button disabled={busy} onClick={addBoard} title="Neues Dashboard" className="p-2 rounded-full border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-600"><Plus size={15} /></button>
+        <button disabled={busy} onClick={addBoard} title={t('kidash.new_board')} className="p-2 rounded-full border border-slate-800 text-slate-400 hover:text-slate-200 hover:border-slate-600"><Plus size={15} /></button>
         <div className="ml-auto flex items-center gap-1 text-sm text-slate-400">
-          <button aria-expanded={showKit} disabled={busy} onClick={() => setShowKit(!showKit)} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 ${showKit ? 'text-sky-300' : ''}`}><LayoutGrid size={15} />Bausteine</button>
-          <button disabled={busy || groups.length >= 24} onClick={addGroup} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800"><Group size={15} />Neue Gruppe</button>
-          <button disabled={!undo.length || busy} onClick={back} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><Undo2 size={15} />Rückgängig</button>
-          <button disabled={busy} onClick={() => setRenaming(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800"><Pencil size={14} />Umbenennen</button>
-          <button disabled={boards.length < 2 || busy} onClick={removeBoard} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><Trash2 size={14} />Löschen</button>
+          <button aria-expanded={showKit} disabled={busy} onClick={() => setShowKit(!showKit)} className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 ${showKit ? 'text-sky-300' : ''}`}><LayoutGrid size={15} />{t('kidash.blocks')}</button>
+          <button disabled={busy || groups.length >= 24} onClick={addGroup} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800"><Group size={15} />{t('kidash.new_group')}</button>
+          <button disabled={!undo.length || busy} onClick={back} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><Undo2 size={15} />{t('kidash.undo')}</button>
+          <button disabled={busy} onClick={() => setRenaming(true)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800"><Pencil size={14} />{t('kidash.rename')}</button>
+          <button disabled={boards.length < 2 || busy} onClick={removeBoard} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><Trash2 size={14} />{t('common.delete')}</button>
         </div>
       </div>
 
       <form onSubmit={(e) => { e.preventDefault(); ask(); }} className="rounded-2xl border border-slate-700 bg-slate-900/80 p-2.5 focus-within:border-sky-500/60 transition-colors">
         {picked && (
-          <div className="flex items-center gap-1.5 text-xs text-sky-200 px-1.5 pb-2">Ändern: <b className="font-semibold">{picked.title}</b>
-            <button type="button" onClick={() => setTarget(null)} title="Nicht mehr nur diese Karte" className="p-0.5 rounded hover:bg-slate-800"><X size={13} /></button></div>
+          <div className="flex items-center gap-1.5 text-xs text-sky-200 px-1.5 pb-2">{t('kidash.change')}{' '}<b className="font-semibold">{known('kid', picked.title)}</b>
+            <button type="button" onClick={() => setTarget(null)} title={t('kidash.not_only_this')} className="p-0.5 rounded hover:bg-slate-800"><X size={13} /></button></div>
         )}
         <div className="flex items-end gap-2">
           <Sparkles size={18} className="shrink-0 mb-2.5 ml-1.5 text-sky-300" />
-          <textarea ref={input} rows={1} value={text} disabled={busy} maxLength={1000} onChange={(e) => setText(e.target.value)} aria-label="Was möchtest du sehen?"
+          <textarea ref={input} rows={1} value={text} disabled={busy} maxLength={1000} onChange={(e) => setText(e.target.value)} aria-label={t('kidash.wish')}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); ask(); } }}
-            placeholder={picked ? 'z. B. als Tabelle, nur dieses Jahr, mit Prozent' : 'Was möchtest du sehen, ändern oder löschen?'}
+            placeholder={picked ? t('kidash.wish_example') : t('kidash.wish_long')}
             className="flex-1 resize-none bg-transparent outline-none py-2 text-[15px] placeholder:text-slate-500 [field-sizing:content] max-h-40 disabled:opacity-60" />
           <button disabled={busy || !text.trim()} className="flex items-center gap-2 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-sm font-medium disabled:opacity-40">
-            {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}{busy ? 'Baue …' : 'Los'}
+            {busy ? <Loader2 size={15} className="animate-spin" /> : <Send size={15} />}{busy ? t('kidash.building') : t('kidash.go')}
           </button>
         </div>
       </form>
@@ -560,18 +562,18 @@ export default function KiDashboard({ refreshSec }) {
           <S.Icon size={17} className={`shrink-0 mt-0.5 ${S.icon}`} />
           <div className="min-w-0 flex-1 space-y-1">
             {answer.message && <p className="text-slate-200">{answer.message}</p>}
-            {answer.cannot && <p className="text-slate-300"><b className="font-semibold text-amber-200">Das geht nicht:</b> {answer.cannot}</p>}
+            {answer.cannot && <p className="text-slate-300"><b className="font-semibold text-amber-200">{t('kidash.cannot')}</b> {answer.cannot}</p>}
           </div>
-          <button onClick={() => setAnswer(null)} title="Schließen" className="p-0.5 h-fit rounded text-slate-500 hover:text-slate-200"><X size={15} /></button>
+          <button onClick={() => setAnswer(null)} title={t('common.close')} className="p-0.5 h-fit rounded text-slate-500 hover:text-slate-200"><X size={15} /></button>
         </div>
       )}
 
       {question && !busy && (
         <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-violet-500/30 bg-violet-500/[0.07] px-4 py-3 text-sm">
           <Group size={17} className="shrink-0 text-violet-300" />
-          <p className="min-w-0 flex-1 text-slate-200">In die Gruppe <b className="font-semibold">„{question.group.title}“</b> ordnen: {question.found.map((c) => c.title).join(', ')}?</p>
-          <button onClick={() => reply(true)} className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-medium">Ja</button>
-          <button onClick={() => reply(false)} className="px-4 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800">Nein</button>
+          <p className="min-w-0 flex-1 text-slate-200"><Rich k="kidash.into_group" vars={{ group: known('kid', question.group.title), cards: question.found.map((c) => known('kid', c.title)).join(', ') }} /></p>
+          <button onClick={() => reply(true)} className="px-4 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-medium">{t('common.yes')}</button>
+          <button onClick={() => reply(false)} className="px-4 py-1.5 rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800">{t('common.no')}</button>
         </div>
       )}
 
@@ -585,21 +587,21 @@ export default function KiDashboard({ refreshSec }) {
               side={drag?.kind === 'group' ? side('group', group.id) : null} onGrab={grab('group', group.id)} onNaming={() => setNaming(group.id)}
               onRename={(title) => { setNaming(null); if (title && title !== group.title) change({ groups: groups.map((g) => (g.id === group.id ? { ...g, title } : g)) }); }}
               onDissolve={() => change({ groups: groups.filter((g) => g.id !== group.id), cards: ungroup(cards, group.id) })}>
-              {list.length ? grid(list) : <p className="rounded-xl border border-dashed border-slate-700 py-8 text-center text-sm text-slate-500">Karten an ihrer Überschrift hierher ziehen</p>}
+              {list.length ? grid(list) : <p className="rounded-xl border border-dashed border-slate-700 py-8 text-center text-sm text-slate-500">{t('kidash.drag_here')}</p>}
             </CardGroup>
           ) : <div key={`run${i}`}>{grid(list)}</div>))}
           {drag?.kind === 'card' && cards.find((c) => c.id === drag.id)?.group && (
-            <div data-drop="out" className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[36] rounded-xl border border-dashed px-6 py-3 text-sm shadow-2xl ${drag.to && !drag.to.card && !drag.to.group ? 'border-sky-400 bg-sky-950 text-sky-100' : 'border-slate-600 bg-slate-900 text-slate-300'}`}>Hier ablegen: aus der Gruppe nehmen</div>
+            <div data-drop="out" className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[36] rounded-xl border border-dashed px-6 py-3 text-sm shadow-2xl ${drag.to && !drag.to.card && !drag.to.group ? 'border-sky-400 bg-sky-950 text-sky-100' : 'border-slate-600 bg-slate-900 text-slate-300'}`}>{t('kidash.drop_out')}</div>
           )}
         </div>
       ) : (
         <div className="py-6 max-w-5xl">
-          <h2 className="text-lg font-semibold text-slate-100">Sag, was du sehen möchtest</h2>
-          <p className="text-sm text-slate-400 mt-1.5 leading-relaxed">Die Karten zeigen echte Zahlen aus Echtgeld-Depot, Sim-Depot, Umsätzen, Dividenden und Watchlist. Claude wählt nur die Darstellung und sieht deine Beträge nicht. Fehlen Daten für einen Wunsch, sagt es das.</p>
+          <h2 className="text-lg font-semibold text-slate-100">{t('kidash.empty_title')}</h2>
+          <p className="text-sm text-slate-400 mt-1.5 leading-relaxed">{t('kidash.empty_hint')}</p>
           <div className="flex flex-wrap gap-2 mt-4">
-            {EXAMPLES.map((x) => <button key={x} disabled={busy} onClick={() => { setText(x); ask(x); }} className="px-3 py-2 rounded-xl border border-slate-800 bg-slate-900/60 text-sm text-slate-300 hover:border-sky-500/50 hover:text-sky-200 disabled:opacity-50">{x}</button>)}
+            {EXAMPLES.map((k) => t(k)).map((x) => <button key={x} disabled={busy} onClick={() => { setText(x); ask(x); }} className="px-3 py-2 rounded-xl border border-slate-800 bg-slate-900/60 text-sm text-slate-300 hover:border-sky-500/50 hover:text-sky-200 disabled:opacity-50">{x}</button>)}
           </div>
-          <h2 className="text-lg font-semibold text-slate-100 mt-8 mb-3">Oder nimm fertige Bausteine</h2>
+          <h2 className="text-lg font-semibold text-slate-100 mt-8 mb-3">{t('kidash.ready')}</h2>
           {!busy && <Blocks kit={kit} onAdd={addReady} />}
         </div>
       )}

@@ -48,66 +48,80 @@ class AskError(Exception):
 #        level=True    a state (price, value on a day): must not be summed up
 #        chain=True    monthly returns: several months are compounded
 
-_POS = {
-    "name": ("text", "Aktie"), "sector": ("text", "Branche"), "shares": ("num", "Stück", {"level": True}),
-    "buy_price": ("eur", "Kaufkurs", {"level": True}), "price": ("eur", "Kurs", {"level": True}),
-    "value": ("eur", "Wert"), "cost": ("eur", "Einstand"), "profit": ("eur", "Gewinn"),
-    "profit_pct": ("pct", "Gewinn in %", {"ratio": ("profit", "cost")}),
-    "day_change": ("eur", "Heute"), "day_pct": ("pct", "Heute in %", {"ratio": ("day_change", "value_before")}),
-    "weight": ("pct", "Anteil am Depot"), "earnings_date": ("date", "Quartalszahlen"),
-}
-_CLOSED = {
-    "name": ("text", "Aktie"), "buy_date": ("date", "Kauf"), "sell_date": ("date", "Verkauf"), "invested": ("eur", "Einsatz"),
-    "proceeds": ("eur", "Erlös"), "profit": ("eur", "Gewinn"), "profit_pct": ("pct", "Gewinn in %", {"ratio": ("profit", "invested")}),
-    "holding_days": ("int", "Haltedauer in Tagen", {"level": True}),
-}
-_TRADES = {
-    "date": ("date", "Datum"), "name": ("text", "Aktie"), "type": ("text", "Art"), "shares": ("num", "Stück"),
-    "price": ("eur", "Kurs", {"level": True}), "amount": ("eur", "Betrag"),
-}
+_POS = {  # i18n-ok
+    "name": ("text", "Aktie"), "sector": ("text", "Branche"), "shares": ("num", "Stück", {"level": True}),  # i18n-ok
+    "buy_price": ("eur", "Kaufkurs", {"level": True}), "price": ("eur", "Kurs", {"level": True}),  # i18n-ok
+    "value": ("eur", "Wert"), "cost": ("eur", "Einstand"), "profit": ("eur", "Gewinn"),  # i18n-ok
+    "profit_pct": ("pct", "Gewinn in %", {"ratio": ("profit", "cost")}),  # i18n-ok
+    "day_change": ("eur", "Heute"), "day_pct": ("pct", "Heute in %", {"ratio": ("day_change", "value_before")}),  # i18n-ok
+    "weight": ("pct", "Anteil am Depot"), "earnings_date": ("date", "Quartalszahlen"),  # i18n-ok
+}  # i18n-ok
+_CLOSED = {  # i18n-ok
+    "name": ("text", "Aktie"), "buy_date": ("date", "Kauf"), "sell_date": ("date", "Verkauf"), "invested": ("eur", "Einsatz"),  # i18n-ok
+    "proceeds": ("eur", "Erlös"), "profit": ("eur", "Gewinn"), "profit_pct": ("pct", "Gewinn in %", {"ratio": ("profit", "invested")}),  # i18n-ok
+    "holding_days": ("int", "Haltedauer in Tagen", {"level": True}),  # i18n-ok
+}  # i18n-ok
+_TRADES = {  # i18n-ok
+    "date": ("date", "Datum"), "name": ("text", "Aktie"), "type": ("text", "Art"), "shares": ("num", "Stück"),  # i18n-ok
+    "price": ("eur", "Kurs", {"level": True}), "amount": ("eur", "Betrag"),  # i18n-ok
+}  # i18n-ok
 
-CATALOG = {
-    "positions": {"label": "Echtgeld-Depot, offene Positionen", "desc": "aktueller Bestand, eine Zeile je Aktie oder ETF. Gewinn = noch nicht verkauft",
-                  "fields": {**_POS, "broker": ("text", "Broker"), "country": ("text", "Land"), "next_ex_date": ("date", "Nächster Ex-Tag"),
-                             "dividend_yield": ("pct", "Dividendenrendite", {"level": True})}},
-    "history": {"label": "Verlauf und Renditen", "desc": "Echtgeld-Depot, eine Zeile je Tag seit dem ersten Kauf. Renditen zum Vergleich von Depot, KI-Agent, Algorithmus und "
-                "Indizes; die Simulation (ki_twr, regel_twr) begann am 10.11.2026",
-                "fields": {"date": ("date", "Datum"), "value": ("eur", "Depotwert", {"level": True}), "net_invested": ("eur", "Eingezahlt", {"level": True}),
-                           "profit": ("eur", "Gewinn", {"run": "add"}), "twr": ("pct", "Echtgeld-Rendite", {"run": "mul"}),
-                           "ki_twr": ("pct", "KI-Agent (Sim)", {"run": "mul"}), "regel_twr": ("pct", "Algorithmus (Sim)", {"run": "mul"}),
-                           "dax": ("pct", "DAX", {"run": "mul"}), "msci": ("pct", "MSCI World", {"run": "mul"}), "sp500": ("pct", "S&P 500", {"run": "mul"})}},
-    "months": {"label": "Echtgeld-Depot, Monate", "desc": "eine Zeile je Kalendermonat",
-               "fields": {"month": ("month", "Monat"), "gain": ("eur", "Gewinn"), "twr": ("pct", "Rendite", {"chain": True}), "realized": ("eur", "Verkaufsgewinn"),
-                          "bought": ("eur", "Käufe"), "sold": ("eur", "Verkäufe"), "fees": ("eur", "Gebühren"), "taxes": ("eur", "Steuern")}},
-    "trades": {"label": "Echtgeld-Depot, Umsätze", "desc": "alle Käufe und Verkäufe einzeln. type ist Kauf oder Verkauf",
-               "fields": {**_TRADES, "broker": ("text", "Broker"), "fees": ("eur", "Gebühren"), "taxes": ("eur", "Steuern")}},
-    "closed": {"label": "Echtgeld-Depot, abgeschlossene Verkäufe", "desc": "eine Zeile je Verkauf mit dem Gewinn daraus", "fields": {**_CLOSED, "broker": ("text", "Broker")}},
-    "dividends": {"label": "Echtgeld-Depot, erwartete Dividenden je Aktie", "desc": "Schätzung für die nächsten 12 Monate, keine tatsächlich erhaltenen Dividenden",
-                  "fields": {"name": ("text", "Aktie"), "annual": ("eur", "Dividende pro Jahr"), "yield": ("pct", "Dividendenrendite", {"level": True}),
-                             "next_ex_date": ("date", "Nächster Ex-Tag"), "next_payout": ("eur", "Nächste Zahlung")}},
-    "dividend_months": {"label": "Echtgeld-Depot, erwartete Dividenden je Monat", "desc": "Schätzung, Januar bis Dezember",
-                        "fields": {"month_name": ("text", "Monat"), "amount": ("eur", "Dividende")}},
-    "watchlist": {"label": "Watchlist", "desc": "beobachtete Aktien aller Listen, die der Nutzer nicht besitzen muss",
-                  "fields": {"list": ("text", "Liste"), "name": ("text", "Aktie"), "price": ("eur", "Kurs", {"level": True}), "day_pct": ("pct", "Heute in %", {"level": True}),
-                             "since_added_pct": ("pct", "Seit Aufnahme", {"level": True}), "target_price": ("eur", "Zielkurs", {"level": True}), "earnings_date": ("date", "Quartalszahlen")}},
-    "sim_positions": {"label": "Sim-Depot des KI-Agenten, offene Positionen", "desc": "Spielgeld-Depot, das der KI-Agent führt",
-                      "fields": {**_POS, "stop": ("eur", "Stop-Loss", {"level": True}), "stop_dist_pct": ("pct", "Abstand zum Stop", {"level": True}),
-                                 "target": ("eur", "Kursziel", {"level": True}), "opened": ("date", "Gekauft am"), "trading_days": ("int", "Gehalten (Handelstage)", {"level": True})}},
-    "sim_closed": {"label": "Sim-Depot des KI-Agenten, Verkäufe", "desc": "abgeschlossene Trades des KI-Agenten", "fields": _CLOSED},
-    "sim_trades": {"label": "Sim-Depot des KI-Agenten, Umsätze", "desc": "alle Käufe und Verkäufe des KI-Agenten. type ist Kauf oder Verkauf", "fields": _TRADES},
-}
-KINDS = {"number": "eine große Zahl", "bar": "waagrechte Balken (Rangliste, Vergleich)", "column": "senkrechte Säulen (Zeit, z. B. Monate)",
-         "line": "Linien über die Zeit, mehrere Felder möglich", "donut": "Ring für Anteile, nur positive Werte", "table": "Tabelle mit mehreren Feldern"}
-AGGS = {"none": "", "sum": "Summe", "avg": "Durchschnitt", "min": "Minimum", "max": "Maximum", "count": "Anzahl", "last": "letzter Stand"}
-PERIODS = {"all": "gesamt", "7d": "letzte 7 Tage", "30d": "letzte 30 Tage", "90d": "letzte 90 Tage", "ytd": "dieses Jahr", "1y": "letzte 12 Monate"}
-BUCKETS = {"none": "", "week": "je Woche", "month": "je Monat", "year": "je Jahr"}
-OPS = {"contains": "enthält", "is": "ist", "not": "ist nicht", ">": "über", "<": "unter"}
+CATALOG = {  # i18n-ok
+    "positions": {"label": "Echtgeld-Depot, offene Positionen", "desc": "aktueller Bestand, eine Zeile je Aktie oder ETF. Gewinn = noch nicht verkauft",  # i18n-ok
+                  "fields": {**_POS, "broker": ("text", "Broker"), "country": ("text", "Land"), "next_ex_date": ("date", "Nächster Ex-Tag"),  # i18n-ok
+                             "dividend_yield": ("pct", "Dividendenrendite", {"level": True})}},  # i18n-ok
+    "history": {"label": "Verlauf und Renditen", "desc": "Echtgeld-Depot, eine Zeile je Tag seit dem ersten Kauf. Renditen zum Vergleich von Depot, KI-Agent, Algorithmus und "  # i18n-ok
+                "Indizes; die Simulation (ki_twr, regel_twr) begann am 10.11.2026",  # i18n-ok
+                "fields": {"date": ("date", "Datum"), "value": ("eur", "Depotwert", {"level": True}), "net_invested": ("eur", "Eingezahlt", {"level": True}),  # i18n-ok
+                           "profit": ("eur", "Gewinn", {"run": "add"}), "twr": ("pct", "Echtgeld-Rendite", {"run": "mul"}),  # i18n-ok
+                           "ki_twr": ("pct", "KI-Agent (Sim)", {"run": "mul"}), "regel_twr": ("pct", "Algorithmus (Sim)", {"run": "mul"}),  # i18n-ok
+                           "dax": ("pct", "DAX", {"run": "mul"}), "msci": ("pct", "MSCI World", {"run": "mul"}), "sp500": ("pct", "S&P 500", {"run": "mul"})}},  # i18n-ok
+    "months": {"label": "Echtgeld-Depot, Monate", "desc": "eine Zeile je Kalendermonat",  # i18n-ok
+               "fields": {"month": ("month", "Monat"), "gain": ("eur", "Gewinn"), "twr": ("pct", "Rendite", {"chain": True}), "realized": ("eur", "Verkaufsgewinn"),  # i18n-ok
+                          "bought": ("eur", "Käufe"), "sold": ("eur", "Verkäufe"), "fees": ("eur", "Gebühren"), "taxes": ("eur", "Steuern")}},  # i18n-ok
+    "trades": {"label": "Echtgeld-Depot, Umsätze", "desc": "alle Käufe und Verkäufe einzeln. type ist Kauf oder Verkauf",  # i18n-ok
+               "fields": {**_TRADES, "broker": ("text", "Broker"), "fees": ("eur", "Gebühren"), "taxes": ("eur", "Steuern")}},  # i18n-ok
+    "closed": {"label": "Echtgeld-Depot, abgeschlossene Verkäufe", "desc": "eine Zeile je Verkauf mit dem Gewinn daraus", "fields": {**_CLOSED, "broker": ("text", "Broker")}},  # i18n-ok
+    "dividends": {"label": "Echtgeld-Depot, erwartete Dividenden je Aktie", "desc": "Schätzung für die nächsten 12 Monate, keine tatsächlich erhaltenen Dividenden",  # i18n-ok
+                  "fields": {"name": ("text", "Aktie"), "annual": ("eur", "Dividende pro Jahr"), "yield": ("pct", "Dividendenrendite", {"level": True}),  # i18n-ok
+                             "next_ex_date": ("date", "Nächster Ex-Tag"), "next_payout": ("eur", "Nächste Zahlung")}},  # i18n-ok
+    "dividend_months": {"label": "Echtgeld-Depot, erwartete Dividenden je Monat", "desc": "Schätzung, Januar bis Dezember",  # i18n-ok
+                        "fields": {"month_name": ("text", "Monat"), "amount": ("eur", "Dividende")}},  # i18n-ok
+    "watchlist": {"label": "Watchlist", "desc": "beobachtete Aktien aller Listen, die der Nutzer nicht besitzen muss",  # i18n-ok
+                  "fields": {"list": ("text", "Liste"), "name": ("text", "Aktie"), "price": ("eur", "Kurs", {"level": True}), "day_pct": ("pct", "Heute in %", {"level": True}),  # i18n-ok
+                             "since_added_pct": ("pct", "Seit Aufnahme", {"level": True}), "target_price": ("eur", "Zielkurs", {"level": True}), "earnings_date": ("date", "Quartalszahlen")}},  # i18n-ok
+    "sim_positions": {"label": "Sim-Depot des KI-Agenten, offene Positionen", "desc": "Spielgeld-Depot, das der KI-Agent führt",  # i18n-ok
+                      "fields": {**_POS, "stop": ("eur", "Stop-Loss", {"level": True}), "stop_dist_pct": ("pct", "Abstand zum Stop", {"level": True}),  # i18n-ok
+                                 "target": ("eur", "Kursziel", {"level": True}), "opened": ("date", "Gekauft am"), "trading_days": ("int", "Gehalten (Handelstage)", {"level": True})}},  # i18n-ok
+    "sim_closed": {"label": "Sim-Depot des KI-Agenten, Verkäufe", "desc": "abgeschlossene Trades des KI-Agenten", "fields": _CLOSED},  # i18n-ok
+    "sim_trades": {"label": "Sim-Depot des KI-Agenten, Umsätze", "desc": "alle Käufe und Verkäufe des KI-Agenten. type ist Kauf oder Verkauf", "fields": _TRADES},  # i18n-ok
+}  # i18n-ok
+KINDS = {"number": "eine große Zahl", "bar": "waagrechte Balken (Rangliste, Vergleich)", "column": "senkrechte Säulen (Zeit, z. B. Monate)",  # i18n-ok
+         "line": "Linien über die Zeit, mehrere Felder möglich", "donut": "Ring für Anteile, nur positive Werte", "table": "Tabelle mit mehreren Feldern"}  # i18n-ok
+AGGS = {"none": "", "sum": "Summe", "avg": "Durchschnitt", "min": "Minimum", "max": "Maximum", "count": "Anzahl", "last": "letzter Stand"}  # i18n-ok
+PERIODS = {"all": "gesamt", "7d": "letzte 7 Tage", "30d": "letzte 30 Tage", "90d": "letzte 90 Tage", "ytd": "dieses Jahr", "1y": "letzte 12 Monate"}  # i18n-ok
+BUCKETS = {"none": "", "week": "je Woche", "month": "je Monat", "year": "je Jahr"}  # i18n-ok
+OPS = {"contains": "enthält", "is": "ist", "not": "ist nicht", ">": "über", "<": "unter"}  # i18n-ok
 NUMERIC = ("eur", "pct", "num", "int")
 
 
 def spec(source, field):
     f = CATALOG[source]["fields"][field]
     return f[0], f[1], (f[2] if len(f) > 2 else {})
+
+
+def shown(text):
+    return i18n.known("kid", text)
+
+
+# rows carry German identifiers; people read them in their language
+_TERMS = {"sector": "sector", "country": "country", "type": "kind", "month_name": "kid"}
+
+
+def _words(key, value):
+    if key not in _TERMS or not isinstance(value, str):
+        return value
+    return shown(value) if key == "month_name" else i18n.term(_TERMS[key], value)
 
 
 def date_field(source):
@@ -122,47 +136,47 @@ def _block(group, title, kind, source, label="", fields=(), width=2, **more):
     return {"group": group, "title": title, "kind": kind, "source": source, "label": label, "fields": list(fields), "width": width, **more}
 
 
-BLOCKS = {
-    "depotwert": _block("Depot", "Depotwert", "number", "positions", fields=["value"], width=1, aggregate="sum"),
-    "heute": _block("Depot", "Heute", "number", "positions", fields=["day_change"], width=1, aggregate="sum"),
-    "gewinn_offen": _block("Depot", "Offener Gewinn", "number", "positions", fields=["profit"], width=1, aggregate="sum"),
-    "gewinn_gesamt": _block("Depot", "Gesamtgewinn", "number", "history", fields=["profit"], width=1, aggregate="last"),
-    "gewinn_jahr": _block("Depot", "Gewinn dieses Jahr", "number", "history", fields=["profit"], width=1, aggregate="last", period="ytd"),
-    "verlauf_gewinn": _block("Depot", "Gewinnverlauf", "line", "history", "date", ["profit"]),
-    "verlauf_wert": _block("Depot", "Depotwert im Verlauf", "line", "history", "date", ["value"]),
-    "positionen": _block("Depot", "Meine Positionen", "table", "positions", "name", ["value", "profit", "profit_pct", "day_pct", "weight"], 4, sort_by="value"),
-    "gewinn_je_aktie": _block("Depot", "Gewinn je Aktie", "bar", "positions", "name", ["profit"]),
-    "heute_je_aktie": _block("Depot", "Heute je Aktie", "bar", "positions", "name", ["day_pct"]),
-    "verteilung_aktien": _block("Depot", "Verteilung nach Aktie", "donut", "positions", "name", ["value"]),
-    "verteilung_branchen": _block("Depot", "Verteilung nach Branche", "donut", "positions", "sector", ["value"], aggregate="sum"),
-    "verteilung_laender": _block("Depot", "Verteilung nach Land", "donut", "positions", "country", ["value"], aggregate="sum"),
-    "quartalszahlen": _block("Depot", "Nächste Quartalszahlen", "table", "positions", "earnings_date", ["name"], sort_by="earnings_date", order="asc"),
-    "vergleich_indizes": _block("Vergleich", "Depot gegen DAX, MSCI World und S&P 500", "line", "history", "date", ["twr", "dax", "msci", "sp500"], 4),
-    "vergleich_ki": _block("Vergleich", "Echtgeld, KI-Agent, Algorithmus und MSCI World", "line", "history", "date", ["twr", "ki_twr", "regel_twr", "msci"], 4),
-    "monate_gewinn": _block("Handel", "Gewinn je Monat", "column", "months", "month", ["gain"]),
-    "monate_rendite": _block("Handel", "Rendite je Monat", "column", "months", "month", ["twr"]),
-    "monate_umsatz": _block("Handel", "Käufe und Verkäufe je Monat", "table", "months", "month", ["bought", "sold"]),
-    "kosten_monate": _block("Handel", "Gebühren und Steuern je Monat", "table", "months", "month", ["fees", "taxes"]),
-    "beste_verkaeufe": _block("Handel", "Beste Verkäufe", "table", "closed", "name", ["sell_date", "profit", "profit_pct"], sort_by="profit", limit=5),
-    "schwaechste_verkaeufe": _block("Handel", "Schwächste Verkäufe", "table", "closed", "name", ["sell_date", "profit", "profit_pct"], sort_by="profit", order="asc", limit=5),
-    "letzte_umsaetze": _block("Handel", "Letzte Umsätze", "table", "trades", "date", ["name", "type", "amount"], sort_by="date", limit=8),
-    "dividende_jahr": _block("Dividenden", "Dividenden pro Jahr (geschätzt)", "number", "dividends", fields=["annual"], width=1, aggregate="sum"),
-    "dividende_monate": _block("Dividenden", "Erwartete Dividenden je Monat", "column", "dividend_months", "month_name", ["amount"]),
-    "dividende_aktien": _block("Dividenden", "Dividende je Aktie", "bar", "dividends", "name", ["annual"]),
-    "sim_wert": _block("KI-Agent", "In Aktien angelegt (Sim)", "number", "sim_positions", fields=["value"], width=1, aggregate="sum"),
-    "sim_heute": _block("KI-Agent", "Heute (Sim)", "number", "sim_positions", fields=["day_change"], width=1, aggregate="sum"),
-    "sim_verkauft": _block("KI-Agent", "Gewinn aus Verkäufen (Sim)", "number", "sim_closed", fields=["profit"], width=1, aggregate="sum"),
-    "sim_anzahl": _block("KI-Agent", "Abgeschlossene Trades (Sim)", "number", "sim_closed", width=1, aggregate="count"),
-    "sim_positionen": _block("KI-Agent", "Positionen des KI-Agenten", "table", "sim_positions", "name", ["value", "profit", "profit_pct", "stop", "stop_dist_pct", "target"], 4, sort_by="value"),
-    "sim_verkaeufe": _block("KI-Agent", "Verkäufe des KI-Agenten", "table", "sim_closed", "name", ["sell_date", "profit", "profit_pct", "holding_days"], sort_by="profit"),
-    "watchlist": _block("Watchlist", "Watchlist", "table", "watchlist", "name", ["price", "day_pct", "since_added_pct", "earnings_date"]),
-}
-TEMPLATES = {
-    "Überblick": ["depotwert", "heute", "gewinn_gesamt", "dividende_jahr", "vergleich_indizes", "gewinn_je_aktie", "verteilung_branchen", "monate_gewinn", "quartalszahlen", "positionen"],
-    "Handel": ["gewinn_jahr", "gewinn_offen", "monate_gewinn", "beste_verkaeufe", "schwaechste_verkaeufe", "monate_umsatz", "letzte_umsaetze"],
-    "Dividenden": ["dividende_jahr", "dividende_monate", "dividende_aktien"],
-    "KI-Agent": ["sim_wert", "sim_heute", "sim_verkauft", "sim_anzahl", "vergleich_ki", "sim_positionen", "sim_verkaeufe"],
-}
+BLOCKS = {  # i18n-ok
+    "depotwert": _block("Depot", "Depotwert", "number", "positions", fields=["value"], width=1, aggregate="sum"),  # i18n-ok
+    "heute": _block("Depot", "Heute", "number", "positions", fields=["day_change"], width=1, aggregate="sum"),  # i18n-ok
+    "gewinn_offen": _block("Depot", "Offener Gewinn", "number", "positions", fields=["profit"], width=1, aggregate="sum"),  # i18n-ok
+    "gewinn_gesamt": _block("Depot", "Gesamtgewinn", "number", "history", fields=["profit"], width=1, aggregate="last"),  # i18n-ok
+    "gewinn_jahr": _block("Depot", "Gewinn dieses Jahr", "number", "history", fields=["profit"], width=1, aggregate="last", period="ytd"),  # i18n-ok
+    "verlauf_gewinn": _block("Depot", "Gewinnverlauf", "line", "history", "date", ["profit"]),  # i18n-ok
+    "verlauf_wert": _block("Depot", "Depotwert im Verlauf", "line", "history", "date", ["value"]),  # i18n-ok
+    "positionen": _block("Depot", "Meine Positionen", "table", "positions", "name", ["value", "profit", "profit_pct", "day_pct", "weight"], 4, sort_by="value"),  # i18n-ok
+    "gewinn_je_aktie": _block("Depot", "Gewinn je Aktie", "bar", "positions", "name", ["profit"]),  # i18n-ok
+    "heute_je_aktie": _block("Depot", "Heute je Aktie", "bar", "positions", "name", ["day_pct"]),  # i18n-ok
+    "verteilung_aktien": _block("Depot", "Verteilung nach Aktie", "donut", "positions", "name", ["value"]),  # i18n-ok
+    "verteilung_branchen": _block("Depot", "Verteilung nach Branche", "donut", "positions", "sector", ["value"], aggregate="sum"),  # i18n-ok
+    "verteilung_laender": _block("Depot", "Verteilung nach Land", "donut", "positions", "country", ["value"], aggregate="sum"),  # i18n-ok
+    "quartalszahlen": _block("Depot", "Nächste Quartalszahlen", "table", "positions", "earnings_date", ["name"], sort_by="earnings_date", order="asc"),  # i18n-ok
+    "vergleich_indizes": _block("Vergleich", "Depot gegen DAX, MSCI World und S&P 500", "line", "history", "date", ["twr", "dax", "msci", "sp500"], 4),  # i18n-ok
+    "vergleich_ki": _block("Vergleich", "Echtgeld, KI-Agent, Algorithmus und MSCI World", "line", "history", "date", ["twr", "ki_twr", "regel_twr", "msci"], 4),  # i18n-ok
+    "monate_gewinn": _block("Handel", "Gewinn je Monat", "column", "months", "month", ["gain"]),  # i18n-ok
+    "monate_rendite": _block("Handel", "Rendite je Monat", "column", "months", "month", ["twr"]),  # i18n-ok
+    "monate_umsatz": _block("Handel", "Käufe und Verkäufe je Monat", "table", "months", "month", ["bought", "sold"]),  # i18n-ok
+    "kosten_monate": _block("Handel", "Gebühren und Steuern je Monat", "table", "months", "month", ["fees", "taxes"]),  # i18n-ok
+    "beste_verkaeufe": _block("Handel", "Beste Verkäufe", "table", "closed", "name", ["sell_date", "profit", "profit_pct"], sort_by="profit", limit=5),  # i18n-ok
+    "schwaechste_verkaeufe": _block("Handel", "Schwächste Verkäufe", "table", "closed", "name", ["sell_date", "profit", "profit_pct"], sort_by="profit", order="asc", limit=5),  # i18n-ok
+    "letzte_umsaetze": _block("Handel", "Letzte Umsätze", "table", "trades", "date", ["name", "type", "amount"], sort_by="date", limit=8),  # i18n-ok
+    "dividende_jahr": _block("Dividenden", "Dividenden pro Jahr (geschätzt)", "number", "dividends", fields=["annual"], width=1, aggregate="sum"),  # i18n-ok
+    "dividende_monate": _block("Dividenden", "Erwartete Dividenden je Monat", "column", "dividend_months", "month_name", ["amount"]),  # i18n-ok
+    "dividende_aktien": _block("Dividenden", "Dividende je Aktie", "bar", "dividends", "name", ["annual"]),  # i18n-ok
+    "sim_wert": _block("KI-Agent", "In Aktien angelegt (Sim)", "number", "sim_positions", fields=["value"], width=1, aggregate="sum"),  # i18n-ok
+    "sim_heute": _block("KI-Agent", "Heute (Sim)", "number", "sim_positions", fields=["day_change"], width=1, aggregate="sum"),  # i18n-ok
+    "sim_verkauft": _block("KI-Agent", "Gewinn aus Verkäufen (Sim)", "number", "sim_closed", fields=["profit"], width=1, aggregate="sum"),  # i18n-ok
+    "sim_anzahl": _block("KI-Agent", "Abgeschlossene Trades (Sim)", "number", "sim_closed", width=1, aggregate="count"),  # i18n-ok
+    "sim_positionen": _block("KI-Agent", "Positionen des KI-Agenten", "table", "sim_positions", "name", ["value", "profit", "profit_pct", "stop", "stop_dist_pct", "target"], 4, sort_by="value"),  # i18n-ok
+    "sim_verkaeufe": _block("KI-Agent", "Verkäufe des KI-Agenten", "table", "sim_closed", "name", ["sell_date", "profit", "profit_pct", "holding_days"], sort_by="profit"),  # i18n-ok
+    "watchlist": _block("Watchlist", "Watchlist", "table", "watchlist", "name", ["price", "day_pct", "since_added_pct", "earnings_date"]),  # i18n-ok
+}  # i18n-ok
+TEMPLATES = {  # i18n-ok
+    "Überblick": ["depotwert", "heute", "gewinn_gesamt", "dividende_jahr", "vergleich_indizes", "gewinn_je_aktie", "verteilung_branchen", "monate_gewinn", "quartalszahlen", "positionen"],  # i18n-ok
+    "Handel": ["gewinn_jahr", "gewinn_offen", "monate_gewinn", "beste_verkaeufe", "schwaechste_verkaeufe", "monate_umsatz", "letzte_umsaetze"],  # i18n-ok
+    "Dividenden": ["dividende_jahr", "dividende_monate", "dividende_aktien"],  # i18n-ok
+    "KI-Agent": ["sim_wert", "sim_heute", "sim_verkauft", "sim_anzahl", "vergleich_ki", "sim_positionen", "sim_verkaeufe"],  # i18n-ok
+}  # i18n-ok
 
 
 def _block_card(key):
@@ -195,7 +209,7 @@ def _position(p, sector):
 
 
 def _trade(t):
-    return {"date": _iso(t["date"]), "name": t["name"], "type": {"BUY": "Kauf", "SELL": "Verkauf"}.get(t["type"], t["type"]), "shares": t["shares"], "price": t["price"],
+    return {"date": _iso(t["date"]), "name": t["name"], "type": {"BUY": "Kauf", "SELL": "Verkauf"}.get(t["type"], t["type"]), "shares": t["shares"], "price": t["price"],  # i18n-ok
             "amount": abs(t["total_amount"] or 0), "broker": t.get("broker"), "fees": t.get("fees"), "taxes": t.get("taxes")}
 
 
@@ -278,14 +292,14 @@ def check(card):
     """Returns the card with only known, sensible settings, or raises AskError with the reason."""
     kind, source = card.get("kind"), card.get("source")
     if kind not in KINDS:
-        raise AskError("Diese Darstellung gibt es nicht.")
+        raise AskError(t("kid.no_kind"))
     if source not in CATALOG:
-        raise AskError(f"Die Datenquelle „{_str(source, 30)}“ gibt es nicht.")
+        raise AskError(t("kid.no_source", name=_str(source, 30)))
     fields = CATALOG[source]["fields"]
 
     def known(name):
         if name not in fields:
-            raise AskError(f"Das Feld „{_str(name, 30)}“ gibt es in „{CATALOG[source]['label']}“ nicht.")
+            raise AskError(t("kid.no_field", name=_str(name, 30), source=shown(CATALOG[source]["label"])))
         return name
 
     label = known(card["label"]) if card.get("label") else ""
@@ -294,22 +308,22 @@ def check(card):
     bucket = card.get("bucket") if card.get("bucket") in BUCKETS else "none"
     period = card.get("period") if card.get("period") in PERIODS else "all"
     if not values and agg != "count":
-        raise AskError("Es ist nicht klar, welcher Wert gezeigt werden soll.")
+        raise AskError(t("kid.which_value"))
     if kind != "table":
         if any(spec(source, v)[0] not in NUMERIC for v in values):
-            raise AskError("Diese Darstellung braucht Zahlen.")
+            raise AskError(t("kid.needs_numbers"))
         if kind == "line":
             if not label or spec(source, label)[0] not in ("date", "month"):
-                raise AskError("Eine Linie braucht einen Zeitverlauf, den es für diese Daten nicht gibt.")
+                raise AskError(t("kid.needs_time"))
             if len({spec(source, v)[0] for v in values}) > 1:
-                raise AskError("Euro und Prozent passen nicht in dasselbe Diagramm.")
+                raise AskError(t("kid.mixed_units"))
             if len(values) > 5:
-                raise AskError("Mehr als fünf Linien passen nicht in ein Diagramm.")
+                raise AskError(t("kid.too_many_lines"))
         else:
             if len(values) > 1:
-                raise AskError("Diese Darstellung zeigt nur einen Wert. Für mehrere Werte braucht es je eine Karte oder eine Tabelle.")
+                raise AskError(t("kid.one_value"))
             if kind != "number" and not label:
-                raise AskError("Es ist nicht klar, wonach aufgeteilt werden soll.")
+                raise AskError(t("kid.split_by"))
         if kind == "number":
             label, bucket = "", "none"
     if bucket != "none" and (not label or spec(source, label)[0] not in ("date", "month")):
@@ -319,21 +333,21 @@ def check(card):
             t, name, extra = spec(source, v)
             if t not in NUMERIC:
                 if kind != "table":
-                    raise AskError(f"„{name}“ lässt sich nicht zusammenrechnen.")
+                    raise AskError(t("kid.no_total", name=shown(name)))
             elif agg == "sum" and (extra.get("level") or extra.get("run")):
-                raise AskError(f"„{name}“ zu addieren ergibt keine sinnvolle Zahl.")
+                raise AskError(t("kid.meaningless_total", name=shown(name)))
     if period != "all" and not date_field(source):
-        raise AskError(f"„{CATALOG[source]['label']}“ zeigt den aktuellen Stand, einen Zeitraum gibt es dafür nicht.")
+        raise AskError(t("kid.no_period", source=shown(CATALOG[source]["label"])))
     filters = []
     for f in (card.get("filters") or [])[:6]:
         name, op, value = known(f.get("field")), f.get("op"), _str(f.get("value"))
         t = spec(source, name)[0]
         if op not in OPS or not value:
-            raise AskError("Ein Filter ist nicht verständlich.")
+            raise AskError(t("kid.bad_filter"))
         if op in "<>" and t == "text":
-            raise AskError("Ein Filter vergleicht Text wie eine Zahl.")
+            raise AskError(t("kid.filter_type"))
         if t in NUMERIC and _number(value) is None:
-            raise AskError(f"Der Filter für „{spec(source, name)[1]}“ braucht eine Zahl.")
+            raise AskError(t("kid.filter_number", name=shown(spec(source, name)[1])))
         filters.append({"field": name, "op": op, "value": value})
     limit = card.get("limit") or 0
     sort_by = card.get("sort_by") or ""
@@ -466,13 +480,13 @@ def calculate(card, read, today=None):
             elif len(rows) > 1 and when == "date":
                 agg = "last"
             elif len(rows) > 1:
-                raise AskError("Dafür kommen mehrere Zeilen infrage, eine einzelne Zahl ist nicht eindeutig.")
+                raise AskError(t("kid.ambiguous"))
             else:
                 agg = "last"
         value = _combine(rows, fields[0] if fields else None, agg, source) if rows else None
-        t = "int" if agg == "count" else spec(source, fields[0])[0]
+        kind_of = "int" if agg == "count" else spec(source, fields[0])[0]
         out = [{"value": value}] if value is not None else []
-        return {"columns": [{"key": "value", "label": "Anzahl" if agg == "count" else spec(source, fields[0])[1], "type": t}], "rows": out, "note": note(card, agg)}
+        return {"columns": [{"key": "value", "label": shown("Anzahl" if agg == "count" else spec(source, fields[0])[1]), "type": kind_of}], "rows": out, "note": note(card, agg)}
 
     grouped = bool(label) and (agg != "none" or card["bucket"] != "none" or (kind != "table" and len({r.get(label) for r in rows}) < len(rows)))
     if grouped:
@@ -488,10 +502,10 @@ def calculate(card, read, today=None):
 
     keys = [label] if label else []
     if agg == "count" and grouped:
-        keys, types = keys + ["_count"], {"_count": ("int", "Anzahl")}
+        keys, types = keys + ["_count"], {"_count": ("int", "Anzahl")}   # i18n-ok
     else:
         keys, types = keys + [v for v in fields if v != label], {}
-    columns = [{"key": k, "label": types[k][1] if k in types else spec(source, k)[1], "type": types[k][0] if k in types else spec(source, k)[0]} for k in keys]
+    columns = [{"key": k, "label": shown(types[k][1] if k in types else spec(source, k)[1]), "type": types[k][0] if k in types else spec(source, k)[0]} for k in keys]
     if label and card["bucket"] in ("month", "year"):
         columns[0]["type"] = "month" if card["bucket"] == "month" else "text"
     if kind != "table" and len(columns) > 1:
@@ -499,7 +513,7 @@ def calculate(card, read, today=None):
     rows = _sorted(rows, card, columns, kind)
     if kind == "donut" and any((r.get(columns[1]["key"]) or 0) < 0 for r in rows):
         kind = "bar"   # a share of a whole cannot be negative
-    return {"columns": columns, "rows": [{c["key"]: r.get(c["key"]) for c in columns} for r in rows], "note": note(card, agg),
+    return {"columns": columns, "rows": [{c["key"]: _words(c["key"], r.get(c["key"])) for c in columns} for r in rows], "note": note(card, agg),
             **({"kind": kind} if kind != card["kind"] else {})}
 
 
@@ -521,14 +535,18 @@ def _sorted(rows, card, columns, kind):
 def note(card, agg=None):
     """One line under the title, written by the app: what the card really shows."""
     source, agg = card["source"], agg or card["aggregate"]
-    parts = [CATALOG[source]["label"]]
+    parts = [shown(CATALOG[source]["label"])]
+    names = lambda v: shown(spec(source, v)[1])
     if card["fields"] and card["kind"] != "table":
-        parts.append(", ".join(spec(source, v)[1] for v in card["fields"]) + (f" je {spec(source, card['label'])[1]}" if card["label"] and card["kind"] in ("bar", "donut", "column") else ""))
+        what = ", ".join(names(v) for v in card["fields"])
+        if card["label"] and card["kind"] in ("bar", "donut", "column"):
+            what = t("kid.per", what=what, by=names(card["label"]))
+        parts.append(what)
     ratio = card["fields"] and spec(source, card["fields"][0])[2].get("ratio") and agg in ("sum", "avg")
     if agg in ("avg", "min", "max", "count", "last") or ratio:
-        parts.append("gewichtet" if ratio else AGGS[agg])
-    parts += [x for x in (BUCKETS[card["bucket"]], PERIODS[card["period"]] if card["period"] != "all" else "") if x]
-    parts += [f"{spec(source, f['field'])[1]} {OPS[f['op']]} „{f['value']}“" for f in card["filters"]]
+        parts.append(shown("gewichtet" if ratio else AGGS[agg]))   # i18n-ok
+    parts += [shown(x) for x in (BUCKETS[card["bucket"]], PERIODS[card["period"]] if card["period"] != "all" else "") if x]
+    parts += [t("kid.filter", field=names(f["field"]), op=shown(OPS[f["op"]]), value=f["value"]) for f in card["filters"]]
     return " · ".join(parts)
 
 
@@ -574,7 +592,7 @@ def data(cards):
         try:
             checked[c.get("id")] = check(c)
         except (AskError, KeyError, TypeError, ValueError) as e:
-            out[c.get("id")] = {"error": str(e) if isinstance(e, AskError) else "Diese Karte ist beschädigt."}
+            out[c.get("id")] = {"error": str(e) if isinstance(e, AskError) else t("kid.broken")}
     _load({c["source"] for c in checked.values()}, read)
     for cid, c in checked.items():
         try:
@@ -583,7 +601,7 @@ def data(cards):
             out[cid] = {"error": str(e)}
         except Exception:
             log.exception("KI-Dashboard: Karte nicht berechenbar")
-            out[cid] = {"error": "Die Daten dafür sind gerade nicht verfügbar."}
+            out[cid] = {"error": t("kid.unavailable")}
     return out
 
 
@@ -595,7 +613,7 @@ def load_all():
     except ValueError:
         d = {}
     boards = [b for b in d.get("dashboards", []) if isinstance(b, dict) and b.get("id")]
-    return {"dashboards": boards or [{"id": "main", "name": "Mein Dashboard", "cards": []}]}
+    return {"dashboards": boards or [{"id": "main", "name": "Mein Dashboard", "cards": []}]}   # i18n-ok: preset, translated on screen
 
 
 def save_all(d):
@@ -606,7 +624,7 @@ def save_all(d):
             gid = _str(g.get("id"), 20)
             if gid:
                 color = g.get("color")
-                groups[gid] = {"id": gid, "title": _str(g.get("title"), 40) or "Gruppe", **({"color": color} if color in GROUP_COLORS else {})}
+                groups[gid] = {"id": gid, "title": _str(g.get("title"), 40) or "Gruppe", **({"color": color} if color in GROUP_COLORS else {})}   # i18n-ok: preset, translated on screen
         cards = []
         for c in (b.get("cards") or [])[:MAX_CARDS]:
             try:
@@ -616,10 +634,10 @@ def save_all(d):
             if card.get("group") not in groups:
                 card.pop("group", None)
             cards.append(card)
-        boards.append({"id": _str(b.get("id"), 20) or uuid.uuid4().hex[:8], "name": _str(b.get("name"), 40) or "Dashboard", "cards": cards,
+        boards.append({"id": _str(b.get("id"), 20) or uuid.uuid4().hex[:8], "name": _str(b.get("name"), 40) or "Dashboard", "cards": cards,   # i18n-ok: preset, translated on screen
                        **({"groups": list(groups.values())} if groups else {})})
     if not boards:
-        raise AskError("Mindestens ein Dashboard muss bleiben.")
+        raise AskError(t("kid.keep_one"))
     set_setting(STORE_KEY, json.dumps({"dashboards": boards}, ensure_ascii=False))
     return {"dashboards": boards}
 
@@ -654,7 +672,7 @@ def _catalog_text():
         out.append(f"{key}: {c['label']}. {c['desc']}.{'' if date_field(key) else ' Kein Zeitraum möglich.'}")
         for name in c["fields"]:
             t, label, extra = spec(key, name)
-            hint = " (nicht summierbar)" if extra.get("level") else " (läuft auf, der Zeitraum startet bei 0)" if extra.get("run") else " (sum ergibt je Gruppe den richtigen Prozentwert)" if extra.get("ratio") or extra.get("chain") else ""
+            hint = " (nicht summierbar)" if extra.get("level") else " (läuft auf, der Zeitraum startet bei 0)" if extra.get("run") else " (sum ergibt je Gruppe den richtigen Prozentwert)" if extra.get("ratio") or extra.get("chain") else ""  # i18n-ok
             out.append(f"  - {name} [{t}] {label}{hint}")
     return "\n".join(out)
 
@@ -684,7 +702,7 @@ Antwort:
 - cannot: was sich mit dem Katalog nicht zeigen lässt und welche Daten dafür fehlen, ein kurzer Satz in Du-Form; sonst leer. Zeig in diesem Fall nichts Ähnliches als Ersatz. Ist nur ein Teil unmöglich, liefere den möglichen Teil als Karte und nenne den Rest hier.
 - groups: Karten, die thematisch zusammengehören, als Gruppe mit kurzem Titel. cards nennt jede Karte so: vorhandene mit ihrer Kennung, neue Bausteine mit der Baustein-Kennung, die Einträge aus add mit neu1, neu2 … in ihrer Reihenfolge. Prüfe, wenn du Karten dazunimmst oder der Nutzer ordnen will, auch die vorhandenen Karten ohne Gruppe. Passt eine Karte in eine bestehende Gruppe, nimm genau deren Titel. Nur was wirklich zusammengehört, sonst leer. Die App gruppiert neue Karten sofort und fragt den Nutzer, bevor sie vorhandene verschiebt: behaupte in message nicht, vorhandene Karten seien schon gruppiert.
 - message: ein kurzer Satz, was du getan hast, ohne Zahlenwerte; leer, wenn du nichts getan hast. Ist der Wunsch unverständlich, ändere nichts und stell hier eine kurze Rückfrage.
-Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas anderem gehören in cannot.{i18n.for_model("title, message, cannot und die Titel der Gruppen")}"""
+Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas anderem gehören in cannot.{i18n.for_model("title, message, cannot und die Titel der Gruppen")}"""  # i18n-ok: read by the model
 
 
 def _run_model(prompt):
@@ -729,23 +747,23 @@ def _apply(answer, cards, read, refs=None):
             c = check({**card, "id": cid})
             values[cid] = calculate(c, read)
             if not values[cid]["rows"]:
-                problems.append(f"„{c['title']}“: Dazu gibt es in deinen Daten keinen Eintrag ({note(c)}).")
+                problems.append(t("kid.no_entry", title=shown(c["title"]), note=note(c)))
                 return None
             changed.append(cid)
             if ref:
                 refs[ref] = cid
             return c
         except AskError as e:
-            problems.append(f"„{_str(card.get('title'), 60)}“: {e}")
+            problems.append(f"„{shown(_str(card.get('title'), 60))}“: {e}")  # i18n-ok
         except Exception:
             log.exception("KI-Dashboard: Karte nicht berechenbar")
-            problems.append(f"„{_str(card.get('title'), 60)}“: Die Daten dafür sind gerade nicht verfügbar.")
+            problems.append(f"„{shown(_str(card.get('title'), 60))}“: " + t("kid.unavailable"))  # i18n-ok
         return None
 
     ids = {c["id"] for c in cards}
     for r in answer.get("replace") or []:
         if r.get("id") not in ids:
-            problems.append("Die Karte, die geändert werden soll, gibt es nicht.")
+            problems.append(t("kid.no_such_card"))
             continue
         old = next(c for c in cards if c["id"] == r["id"])
         card = {**r["card"], "height": old.get("height"), "group": old.get("group")}   # set by hand: the model only knows the widths 1, 2 and 4
@@ -761,7 +779,7 @@ def _apply(answer, cards, read, refs=None):
     _load({a.get("source") for _, a in wanted if a.get("source") in CATALOG}, read)
     for ref, a in wanted:
         if len(cards) >= MAX_CARDS:
-            problems.append(f"Mehr als {MAX_CARDS} Karten passen nicht auf ein Dashboard.")
+            problems.append(t("kid.too_many_cards", n=MAX_CARDS))
             break
         new = usable(a, uuid.uuid4().hex[:8], ref)
         if new:
@@ -816,20 +834,20 @@ def ask(text, cards, card_id=None, earlier=None, groups=None):
     if not _busy.acquire(blocking=False):
         raise AskError(t("ai.request_running"))
     try:
-        prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nKarten auf dem Dashboard:\n{json.dumps(current, ensure_ascii=False) if current else 'keine'}\n"
+        prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nKarten auf dem Dashboard:\n{json.dumps(current, ensure_ascii=False) if current else 'keine'}\n"  # i18n-ok
         if groups:
-            prompt += f"Gruppen (das Feld group einer Karte nennt ihre Kennung):\n{json.dumps(groups, ensure_ascii=False)}\n"
+            prompt += f"Gruppen (das Feld group einer Karte nennt ihre Kennung):\n{json.dumps(groups, ensure_ascii=False)}\n"  # i18n-ok
         if earlier:
-            prompt += "Vorherige Wünsche, älteste zuerst:\n" + "\n".join(f"- {_str(t, 200)}" for t in earlier[-4:]) + "\n"
+            prompt += "Vorherige Wünsche, älteste zuerst:\n" + "\n".join(f"- {_str(t, 200)}" for t in earlier[-4:]) + "\n"  # i18n-ok
         if card_id and any(c["id"] == card_id for c in current):
-            prompt += f"Der Nutzer meint die Karte {card_id}.\n"
-        prompt += f"\nWunsch des Nutzers:\n{text}"
+            prompt += f"Der Nutzer meint die Karte {card_id}.\n"  # i18n-ok
+        prompt += f"\nWunsch des Nutzers:\n{text}"  # i18n-ok
         read = _reader()
         answer = _run_model(prompt)
         refs = {}
         new, problems, changed, removed, values = _apply(answer, current, read, refs)
         if problems and not changed and not removed and not answer.get("cannot"):   # one chance to correct itself
-            answer = _run_model(f"{prompt}\n\nDein erster Vorschlag ging nicht:\n" + "\n".join(problems) + "\nKorrigiere ihn. Geht es mit dem Katalog nicht, dann nur cannot.")
+            answer = _run_model(f"{prompt}\n\nDein erster Vorschlag ging nicht:\n" + "\n".join(problems) + "\nKorrigiere ihn. Geht es mit dem Katalog nicht, dann nur cannot.")  # i18n-ok
             refs = {}
             new, problems, changed, removed, values = _apply(answer, current, read, refs)
         new, created, questions = _group(answer.get("groups"), new, refs, groups)

@@ -142,6 +142,14 @@ export function term(kind, name) {
 /** A preset name that is stored with the user's things: translated as long as nobody renamed it. */
 export const preset = (key, stored) => (Object.values(LOCALES).some((l) => l[key] === stored) ? t(key) : stored);
 
+/** A German name from the server (a title of the AI dashboard) as people read it: the text of <area>.* that reads the same
+    in German. Anything else, e.g. a name the user typed, stays. */
+export function known(area, text) {
+  if (lang === 'de') return text;
+  const key = Object.keys(LOCALES.de).find((k) => k.startsWith(`${area}.`) && LOCALES.de[k] === text);
+  return key ? t(key) : text;
+}
+
 /** Alerts carry their texts as data ({title: msg, …}) next to the finished German or English ones; old ones only have those. */
 export function localized(row, fields = ['title', 'message', 'evidence']) {
   const i18n = row?.data?.i18n;
