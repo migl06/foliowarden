@@ -1,0 +1,40 @@
+name: Prüfung
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  pruefung:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          # the commits of a pull request themselves, not GitHub's merge of them
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.14"
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+      - name: Private Daten in Dateien
+        run: python tools/privacy_check.py --all
+      - name: Private Daten und KI-Vermerke in den neuen Commits
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # a new branch or a forced push has no base: then the whole history
+          if git cat-file -e "$BASE^{commit}" 2>/dev/null; then range="$BASE..HEAD"; else range=HEAD; fi
+          python tools/privacy_check.py --history "$range"
+      - name: Pakete
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+          cd frontend && npm ci
+      - name: Tests
+        run: python -W ignore -m unittest discover -s tests -t .
+      - name: Frontend
+        working-directory: frontend
+        run: |
+          npm run build
+          npx oxlint src
