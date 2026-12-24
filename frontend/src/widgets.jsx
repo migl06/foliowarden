@@ -5,25 +5,25 @@ import {
 } from 'lucide-react';
 import { SignalsWidget, HoldingsCheckWidget, CandidatesWidget, ModelCheckWidget } from './Signals';
 import { LineChart, BarChart, Donut, HBars, Ring } from './charts';
-import { eur, num, signed, signedEur, pct, tone, compactEur, shortDate, monthLabel, monthFullLabel, calcMonthlyPerformance, GAIN, LOSS } from './utils';
+import { eur, num, signedEur, pct, share, tone, compactEur, shortDate, calcMonthlyPerformance, GAIN, LOSS } from './utils';
 import { EarningsBadge, DividendBadge } from './Earnings';
 import { CountUp, GrowBar, Reveal } from './anim';
 import { analyzeStrategy } from './local/strategy';
 import { useMaxWeight } from './useMaxWeight';
-import { compareReturns, GROUPS } from './local/compare';
+import { compareReturns } from './local/compare';
 import { comparePositions, PERIODS } from './local/positionCompare';
 import { useKiTarget } from './kiPoint';
 import { load, useData, useMany } from './cache';
-import { benchmarkKey, chartItems, chosenLines, hasSim, indexName, lineRequest, shownItems, useComparisons } from './comparisonList';
+import { t, tx, term, preset, date, fmtDate } from './i18n';
+import { benchmarkKey, chartItems, chosenLines, hasSim, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
 import { ManageComparisons } from './Comparisons';
 import COMPARISON_DATA from './comparisons.json';
 import { Placeholder } from './Placeholder';
 import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
-const RANGES = [
-  { v: '1M', l: '1 Monat' }, { v: '3M', l: '3 Monate' }, { v: '6M', l: '6 Monate' },
-  { v: 'YTD', l: 'Seit Jahresbeginn' }, { v: '1Y', l: '1 Jahr' }, { v: 'MAX', l: 'Alles' }, { v: 'CUSTOM', l: 'Eigener Zeitraum' },
-];
+/** [value, text key] pairs as options of a card. */
+const choices = (pairs) => pairs.map(([v, key]) => ({ v, get l() { return t(key); } }));
+const RANGES = ['1M', '3M', '6M', 'YTD', '1Y', 'MAX', 'CUSTOM'].map((v) => [v, `period.${v}`]);
 
 export const sliceRange = (points, opts) => {
   const range = opts.range;
@@ -51,7 +51,7 @@ const Stat = ({ label, value, sub, className = '' }) => (
 
 /** Explanations stay one click away instead of filling the card. */
 const Explain = ({ children }) => (
-  <details className="mt-3 text-[11px] text-slate-500"><summary className="cursor-pointer select-none hover:text-slate-300">Was bedeuten die Zahlen?</summary><div className="mt-1 leading-relaxed">{children}</div></details>
+  <details className="mt-3 text-[11px] text-slate-500"><summary className="cursor-pointer select-none hover:text-slate-300">{t('widget.explain')}</summary><div className="mt-1 leading-relaxed">{children}</div></details>
 );
 
 const Empty = ({ children }) => <div className="text-sm text-slate-500 py-8 text-center">{children}</div>;
@@ -65,27 +65,27 @@ export function kpiItems(ctx) {
   const invested = last?.net_invested > 0 ? last.net_invested : null; // paid in minus paid out
   const onMoney = invested ? (s.all_time_profit / invested) * 100 : null;
   const grey = (x) => <span className="text-slate-500">{x}</span>;
-  const day = { label: 'Heute', value: signedEur(s.day_change_amount), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount };
-  const open = { label: 'Offene Positionen', value: signedEur(s.total_profit_loss), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss };
+  const day = { id: 'day', label: t('earn.today'), value: signedEur(s.day_change_amount), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount };
+  const open = { id: 'open', label: t('kpi.open'), value: signedEur(s.total_profit_loss), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss };
   const short = ctx.sim?.predictions?.short;
   return sim ? [
-    { label: 'Depotwert', value: eur(s.total_value), sub: grey(`Start ${eur(s.start_capital, 0)}`) },
+    { id: 'value', label: t('kpi.depot_value'), value: eur(s.total_value), sub: grey(t('kpi.start', { start_capital: eur(s.start_capital, 0) })) },
     day,
-    { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), sub: <><span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>{s.benchmark_return_pct != null && grey(` · ${indexName(s.benchmark_name).replace('MSCI World', 'MSCI')} ${pct(s.benchmark_return_pct)}`)}</>, t: s.all_time_profit },
+    { id: 'gain', label: t('kpi.gain'), value: signedEur(s.all_time_profit), sub: <><span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>{s.benchmark_return_pct != null && grey(` · ${indexName(s.benchmark_name).replace('MSCI World', 'MSCI')} ${pct(s.benchmark_return_pct)}`)}</>, t: s.all_time_profit },
     open,
-    { label: 'Verkauft', value: signedEur(s.realized_profit), sub: grey(`${ctx.stats?.sell_count ?? 0} Verkäufe`), t: s.realized_profit },
-    { label: 'Freies Geld', value: eur(s.cash), sub: grey(`${num(s.total_value ? (s.cash / s.total_value) * 100 : 0, 0)} % des Depots`) },
-    { label: 'Trefferquote', value: ctx.sim?.summary?.win_rate == null ? '–' : `${num(ctx.sim.summary.win_rate, 0)} %`,
-      sub: grey(`${ctx.sim?.summary?.stop_outs ?? 0} Stop-Loss${short?.evaluated ? ` · Prognosen ${short.hits}/${short.evaluated}` : ''}`) },
+    { id: 'sold', label: t('kpi.sold'), value: signedEur(s.realized_profit), sub: grey(t('kpi.sales', { n: ctx.stats?.sell_count ?? 0 })), t: s.realized_profit },
+    { id: 'cash', label: t('kpi.cash'), value: eur(s.cash), sub: grey(t('kpi.of_depot', { x: num(s.total_value ? (s.cash / s.total_value) * 100 : 0, 0) })) },
+    { id: 'hits', label: t('kpi.hit_rate'), value: ctx.sim?.summary?.win_rate == null ? '–' : share(ctx.sim.summary.win_rate, 0),
+      sub: grey(t('kpi.stop_outs', { n: ctx.sim?.summary?.stop_outs ?? 0 }) + (short?.evaluated ? ` · ${t('kpi.forecasts', { hits: short.hits, evaluated: short.evaluated })}` : '')) },
   ] : [
-    { label: 'Depotwert', value: eur(s.total_value), sub: grey(`Einstand ${eur(s.total_cost, 0)}`) },
+    { id: 'value', label: t('kpi.depot_value'), value: eur(s.total_value), sub: grey(t('kpi.cost', { total_cost: eur(s.total_cost, 0) })) },
     day,
-    { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), t: s.all_time_profit, sub: onMoney == null ? <span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>
-      : <span title="Gewinn geteilt durch das Geld, das du eingezahlt hast"><span className={tone(onMoney)}>{pct(onMoney, 1)}</span>{grey(' auf dein Geld')}</span> },
-    { label: 'Rendite der Aktien', value: pct(ctx.totalReturnPct, 1), t: ctx.totalReturnPct, sub: <span title="Zeitgewichtet: wie sich deine Aktien entwickelt haben, unabhängig davon, wann wie viel Geld darin steckte. Nur diese Zahl ist mit einem Index vergleichbar.">{grey('zeitgewichtet, ohne Einzahlungen')}</span> },
+    { id: 'gain', label: t('kpi.gain'), value: signedEur(s.all_time_profit), t: s.all_time_profit, sub: onMoney == null ? <span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>
+      : <span title={t('kpi.on_money_hint')}><span className={tone(onMoney)}>{pct(onMoney, 1)}</span>{<> {grey(t('kpi.on_money'))}</>}</span> },
+    { id: 'twr', label: t('kpi.stock_return'), value: pct(ctx.totalReturnPct, 1), t: ctx.totalReturnPct, sub: <span title={t('kpi.twr_hint')}>{grey(t('kpi.twr_sub'))}</span> },
     open,
-    { label: 'Verkauft', value: signedEur(s.realized_profit), sub: grey(`${ctx.stats?.sell_count ?? 0} Verkäufe`), t: s.realized_profit },
-    { label: 'Dividenden p. a.', value: eur(s.annual_dividends, 0), sub: grey('geschätzt') },
+    { id: 'sold', label: t('kpi.sold'), value: signedEur(s.realized_profit), sub: grey(t('kpi.sales', { n: ctx.stats?.sell_count ?? 0 })), t: s.realized_profit },
+    { id: 'dividends', label: t('kpi.dividends'), value: eur(s.annual_dividends, 0), sub: grey(t('common.estimated')) },
   ];
 }
 
@@ -94,7 +94,7 @@ function Kpis({ ctx, opts }) {
   return (
     <div className={`grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : 'grid-cols-2 md:grid-cols-4 xl:grid-cols-7'}`}>
       {items.map((it) => (
-        <div key={it.label}>
+        <div key={it.id}>
           <div className="text-xs uppercase tracking-wide text-slate-500">{it.label}</div>
           <div className={`${opts.layout === 'large' ? 'text-3xl' : 'text-xl'} font-semibold tabular-nums mt-0.5 ${it.t != null ? tone(it.t) : ''}`}>{it.value}</div>
           <div className="text-xs mt-0.5">{it.sub}</div>
@@ -104,8 +104,8 @@ function Kpis({ ctx, opts }) {
   );
 }
 
-const RANGE_BTNS = [['1D', '1T'], ['1W', '1W'], ['1M', '1M'], ['3M', '3M'], ['6M', '6M'], ['YTD', 'YTD'], ['1Y', '1J'], ['MAX', 'Alles'], ['CUSTOM', 'Zeitraum']];
-const MODE_BTNS = [['gain', 'Gewinn €'], ['twr', 'Rendite %'], ['value', 'Depotwert']];
+const RANGE_BTNS = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y', 'MAX', 'CUSTOM'];
+const MODE_BTNS = [['gain', 'common.gain_eur'], ['twr', 'common.return_pct'], ['value', 'kpi.depot_value']];
 
 const INTRADAY_RANGES = ['1D', '1W', '1M'];
 
@@ -123,16 +123,13 @@ function useIntradayHistory(range, liveValue) {
   return data ? data.points || [] : null;
 }
 
-const periodStart = (d) => (d.length > 10
-  ? new Date(d).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-  : new Date(d).toLocaleDateString('de-DE'));
-
 /** Lines of the other depots in the value chart; the comparisons come from the user's list. */
 const DEPOT_LINES = {
-  sim_ki: { label: 'KI-Agent', long: 'KI-Agent (Simulation)', color: '#a855f7', book: 'ki' },
-  sim_regel: { label: 'Ohne KI', long: 'Ohne KI (Regel-Depot)', color: '#14b8a6', book: 'regel' },
-  real: { label: 'Echtgeld', long: 'Echtgeld', color: '#0ea5e9' },
+  sim_ki: { color: '#a855f7', book: 'ki' },
+  sim_regel: { color: '#14b8a6', book: 'regel' },
+  real: { color: '#0ea5e9' },
 };
+const depotLines = () => Object.fromEntries(Object.entries(DEPOT_LINES).map(([id, l]) => [id, { ...l, label: t(`line.${id}`) }]));
 
 function getAvailableBenchmarks(ctx, list) {
   if (!list) return [];
@@ -140,8 +137,8 @@ function getAvailableBenchmarks(ctx, list) {
   const depots = (ctx.account === 'real' ? ['sim_ki', 'sim_regel'] : [own === 'sim_ki' ? 'sim_regel' : 'sim_ki', 'real'])
     .filter((id) => list.classic || !DEPOT_LINES[id].book || list.books?.[DEPOT_LINES[id].book]);
   return [
-    ...chartItems(list).map((i) => ({ id: i.id, label: i.name, color: i.color, hint: i.hint, request: (range) => lineRequest(i, range) })),
-    ...depots.map((id) => ({ id, label: DEPOT_LINES[id].long, color: DEPOT_LINES[id].color, request: (range) => [benchmarkKey(id, range)] })),
+    ...chartItems(list).map((i) => ({ id: i.id, label: itemName(i), color: i.color, hint: itemHint(i), request: (range) => lineRequest(i, range) })),
+    ...depots.map((id) => ({ id, label: t(`line.${id}_long`), color: DEPOT_LINES[id].color, request: (range) => [benchmarkKey(id, range)] })),
   ];
 }
 
@@ -169,7 +166,7 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   const list = useComparisons();
   const availableBenchmarks = useMemo(() => getAvailableBenchmarks(ctx, list), [ctx.account, ctx.book, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const bmLookup = useMemo(() => ({
-    ...DEPOT_LINES, ...Object.fromEntries((list?.items || []).map((i) => [i.id, { label: i.name, color: i.color }])),
+    ...depotLines(), ...Object.fromEntries((list?.items || []).map((i) => [i.id, { label: itemName(i), color: i.color }])),
   }), [list]);
 
   // the saved choice keeps lines that are hidden or gone for now
@@ -291,10 +288,10 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   const perYear = days >= 365 ? (Math.pow(1 + last.gainPct / 100, 365 / days) - 1) * 100 : null;
 
   const modes = {
-    value: { key: 'value', label: 'Depotwert', color: '#38bdf8', area: true },
-    gain: { key: 'gain', label: 'Gewinn ohne Einzahlungen', color: '#34d399', area: true },
-    twr: { key: 'gainPct', label: 'Rendite (zeitgewichtet)', color: '#a78bfa', area: true, pct: true },
-    open: { key: 'openPct', label: 'Rendite offene Positionen', color: '#fb923c', area: true, pct: true },
+    value: { key: 'value', label: t('kpi.depot_value'), color: '#38bdf8', area: true },
+    gain: { key: 'gain', label: t('chart.gain_no_deposits'), color: '#34d399', area: true },
+    twr: { key: 'gainPct', label: t('chart.twr'), color: '#a78bfa', area: true, pct: true },
+    open: { key: 'openPct', label: t('chart.open_return'), color: '#fb923c', area: true, pct: true },
   };
   const m = modes[opts.mode === 'growth' ? 'twr' : opts.mode] || modes.gain;
   const isPct = !!m.pct;
@@ -304,11 +301,11 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   let bmPctFlag = true;
 
   if (opts.mode === 'value') {
-    bmLabelSuffix = ' (simuliert)';
+    bmLabelSuffix = ` ${t('chart.simulated_paren')}`;
     bmTipFormat = eur;
     bmPctFlag = false;
   } else if (opts.mode === 'gain') {
-    bmLabelSuffix = ' (Gewinn)';
+    bmLabelSuffix = ` ${t('chart.gain_paren')}`;
     bmTipFormat = signedEur;
     bmPctFlag = false;
   } else {
@@ -336,26 +333,26 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   const series = [
     m,
     ...bmSeries,
-    ...(opts.mode === 'value' && opts.showCost ? [{ key: 'net_invested', label: 'Eingezahlt (netto)', color: '#94a3b8', dashed: true }] : []),
+    ...(opts.mode === 'value' && opts.showCost ? [{ key: 'net_invested', label: t('chart.paid_in'), color: '#94a3b8', dashed: true }] : []),
   ];
 
   const ownPct = last && last.capital > 0 ? (last.gain / last.capital) * 100 : null;
   const gainStat = last && {
-    label: 'Gewinn im Zeitraum', value: <span className={tone(last.gain)}>{signedEur(last.gain)}</span>,
-    sub: <span className="text-slate-500">{opts.mode === 'value' ? 'Depotwert minus eingezahltes Geld' : 'ohne Einzahlungen'}</span>,
+    label: t('phone.gain_period'), value: <span className={tone(last.gain)}>{signedEur(last.gain)}</span>,
+    sub: <span className="text-slate-500">{opts.mode === 'value' ? t('chart.value_minus') : t('kpi.no_deposits')}</span>,
   };
   const moneyStat = last && {
-    label: ownPct != null ? 'Rendite auf dein Geld' : 'Rendite im Zeitraum',
+    label: ownPct != null ? t('chart.on_money') : t('chart.return_period'),
     value: <span className={tone(ownPct ?? last.gainPct)}>{ownPct != null ? pct(ownPct, 1) : pct(last.gainPct)}</span>,
-    sub: <span className="text-slate-500">{signedEur(last.gain, 0)} auf {eur(last.capital, 0)}</span>,
+    sub: <span className="text-slate-500">{t('chart.gain_on', { gain: signedEur(last.gain, 0), capital: eur(last.capital, 0) })}</span>,
   };
   const twrStat = last && {
-    label: 'Rendite (zeitgewichtet)', value: <span className={tone(last.gainPct)}>{pct(last.gainPct, 1)}</span>,
-    sub: <span className="text-slate-500">Zeigt die prozentuale Entwicklung deiner Aktien, unabhängig davon, wie viel Geld jeweils darin steckte.{perYear != null && <> ⌀ {pct(perYear, 1)} p. a.</>}</span>,
+    label: t('chart.twr'), value: <span className={tone(last.gainPct)}>{pct(last.gainPct, 1)}</span>,
+    sub: <span className="text-slate-500">{t('chart.twr_hint')}{perYear != null && <> ⌀ {pct(perYear, 1)} p. a.</>}</span>,
   };
   const openStat = last && {
-    label: 'Rendite offene Positionen', value: <span className={tone(last.openPct)}>{pct(last.openPct, 1)}</span>,
-    sub: <span className="text-slate-500">Kursgewinn der jetzt gehaltenen Positionen gegenüber ihrem Einstand, ohne bereits verkaufte.</span>,
+    label: t('chart.open_return'), value: <span className={tone(last.openPct)}>{pct(last.openPct, 1)}</span>,
+    sub: <span className="text-slate-500">{t('chart.open_hint')}</span>,
   };
   const statPair = !last ? [] : [gainStat, opts.mode === 'twr' || opts.mode === 'growth' ? twrStat : opts.mode === 'open' ? openStat : moneyStat];
 
@@ -365,17 +362,17 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-2">
-        <div className="flex gap-1 flex-wrap">{MODE_BTNS.map(([v, l]) => <button key={v} className={chip(opts.mode === v)} onClick={() => set({ mode: v })}>{l}</button>)}</div>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{RANGE_BTNS.map(([v, l]) => <button key={v} className={chip(opts.range === v)} onClick={() => set({ range: v })}>{l}</button>)}</div>
+        <div className="flex gap-1 flex-wrap">{MODE_BTNS.map(([v, l]) => <button key={v} className={chip(opts.mode === v)} onClick={() => set({ mode: v })}>{t(l)}</button>)}</div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{RANGE_BTNS.map((v) => <button key={v} className={chip(opts.range === v)} onClick={() => set({ range: v })}>{t(`range_btn.${v}`)}</button>)}</div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
-        <span className="text-slate-500 text-[11px] font-semibold mr-1">Benchmark:</span>
+        <span className="text-slate-500 text-[11px] font-semibold mr-1">{t('chart.benchmark')}</span>
         {availableBenchmarks.map(({ id, label, color, hint }) => {
           const active = activeBenchmarks.includes(id);
           return (
             <button
               key={id}
-              title={gone.has(id) ? 'Gerade nicht abrufbar' : hint}
+              title={gone.has(id) ? t('chart.gone') : hint}
               onClick={() => toggleBenchmark(id)}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition border ${
                 active
@@ -395,20 +392,20 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
           <button
             onClick={() => set({ benchmarks: [], benchmark: 'none' })}
             className="px-2 py-1 rounded-lg text-xs text-slate-500 hover:text-slate-300 hover:bg-slate-800/40 ml-1 transition"
-            title="Alle Benchmarks abwählen"
+            title={t('chart.clear_benchmarks')}
           >
-            Zurücksetzen
+            {t('common.reset')}
           </button>
         )}
         <ManageComparisons />
       </div>
       {opts.range === 'CUSTOM' && (
         <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-slate-400">
-          von <input type="date" className={inp} value={opts.from || ''} onChange={(e) => set({ from: e.target.value })} />
-          bis <input type="date" className={inp} value={opts.to || ''} onChange={(e) => set({ to: e.target.value })} />
+          {t('chart.from_lc')}{' '}<input type="date" className={inp} value={opts.from || ''} onChange={(e) => set({ from: e.target.value })} />
+          {t('chart.to_lc')}{' '}<input type="date" className={inp} value={opts.to || ''} onChange={(e) => set({ to: e.target.value })} />
         </div>
       )}
-      {!last ? <Empty>Für diesen Zeitraum gibt es keine Daten.</Empty> : (
+      {!last ? <Empty>{t('chart.no_range_data')}</Empty> : (
         <>
           <div className="flex flex-wrap gap-3 mb-3">
             {statPair.map((st) => (
@@ -441,7 +438,7 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
                 return (
                   <div key={id} className="min-w-[140px] flex-1">
                     <Stat
-                      label={`Mehrgewinn vs. ${opt.label}`}
+                      label={t('chart.more_gain', { label: opt.label })}
                       value={<span className={tone(diff)}>{signedEur(diff)}</span>}
                       sub={<span className="text-slate-400">{opt.label}: {signedEur(bGain)}</span>}
                     />
@@ -452,25 +449,25 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
               return (
                 <div key={id} className="min-w-[140px] flex-1">
                   <Stat
-                    label={`Alpha vs. ${opt.label}`}
-                    value={<span className={tone(diff)}>{signed(diff, 1)} %</span>}
-                    sub={<span className="text-slate-400">{opt.label}: {signed(bPct, 1)} %</span>}
+                    label={t('chart.alpha', { label: opt.label })}
+                    value={<span className={tone(diff)}>{pct(diff, 1)}</span>}
+                    sub={<span className="text-slate-400">{opt.label}: {pct(bPct, 1)}</span>}
                   />
                 </div>
               );
             })}
             <div className="min-w-[140px] flex-1">
-              <Stat label="Depotwert jetzt" value={eur(last.value)} sub={<span className="text-slate-500">am Anfang {eur(first.value)}</span>} />
+              <Stat label={t('chart.value_now')} value={eur(last.value)} sub={<span className="text-slate-500">{t('chart.at_start', { value: eur(first.value) })}</span>} />
             </div>
           </div>
           <LineChart data={data} series={series} height={300} zeroLine={opts.mode !== 'value'} mark={markDay}
             xFormat={(d, full) => (d.length > 10
-              ? new Date(d).toLocaleString('de-DE', opts.range === '1D' && !full ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
-              : full ? new Date(d).toLocaleDateString('de-DE') : shortDate(d))}
-            yFormat={isPct ? (v) => `${num(v, 1)} %` : compactEur}
+              ? date(d, opts.range === '1D' && !full ? 'time' : 'moment')
+              : full ? date(d) : shortDate(d))}
+            yFormat={isPct ? (v) => share(v, 1) : compactEur}
             tipFormat={opts.mode === 'gain' ? signedEur : isPct ? (v) => pct(v) : eur} />
           <Explain>
-            Alles gilt nur für den gewählten Zeitraum. Einzahlungen zählen nicht als Gewinn: Wenn du 1.000 € einzahlst, steigt der Depotwert, aber nicht Gewinn oder Rendite.
+            {t('chart.explain')}
           </Explain>
         </>
       )}
@@ -481,9 +478,9 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
 function Allocation({ ctx, opts }) {
   const slices = useMemo(() => {
     const g = opts.groupBy;
-    if (g === 'sector') return (ctx.analysis?.sectors || []).map((s) => ({ label: s.name, value: s.value }));
-    if (g === 'country') return (ctx.analysis?.countries || []).map((c) => ({ label: `${c.flag} ${c.name}`, value: c.value }));
-    const cash = ctx.summary?.cash > 0 ? [{ label: 'Freies Geld', value: ctx.summary.cash }] : []; // Sim-Depot only
+    if (g === 'sector') return (ctx.analysis?.sectors || []).map((s) => ({ label: term('sector', s.name), value: s.value }));
+    if (g === 'country') return (ctx.analysis?.countries || []).map((c) => ({ label: `${c.flag} ${term('country', c.name)}`, value: c.value }));
+    const cash = ctx.summary?.cash > 0 ? [{ label: t('kpi.cash'), value: ctx.summary.cash }] : []; // Sim-Depot only
     if (g === 'broker') {
       const m = {};
       ctx.positions.forEach((p) => { m[p.broker] = (m[p.broker] || 0) + p.total_value; });
@@ -491,16 +488,16 @@ function Allocation({ ctx, opts }) {
     }
     return [...ctx.positions.map((p) => ({ label: p.name, value: p.total_value })), ...cash];
   }, [ctx, opts.groupBy]).sort((a, b) => b.value - a.value);
-  if (!slices.length) return <Empty>Keine Positionen</Empty>;
+  if (!slices.length) return <Empty>{t('common.no_positions')}</Empty>;
   return opts.style === 'bars'
-    ? <HBars rows={slices.map((s) => ({ ...s, sub: `${((s.value / ctx.summary.total_value) * 100).toFixed(1)} %` }))} colorByTone={false} />
-    : <Donut slices={slices} centerTop="Depot" centerBottom={compactEur(ctx.summary.total_value)} />;
+    ? <HBars rows={slices.map((s) => ({ ...s, sub: share((s.value / ctx.summary.total_value) * 100, 1) }))} colorByTone={false} />
+    : <Donut slices={slices} centerTop={t('common.depot')} centerBottom={compactEur(ctx.summary.total_value)} />;
 }
 
 function Movers({ ctx, opts }) {
   const key = opts.metric === 'day' ? 'day_change_percent' : 'profit_loss_percent';
   const rows = [...ctx.positions].sort((a, b) => (b[key] || 0) - (a[key] || 0));
-  if (!rows.length) return <Empty>Keine Positionen</Empty>;
+  if (!rows.length) return <Empty>{t('common.no_positions')}</Empty>;
   return (
     <ul className="divide-y divide-slate-800/70">
       {rows.map((p) => (
@@ -525,7 +522,7 @@ function MonthlyBars({ ctx, opts, onOpts }) {
   const [activeTab, setActiveTab] = useState(opts.metric || 'twr');
   const months = useMemo(() => calcMonthlyPerformance(ctx.history, ctx.stats?.months), [ctx.history, ctx.stats?.months]);
 
-  if (!months.length) return <Empty>Keine Monatsdaten vorhanden</Empty>;
+  if (!months.length) return <Empty>{t('monthly.none')}</Empty>;
 
   const setMetric = (m) => {
     setActiveTab(m);
@@ -552,12 +549,12 @@ function MonthlyBars({ ctx, opts, onOpts }) {
     <div>
       <div className="flex flex-wrap items-center gap-1 mb-3">
         {[
-          ['twr', 'Rendite %'],
-          ['gain', 'Gewinn €'],
-          ['realized', 'Realisiert'],
-          ['bought', 'Käufe'],
-          ['sold', 'Verkäufe'],
-          ['table', 'Tabelle'],
+          ['twr', t('common.return_pct')],
+          ['gain', t('common.gain_eur')],
+          ['realized', t('common.realized')],
+          ['bought', t('costs.BUY')],
+          ['sold', t('costs.SELL')],
+          ['table', t('common.table')],
         ].map(([v, l]) => (
           <button key={v} type="button" className={chip(activeTab === v)} onClick={() => setMetric(v)}>
             {l}
@@ -570,11 +567,11 @@ function MonthlyBars({ ctx, opts, onOpts }) {
           <table className="w-full text-xs">
             <thead className="text-[10px] text-slate-500 uppercase tracking-wide border-b border-slate-800">
               <tr>
-                <th className="py-1.5 px-2 text-left">Monat</th>
-                <th className="py-1.5 px-2 text-right">Rendite</th>
-                <th className="py-1.5 px-2 text-right">Gewinn</th>
-                <th className="py-1.5 px-2 text-right">Realisiert</th>
-                <th className="py-1.5 px-2 text-right">Depotwert</th>
+                <th className="py-1.5 px-2 text-left">{t('common.month')}</th>
+                <th className="py-1.5 px-2 text-right">{t('common.return')}</th>
+                <th className="py-1.5 px-2 text-right">{t('common.gain')}</th>
+                <th className="py-1.5 px-2 text-right">{t('common.realized')}</th>
+                <th className="py-1.5 px-2 text-right">{t('kpi.depot_value')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-800/60">
@@ -595,7 +592,7 @@ function MonthlyBars({ ctx, opts, onOpts }) {
           data={data}
           colorByTone={isTwr || isGain || isRealized}
           color={costs ? '#fb923c' : metric === 'sold' ? '#a78bfa' : '#38bdf8'}
-          format={isTwr ? (v) => `${num(v, 1)} %` : compactEur}
+          format={isTwr ? (v) => share(v, 1) : compactEur}
           tipFormat={isTwr ? (v) => pct(v) : (isGain || isRealized ? signedEur : eur)}
         />
       )}
@@ -607,7 +604,7 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
   const [metric, setMetric] = useState(opts.metric || 'twr');
   const months = useMemo(() => calcMonthlyPerformance(ctx.history, ctx.stats?.months), [ctx.history, ctx.stats?.months]);
 
-  if (!months.length) return <Empty>Noch keine Aufzeichnungsdaten vorhanden.</Empty>;
+  if (!months.length) return <Empty>{t('monthly.no_records')}</Empty>;
 
   const lastPt = ctx.history?.[ctx.history.length - 1];
   const totalReturn = lastPt?.twr ?? 0;
@@ -626,31 +623,31 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
     <div className="space-y-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Gesamtrendite</div>
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{t('monthly.total_return')}</div>
           <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(totalReturn)}`}>{pct(totalReturn)}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">seit {months[0]?.label || 'Start'}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">{months[0]?.label ? t('monthly.since', { month: months[0].label }) : t('monthly.since_start')}</div>
         </div>
         <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Gesamtgewinn</div>
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{t('kpi.gain')}</div>
           <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(totalGain)}`}>{signedEur(totalGain)}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">ohne Einzahlungen</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">{t('kpi.no_deposits')}</div>
         </div>
         <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Bester Monat</div>
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{t('monthly.best')}</div>
           <div className="text-xl font-bold tabular-nums text-emerald-400 mt-0.5">{bestMonth ? pct(bestMonth.twr) : '–'}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">{bestMonth?.fullLabel} ({signedEur(bestMonth?.gain)})</div>
         </div>
         <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
-          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">Gewinn-Monate</div>
+          <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{t('monthly.winning')}</div>
           <div className="text-xl font-bold tabular-nums text-slate-200 mt-0.5">{positiveMonths} / {months.length}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">{((positiveMonths / months.length) * 100).toFixed(0)} % aller Monate positiv</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">{t('monthly.positive', { pct: num((positiveMonths / months.length) * 100, 0) })}</div>
         </div>
       </div>
 
       <div className="p-4 rounded-xl bg-slate-950/40 border border-slate-800">
         <div className="flex items-center justify-between gap-2 mb-3">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            {isTwr ? 'Monatliche Rendite (%)' : 'Monatlicher Gewinn (€)'}
+            {isTwr ? t('monthly.return') : t('monthly.gain')}
           </h4>
           <div className="flex gap-1">
             <button
@@ -658,21 +655,21 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
               onClick={() => { setMetric('twr'); if (onOpts) onOpts({ ...opts, metric: 'twr' }); }}
               className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${isTwr ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30' : 'text-slate-400 hover:bg-slate-800'}`}
             >
-              Rendite %
+              {t('common.return_pct')}
             </button>
             <button
               type="button"
               onClick={() => { setMetric('gain'); if (onOpts) onOpts({ ...opts, metric: 'gain' }); }}
               className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${!isTwr ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30' : 'text-slate-400 hover:bg-slate-800'}`}
             >
-              Gewinn €
+              {t('common.gain_eur')}
             </button>
           </div>
         </div>
         <BarChart
           data={chartData}
           colorByTone={true}
-          format={isTwr ? (v) => `${num(v, 1)} %` : compactEur}
+          format={isTwr ? (v) => share(v, 1) : compactEur}
           tipFormat={isTwr ? (v) => pct(v) : signedEur}
           height={180}
         />
@@ -682,14 +679,14 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
         <table className="w-full text-xs">
           <thead className="text-[10px] text-slate-500 uppercase tracking-wide border-b border-slate-800">
             <tr>
-              <th className="py-2 px-2 text-left">Monat</th>
-              <th className="py-2 px-2 text-right">Rendite</th>
-              <th className="py-2 px-2 text-right">Monatsgewinn</th>
-              <th className="py-2 px-2 text-right">Realisiert</th>
-              <th className="py-2 px-2 text-right">Depotwert Ende</th>
-              <th className="py-2 px-2 text-right">Käufe</th>
-              <th className="py-2 px-2 text-right">Verkäufe</th>
-              <th className="py-2 px-2 text-right">Tage</th>
+              <th className="py-2 px-2 text-left">{t('common.month')}</th>
+              <th className="py-2 px-2 text-right">{t('common.return')}</th>
+              <th className="py-2 px-2 text-right">{t('monthly.gain_short')}</th>
+              <th className="py-2 px-2 text-right">{t('common.realized')}</th>
+              <th className="py-2 px-2 text-right">{t('monthly.end_value')}</th>
+              <th className="py-2 px-2 text-right">{t('costs.BUY')}</th>
+              <th className="py-2 px-2 text-right">{t('costs.SELL')}</th>
+              <th className="py-2 px-2 text-right">{t('common.days')}</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60">
@@ -720,12 +717,12 @@ function PositionsTable({ ctx, opts }) {
       {label}{sort.key === key ? (sort.dir < 0 ? ' ↓' : ' ↑') : ''}
     </th>
   );
-  if (!rows.length) return <Empty>Keine Positionen</Empty>;
+  if (!rows.length) return <Empty>{t('common.no_positions')}</Empty>;
   return (
     <div className="overflow-x-auto -mx-2">
       <table className="w-full text-sm">
         <thead className="text-xs text-slate-500 uppercase tracking-wide">
-          <tr>{th('name', 'Position', false)}{th('shares', 'Stück')}{th('current_price', 'Kurs')}{th('day_change_percent', 'Heute')}{th('total_value', 'Wert')}{th('profit_loss_amount', 'G/V')}{th('weight', 'Anteil')}</tr>
+          <tr>{th('name', t('common.position'), false)}{th('shares', t('common.shares'))}{th('current_price', t('common.price'))}{th('day_change_percent', t('earn.today'))}{th('total_value', t('common.value'))}{th('profit_loss_amount', 'G/V')}{th('weight', t('common.weight'))}</tr>
         </thead>
         <tbody className="divide-y divide-slate-800/70">
           {rows.map((p) => (
@@ -752,7 +749,7 @@ function PositionsTable({ ctx, opts }) {
               <td className={`text-right tabular-nums ${tone(p.day_change_percent)}`}>{pct(p.day_change_percent)}</td>
               <td className="text-right tabular-nums font-medium">{eur(p.total_value)}</td>
               <td className={`text-right tabular-nums ${tone(p.profit_loss_amount)}`}>{signedEur(p.profit_loss_amount)}<div className="text-xs">{pct(p.profit_loss_percent)}</div></td>
-              <td className="text-right tabular-nums pr-2 text-slate-400">{num(p.weight, 1)} %</td>
+              <td className="text-right tabular-nums pr-2 text-slate-400">{share(p.weight, 1)}</td>
             </tr>
           ))}
         </tbody>
@@ -761,16 +758,17 @@ function PositionsTable({ ctx, opts }) {
   );
 }
 
-const TYPE_LABEL = { BUY: 'Käufe', SELL: 'Verkäufe', DIVIDEND: 'Dividenden', SPARPLAN: 'Sparpläne' };
+const TYPES = ['BUY', 'SELL', 'DIVIDEND', 'SPARPLAN'];
+const typeLabel = (k) => (TYPES.includes(k) ? t(`costs.${k}`) : k);
 
 function Costs({ ctx }) {
   const st = ctx.stats;
   const sim = ctx.account === 'sim';
   const { data, error } = useData(sim ? null : '/api/costs/yearly');
   const [sel, setSel] = useState('ALL');
-  if (!st && ctx.pending?.stats) return <Placeholder h={460}>Lade Kosten …</Placeholder>;
-  if (!st) return <Empty>Keine Daten</Empty>;
-  if (!sim && !data && !error) return <Placeholder h={460}>Lade Kosten …</Placeholder>;
+  if (!st && ctx.pending?.stats) return <Placeholder h={460}>{t('costs.loading')}</Placeholder>;
+  if (!st) return <Empty>{t('common.no_data')}</Empty>;
+  if (!sim && !data && !error) return <Placeholder h={460}>{t('costs.loading')}</Placeholder>;
   const perf = ctx.summary.all_time_profit || 0;
   const years = data?.years || [];
   const cur = sel === 'ALL' ? null : years.find((y) => y.year === sel);
@@ -787,23 +785,23 @@ function Costs({ ctx }) {
           {['ALL', ...years.map((y) => y.year)].map((k) => (
             <button key={k} onClick={() => setSel(k)}
               className={`px-2.5 py-1 rounded-lg text-xs border ${sel === k ? 'bg-sky-500/20 border-sky-500/50 text-sky-200' : 'border-slate-800 text-slate-400 hover:text-slate-200'}`}>
-              {k === 'ALL' ? 'Gesamt' : k}
+              {k === 'ALL' ? t('common.total') : k}
             </button>
           ))}
         </div>
       )}
       <div className="grid grid-cols-3 gap-4">
-        <Stat label="Steuern" value={eur(taxes)} />
-        <Stat label="Spesen" value={eur(fees)} />
-        <Stat label="Gesamt" value={eur(total)} />
+        <Stat label={t('costs.taxes')} value={eur(taxes)} />
+        <Stat label={t('costs.fees')} value={eur(fees)} />
+        <Stat label={t('common.total')} value={eur(total)} />
       </div>
       {Object.keys(byType).length > 0 && (
         <table className="w-full text-sm">
-          <thead><tr className="text-xs text-slate-500 text-right"><th className="text-left font-medium">Wofür</th><th className="font-medium">Anzahl</th><th className="font-medium">Spesen</th><th className="font-medium">Steuern</th></tr></thead>
+          <thead><tr className="text-xs text-slate-500 text-right"><th className="text-left font-medium">{t('costs.what_for')}</th><th className="font-medium">{t('common.count')}</th><th className="font-medium">{t('costs.fees')}</th><th className="font-medium">{t('costs.taxes')}</th></tr></thead>
           <tbody>
             {Object.entries(byType).map(([k, v]) => (
               <tr key={k} className="border-t border-slate-800/60 text-right tabular-nums">
-                <td className="text-left py-1.5 text-slate-300">{TYPE_LABEL[k] || k}</td>
+                <td className="text-left py-1.5 text-slate-300">{typeLabel(k)}</td>
                 <td className="text-slate-400">{v.count}</td><td>{eur(v.fees)}</td><td>{eur(v.taxes)}</td>
               </tr>
             ))}
@@ -812,32 +810,32 @@ function Costs({ ctx }) {
       )}
       {years.length > 0 && (
         <div className="space-y-1.5">
-          <div className="text-xs uppercase tracking-wide text-slate-500">Je Jahr</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">{t('costs.per_year')}</div>
           {years.map((y) => (
             <button key={y.year} onClick={() => setSel(sel === y.year ? 'ALL' : y.year)} className="w-full text-left">
-              <div className="flex justify-between text-xs text-slate-400"><span>{y.year}</span><span className="tabular-nums">{eur(y.total)} <span className="text-slate-500">(Steuern {eur(y.taxes)} · Spesen {eur(y.fees)})</span></span></div>
+              <div className="flex justify-between text-xs text-slate-400"><span>{y.year}</span><span className="tabular-nums">{eur(y.total)} <span className="text-slate-500">{t('costs.split', { taxes: eur(y.taxes), fees: eur(y.fees) })}</span></span></div>
               <div className="flex h-2 rounded bg-slate-800/60 overflow-hidden mt-0.5">
                 <div className="bg-rose-400/80" style={{ width: `${(y.taxes / maxYear) * 100}%` }} />
                 <div className="bg-amber-400/80" style={{ width: `${(y.fees / maxYear) * 100}%` }} />
               </div>
             </button>
           ))}
-          <div className="text-[11px] text-slate-500 flex gap-3"><span><span className="inline-block w-2 h-2 rounded-sm bg-rose-400/80 mr-1" />Steuern</span><span><span className="inline-block w-2 h-2 rounded-sm bg-amber-400/80 mr-1" />Spesen</span></div>
+          <div className="text-[11px] text-slate-500 flex gap-3"><span><span className="inline-block w-2 h-2 rounded-sm bg-rose-400/80 mr-1" />{t('costs.taxes')}</span><span><span className="inline-block w-2 h-2 rounded-sm bg-amber-400/80 mr-1" />{t('costs.fees')}</span></div>
         </div>
       )}
       {!cur && data?.top?.length > 0 && (
         <div>
-          <div className="text-xs uppercase tracking-wide text-slate-500 mb-1">Größte Einzelposten</div>
-          {data.top.slice(0, 5).map((t, i) => (
+          <div className="text-xs uppercase tracking-wide text-slate-500 mb-1">{t('costs.largest')}</div>
+          {data.top.slice(0, 5).map((x, i) => (
             <div key={i} className="flex justify-between text-xs py-1 border-t border-slate-800/60">
-              <span className="text-slate-300 truncate pr-2">{t.date} · {t.name} <span className="text-slate-500">({TYPE_LABEL[String(t.type).toUpperCase()] || t.type})</span></span>
-              <span className="tabular-nums text-slate-400 shrink-0">{t.taxes > 0 ? `Steuer ${eur(t.taxes)}` : ''}{t.taxes > 0 && t.fees > 0 ? ' · ' : ''}{t.fees > 0 ? `Spesen ${eur(t.fees)}` : ''}</span>
+              <span className="text-slate-300 truncate pr-2">{date(x.date)} · {x.name} <span className="text-slate-500">({typeLabel(String(x.type).toUpperCase())})</span></span>
+              <span className="tabular-nums text-slate-400 shrink-0">{x.taxes > 0 ? t('costs.tax_item', { taxes: eur(x.taxes) }) : ''}{x.taxes > 0 && x.fees > 0 ? ' · ' : ''}{x.fees > 0 ? t('costs.fee_item', { fees: eur(x.fees) }) : ''}</span>
             </div>
           ))}
         </div>
       )}
       <p className="text-xs text-slate-500">
-        Umsatz gesamt {eur(st.turnover, 0)} · Kosten entsprechen {perf > 0 ? `${num((st.costs_total / (perf + st.costs_total)) * 100, 1)} % des Brutto-Gewinns` : 'keinem Gewinn'}.
+        {perf > 0 ? t('costs.of_gain', { turnover: eur(st.turnover, 0), share: share((st.costs_total / (perf + st.costs_total)) * 100, 1) }) : t('costs.no_gain', { turnover: eur(st.turnover, 0) })}
       </p>
     </div>
   );
@@ -845,31 +843,31 @@ function Costs({ ctx }) {
 
 function TradeStats({ ctx }) {
   const st = ctx.stats, sm = ctx.tradeHistory?.summary;
-  if (!st && ctx.pending?.stats) return <Placeholder h={448}>Lade Statistik …</Placeholder>;
-  if (!st || !sm) return <Empty>Keine Daten</Empty>;
+  if (!st && ctx.pending?.stats) return <Placeholder h={448}>{t('stats.loading')}</Placeholder>;
+  if (!st || !sm) return <Empty>{t('common.no_data')}</Empty>;
   const win = Math.abs(st.avg_win || 0), loss = Math.abs(st.avg_loss || 0), big = Math.max(win, loss) || 1;
   const pf = Number(st.profit_factor);
   const pfOk = Number.isFinite(pf);
   const tiles = [
-    ['Ø Haltedauer', st.avg_holding_days != null ? <><CountUp value={st.avg_holding_days} /> Tage</> : '–', null],
-    ['Käufe / Verkäufe', `${st.buy_count} / ${st.sell_count}`, null],
-    ['Bester Trade', st.best_trade ? <span className="text-emerald-400"><CountUp value={st.best_trade.profit} format={(v) => signedEur(v, 0)} /></span> : '–', st.best_trade?.name],
-    ['Schlechtester Trade', st.worst_trade ? <span className="text-rose-400"><CountUp value={st.worst_trade.profit} format={(v) => signedEur(v, 0)} /></span> : '–', st.worst_trade?.name],
+    [t('stats.holding'), st.avg_holding_days != null ? <CountUp value={st.avg_holding_days} format={(v) => t('chart.days', { n: Math.round(v) })} /> : '–', null],
+    [t('stats.buys_sells'), `${st.buy_count} / ${st.sell_count}`, null],
+    [t('stats.best'), st.best_trade ? <span className="text-emerald-400"><CountUp value={st.best_trade.profit} format={(v) => signedEur(v, 0)} /></span> : '–', st.best_trade?.name],
+    [t('stats.worst'), st.worst_trade ? <span className="text-rose-400"><CountUp value={st.worst_trade.profit} format={(v) => signedEur(v, 0)} /></span> : '–', st.worst_trade?.name],
   ];
   return (
     <div className="space-y-6">
       <div className="grid gap-6 md:grid-cols-[auto_1fr] items-center">
         <div className="flex flex-col items-center gap-1.5">
           <Ring value={sm.win_rate || 0} max={100} size={150}
-            label={<span className="text-2xl font-semibold tabular-nums"><CountUp value={sm.win_rate || 0} format={(v) => `${num(v, 0)} %`} /></span>}
-            sub="Trefferquote" />
-          <div className="text-xs text-slate-500">{sm.winning_trades_count} Gewinn · {sm.losing_trades_count} Verlust</div>
+            label={<span className="text-2xl font-semibold tabular-nums"><CountUp value={sm.win_rate || 0} format={(v) => share(v, 0)} /></span>}
+            sub={t('kpi.hit_rate')} />
+          <div className="text-xs text-slate-500">{t('stats.won_lost', { winning_trades_count: sm.winning_trades_count, losing_trades_count: sm.losing_trades_count })}</div>
         </div>
         <div className="space-y-5 min-w-0">
           <div>
-            <div className="text-xs uppercase tracking-wide text-slate-500 mb-2">Durchschnittlicher Trade</div>
+            <div className="text-xs uppercase tracking-wide text-slate-500 mb-2">{t('stats.average')}</div>
             <div className="space-y-2.5">
-              {[['Gewinn', win, GAIN, st.avg_win], ['Verlust', loss, LOSS, st.avg_loss]].map(([l, v, c, raw], i) => (
+              {[[t('common.gain'), win, GAIN, st.avg_win], [t('common.loss'), loss, LOSS, st.avg_loss]].map(([l, v, c, raw], i) => (
                 <div key={l} className="flex items-center gap-3">
                   <span className="w-14 text-xs text-slate-400">{l}</span>
                   <GrowBar pct={(v / big) * 100} color={c} height={10} delay={200 + i * 150} className="flex-1" />
@@ -880,14 +878,14 @@ function TradeStats({ ctx }) {
           </div>
           <div>
             <div className="flex items-baseline justify-between mb-1.5">
-              <span className="text-xs uppercase tracking-wide text-slate-500">Profit-Faktor <span className="normal-case text-slate-600">(Gewinne ÷ Verluste)</span></span>
+              <span className="text-xs uppercase tracking-wide text-slate-500">{t('stats.profit_factor')}{' '}<span className="normal-case text-slate-600">{t('stats.profit_factor_note')}</span></span>
               <span className={`text-lg font-semibold tabular-nums ${pfOk ? (pf >= 1 ? 'text-emerald-400' : 'text-rose-400') : 'text-slate-400'}`}>{pfOk ? <CountUp value={pf} format={(v) => num(v, 2)} /> : (st.profit_factor ?? '–')}</span>
             </div>
             <div className="relative">
               <GrowBar pct={pfOk ? Math.min(pf / 3, 1) * 100 : 0} color={pfOk && pf >= 1 ? 'linear-gradient(90deg,#10b981,#34d399)' : 'linear-gradient(90deg,#e11d48,#fb7185)'} height={10} delay={500} />
-              <div className="absolute top-[-3px] bottom-[-3px] w-px bg-slate-400/70" style={{ left: '33.3%' }} title="Break-even (1,0)" />
+              <div className="absolute top-[-3px] bottom-[-3px] w-px bg-slate-400/70" style={{ left: '33.3%' }} title={t('stats.break_even_title', { x: num(1, 1) })} />
             </div>
-            <div className="flex justify-between text-[10px] text-slate-600 mt-1"><span>0</span><span style={{ marginLeft: '-6%' }}>1,0 = Break-even</span><span>3+</span></div>
+            <div className="flex justify-between text-[10px] text-slate-600 mt-1"><span>0</span><span style={{ marginLeft: '-6%' }}>{t('stats.break_even', { x: num(1, 1) })}</span><span>3+</span></div>
           </div>
         </div>
       </div>
@@ -907,7 +905,7 @@ function TradeStats({ ctx }) {
 function StrategyWidget({ ctx }) {
   const maxWeight = useMaxWeight();
   const r = useMemo(() => analyzeStrategy(ctx.transactions, ctx.tradeHistory?.closed_trades || [], maxWeight), [ctx.transactions, ctx.tradeHistory, maxWeight]);
-  if (!r) return <Empty>Für die Analyse werden mindestens 2 Käufe/Verkäufe benötigt.</Empty>;
+  if (!r) return <Empty>{t('strategy.too_few')}</Empty>;
   const dot = { good: 'bg-emerald-400', warn: 'bg-amber-400', info: 'bg-sky-400' };
   return (
     <div className="space-y-4">
@@ -921,34 +919,34 @@ function StrategyWidget({ ctx }) {
         ))}
       </ul>
       <div>
-        <div className="text-xs uppercase tracking-wide text-slate-500 mb-2">Phasen</div>
+        <div className="text-xs uppercase tracking-wide text-slate-500 mb-2">{t('strategy.phases')}</div>
         <ul className="space-y-1.5">
           {r.phases.map((p, i) => (
             <Reveal as="li" key={p.range} delay={i * 80} className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-sm">
-              <div className="min-w-0 flex-1"><div className="text-slate-200">{p.label}</div><div className="text-[11px] text-slate-500">{p.range} · {p.buys} Käufe, {p.sells} Verkäufe</div></div>
+              <div className="min-w-0 flex-1"><div className="text-slate-200">{p.label}</div><div className="text-[11px] text-slate-500">{p.range} · {t('strategy.buys', { n: p.buys })}, {t('kpi.sales', { n: p.sells })}</div></div>
               {p.closedCount > 0 && <span className={`tabular-nums text-sm ${tone(p.realized)}`}>{signedEur(p.realized, 0)}</span>}
             </Reveal>
           ))}
         </ul>
       </div>
-      <p className="text-[11px] text-slate-500">Automatisch aus deinen Umsätzen berechnet (regelbasiert, keine KI), keine Anlageberatung. Mehr Details im Handel-Tab unter „Strategie“.</p>
+      <p className="text-[11px] text-slate-500">{t('strategy.note')}</p>
     </div>
   );
 }
 
 function Activity({ ctx, opts }) {
   const rows = ctx.transactions.slice(0, Number(opts.count));
-  if (!rows.length) return <Empty>Noch keine Umsätze</Empty>;
+  if (!rows.length) return <Empty>{t('activity.none')}</Empty>;
   return (
     <ul className="divide-y divide-slate-800/70">
-      {rows.map((t) => (
-        <li key={t.id} className="py-2.5 flex items-center gap-3">
-          <span className={`text-[10px] font-bold px-2 py-1 rounded-md ${t.type === 'BUY' ? 'bg-sky-500/15 text-sky-300' : 'bg-violet-500/15 text-violet-300'}`}>{t.type === 'BUY' ? 'KAUF' : 'VERKAUF'}</span>
+      {rows.map((x) => (
+        <li key={x.id} className="py-2.5 flex items-center gap-3">
+          <span className={`text-[10px] font-bold px-2 py-1 rounded-md ${x.type === 'BUY' ? 'bg-sky-500/15 text-sky-300' : 'bg-violet-500/15 text-violet-300'}`}>{x.type === 'BUY' ? t('activity.buy') : t('activity.sell')}</span>
           <div className="min-w-0">
-            <div className="truncate text-sm">{t.name}</div>
-            <div className="text-xs text-slate-500">{t.date} · {num(t.shares, t.shares % 1 ? 3 : 0)} Stk. à {eur(t.price)}</div>
+            <div className="truncate text-sm">{x.name}</div>
+            <div className="text-xs text-slate-500">{t('activity.line', { date: date(x.date), shares: num(x.shares, x.shares % 1 ? 3 : 0), price: eur(x.price) })}</div>
           </div>
-          <div className="ml-auto text-sm tabular-nums">{eur(t.total_amount)}</div>
+          <div className="ml-auto text-sm tabular-nums">{eur(x.total_amount)}</div>
         </li>
       ))}
     </ul>
@@ -957,13 +955,13 @@ function Activity({ ctx, opts }) {
 
 function Dividends({ ctx }) {
   const d = ctx.analytics?.dividends;
-  if (!d) return <Empty>Keine Daten</Empty>;
-  const data = (d.monthly_distribution || []).map((m) => ({ label: m.short_month, value: m.amount }));
+  if (!d) return <Empty>{t('common.no_data')}</Empty>;
+  const data = (d.monthly_distribution || []).map((m) => ({ label: fmtDate(new Date(2026, m.month - 1, 1), { month: 'short' }), value: m.amount }));
   return (
     <div>
       <div className="grid grid-cols-2 gap-4 mb-3">
-        <Stat label="Jährlich (geschätzt)" value={eur(d.annual_dividend_income)} />
-        <Stat label="Rendite" value={`${num(d.portfolio_dividend_yield)} %`} />
+        <Stat label={t('div.per_year')} value={eur(d.annual_dividend_income)} />
+        <Stat label={t('common.return')} value={share(d.portfolio_dividend_yield)} />
       </div>
       <BarChart data={data} colorByTone={false} color="#fbbf24" height={170} />
     </div>
@@ -972,28 +970,28 @@ function Dividends({ ctx }) {
 
 function Risk({ ctx }) {
   const pos = ctx.positions, total = ctx.summary.total_value;
-  if (!pos.length || !total) return <Empty>Keine Positionen</Empty>;
+  if (!pos.length || !total) return <Empty>{t('common.no_positions')}</Empty>;
   const w = pos.map((p) => p.total_value / total).sort((a, b) => b - a);
   const hhi = w.reduce((s, x) => s + x * x, 0);
   const eff = 1 / hhi;
   const top1 = w[0] * 100, top3 = w.slice(0, 3).reduce((s, x) => s + x, 0) * 100;
   const usa = (ctx.analysis?.countries || []).find((c) => c.name === 'USA');
-  const level = top1 > 40 || eff < 3 ? ['Hoch', 'text-rose-400'] : top1 > 25 || eff < 5 ? ['Mittel', 'text-amber-400'] : ['Niedrig', 'text-emerald-400'];
+  const level = top1 > 40 || eff < 3 ? [t('risk.high'), 'text-rose-400'] : top1 > 25 || eff < 5 ? [t('risk.medium'), 'text-amber-400'] : [t('risk.low'), 'text-emerald-400'];
   const topSector = ctx.analysis?.sectors?.[0];
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-4">
-        <Ring value={Math.min(eff, 10)} max={10} label={num(eff, 1)} sub="eff. Pos." size={110} />
+        <Ring value={Math.min(eff, 10)} max={10} label={num(eff, 1)} sub={t('risk.effective')} size={110} />
         <div>
-          <div className="text-xs uppercase tracking-wide text-slate-500">Klumpenrisiko</div>
+          <div className="text-xs uppercase tracking-wide text-slate-500">{t('risk.concentration')}</div>
           <div className={`text-2xl font-semibold ${level[1]}`}>{level[0]}</div>
         </div>
       </div>
-      <HBars colorByTone={false} format={(v) => `${num(v, 1)} %`} max={100} rows={[
-        { label: 'Größte Position', value: top1 },
-        { label: 'Top 3 Positionen', value: top3 },
-        ...(topSector ? [{ label: `Größte Branche: ${topSector.name}`, value: topSector.percent }] : []),
-        ...(usa ? [{ label: 'USA-Anteil', value: usa.value / total * 100 }] : []),
+      <HBars colorByTone={false} format={(v) => share(v, 1)} max={100} rows={[
+        { label: t('risk.largest'), value: top1 },
+        { label: t('risk.top3'), value: top3 },
+        ...(topSector ? [{ label: t('risk.top_sector', { x: term('sector', topSector.name) }), value: topSector.percent }] : []),
+        ...(usa ? [{ label: t('risk.usa'), value: usa.value / total * 100 }] : []),
       ]} />
     </div>
   );
@@ -1010,10 +1008,10 @@ function Goal({ ctx, opts }) {
   const missing = Math.max(0, target - v);
   return (
     <div className="flex items-center gap-6">
-      <Ring value={v} max={target} label={`${target ? Math.min(100, (v / target) * 100).toFixed(0) : 0} %`} sub="vom Ziel" />
+      <Ring value={v} max={target} label={share(target ? Math.min(100, (v / target) * 100) : 0, 0)} sub={t('goal.of')} />
       <div className="space-y-2">
-        <Stat label="Ziel" value={eur(target, 0)} />
-        <Stat label="Noch offen" value={eur(missing, 0)} />
+        <Stat label={t('goal.goal')} value={eur(target, 0)} />
+        <Stat label={t('goal.missing')} value={eur(missing, 0)} />
       </div>
     </div>
   );
@@ -1021,7 +1019,7 @@ function Goal({ ctx, opts }) {
 
 /* ---------- comparison with other investments ---------- */
 
-const CMP_RANGES = [['3M', '3M'], ['6M', '6M'], ['YTD', 'YTD'], ['1Y', '1 Jahr'], ['MAX', 'Seit Beginn']];
+const CMP_RANGES = [['3M', 'range_btn.3M'], ['6M', 'range_btn.6M'], ['YTD', 'range_btn.YTD'], ['1Y', 'period.1Y'], ['MAX', 'period.start']];
 
 /** What the own depot made in the range, from its history; null if there is too little of it. */
 function ownWindow(history, range) {
@@ -1058,36 +1056,35 @@ function CompareWidget({ ctx, opts, onOpts }) {
   const { data: rows, error } = useData(request?.[0], request?.[1]);
   const failed = !!error && !rows;
 
-  if (!own && ctx.pending?.history) return <Placeholder h={512}>Lade Verlauf …</Placeholder>;
-  if (!own) return <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>;
+  if (!own && ctx.pending?.history) return <Placeholder h={512}>{t('compare.loading_history')}</Placeholder>;
+  if (!own) return <Empty>{t('compare.too_little')}</Empty>;
   const ok = (rows || []).filter((r) => r.ret != null);
-  const all = [...ok.map((r) => ({ ...r, eur: own.capital * r.ret / 100 })), { id: 'me', label: ctx.book === 'live' ? 'Dein Echtgeld-Depot' : ctx.account === 'sim' ? 'Dein Sim-Depot' : 'Dein Depot', me: true, ret: own.ret, eur: own.gain }]
+  const all = [...ok.map((r) => ({ ...r, eur: own.capital * r.ret / 100 })), { id: 'me', label: ctx.book === 'live' ? t('compare.my_live') : ctx.account === 'sim' ? t('compare.my_sim') : t('account.your_depot'), me: true, ret: own.ret, eur: own.gain }]
     .sort((a, b) => b.ret - a.ret);
   const rank = all.findIndex((r) => r.me) + 1;
   const maxAbs = Math.max(1, ...all.map((r) => Math.abs(r.ret)));
   const beaten = all.length - rank;
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
-  const fmtDate = (d) => d.split('-').reverse().join('.');
 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
         <div className="flex gap-6 flex-wrap">
-          <Stat label={range === 'MAX' ? 'Dein Gewinn gesamt' : 'Dein Gewinn im Zeitraum'} value={<span className={tone(own.gain)}>{signedEur(own.gain)}</span>}
-            sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100, 1)}</span> auf dein eingesetztes Geld ({eur(own.capital, 0)}) · </>}ohne Einzahlungen · {fmtDate(own.from)} – {fmtDate(own.to)}</span>} />
-          <Stat label="Platzierung" value={rows ? `${rank}. von ${all.length}` : '–'} sub={<span className="text-slate-500">{rows ? `besser als ${beaten} ${beaten === 1 ? 'Alternative' : 'Alternativen'}` : 'wird berechnet'}</span>} />
+          <Stat label={range === 'MAX' ? t('compare.gain_total') : t('compare.gain_period')} value={<span className={tone(own.gain)}>{signedEur(own.gain)}</span>}
+            sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100, 1)}</span> {t('compare.on_capital', { capital: eur(own.capital, 0) })} · </>}{t('kpi.no_deposits')} · {date(own.from)} – {date(own.to)}</span>} />
+          <Stat label={t('compare.rank')} value={rows ? t('compare.rank_of', { rank, length: all.length }) : '–'} sub={<span className="text-slate-500">{rows ? t('compare.beaten', { n: beaten }) : t('compare.calculating')}</span>} />
         </div>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{l}</button>)}<ManageComparisons /></div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{t(l)}</button>)}<ManageComparisons /></div>
       </div>
-      {!rows && !failed && <Placeholder h={384}>Lade aktuelle Vergleichswerte …</Placeholder>}
-      {failed && <Placeholder h={384} pending={false}>Vergleichswerte konnten nicht geladen werden.</Placeholder>}
+      {!rows && !failed && <Placeholder h={384}>{t('compare.loading')}</Placeholder>}
+      {failed && <Placeholder h={384} pending={false}>{t('compare.failed')}</Placeholder>}
       {rows && (
         <div className="space-y-1.5 max-h-96 overflow-y-auto pr-1">
           {all.map((r) => (
             <div key={r.id} className={`rounded-lg px-2.5 py-1.5 ${r.me ? 'bg-sky-500/10 ring-1 ring-sky-500/40' : ''}`}>
               <div className="flex items-baseline gap-2 text-sm">
-                <span className={`font-medium ${r.me ? 'text-sky-200' : 'text-slate-200'}`}>{r.label}</span>
-                <span className="text-[11px] text-slate-500 truncate hidden @xl:inline">{r.me ? 'Prozentuale Entwicklung deiner Aktien, unabhängig vom Geldeinsatz' : `${GROUPS[r.group]}${r.note ? ` · ${r.note}` : ''}`}</span>
+                <span className={`font-medium ${r.me ? 'text-sky-200' : 'text-slate-200'}`}>{r.me ? r.label : preset(`cmp.${r.id}`, r.label)}</span>
+                <span className="text-[11px] text-slate-500 truncate hidden @xl:inline">{r.me ? t('compare.me_note') : [t(`cmp_group.${r.group}`), tx(r.note)].filter(Boolean).join(' · ')}</span>
                 <span className={`ml-auto tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret, 1)}</span>
                 <span className="tabular-nums text-xs text-slate-400 w-24 text-right">{signedEur(r.eur, 0)}</span>
               </div>
@@ -1097,14 +1094,13 @@ function CompareWidget({ ctx, opts, onOpts }) {
             </div>
           ))}
           {rows.filter((r) => r.ret == null).length > 0 && (
-            <p className="text-[11px] text-slate-500">Nicht abrufbar: {rows.filter((r) => r.ret == null).map((r) => r.label).join(', ')}</p>
+            <p className="text-[11px] text-slate-500">{t('compare.unavailable', { x: rows.filter((r) => r.ret == null).map((r) => preset(`cmp.${r.id}`, r.label)).join(', ') })}</p>
           )}
         </div>
       )}
       <Explain>
-        <b className="text-slate-400">Prozent und Euro in der Liste:</b> Die Prozente und Balken zeigen die prozentuale Entwicklung deiner Aktien, unabhängig davon, wie viel Geld jeweils darin steckte. Nur so lässt sich dein Depot mit einem Index vergleichen. Die Prozentzahl neben deinem Gewinn oben teilt dagegen deinen Gewinn durch das Geld, das du insgesamt eingesetzt hast, und kann deshalb abweichen.<br />
-        Die Beträge in € zeigen, was dasselbe eingesetzte Geld ({eur(own.capital, 0)}) im gleichen Zeitraum in der jeweiligen Anlage verdient hätte, vor Steuern und Gebühren.
-        Fonds mit Ausschüttungen; Inflation und Tagesgeld zeigen, was bloßes Halten bzw. Sparen gebracht hätte. Daten live von Yahoo Finance, EZB und Eurostat (Immobilien: nur Quartalswerte, mit Verzögerung).
+        <b className="text-slate-400">{t('compare.explain_title')}</b>{' '}{t('compare.explain_pct')}<br />
+        {t('compare.explain_eur', { capital: eur(own.capital, 0) })}
       </Explain>
     </div>
   );
@@ -1130,26 +1126,25 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
   const failed = !!error && !rows;
   const height = new Set(ctx.positions.map(securityOf)).size * 48 - 6; // one row per security
 
-  if (!ctx.positions.length) return <Empty>Keine Positionen</Empty>;
+  if (!ctx.positions.length) return <Empty>{t('common.no_positions')}</Empty>;
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
   const ok = (rows || []).filter((r) => r.ret != null);
   const maxAbs = Math.max(1, ...ok.map((r) => Math.abs(r.ret)));
   const avg = ok.length ? ok.reduce((s, r) => s + r.ret, 0) / ok.length : null;
   const best = ok[0], worst = ok[ok.length - 1];
-  const fmtDate = (d) => d.split('-').reverse().join('.');
-  const period = ok.length ? `${fmtDate(ok[0].from)} – ${fmtDate(ok[0].to)}` : '';
+  const period = ok.length ? `${date(ok[0].from)} – ${date(ok[0].to)}` : '';
 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
         <div className="flex gap-6 flex-wrap">
-          <Stat label="Durchschnitt (alle gleich gewichtet)" value={<span className={tone(avg)}>{avg != null ? pct(avg, 1) : '–'}</span>} sub={<span className="text-slate-500">{period || (failed ? 'keine Kurse' : 'wird berechnet')}</span>} />
-          {(!rows ? ctx.positions.length > 1 : ok.length > 1) && <Stat label="Beste / Schwächste" value={best ? <><span className={tone(best.ret)}>{pct(best.ret, 1)}</span> <span className="text-slate-600">/</span> <span className={tone(worst.ret)}>{pct(worst.ret, 1)}</span></> : '–'} sub={<span className="text-slate-500 truncate">{best ? best.name : '\u00a0'}</span>} />}
+          <Stat label={t('poscmp.average')} value={<span className={tone(avg)}>{avg != null ? pct(avg, 1) : '–'}</span>} sub={<span className="text-slate-500">{period || (failed ? t('poscmp.no_prices') : t('compare.calculating'))}</span>} />
+          {(!rows ? ctx.positions.length > 1 : ok.length > 1) && <Stat label={t('poscmp.best_worst')} value={best ? <><span className={tone(best.ret)}>{pct(best.ret, 1)}</span> <span className="text-slate-600">/</span> <span className={tone(worst.ret)}>{pct(worst.ret, 1)}</span></> : '–'} sub={<span className="text-slate-500 truncate">{best ? best.name : '\u00a0'}</span>} />}
         </div>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{PERIODS.map(({ v, l }) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{l}</button>)}</div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{PERIODS.map(({ v }) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(`period.${v}`)}</button>)}</div>
       </div>
-      {!rows && !failed && <Placeholder h={height}>Lade Kurse …</Placeholder>}
-      {failed && <Placeholder h={height} pending={false}>Kurse konnten nicht geladen werden.</Placeholder>}
+      {!rows && !failed && <Placeholder h={height}>{t('poscmp.loading')}</Placeholder>}
+      {failed && <Placeholder h={height} pending={false}>{t('poscmp.failed')}</Placeholder>}
       {rows && (
         <div className="space-y-1.5">
           {ok.map((r, i) => (
@@ -1157,7 +1152,7 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
               <div className="flex items-baseline gap-2 text-sm">
                 <span className="text-xs text-slate-600 tabular-nums w-5">{i + 1}.</span>
                 <span className="font-medium text-slate-200 truncate">{r.name}</span>
-                {r.partial && <span className="text-[11px] text-slate-500 hidden sm:inline">Daten erst ab {fmtDate(r.from)}</span>}
+                {r.partial && <span className="text-[11px] text-slate-500 hidden sm:inline">{t('cmp.data_from', { from: date(r.from) })}</span>}
                 <span className={`ml-auto tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret, 1)}</span>
               </div>
               <div className="h-1.5 rounded bg-slate-800 mt-1 overflow-hidden">
@@ -1165,11 +1160,11 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
               </div>
             </div>
           ))}
-          {rows.some((r) => r.ret == null) && <p className="text-[11px] text-slate-500">Nicht abrufbar: {rows.filter((r) => r.ret == null).map((r) => r.name).join(', ')}</p>}
+          {rows.some((r) => r.ret == null) && <p className="text-[11px] text-slate-500">{t('compare.unavailable', { x: rows.filter((r) => r.ret == null).map((r) => r.name).join(', ') })}</p>}
         </div>
       )}
       <Explain>
-        Jede Position zählt gleich, egal wie groß sie in deinem Depot ist: Es zählt nur die Kursentwicklung in Prozent über den gewählten Zeitraum (Ausschüttungen eingerechnet, Fremdwährungen in Euro). So siehst du, was am besten läuft, ohne dass große Positionen das Bild verzerren. Tippen öffnet die Aktie.
+        {t('poscmp.explain')}
       </Explain>
     </div>
   );
@@ -1177,7 +1172,7 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
 
 /* ---------- real money vs. AI agent vs. rule depot ---------- */
 
-const DEPOT_RANGES = [['1W', '1 Woche'], ['2W', '2 Wochen'], ['1M', '1 Monat'], ['3M', '3 Monate'], ['SIM', 'Seit Sim-Start']];
+const DEPOT_RANGES = ['1W', '2W', '1M', '3M', 'SIM'].map((v) => [v, `period.${v}`]);   // short ones for the phone: period_short.<v>
 
 /** Time-weighted return (%) of a history series over the window; null if the series does not cover it. */
 function windowReturn(points, fromIso) {
@@ -1208,7 +1203,7 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
   const list = useComparisons();
   const view = (onOpts ? opts.view : localView) === 'assets' ? 'assets' : 'depots';
   const set = (v) => { setLocalView(v); if (onOpts) onOpts({ ...opts, view: v }); };
-  if (!list) return <Placeholder h={opts.compact ? 170 : 405}>Lade Vergleich …</Placeholder>;
+  if (!list) return <Placeholder h={opts.compact ? 170 : 405}>{t('depots.loading')}</Placeholder>;
   // without a simulation there are no other depots: only the comparisons with other investments
   const assets = <CompareWidget ctx={ctx} opts={{ range: opts.assetRange || 'MAX' }} onOpts={onOpts && ((o) => onOpts({ ...opts, assetRange: o.range }))} />;
   if (!list.classic && !hasSim(list)) return assets;
@@ -1216,7 +1211,7 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
   return (
     <div>
       <div className="flex gap-1 p-1 mb-3 rounded-xl bg-slate-950/50 border border-slate-800 w-fit">
-        {[['depots', 'Depots'], ['assets', 'Andere Anlagen']].map(([v, l]) => (
+        {[['depots', t('depots.depots')], ['assets', t('depots.assets')]].map(([v, l]) => (
           <button key={v} onClick={() => set(v)} className={`px-3 py-1 rounded-lg text-xs transition ${view === v ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}>{l}</button>
         ))}
       </div>
@@ -1265,17 +1260,16 @@ function DepotsCompared({ ctx, opts, onOpts }) {
       from,
       simStart,
       items: [
-        { id: 'real', label: 'Echtgeld', sub: 'dein Depot', r: realPts?.length ? windowReturn(realPts, from) : null, cls: 'border-sky-500/40 bg-sky-500/10', text: 'text-sky-200', barColor: '#38bdf8' },
-        { id: 'ki', label: 'KI-Agent', sub: 'Sim-Depot mit KI', r: ki.length ? windowReturn(ki, from) : null, cls: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-200', barColor: '#f59e0b' },
-        { id: 'regel', label: 'Algorithmus', sub: 'Regel-Depot ohne KI', r: regel.length ? windowReturn(regel, from) : null, cls: 'border-teal-500/40 bg-teal-500/10', text: 'text-teal-200', barColor: '#14b8a6' },
-        { id: 'msci', label: index, sub: 'einfach kaufen und halten', r: msci.length ? windowReturn(msci, from) : null, cls: 'border-slate-700 bg-slate-800/40', text: 'text-slate-200', barColor: '#94a3b8' },
+        { id: 'real', label: t('account.real'), sub: t('depots.your_depot'), r: realPts?.length ? windowReturn(realPts, from) : null, cls: 'border-sky-500/40 bg-sky-500/10', text: 'text-sky-200', barColor: '#38bdf8' },
+        { id: 'ki', label: t('line.sim_ki'), sub: t('depots.ki_sub'), r: ki.length ? windowReturn(ki, from) : null, cls: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-200', barColor: '#f59e0b' },
+        { id: 'regel', label: t('depots.algorithm'), sub: t('depots.rule_sub'), r: regel.length ? windowReturn(regel, from) : null, cls: 'border-teal-500/40 bg-teal-500/10', text: 'text-teal-200', barColor: '#14b8a6' },
+        { id: 'msci', label: index, sub: t('depots.index_sub'), r: msci.length ? windowReturn(msci, from) : null, cls: 'border-slate-700 bg-slate-800/40', text: 'text-slate-200', barColor: '#94a3b8' },
       ].filter(exists),
     };
   }, [sims, realPts, range, list]);
 
   const BASE_CAPITAL = 10000;
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
-  const fmtDate = (d) => d ? d.split('-').reverse().join('.') : '';
   const vals = (series?.items || []).map((i) => i.r?.ret).filter((v) => v != null);
   const best = vals.length > 1 ? Math.max(...vals) : null;
   const showBest = best != null && vals.filter((v) => Math.abs(v - best) < 0.005).length === 1;
@@ -1293,16 +1287,16 @@ function DepotsCompared({ ctx, opts, onOpts }) {
   if (opts.compact) {
     return (
       <div>
-        <p className="text-xs text-slate-500">Rendite{series?.from ? ` ab ${fmtDate(series.from)}` : ''}</p>
-        <div className="flex gap-1 my-2 -mx-1">{DEPOT_RANGES.map(([v, l]) => <button key={v} aria-pressed={range === v} className={`${chip(range === v)} flex-1 py-2 !px-1 whitespace-nowrap`} onClick={() => set(v)}>{({ SIM: 'Sim-Start' })[v] || l.replace('Wochen', 'Wo.').replace('Woche', 'Wo.').replace('Monate', 'Mon.').replace('Monat', 'Mon.')}</button>)}</div>
-        {!sims && <Placeholder h={170}>Lade Vergleich …</Placeholder>}
-        {series?.empty && <Empty>{series.noSim ? 'Noch keine Simulation gestartet. Starte eine im Konto „Simulation“ oder wähle oben einen Zeitraum.' : 'Noch zu wenig Verlauf für einen Vergleich.'}</Empty>}
+        <p className="text-xs text-slate-500">{series?.from ? t('depots.return_from', { date: date(series.from) }) : t('common.return')}</p>
+        <div className="flex gap-1 my-2 -mx-1">{DEPOT_RANGES.map(([v]) => <button key={v} aria-pressed={range === v} className={`${chip(range === v)} flex-1 py-2 !px-1 whitespace-nowrap`} onClick={() => set(v)}>{t(`period_short.${v}`)}</button>)}</div>
+        {!sims && <Placeholder h={170}>{t('depots.loading')}</Placeholder>}
+        {series?.empty && <Empty>{series.noSim ? t('depots.no_sim') : t('compare.too_little')}</Empty>}
         <ul className="space-y-2.5">
           {(series?.items || []).map((i) => {
             const ret = i.r?.ret;
             return (
               <li key={i.id}>
-                <div className="flex justify-between text-sm"><span className={i.text}>{i.label}</span><span className={`tabular-nums font-medium ${tone(ret)}`}>{ret != null ? pct(ret) : 'zu wenig Daten'}</span></div>
+                <div className="flex justify-between text-sm"><span className={i.text}>{i.label}</span><span className={`tabular-nums font-medium ${tone(ret)}`}>{ret != null ? pct(ret) : t('depots.too_little')}</span></div>
                 <div className="h-1.5 rounded-full bg-slate-800/80 mt-1 overflow-hidden"><div className="h-full rounded-full" style={{ width: ret == null ? 0 : `${Math.max(2, (Math.abs(ret) / maxAbs) * 100)}%`, backgroundColor: ret < 0 ? '#fb7185' : i.barColor }} /></div>
               </li>
             );
@@ -1315,11 +1309,11 @@ function DepotsCompared({ ctx, opts, onOpts }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <p className="text-xs text-slate-500">Rendite in %, unabhängig vom Geldeinsatz{series?.from ? ` · ab ${fmtDate(series.from)}` : ''}</p>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{DEPOT_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{l}</button>)}</div>
+        <p className="text-xs text-slate-500">{t('depots.return_note')}{series?.from ? ` · ${t('depots.from', { date: date(series.from) })}` : ''}</p>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{DEPOT_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(l)}</button>)}</div>
       </div>
-      {!sims && <Placeholder h={405}>Lade Vergleich …</Placeholder>}
-      {series?.empty && <Empty>{series.noSim ? 'Noch keine Simulation gestartet. Starte eine im Konto „Simulation“ oder wähle oben einen Zeitraum.' : 'Noch zu wenig Verlauf für einen Vergleich.'}</Empty>}
+      {!sims && <Placeholder h={405}>{t('depots.loading')}</Placeholder>}
+      {series?.empty && <Empty>{series.noSim ? t('depots.no_sim') : t('compare.too_little')}</Empty>}
 
       {hasHeadToHead && (
         <div className={`mb-3 p-3 rounded-xl border flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-2 ${
@@ -1334,18 +1328,18 @@ function DepotsCompared({ ctx, opts, onOpts }) {
             <div>
               <span className="font-semibold text-sm">
                 {headDiff > 0.05
-                  ? `KI-Agent liegt ${pct(headDiff)} vor deinem Echtgeld-Depot`
+                  ? t('depots.ai_ahead', { headDiff: pct(headDiff) })
                   : headDiff < -0.05
-                  ? `Du schlägst den KI-Agenten um ${pct(-headDiff)}!`
-                  : `Gleichauf (${num(Math.abs(headDiff), 2)} % Differenz)`}
+                  ? t('depots.you_ahead', { x: pct(-headDiff) })
+                  : t('depots.level', { headDiff: num(Math.abs(headDiff), 2) })}
               </span>
               <span className="block text-xs opacity-80">
-                Bei je {eur(BASE_CAPITAL, 0)} Startkapital: {headDiff > 0.05 ? `KI hat ${signedEur(headEur, 0)} mehr erwirtschaftet als du` : headDiff < -0.05 ? `Du hast ${signedEur(-headEur, 0)} mehr erwirtschaftet als die KI` : 'Praktisch gleicher Ertrag'}
+                {t('depots.each', { eur: eur(BASE_CAPITAL, 0) })} {headDiff > 0.05 ? t('depots.ai_more', { headEur: signedEur(headEur, 0) }) : headDiff < -0.05 ? t('depots.you_more', { x: signedEur(-headEur, 0) }) : t('depots.same')}
               </span>
             </div>
           </div>
           <div className="hidden @2xl:block text-xs text-right shrink-0 font-medium tabular-nums opacity-90">
-            {pct(kiRet)} <span className="opacity-60">(KI)</span> vs. {pct(realRet)} <span className="opacity-60">(Du)</span>
+            {pct(kiRet)} <span className="opacity-60">{t('depots.ai_paren')}</span>{' '}{t('depots.vs', { realRet: pct(realRet) })} <span className="opacity-60">{t('depots.you_paren')}</span>
           </div>
         </div>
       )}
@@ -1361,16 +1355,16 @@ function DepotsCompared({ ctx, opts, onOpts }) {
                 <div>
                   <div className="flex items-center justify-between">
                     <span className={`text-xs font-semibold ${i.text}`}>{i.label}</span>
-                    {showBest && ret === best && <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white font-medium">vorne</span>}
+                    {showBest && ret === best && <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white font-medium">{t('depots.leading')}</span>}
                   </div>
                   <div className={`text-2xl font-bold tabular-nums mt-1 ${tone(ret)}`}>{ret != null ? pct(ret) : '–'}</div>
-                  <div className="text-[11px] text-slate-400 truncate mt-0.5">{i.r ? i.sub : 'für den Zeitraum noch zu wenig Daten'}</div>
+                  <div className="text-[11px] text-slate-400 truncate mt-0.5">{i.r ? i.sub : t('depots.period_too_little')}</div>
                 </div>
 
                 {normEnd != null && (
                   <div className="mt-3 pt-2 border-t border-white/5">
                     <div className="text-[11px] text-slate-400 flex items-center justify-between">
-                      <span>Aus {eur(BASE_CAPITAL, 0)}:</span>
+                      <span>{t('depots.out_of', { BASE_CAPITAL: eur(BASE_CAPITAL, 0) })}</span>
                       <span className={`font-semibold tabular-nums ${tone(normProfit)}`}>
                         {eur(normEnd, 0)} <span className="font-normal text-[10px]">({signedEur(normProfit, 0)})</span>
                       </span>
@@ -1392,58 +1386,58 @@ function DepotsCompared({ ctx, opts, onOpts }) {
           })}
         </div>
       )}
-      <Explain>KI-Agent und Algorithmus handeln mit Spielgeld nach denselben Regeln; dein Echtgeld-Depot läuft daneben. „Seit Sim-Start“ vergleicht alle ab dem Tag, an dem die Simulation begonnen hat. Die Prozente sind zeitgewichtet (TWR), Ein- und Auszahlungen verzerren sie nicht – so siehst du genau, wer bei gleichem Startkapital mehr Rendite erwirtschaftet hat.</Explain>
+      <Explain>{t('depots.explain')}</Explain>
     </div>
   );
 }
 
 /* ---------- registry ---------- */
 
-const sel = (key, label, options) => ({ key, label, type: 'select', options });
+const sel = (key, label, options) => ({ key, get label() { return t(label); }, type: 'select', options });   // label: text key
 
 export const WIDGETS = {
-  kpis: { title: 'Kennzahlen', desc: 'Depotwert, Tagesänderung, Gewinne, Dividenden', icon: Wallet, span: 4, Comp: Kpis, bare: true,
-    options: [sel('layout', 'Darstellung', [{ v: 'compact', l: 'Kompakt' }, { v: 'large', l: 'Groß' }])], defaults: { layout: 'compact' } },
-  value_chart: { title: 'Depotverlauf', desc: 'Wert, Gesamtgewinn oder Rendite über die Zeit', icon: LineIcon, span: 4, Comp: ValueChart,
-    options: [sel('range', 'Zeitraum', RANGES), sel('mode', 'Anzeige', [{ v: 'gain', l: 'Gewinn in € (ohne Einzahlungen)' }, { v: 'twr', l: 'Rendite in % (ohne Einzahlungen)' }, { v: 'value', l: 'Depotwert' }, { v: 'open', l: 'Rendite offene Positionen (%)' }]), { key: 'showCost', label: 'Eingezahltes Kapital zeigen (bei Depotwert)', type: 'toggle' }],
+  kpis: { get title() { return t('widget.kpis'); }, get desc() { return t('widget.kpis_desc'); }, icon: Wallet, span: 4, Comp: Kpis, bare: true,
+    options: [sel('layout', 'widget.look', [{ v: 'compact', get l() { return t('widget.compact'); } }, { v: 'large', get l() { return t('widget.large'); } }])], defaults: { layout: 'compact' } },
+  value_chart: { get title() { return t('widget.value_chart'); }, get desc() { return t('widget.value_chart_desc'); }, icon: LineIcon, span: 4, Comp: ValueChart,
+    options: [sel('range', 'common.period', choices(RANGES)), sel('mode', 'widget.display', [{ v: 'gain', get l() { return t('widget.mode_gain'); } }, { v: 'twr', get l() { return t('widget.mode_twr'); } }, { v: 'value', get l() { return t('kpi.depot_value'); } }, { v: 'open', get l() { return t('widget.mode_open'); } }]), { key: 'showCost', get label() { return t('widget.show_cost'); }, type: 'toggle' }],
     defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '' } },
-  compare: { title: 'Vergleich mit anderen Anlagen', desc: 'Dein Gewinn im Vergleich zu deinen Vergleichen: Indizes, Zinsen und andere Anlagen (live)', icon: Scale, span: 4, Comp: CompareWidget,
-    options: [sel('range', 'Zeitraum', CMP_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'MAX' } },
-  depot_compare: { title: 'Vergleich', desc: 'Dein Depot gegen KI-Agent und Algorithmus, sonst gegen deine Vergleiche, über gleiche Zeiträume', icon: Scale, span: 1, Comp: DepotCompareWidget,
-    options: [sel('range', 'Zeitraum', DEPOT_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'SIM', view: 'depots' } },
-  positions_glance: { title: 'Positionen auf einen Blick', desc: 'Je Position heute, Gewinn und Anteil; in der Simulation mit Stop, Kurs und Ziel', icon: Table2, span: 2, Comp: PositionsGlance, options: [], defaults: {} },
-  upcoming: { title: 'Steht an', desc: 'Nächste Runde, Quartalszahlen, Dividenden, Börsenpausen und Positionen nahe an Stop oder Ziel', icon: CalendarDays, span: 1, Comp: Upcoming, options: [], defaults: {} },
-  latest: { title: 'Letzte Umsätze', simTitle: 'Letzte Runde', liveTitle: 'Letzte Runde', desc: 'Echtgeld: neueste Käufe und Verkäufe. Simulation: Ergebnis der letzten Runde', icon: History, span: 1, Comp: LatestWidget, options: [], defaults: {} },
-  position_compare: { title: 'Positionen im Vergleich', desc: 'Welche Position läuft am besten? Alle gleich gewichtet, in % über Zeiträume wie 1 Woche oder 1 Monat', icon: Scale, span: 4, Comp: PositionCompareWidget,
-    options: [sel('range', 'Zeitraum', PERIODS)], defaults: { range: '1W' } },
-  allocation: { title: 'Verteilung', desc: 'Nach Position, Branche, Land oder Broker', icon: PieChart, span: 2, Comp: Allocation,
-    options: [sel('groupBy', 'Gruppieren nach', [{ v: 'position', l: 'Position' }, { v: 'sector', l: 'Branche' }, { v: 'country', l: 'Land' }, { v: 'broker', l: 'Broker' }]), sel('style', 'Diagramm', [{ v: 'donut', l: 'Donut' }, { v: 'bars', l: 'Balken' }])],
+  compare: { get title() { return t('widget.compare'); }, get desc() { return t('widget.compare_desc'); }, icon: Scale, span: 4, Comp: CompareWidget,
+    options: [sel('range', 'common.period', choices(CMP_RANGES))], defaults: { range: 'MAX' } },
+  depot_compare: { get title() { return t('phone.compare'); }, get desc() { return t('widget.depot_compare_desc'); }, icon: Scale, span: 1, Comp: DepotCompareWidget,
+    options: [sel('range', 'common.period', choices(DEPOT_RANGES))], defaults: { range: 'SIM', view: 'depots' } },
+  positions_glance: { get title() { return t('widget.positions_glance'); }, get desc() { return t('widget.positions_glance_desc'); }, icon: Table2, span: 2, Comp: PositionsGlance, options: [], defaults: {} },
+  upcoming: { get title() { return t('widget.upcoming'); }, get desc() { return t('widget.upcoming_desc'); }, icon: CalendarDays, span: 1, Comp: Upcoming, options: [], defaults: {} },
+  latest: { get title() { return t('widget.latest'); }, get simTitle() { return t('widget.latest_round'); }, get liveTitle() { return t('widget.latest_round'); }, get desc() { return t('widget.latest_desc'); }, icon: History, span: 1, Comp: LatestWidget, options: [], defaults: {} },
+  position_compare: { get title() { return t('widget.position_compare'); }, get desc() { return t('widget.position_compare_desc'); }, icon: Scale, span: 4, Comp: PositionCompareWidget,
+    options: [sel('range', 'common.period', choices(PERIODS.map(({ v }) => [v, `period.${v}`])))], defaults: { range: '1W' } },
+  allocation: { get title() { return t('widget.allocation'); }, get desc() { return t('widget.allocation_desc'); }, icon: PieChart, span: 2, Comp: Allocation,
+    options: [sel('groupBy', 'widget.group_by', [{ v: 'position', get l() { return t('common.position'); } }, { v: 'sector', get l() { return t('common.sector'); } }, { v: 'country', get l() { return t('common.country'); } }, { v: 'broker', get l() { return t('common.broker'); } }]), sel('style', 'widget.chart', [{ v: 'donut', get l() { return t('widget.donut'); } }, { v: 'bars', get l() { return t('widget.bars'); } }])],
     defaults: { groupBy: 'position', style: 'donut' } },
-  movers: { title: 'Gewinner & Verlierer', desc: 'Positionen nach Tages- oder Gesamtperformance', icon: Flame, span: 2, Comp: Movers,
-    options: [sel('metric', 'Sortierung', [{ v: 'day', l: 'Heute' }, { v: 'total', l: 'Seit Kauf' }])], defaults: { metric: 'day' } },
-  monthly: { title: 'Monatsübersicht', desc: 'Rendite, Gewinn, Käufe, Verkäufe, Kosten pro Monat', icon: CalendarDays, span: 2, Comp: MonthlyBars,
-    options: [sel('metric', 'Standard-Kennzahl', [{ v: 'twr', l: 'Rendite in %' }, { v: 'gain', l: 'Monatsgewinn in €' }, { v: 'realized', l: 'Realisierter Gewinn' }, { v: 'bought', l: 'Käufe' }, { v: 'sold', l: 'Verkäufe' }, { v: 'taxes', l: 'Steuern' }, { v: 'fees', l: 'Spesen' }])], defaults: { metric: 'twr' } },
-  monthly_returns: { title: 'Monatsrenditen & Gewinne', desc: 'Rendite (%) und Gewinn (€) für jeden Monat seit Beginn der Aufzeichnung mit Tabelle', icon: CalendarDays, span: 4, Comp: MonthlyReturnsWidget,
-    options: [sel('metric', 'Standard-Kennzahl', [{ v: 'twr', l: 'Rendite in %' }, { v: 'gain', l: 'Gewinn in €' }])], defaults: { metric: 'twr' } },
-  positions: { title: 'Positionen', desc: 'Sortierbare Tabelle aller Positionen', icon: Table2, span: 4, Comp: PositionsTable,
-    options: [sel('sort', 'Standard-Sortierung', [{ v: 'total_value', l: 'Wert' }, { v: 'profit_loss_percent', l: 'Rendite' }, { v: 'day_change_percent', l: 'Heute' }, { v: 'earnings_date', l: 'Q-Zahlen' }, { v: 'name', l: 'Name' }])], defaults: { sort: 'total_value' } },
-  stock_pnl: { title: 'Gewinn je Aktie', desc: 'Realisierter Gewinn/Verlust pro Wertpapier', icon: Trophy, span: 2, Comp: StockPnl, options: [], defaults: {} },
-  trade_stats: { title: 'Trading-Statistik', desc: 'Trefferquote, Profit-Faktor, Haltedauer, beste/schlechteste Trades', icon: Gauge, span: 2, Comp: TradeStats, options: [], defaults: {} },
-  costs: { title: 'Kosten & Steuern', desc: 'Was Steuern und Spesen bisher gekostet haben', icon: Receipt, span: 2, Comp: Costs, options: [], defaults: {} },
-  dividends: { title: 'Dividenden', desc: 'Geschätzte Ausschüttungen pro Monat', icon: Coins, span: 2, Comp: Dividends, options: [], defaults: {}, realOnly: true },
-  risk: { title: 'Risiko & Streuung', desc: 'Klumpenrisiko, effektive Positionsanzahl, Konzentration', icon: ShieldAlert, span: 2, Comp: Risk, options: [], defaults: {} },
-  activity: { title: 'Letzte Umsätze', desc: 'Neueste Käufe und Verkäufe', icon: History, span: 2, Comp: Activity,
-    options: [sel('count', 'Anzahl', [{ v: '5', l: '5' }, { v: '8', l: '8' }, { v: '15', l: '15' }])], defaults: { count: '8' } },
-  signals: { title: 'Signale & Hinweise', desc: 'Kauf-, Verkaufs- und Tausch-Hinweise der automatischen Analyse', icon: BellRing, span: 2, Comp: SignalsWidget,
-    options: [sel('filter', 'Anzeigen', [{ v: 'all', l: 'Alle' }, { v: 'action', l: 'Nur Handlungen' }, { v: 'buy', l: 'Nur Kaufen' }, { v: 'sell', l: 'Verkaufen/Reduzieren/Tauschen' }]), sel('count', 'Anzahl', [{ v: '3', l: '3' }, { v: '5', l: '5' }, { v: '10', l: '10' }])],
+  movers: { get title() { return t('widget.movers'); }, get desc() { return t('widget.movers_desc'); }, icon: Flame, span: 2, Comp: Movers,
+    options: [sel('metric', 'widget.sorting', [{ v: 'day', get l() { return t('earn.today'); } }, { v: 'total', get l() { return t('widget.since_buy'); } }])], defaults: { metric: 'day' } },
+  monthly: { get title() { return t('widget.monthly'); }, get desc() { return t('widget.monthly_desc'); }, icon: CalendarDays, span: 2, Comp: MonthlyBars,
+    options: [sel('metric', 'widget.default_metric', [{ v: 'twr', get l() { return t('widget.return_in_pct'); } }, { v: 'gain', get l() { return t('widget.month_gain_eur'); } }, { v: 'realized', get l() { return t('widget.realized_gain'); } }, { v: 'bought', get l() { return t('costs.BUY'); } }, { v: 'sold', get l() { return t('costs.SELL'); } }, { v: 'taxes', get l() { return t('costs.taxes'); } }, { v: 'fees', get l() { return t('costs.fees'); } }])], defaults: { metric: 'twr' } },
+  monthly_returns: { get title() { return t('widget.monthly_returns'); }, get desc() { return t('widget.monthly_returns_desc'); }, icon: CalendarDays, span: 4, Comp: MonthlyReturnsWidget,
+    options: [sel('metric', 'widget.default_metric', [{ v: 'twr', get l() { return t('widget.return_in_pct'); } }, { v: 'gain', get l() { return t('widget.gain_in_eur'); } }])], defaults: { metric: 'twr' } },
+  positions: { get title() { return t('tab.positions'); }, get desc() { return t('widget.positions_desc'); }, icon: Table2, span: 4, Comp: PositionsTable,
+    options: [sel('sort', 'widget.default_sort', [{ v: 'total_value', get l() { return t('common.value'); } }, { v: 'profit_loss_percent', get l() { return t('common.return'); } }, { v: 'day_change_percent', get l() { return t('earn.today'); } }, { v: 'earnings_date', get l() { return t('widget.earnings_short'); } }, { v: 'name', get l() { return t('common.name'); } }])], defaults: { sort: 'total_value' } },
+  stock_pnl: { get title() { return t('widget.stock_pnl'); }, get desc() { return t('widget.stock_pnl_desc'); }, icon: Trophy, span: 2, Comp: StockPnl, options: [], defaults: {} },
+  trade_stats: { get title() { return t('widget.trade_stats'); }, get desc() { return t('widget.trade_stats_desc'); }, icon: Gauge, span: 2, Comp: TradeStats, options: [], defaults: {} },
+  costs: { get title() { return t('widget.costs'); }, get desc() { return t('widget.costs_desc'); }, icon: Receipt, span: 2, Comp: Costs, options: [], defaults: {} },
+  dividends: { get title() { return t('costs.DIVIDEND'); }, get desc() { return t('widget.dividends_desc'); }, icon: Coins, span: 2, Comp: Dividends, options: [], defaults: {}, realOnly: true },
+  risk: { get title() { return t('widget.risk'); }, get desc() { return t('widget.risk_desc'); }, icon: ShieldAlert, span: 2, Comp: Risk, options: [], defaults: {} },
+  activity: { get title() { return t('widget.latest'); }, get desc() { return t('widget.activity_desc'); }, icon: History, span: 2, Comp: Activity,
+    options: [sel('count', 'common.count', [{ v: '5', l: '5' }, { v: '8', l: '8' }, { v: '15', l: '15' }])], defaults: { count: '8' } },
+  signals: { get title() { return t('widget.signals'); }, get desc() { return t('widget.signals_desc'); }, icon: BellRing, span: 2, Comp: SignalsWidget,
+    options: [sel('filter', 'widget.filter', [{ v: 'all', get l() { return t('common.all'); } }, { v: 'action', get l() { return t('widget.only_actions'); } }, { v: 'buy', get l() { return t('widget.only_buy'); } }, { v: 'sell', get l() { return t('widget.only_sell'); } }]), sel('count', 'common.count', [{ v: '3', l: '3' }, { v: '5', l: '5' }, { v: '10', l: '10' }])],
     defaults: { filter: 'all', count: '5' }, realOnly: true },
-  holdings_check: { title: 'Depot-Check', desc: 'Trend, Momentum, 3-Jahres-Historie und Steuer je Position', icon: ListChecks, span: 2, Comp: HoldingsCheckWidget, options: [], defaults: {}, realOnly: true },
-  candidates: { title: 'Kaufkandidaten', desc: 'Stärkstes Momentum mit intaktem Aufwärtstrend', icon: Rocket, span: 2, Comp: CandidatesWidget,
-    options: [sel('count', 'Anzahl', [{ v: '3', l: '3' }, { v: '5', l: '5' }, { v: '8', l: '8' }])], defaults: { count: '5' }, realOnly: true },
-  model_check: { title: 'Modell-Check (Backtest)', desc: 'Wie gut stimmen die angezeigten Wahrscheinlichkeiten – und welche Regel bringt was', icon: FlaskConical, span: 2, Comp: ModelCheckWidget, options: [], defaults: {}, realOnly: true },
-  strategy: { title: 'Dein Handelsstil', simTitle: 'Handelsstil im Sim-Depot', liveTitle: 'Handelsstil im Echtgeld-Depot', desc: 'Automatische Auswertung deines Handelns: Stil, Phasen und Auffälligkeiten', icon: Compass, span: 2, Comp: StrategyWidget, options: [], defaults: {} },
-  goal: { title: 'Sparziel', desc: 'Fortschritt zu deinem Wunsch-Depotwert', icon: Target, span: 2, Comp: Goal,
-    options: [{ key: 'target', label: 'Zielwert (€)', type: 'number' }], defaults: { target: 20000 }, realOnly: true },
+  holdings_check: { get title() { return t('widget.holdings'); }, get desc() { return t('widget.holdings_desc'); }, icon: ListChecks, span: 2, Comp: HoldingsCheckWidget, options: [], defaults: {}, realOnly: true },
+  candidates: { get title() { return t('widget.candidates'); }, get desc() { return t('widget.candidates_desc'); }, icon: Rocket, span: 2, Comp: CandidatesWidget,
+    options: [sel('count', 'common.count', [{ v: '3', l: '3' }, { v: '5', l: '5' }, { v: '8', l: '8' }])], defaults: { count: '5' }, realOnly: true },
+  model_check: { get title() { return t('widget.model'); }, get desc() { return t('widget.model_desc'); }, icon: FlaskConical, span: 2, Comp: ModelCheckWidget, options: [], defaults: {}, realOnly: true },
+  strategy: { get title() { return t('widget.strategy'); }, get simTitle() { return t('widget.strategy_sim'); }, get liveTitle() { return t('widget.strategy_live'); }, get desc() { return t('widget.strategy_desc'); }, icon: Compass, span: 2, Comp: StrategyWidget, options: [], defaults: {} },
+  goal: { get title() { return t('widget.goal'); }, get desc() { return t('widget.goal_desc'); }, icon: Target, span: 2, Comp: Goal,
+    options: [{ key: 'target', get label() { return t('widget.goal_target'); }, type: 'number' }], defaults: { target: 20000 }, realOnly: true },
 };
 
 let _id = 0;
@@ -1459,7 +1453,7 @@ export const DEFAULT_CONFIG = {
   version: CONFIG_VERSION,
   seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top', 'glance'],
   active: 'overview',
-  views: [{ id: 'overview', name: 'Überblick', widgets: START_LAYOUT.map(([t, span]) => at(t, span)) }],
+  views: [{ id: 'overview', name: 'Überblick' /* i18n-ok: stored, shown through preset() */, widgets: START_LAYOUT.map(([t, span]) => at(t, span)) }],
 };
 /** The layout of users from before the list of comparisons. */
 export const CLASSIC_CONFIG = COMPARISON_DATA.classic_layout;

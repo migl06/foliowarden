@@ -1,0 +1,22 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="widget_description">Depotwert, heute und gesamt – mit deinen Positionen</string>
+    <string name="widget_small_description">Depotwert, heute und gesamt</string>
+    <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
+    <string name="native_locale">de-DE</string>
+    <string name="native_euro">{n} €</string>
+    <string name="native_percent">{n} %</string>
+    <string name="native_updated">Stand {time}</string>
+    <string name="native_today">HEUTE</string>
+    <string name="native_total">GESAMT</string>
+    <string name="native_position">POSITION</string>
+    <string name="native_open_app">App öffnen</string>
+    <string name="native_capture">Einlesen</string>
+    <string name="native_cancel">Abbrechen</string>
+    <string name="native_pair_data_missing">Kopplungsdaten fehlen</string>
+    <string name="native_pc_unreachable">PC nicht erreichbar. Läuft DepotLive am PC? ({error})</string>
+    <string name="native_channel_alerts">Kauf-/Verkaufs-Hinweise</string>
+    <string name="native_channel_alerts_text">Wichtige Signale der automatischen Depot-Analyse</string>
+    <string name="native_channel_info">Infos</string>
+    <string name="native_channel_info_text">Weniger wichtige Hinweise (Termine, Bewegungen)</string>
+</resources>

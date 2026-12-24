@@ -6,6 +6,7 @@ from datetime import datetime
 import pypdf
 
 import paths
+from i18n import t
 from database import add_transaction, get_connection
 
 logger = logging.getLogger(__name__)
@@ -256,7 +257,7 @@ def import_pdf_document(pdf_source, filename=""):
     if not transactions:
         return {
             "success": False,
-            "message": f"Keine Wertpapierabrechnung in '{filename}' erkannt.",
+            "message": t("pdf.unknown", name=filename),
             "transactions": []
         }
 

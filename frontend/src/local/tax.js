@@ -1,6 +1,7 @@
 // Tax & cost evaluations on the phone (same numbers as the PC server): computed from the stored transactions.
 import * as db from './db';
 import { closedTrades, parseDate } from './portfolio';
+import { t } from '../i18n';
 
 const RATE = 0.26375; // 25 % KapESt + 5.5 % Soli
 const r2 = (v) => Math.round(v * 100) / 100;
@@ -58,7 +59,7 @@ export async function taxYearly() {
 
 export async function taxSimulate({ isin, broker, shares, price }) {
   const pos = (await db.getPositions()).find((p) => p.isin === isin && (!broker || p.broker === broker));
-  if (!pos) throw new Error('Position nicht gefunden');
+  if (!pos) throw new Error(t('err.position'));
   const held = Number(pos.shares) || 0;
   const sell = shares > 0 ? Math.min(held, Number(shares)) : held;
   const buy = Number(pos.buy_price) || 0;

@@ -7,9 +7,11 @@ Data safety warnings are always shown in the app (banner); the kind "safety" onl
 """
 import json
 import logging
+import re
 from datetime import datetime
 
 from database import get_connection, get_setting, set_setting
+from i18n import Msg, as_data, msg, t
 from watchlists import now_iso
 
 logger = logging.getLogger(__name__)
@@ -144,7 +146,7 @@ def deliver(kind, alerts):
     import notifier
     out = list(alerts[:5])
     if len(alerts) > 5:
-        out.append({"title": f"DepotLive: {len(alerts) - 5} weitere Hinweise", "message": "Details in der App hinter der Glocke."})
+        out.append({"title": t("notice.more", n=len(alerts) - 5), "message": t("notice.more_text")})
     used = []
     for way, send in (("system", lambda a: notifier.send_desktop(a["title"], a["message"])),
                       ("ntfy", lambda a: notifier.send_ntfy(a["title"], a["message"], a.get("priority", 3), a.get("tags")))):
@@ -153,11 +155,27 @@ def deliver(kind, alerts):
     return used
 
 
+# The rounds of the AI report in German (sim_agent.py is frozen): "<book>, dd.mm. HH:MM: <text>"
+_ROUND = re.compile(r"(\w+), (\d\d)\.(\d\d)\. (\d\d:\d\d): (.*)", re.S)
+_ROUND_DONE = "Die Runde ist abgeschlossen."
+
+
+def _round_text(kind, title, message):
+    m = _ROUND.fullmatch(message)
+    if not m or kind not in ("ki_done", "ki_failed"):
+        return title, message
+    day = {"date": f"{datetime.now().year}-{m[3]}-{m[2]}", "f": "short"}
+    if kind == "ki_done" and m[5] == _ROUND_DONE:
+        return msg("notice.ki_done"), msg("notice.ki_done_text", book=m[1], day=day, time=m[4])
+    return msg("notice.ki_failed"), msg("notice.ki_failed_text", book=m[1], day=day, time=m[4], text=m[5])
+
+
 def event(kind, title, message, priority=3):
     """Something that happened once (a round of the AI): into the bell and out on the chosen ways."""
     cfg = config()[kind]
     if not cfg["on"]:
         return
+    title, message = _round_text(kind, title, message)
     if cfg["app"]:
         import advisor
         advisor.init_alerts_table()
@@ -165,8 +183,9 @@ def event(kind, title, message, priority=3):
         conn = get_connection()
         conn.execute("UPDATE alerts SET active = 0 WHERE type = ?", (kind,))   # only the latest one of a kind
         conn.execute("""INSERT INTO alerts (key, type, action, severity, title, message, evidence, data, created_at, updated_at)
-                        VALUES (?,?,'INFO',?,?,?,'','{}',?,?)""",
-                     (f"{kind}:{now}", kind, "high" if priority >= 4 else "medium", title, message, now, now))
+                        VALUES (?,?,'INFO',?,?,?,'',?,?,?)""",
+                     (f"{kind}:{now}", kind, "high" if priority >= 4 else "medium", title, message,
+                      json.dumps({"i18n": {f: as_data(x) for f, x in (("title", title), ("message", message)) if isinstance(x, Msg)}}), now, now))
         conn.commit()
         conn.close()
     deliver(kind, [{"title": title, "message": message, "priority": priority}])

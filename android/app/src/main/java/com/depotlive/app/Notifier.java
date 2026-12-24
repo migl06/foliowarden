@@ -20,10 +20,11 @@ final class Notifier {
     static void ensureChannels(Context ctx) {
         if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
-        NotificationChannel a = new NotificationChannel(CHANNEL_ALERTS, "Kauf-/Verkaufs-Hinweise", NotificationManager.IMPORTANCE_HIGH);
-        a.setDescription("Wichtige Signale der automatischen Depot-Analyse");
-        NotificationChannel i = new NotificationChannel(CHANNEL_INFO, "Infos", NotificationManager.IMPORTANCE_DEFAULT);
-        i.setDescription("Weniger wichtige Hinweise (Termine, Bewegungen)");
+        Texts t = new Texts(ctx);   // creating a channel again renames it
+        NotificationChannel a = new NotificationChannel(CHANNEL_ALERTS, t.get("channel_alerts", R.string.native_channel_alerts), NotificationManager.IMPORTANCE_HIGH);
+        a.setDescription(t.get("channel_alerts_text", R.string.native_channel_alerts_text));
+        NotificationChannel i = new NotificationChannel(CHANNEL_INFO, t.get("channel_info", R.string.native_channel_info), NotificationManager.IMPORTANCE_DEFAULT);
+        i.setDescription(t.get("channel_info_text", R.string.native_channel_info_text));
         nm.createNotificationChannel(a);
         nm.createNotificationChannel(i);
     }

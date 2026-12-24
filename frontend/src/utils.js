@@ -1,15 +1,16 @@
-export const eur = (v, digits = 2) =>
-  v == null || Number.isNaN(v) ? '–' : new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
+import { t, euro, number, percent, date, fmtNumber, fmtDate } from './i18n';
 
-export const num = (v, digits = 2) =>
-  v == null || Number.isNaN(v) ? '–' : new Intl.NumberFormat('de-DE', { minimumFractionDigits: digits, maximumFractionDigits: digits }).format(v);
+export const eur = (v, digits = 2) => (v == null || Number.isNaN(v) ? '–' : euro(v, digits));
+export const num = (v, digits = 2) => (v == null || Number.isNaN(v) ? '–' : number(v, digits));
 
 export const signed = (v, digits = 2) => (v == null ? '–' : `${v > 0 ? '+' : ''}${num(v, digits)}`);
 export const signedEur = (v, digits = 2) => (v == null ? '–' : `${v > 0 ? '+' : ''}${eur(v, digits)}`);
-export const pct = (v, digits = 2) => (v == null ? '–' : `${v > 0 ? '+' : ''}${num(v, digits)} %`);
+export const pct = (v, digits = 2) => (v == null ? '–' : percent(signed(v, digits)));
+/** A share: like pct, without the plus. */
+export const share = (v, digits = 2) => (v == null ? '–' : percent(num(v, digits)));
 export const compactEur = (v) => {
   if (v == null) return '–';
-  if (Math.abs(v) >= 1e6) return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 }).format(v);
+  if (Math.abs(v) >= 1e6) return fmtNumber(v, { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
   return eur(v, 0);
 };
 
@@ -24,18 +25,15 @@ export const parseDate = (s) => {
   return new Date(s.slice(0, 10));
 };
 
-export const shortDate = (iso) => {
-  const d = new Date(iso);
-  return d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit' });
-};
+export const shortDate = (iso) => date(iso, 'short');
 export const monthLabel = (ym) => {
   const [y, m] = ym.split('-');
-  return new Date(+y, +m - 1, 1).toLocaleDateString('de-DE', { month: 'short', year: '2-digit' });
+  return fmtDate(new Date(+y, +m - 1, 1), { month: 'short', year: '2-digit' });
 };
 export const monthFullLabel = (ym) => {
   if (!ym) return '';
   const [y, m] = ym.split('-');
-  return new Date(+y, +m - 1, 1).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+  return fmtDate(new Date(+y, +m - 1, 1), { month: 'long', year: 'numeric' });
 };
 
 /** Calculates month-by-month return (%) and profit (€) since tracking began */
@@ -122,6 +120,7 @@ export const downloadCsv = (filename, rows) => {
   URL.revokeObjectURL(url);
 };
 
+/** dd.mm.yyyy as the depot stores days. For people: date() of i18n.js. */
 export const toDeDate = (iso) => (iso ? iso.split('-').reverse().join('.') : '');
 export const toIsoDate = (de) => (de && de.includes('.') ? de.split('.').reverse().join('-') : de || '');
 
@@ -138,27 +137,26 @@ export function formatEarningsInfo(dateStr) {
     target.setHours(0, 0, 0, 0);
     const diffDays = Math.round((target - today) / (1000 * 60 * 60 * 24));
 
-    const months = ['Jan.', 'Feb.', 'März', 'Apr.', 'Mai', 'Juni', 'Juli', 'Aug.', 'Sept.', 'Okt.', 'Nov.', 'Dez.'];
-    const formattedDate = `${d}. ${months[m - 1]}`;
-    const fullFormatted = `${d}.${String(m).padStart(2, '0')}.${y}`;
+    const formattedDate = fmtDate(target, { day: 'numeric', month: 'short' });
+    const fullFormatted = date(target);
 
     if (diffDays === 0) {
-      return { label: 'Heute', sub: formattedDate, fullText: `Heute (${formattedDate})`, days: 0, urgent: true, isToday: true };
+      return { label: t('earn.today'), sub: formattedDate, fullText: t('earn.day_paren', { day: t('earn.today'), date: formattedDate }), days: 0, urgent: true, isToday: true };
     }
     if (diffDays === 1) {
-      return { label: 'Morgen', sub: formattedDate, fullText: `Morgen (${formattedDate})`, days: 1, urgent: true, isTomorrow: true };
+      return { label: t('earn.tomorrow'), sub: formattedDate, fullText: t('earn.day_paren', { day: t('earn.tomorrow'), date: formattedDate }), days: 1, urgent: true, isTomorrow: true };
     }
     if (diffDays > 1 && diffDays <= 7) {
-      return { label: `in ${diffDays} T.`, sub: formattedDate, fullText: `${formattedDate} (in ${diffDays} Tagen)`, days: diffDays, urgent: true };
+      return { label: t('earn.in_short', { n: diffDays }), sub: formattedDate, fullText: t('earn.in_days', { date: formattedDate, n: diffDays }), days: diffDays, urgent: true };
     }
     if (diffDays > 7 && diffDays <= 30) {
-      return { label: formattedDate, sub: `in ${diffDays} T.`, fullText: `${formattedDate} (in ${diffDays} Tagen)`, days: diffDays, urgent: false };
+      return { label: formattedDate, sub: t('earn.in_short', { n: diffDays }), fullText: t('earn.in_days', { date: formattedDate, n: diffDays }), days: diffDays, urgent: false };
     }
     if (diffDays > 30) {
       return { label: formattedDate, sub: null, fullText: `${formattedDate} (${fullFormatted})`, days: diffDays, urgent: false };
     }
     if (diffDays < 0 && diffDays >= -7) {
-      return { label: formattedDate, sub: 'vor kurzem', fullText: `${formattedDate} (vor kurzem)`, days: diffDays, past: true };
+      return { label: formattedDate, sub: t('earn.recent'), fullText: t('earn.day_paren', { day: formattedDate, date: t('earn.recent') }), days: diffDays, past: true };
     }
     return { label: formattedDate, sub: null, fullText: fullFormatted, days: diffDays, past: diffDays < 0 };
   } catch {

@@ -3,6 +3,7 @@
 // Android WebView (Chrome network stack, no CORS). In the desktop browser (dev/test) requests go
 // through the PC server's /api/dev/proxy.
 import { Capacitor, registerPlugin } from '@capacitor/core';
+import { t } from '../i18n';
 
 export const Native = registerPlugin('DepotNative');
 export const isNative = Capacitor.isNativePlatform();
@@ -36,7 +37,7 @@ const viaBgBridge = (url, timeoutMs) => new Promise((resolve, reject) => {
 /** One request to the paired PC (IrohSync.kt), from the app or from the background worker. */
 export function pcSync(args) {
   if (typeof window !== 'undefined' && window.DepotBg) {
-    if (!window.DepotBg.pcSync) return Promise.reject(new Error('Abgleich im Hintergrund nicht möglich'));
+    if (!window.DepotBg.pcSync) return Promise.reject(new Error(t('device.no_background')));
     return new Promise((resolve, reject) => {
       const id = ++bgSeq;
       bgPending.set(id, { resolve, reject });
@@ -81,6 +82,6 @@ export async function getJson(url, opts) {
   try {
     return JSON.parse(r.body);
   } catch {
-    throw new Error(`Ungültige Antwort von ${new URL(url).host}`);
+    throw new Error(t('err.bad_answer', { host: new URL(url).host }));
   }
 }

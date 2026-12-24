@@ -15,7 +15,6 @@ import android.widget.RemoteViews;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
@@ -39,7 +38,7 @@ import java.util.concurrent.TimeUnit;
  * a tick that came due during sleep runs right when the phone is used again.
  */
 public class DepotWidget extends AppWidgetProvider {
-    private static final String PREFS = "depot_widget";
+    static final String PREFS = "depot_widget";
     private static final String ACTION_TICK = "com.depotlive.app.WIDGET_TICK";
     private static final long TICK_MS = 2 * 60_000L;
     private static final int GREEN = 0xFF34D399, RED = 0xFFFB7185, GREY = 0xFF94A3B8;
@@ -175,13 +174,6 @@ public class DepotWidget extends AppWidgetProvider {
 
     /* ---------------------------------------------------------------- rendering */
 
-    private static String fmt(double v, int digits, boolean sign) {
-        NumberFormat f = NumberFormat.getNumberInstance(Locale.GERMANY);
-        f.setMinimumFractionDigits(digits);
-        f.setMaximumFractionDigits(digits);
-        return (sign && v > 0.004 ? "+" : "") + f.format(v);
-    }
-
     private static int tone(double v) { return v > 0.004 ? GREEN : v < -0.004 ? RED : GREY; }
 
     private static int pill(double v) {
@@ -200,6 +192,14 @@ public class DepotWidget extends AppWidgetProvider {
      */
     static RemoteViews build(Context ctx, int layout) {
         RemoteViews v = new RemoteViews(ctx.getPackageName(), layout);
+        Texts t = new Texts(ctx);
+        v.setTextViewText(R.id.w_label_today, t.get("today", R.string.native_today));
+        v.setTextViewText(R.id.w_label_all, t.get("total", R.string.native_total));
+        if (layout == R.layout.widget_depot) {
+            v.setTextViewText(R.id.w_label_position, t.get("position", R.string.native_position));
+            v.setTextViewText(R.id.w_label_day, t.get("today", R.string.native_today));
+            v.setTextViewText(R.id.w_label_gain, t.get("total", R.string.native_total));
+        }
         Intent open = new Intent(ctx, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(ctx, 7, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
@@ -223,21 +223,21 @@ public class DepotWidget extends AppWidgetProvider {
             double dayPct = value - day > 0 ? day / (value - day) * 100 : 0;
             double gain = value - cost, gainPct = cost > 0 ? gain / cost * 100 : 0;
 
-            v.setTextViewText(R.id.w_total, fmt(value, 2, false) + " €");
-            v.setTextViewText(R.id.w_time, "Stand " + d.optString("time", ""));
-            v.setTextViewText(R.id.w_today_pct, fmt(dayPct, 2, true) + " %");
+            v.setTextViewText(R.id.w_total, t.euro(value, 2, false));
+            v.setTextViewText(R.id.w_time, t.get("updated", R.string.native_updated).replace("{time}", d.optString("time", "")));
+            v.setTextViewText(R.id.w_today_pct, t.percent(dayPct, 2, true));
             v.setTextColor(R.id.w_today_pct, tone(dayPct));
-            v.setTextViewText(R.id.w_today_abs, fmt(day, 2, true) + " €");
+            v.setTextViewText(R.id.w_today_abs, t.euro(day, 2, true));
             v.setInt(R.id.w_today_box, "setBackgroundResource", pill(dayPct));
             if (hasCost) {
-                v.setTextViewText(R.id.w_all_pct, fmt(gainPct, 2, true) + " %");
+                v.setTextViewText(R.id.w_all_pct, t.percent(gainPct, 2, true));
                 v.setTextColor(R.id.w_all_pct, tone(gainPct));
-                v.setTextViewText(R.id.w_all_abs, fmt(gain, 2, true) + " €");
+                v.setTextViewText(R.id.w_all_abs, t.euro(gain, 2, true));
                 v.setInt(R.id.w_all_box, "setBackgroundResource", pill(gainPct));
             } else {
                 v.setTextViewText(R.id.w_all_pct, "–");
                 v.setTextColor(R.id.w_all_pct, GREY);
-                v.setTextViewText(R.id.w_all_abs, "App öffnen");
+                v.setTextViewText(R.id.w_all_abs, t.get("open_app", R.string.native_open_app));
                 v.setInt(R.id.w_all_box, "setBackgroundResource", R.drawable.widget_pill_flat);
             }
 
@@ -249,10 +249,10 @@ public class DepotWidget extends AppWidgetProvider {
                     for (double[] r : rows) {
                         RemoteViews row = new RemoteViews(ctx.getPackageName(), R.layout.widget_row);
                         row.setTextViewText(R.id.w_name, hold.getJSONObject((int) r[3]).optString("name"));
-                        row.setTextViewText(R.id.w_day, fmt(r[1], 1, true) + " %");
+                        row.setTextViewText(R.id.w_day, t.percent(r[1], 1, true));
                         row.setTextColor(R.id.w_day, tone(r[1]));
                         boolean b = hold.getJSONObject((int) r[3]).optDouble("buy_price", 0) > 0;
-                        row.setTextViewText(R.id.w_gain, b ? fmt(r[2], 1, true) + " %" : "–");
+                        row.setTextViewText(R.id.w_gain, b ? t.percent(r[2], 1, true) : "–");
                         row.setTextColor(R.id.w_gain, tone(r[2]));
                         row.setOnClickFillInIntent(R.id.w_row, new Intent());
                         items.addItem((long) r[3], row);
@@ -265,7 +265,7 @@ public class DepotWidget extends AppWidgetProvider {
                 }
             }
         } catch (Exception e) {
-            v.setTextViewText(R.id.w_total, "App öffnen");
+            v.setTextViewText(R.id.w_total, t.get("open_app", R.string.native_open_app));
         }
         return v;
     }

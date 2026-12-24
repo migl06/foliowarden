@@ -1,4 +1,5 @@
 import { formatEarningsInfo, eur, shortDate } from './utils';
+import { t, date } from './i18n';
 
 export function EarningsBadge({ dateStr, compact = false, showLabel = true }) {
   const info = formatEarningsInfo(dateStr);
@@ -11,12 +12,12 @@ export function EarningsBadge({ dateStr, compact = false, showLabel = true }) {
 
   return (
     <span
-      title={`Nächste Quartalszahlen: ${info.fullText}`}
+      title={t('earn.next', { fullText: info.fullText })}
       className={`inline-flex items-center gap-1 font-medium rounded-md border shrink-0 ${cls} ${
         compact ? 'text-[10px] px-1.5 py-0.2 leading-tight' : 'text-[11px] px-2 py-0.5'
       }`}
     >
-      {showLabel && <span className="opacity-75">Q-Zahlen:</span>}
+      {showLabel && <span className="opacity-75">{t('earn.short')}</span>}
       <span className="font-semibold">{info.label}</span>
       {info.sub && <span className="opacity-70 text-[9px] font-normal">({info.sub})</span>}
     </span>
@@ -31,42 +32,42 @@ export function DividendBadge({ exDate, payDate, daysEx, daysPay, payout, compac
 
   if (daysEx != null && daysEx >= 0) {
     if (daysEx === 0) {
-      label = 'Ex heute!';
+      label = t('div.ex_today');
       isSoon = true;
     } else if (daysEx === 1) {
-      label = 'Ex morgen';
+      label = t('div.ex_tomorrow');
       isSoon = true;
     } else if (daysEx <= 14) {
-      label = `Ex in ${daysEx}d`;
+      label = t('div.ex_in', { daysEx });
       isSoon = true;
     } else {
-      label = `Ex ${shortDate(exDate)}`;
+      label = t('div.ex_on', { exDate: shortDate(exDate) });
     }
   } else if (daysPay != null && daysPay >= 0) {
     if (daysPay === 0) {
-      label = 'Zahltag heute!';
+      label = t('div.pay_today');
       isSoon = true;
     } else if (daysPay === 1) {
-      label = 'Zahltag morgen';
+      label = t('div.pay_tomorrow');
       isSoon = true;
     } else if (daysPay <= 14) {
-      label = `Zahltag in ${daysPay}d`;
+      label = t('div.pay_in', { daysPay });
       isSoon = true;
     } else {
-      label = `Zahltag ${shortDate(payDate)}`;
+      label = t('div.pay_on', { payDate: shortDate(payDate) });
     }
   } else {
     return null;
   }
 
-  const payoutStr = payout && payout > 0 ? ` · ca. ${eur(payout)}` : '';
+  const payoutStr = payout && payout > 0 ? ` · ${t('div.about', { eur: eur(payout) })}` : '';
   const cls = isSoon
     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
     : 'bg-teal-500/10 text-teal-300 border-teal-500/30';
 
   return (
     <span
-      title={`Dividende: ${exDate ? `Ex-Tag: ${exDate}` : ''} ${payDate ? `· Zahltag: ${payDate}` : ''} ${payout ? `· Betrag: ${eur(payout)}` : ''}`}
+      title={`${t('div.title')}: ${[exDate && t('div.ex', { date: date(exDate) }), payDate && t('div.pay', { date: date(payDate) }), payout && t('div.amount', { eur: eur(payout) })].filter(Boolean).join(' · ')}`}
       className={`inline-flex items-center gap-1 font-medium rounded-md border shrink-0 ${cls} ${
         compact ? 'text-[10px] px-1.5 py-0.2 leading-tight' : 'text-[11px] px-2 py-0.5'
       }`}

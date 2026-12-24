@@ -15,6 +15,7 @@ from datetime import date, datetime
 import database
 import dbaccess
 import paths
+from i18n import t
 
 SCOPES = {
     "overview": ("Überblick", "Depotwert, Gewinn und Rendite im Ganzen, je Broker"),
@@ -104,17 +105,17 @@ def _checked(name, scopes, amounts, expires_on):
     """The settings as they are stored; ValueError with a text for the user."""
     name = " ".join(str(name or "").split())[:40]
     if not name or not name.isprintable():
-        raise ValueError("Gib dem Zugang einen Namen, z. B. den der KI.")
+        raise ValueError(t("mcp.need_name"))
     scopes = [s for s in SCOPES if isinstance(scopes, list) and s in scopes]
     if not scopes:
-        raise ValueError("Wähle mindestens einen Bereich.")
+        raise ValueError(t("mcp.need_scope"))
     if expires_on:
         try:
             last = date.fromisoformat(str(expires_on))
         except ValueError:
-            raise ValueError("Das Ablaufdatum ist ungültig.")
+            raise ValueError(t("mcp.bad_date"))
         if last < date.today():
-            raise ValueError("Das Ablaufdatum liegt in der Vergangenheit.")
+            raise ValueError(t("mcp.past_date"))
         expires_on = last.isoformat()
     return name, json.dumps(scopes), int(amounts is True), expires_on or None
 
@@ -123,7 +124,7 @@ def create(name, scopes, amounts=False, expires_on=None):
     """(share, token). The token cannot be shown again."""
     values = _checked(name, scopes, amounts, expires_on)
     if len(_query("SELECT id FROM shares")) >= MAX_SHARES:
-        raise ValueError("Es gibt schon sehr viele Zugänge. Entferne erst alte.")
+        raise ValueError(t("mcp.too_many"))
     token, sid = PREFIX + secrets.token_urlsafe(32), uuid.uuid4().hex[:12]
     _write(("INSERT INTO shares (id, hash, created_at, name, scopes, amounts, expires_on) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (sid, _hash(token), _now(), *values)))

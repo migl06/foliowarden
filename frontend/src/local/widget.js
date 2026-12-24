@@ -3,6 +3,14 @@
 import { positionMarketClosed } from './tradingCalendar.js';
 import { Native, isNative } from './net';
 import { getPositions } from './db';
+import { LOCALES } from '../locales/index.js';
+import { date, getLang, locale, t } from '../i18n';
+
+// texts of the widget, the notification channels and the broker window, see Texts.java
+const TEXTS = ['updated', 'today', 'total', 'position', 'open_app', 'capture', 'cancel', 'pair_data_missing', 'pc_unreachable',
+  'channel_alerts', 'channel_alerts_text', 'channel_info', 'channel_info_text'];
+const nativeTexts = () => ({ locale: locale(), euro: LOCALES[getLang()]._meta.euro, percent: LOCALES[getLang()]._meta.percent,
+  ...Object.fromEntries(TEXTS.map((k) => [k, t(`native.${k}`)])) });
 
 export async function refreshWidget() {
   const bg = typeof window !== 'undefined' && window.DepotBg;
@@ -10,7 +18,8 @@ export async function refreshWidget() {
   try {
     const positions = await getPositions();
     const data = JSON.stringify({
-      time: new Date().toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }),
+      texts: nativeTexts(),
+      time: date(new Date(), 'time'),
       holdings: positions.filter((p) => Number(p.shares) > 0).map((p) => {
         const price = Number(p.current_price || p.buy_price) || 0;
         // same day change as the app's summary: shares x day_change_amount (per share)

@@ -45,12 +45,12 @@ public class BrokerActivity extends Activity {
         bar.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         if (getIntent().getBooleanExtra("capture", false)) {
             Button capture = new Button(this);
-            capture.setText("Einlesen");
+            capture.setText(Texts.get(this, "capture", R.string.native_capture));
             capture.setOnClickListener(v -> DepotNativePlugin.onBrokerCapture());
             bar.addView(capture);
         }
         Button cancel = new Button(this);
-        cancel.setText("Abbrechen");
+        cancel.setText(Texts.get(this, "cancel", R.string.native_cancel));
         cancel.setOnClickListener(v -> finish());
         bar.addView(cancel);
         root.addView(bar);

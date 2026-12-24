@@ -6,6 +6,7 @@ import { merge as mergeRules } from './alertRules';
 import * as N from './notify';
 import * as S from './surprise';
 import * as C from './comparisons';
+import { t, msg, tx } from '../i18n';
 
 const KEYS = ['positions', 'transactions', 'settings', 'alerts', 'sync_logs', 'seq', 'symmap', 'advisor_last', 'watchlists', 'alert_rules', 'sim_snapshot', 'device_rules'];
 
@@ -20,9 +21,9 @@ const PREV_KEY = 'import_prev';
 
 export async function restorePrevious() {
   const prev = await kvGet(PREV_KEY, null);
-  if (!prev) throw new Error('Keine frühere Fassung vorhanden');
+  if (!prev) throw new Error(t('backup.no_previous'));
   for (const k of ['positions', 'transactions', 'settings', 'sync_logs', 'seq']) if (prev.data[k] != null) await kvSet(k, prev.data[k]);
-  return { success: true, message: `Stand vom ${prev.saved_at.slice(0, 16).replace('T', ' ')} wiederhergestellt` };
+  return { success: true, message: t('backup.restored', { time: { date: prev.saved_at, f: 'full' } }) };
 }
 
 const depotShape = (positions, transactions) => JSON.stringify([
@@ -55,15 +56,19 @@ async function keepPhoneState(data, keepDepot) {
   return out;
 }
 
+const importedText = (data) => t('backup.imported', { positions: (data.positions || []).length, transactions: (data.transactions || []).length });
+
 export async function importData(data, { auto = false, keepDepot = false } = {}) {
-  if (!data || (data.app !== 'DepotLive' && !Array.isArray(data.positions))) throw new Error('Keine DepotLive-Sicherung');
+  if (!data || (data.app !== 'DepotLive' && !Array.isArray(data.positions))) throw new Error(t('backup.not_ours'));
   if (auto) data = await keepPhoneState(data, keepDepot);
   // Never replace the phone's depot with an empty or clearly smaller one (a broken export from the PC would wipe it).
   const have = { positions: (await kvGet('positions', [])) || [], transactions: (await kvGet('transactions', [])) || [] };
   const emptied = Array.isArray(data.positions) && !data.positions.length && have.positions.length;
   const shrunk = Array.isArray(data.transactions) && have.transactions.length >= 5 && data.transactions.length < have.transactions.length * 0.8;
   if (emptied || shrunk) {
-    throw new Error(`Import abgebrochen: Die Daten vom PC enthalten deutlich weniger (${(data.positions || []).length} Positionen, ${(data.transactions || []).length} Umsätze) als auf dem Handy (${have.positions.length} / ${have.transactions.length}). Am PC prüfen: ./depotlive.sh check`);
+    const text = msg('backup.shrunk', { positions: (data.positions || []).length, transactions: (data.transactions || []).length,
+      my_positions: have.positions.length, my_transactions: have.transactions.length });
+    throw Object.assign(new Error(tx(text)), { refused: text });
   }
   // an automatic sync that leaves the depot as it is keeps the older version to go back to
   const changed = depotShape(data.positions || have.positions, data.transactions || have.transactions) !== depotShape(have.positions, have.transactions);
@@ -85,13 +90,13 @@ export async function importData(data, { auto = false, keepDepot = false } = {})
   }
   await kvSet('seq', seq);
   return { success: true, positions: (data.positions || []).length, transactions: (data.transactions || []).length,
-    message: `Importiert: ${(data.positions || []).length} Positionen, ${(data.transactions || []).length} Umsätze` };
+    message: importedText(data) };
 }
 
 /* ---------------------------------------------------------------- sync with the paired PC */
 
 const PC_LINK = 'pc_link';   // how to reach the paired PC (public key + address hints, no secrets); not part of backups
-const PC_STATE = 'pc_sync_state';   // { stamp, checked_at, imported_at, changed_at, kept, error }
+const PC_STATE = 'pc_sync_state';   // { stamp, checked_at, imported_at, changed_at, kept, error: text or msg() }
 const AUTO = 'auto_sync';
 export const RESUME_GAP_MS = 5 * 60e3;
 
@@ -103,7 +108,7 @@ export const syncState = async () => (await kvGet(PC_STATE, null)) || {};
 export async function pcStatus() {
   const s = await syncState();
   return { paired: await pairedPc(), auto: await autoEnabled(), checked_at: s.checked_at || null, imported_at: s.imported_at || null,
-    kept: !!s.kept, error: s.error || null };
+    kept: !!s.kept, error: tx(s.error) || null };
 }
 
 /** One sync at a time, also between the app and the background worker (same origin, so the lock is shared). */
@@ -143,26 +148,26 @@ async function exchange({ qr, auto = false, busy } = {}) {
   if (qr) {
     let code;
     try { code = JSON.parse(qr); } catch { code = null; }
-    if (code?.app !== 'DepotLive' || code.v !== 2) throw new Error('Das ist kein Kopplungs-Code. Am PC „Handy koppeln“ wählen.');
+    if (code?.app !== 'DepotLive' || code.v !== 2) throw new Error(t('device.not_a_code'));
     link = { id: code.id, relay: code.relay || '', addrs: code.addrs || [] };
     pair = code.pair;
   }
-  if (!link) throw new Error('Noch nicht gekoppelt: am PC „Handy koppeln“ wählen und den QR-Code scannen');
+  if (!link) throw new Error(t('device.pair_first'));
   const state = qr ? {} : await syncState();
   // the phone's watchlists + alarms go along, the PC merges them and answers with the result
   const request = JSON.stringify({ pair, watchlists: await kvGet('watchlists', null), alert_rules: await kvGet('alert_rules', null),
     notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), banner_day: await S.bannerDay(),
     ...(auto && state.stamp ? { have: state.stamp } : {}) });
   const reply = JSON.parse((await pcSync({ ...link, request })).body);
-  if (!reply.ok) throw Object.assign(new Error(reply.error || 'Der PC hat den Abgleich abgelehnt'), { fromPc: true });
+  if (!reply.ok) throw Object.assign(new Error(reply.error || t('device.refused')), { refused: reply.error || msg('device.refused') });
   await kvSet(PC_LINK, link);
   await S.seen(reply.banner_day);
   const now = Date.now();
   if (reply.unchanged) {
     await kvSet(PC_STATE, { ...state, checked_at: now, error: null });
-    return { success: true, unchanged: true, message: 'Schon auf dem neuesten Stand' };
+    return { success: true, unchanged: true, message: t('device.up_to_date') };
   }
-  if (busy?.()) return { success: false, message: 'Am Handy läuft gerade ein Broker-Abruf' };
+  if (busy?.()) return { success: false, message: t('device.busy') };
   const keepDepot = auto && (await phoneDepotIsNewer(reply.depot_at, !state.stamp) || (await onlyOnPhone(reply.data?.transactions || [])).length > 0);
   const known = new Set(((await kvGet('alerts', [])) || []).map((a) => a.key));
   const res = await importData(reply.data, { auto, keepDepot });
@@ -174,7 +179,7 @@ async function exchange({ qr, auto = false, busy } = {}) {
   }
   if (!keepDepot) await kvDel('local_depot_at');
   await kvSet(PC_STATE, { stamp: reply.stamp || null, changed_at: reply.changed_at || null, checked_at: now, imported_at: now, kept: keepDepot, error: null });
-  res.message += ' · Watchlisten & Alarme abgeglichen';
+  res.message = t('device.synced', { text: res.message });
   return { ...res, imported: true };
 }
 
@@ -182,7 +187,7 @@ const inApp = () => isNative || (typeof window !== 'undefined' && !!window.Depot
 
 /** Two-way sync with the PC over iroh (end-to-end encrypted, see backend/device_sync.py), started by hand. `qr` only when pairing. */
 export async function syncWithPc({ qr } = {}) {
-  if (!inApp()) throw new Error('Der Abgleich mit dem PC geht nur in der App');
+  if (!inApp()) throw new Error(t('device.app_only'));
   return locked(() => exchange({ qr }));
 }
 
@@ -199,7 +204,7 @@ export async function autoSync(reason, { busy } = {}) {
       return await exchange({ auto: true, busy });
     } catch (e) {
       // refused by the PC or by the import checks: show it in the sync card; unreachable stays quiet
-      if (e.fromPc || /^Import abgebrochen/.test(e.message)) await kvSet(PC_STATE, { ...(await syncState()), error: e.message });
+      if (e.refused) await kvSet(PC_STATE, { ...(await syncState()), error: e.refused });
       return { success: false, message: e.message };
     }
   });
@@ -207,15 +212,15 @@ export async function autoSync(reason, { busy } = {}) {
 
 export async function saveBackupFile() {
   const data = await exportData();
-  const name = `DepotLive-Sicherung-${new Date().toISOString().slice(0, 10)}.json`;
+  const name = `DepotLive-${t('backup.file')}-${new Date().toISOString().slice(0, 10)}.json`;
   const content = JSON.stringify(data);
   if (isNative) {
     const r = await Native.saveFile({ name, content, mime: 'application/json' });
-    return { success: true, message: `Gespeichert in Downloads: ${name}`, path: r.path };
+    return { success: true, message: t('backup.saved', { name }), path: r.path };
   }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
   a.download = name;
   a.click();
-  return { success: true, message: `Heruntergeladen: ${name}` };
+  return { success: true, message: t('backup.downloaded', { name }) };
 }

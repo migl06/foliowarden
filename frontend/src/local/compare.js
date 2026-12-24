@@ -4,8 +4,7 @@
 import { history } from './yahoo';
 import { getJson } from './net';
 import { kvGet, kvSet } from './db';
-
-export const GROUPS = { stocks: 'Aktien & Fonds', safe: 'Sichere Anlagen & Inflation', real: 'Sachwerte', own: 'Eigene Vergleiche' };
+import { msg } from '../i18n';
 
 const DAY = 864e5;
 const addDays = (iso, n) => new Date(new Date(iso).getTime() + n * DAY).toISOString().slice(0, 10);
@@ -44,9 +43,9 @@ async function priceRows({ symbol, ccy }) {
 
 async function yahooReturn(source, from, to) {
   const rows = await priceRows(source);
-  if (!rows?.length) throw new Error('keine Kursdaten');
+  if (!rows?.length) throw new Error('no prices');
   const a = rowAt(rows, from), b = rowAt(rows, to);
-  if (!(a.close > 0) || !(b.close > 0)) throw new Error('keine Kursdaten');
+  if (!(a.close > 0) || !(b.close > 0)) throw new Error('no prices');
   // the instrument may be younger than the period: then the return only covers what exists
   const partial = rows[0].date > from ? rows[0].date : null;
   return { ret: (b.close / a.close - 1) * 100, partialFrom: partial };
@@ -61,7 +60,7 @@ async function ecbReturn(kind, from, to) {
     const series = Object.values(d.dataSets?.[0]?.series || {})[0];
     const obs = series?.observations || {};
     const keys = Object.keys(obs).map(Number).sort((p, q) => p - q);
-    if (!keys.length) throw new Error('keine Daten');
+    if (!keys.length) throw new Error('no data');
     return obs[keys[keys.length - 1]][0];
   });
   const days = Math.max(0, daysBetween(from, to));
@@ -78,7 +77,7 @@ async function hpiSeries(geo) {
       const mid = new Date(Date.UTC(y, (n - 1) * 3 + 1, 15)).toISOString().slice(0, 10); // middle of the quarter
       return { date: mid, close: d.value?.[i], quarter: q };
     }).filter((p) => p.close > 0).sort((p, q) => p.date.localeCompare(q.date));
-    if (!pts.length) throw new Error('keine Daten');
+    if (!pts.length) throw new Error('no data');
     return pts;
   });
 }
@@ -89,7 +88,7 @@ async function hicpReturn(geo, from, to) {
     const d = await getJson(`https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?format=JSON&lang=en&geo=${geo}&coicop=CP00&unit=I15&sinceTimePeriod=2015-01`);
     const idx = d.dimension?.time?.category?.index || {};
     const out = Object.entries(idx).map(([m, i]) => ({ month: m, close: d.value?.[i] })).filter((p) => p.close > 0).sort((p, q) => p.month.localeCompare(q.month));
-    if (!out.length) throw new Error('keine Daten');
+    if (!out.length) throw new Error('no data');
     return out;
   });
   const at = (date) => { const m = date.slice(0, 7); let best = pts[0]; for (const p of pts) if (p.month <= m) best = p; return best; };
@@ -102,7 +101,7 @@ const depositChanges = () => cached('cmp:dfr', 24 * 3600e3, async () => {
   const series = Object.values(d.dataSets?.[0]?.series || {})[0];
   const times = d.structure?.dimensions?.observation?.[0]?.values || [];
   const out = Object.entries(series?.observations || {}).map(([k, v]) => ({ date: times[Number(k)]?.id, rate: v[0] })).filter((c) => c.date && c.rate != null).sort((a, b) => a.date.localeCompare(b.date));
-  if (!out.length) throw new Error('keine Daten');
+  if (!out.length) throw new Error('no data');
   return out;
 });
 
@@ -157,10 +156,8 @@ async function hpiReturn(geo, from, to) {
   return { ret: (interp(pts, to) / interp(pts, from) - 1) * 100, asOf: last.quarter.replace('-', ' ') };
 }
 
-const de = (v) => v.toFixed(2).replace('.', ',');
-
 /**
- * Returns [{...comparison, sub, ret (%), error?, note?}] for the period from..to (ISO dates).
+ * Returns [{...comparison, sub, ret (%), error?, note? (a msg)}] for the period from..to (ISO dates).
  * Every one loads independently, so one failing source never blanks the whole list.
  */
 export async function compareReturns(from, to, items) {
@@ -176,14 +173,14 @@ export async function compareReturns(from, to, items) {
       else if (s.type === 'ecb_yield') r = await ecbReturn(s.series, f, t);
       else r = await hpiReturn(s.geo, f, t);
       let note = null;
-      if (r.partialFrom) note = `Daten erst ab ${r.partialFrom.split('-').reverse().join('.')}`;
-      else if (r.yieldPct != null) note = `${de(r.yieldPct)} % p. a. zum Start`;
-      else if (r.rateNow != null) note = `Zins aktuell ${de(r.rateNow)} %`;
-      else if (r.fixed != null) note = `${de(r.fixed)} % p. a. fest`;
-      else if (r.asOf) note = `Stand ${r.asOf}`;
+      if (r.partialFrom) note = msg('cmp.data_from', { from: { date: r.partialFrom } });
+      else if (r.yieldPct != null) note = msg('cmp.note_yield', { rate: { pct: r.yieldPct } });
+      else if (r.rateNow != null) note = msg('cmp.note_rate', { rate: { pct: r.rateNow } });
+      else if (r.fixed != null) note = msg('cmp.note_fixed', { rate: { pct: r.fixed } });
+      else if (r.asOf) note = msg('cmp.note_as_of', { when: r.asOf });
       return { ...a, ret: r.ret, note };
     } catch (e) {
-      return { ...a, ret: null, error: e?.message || 'nicht verfügbar' };
+      return { ...a, ret: null, error: e?.message || 'not available' };
     }
   }));
 }

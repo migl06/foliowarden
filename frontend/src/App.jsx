@@ -1,8 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X
 } from 'lucide-react';
-import { SimStart, SimOverview, SimPositionCards, SimClosedTrades, SimForecasts, AgentView, simModelName } from './Simulation';
+import { SimStart, SimOverview } from './SimOverview';
+import { simModelName } from './simRun';
+import { SimPositionCards, SimClosedTrades, SimForecasts, AgentView } from './Simulation';
 import Dashboard from './Dashboard';
 import KiDashboard from './KiDashboard';
 import KiChat from './KiChat';
@@ -10,7 +12,8 @@ import { useKiTarget } from './kiPoint';
 import { useNarrow } from './Fold';
 import { useAutoReveal } from './anim';
 import StructureAndDividends from './StructureAndDividends';
-import { PositionsView, TradesView, ResearchView, SyncView, StockDetailView } from './Views';
+import { PositionsView, TradesView, ResearchView, StockDetailView } from './Views';
+import { SyncView } from './Sync';
 import { DEFAULT_CONFIG, CONFIG_VERSION, GLANCE_LAYOUT, WIDGETS, newWidget } from './widgets';
 import { useComparisons } from './comparisonList';
 import { eur, signedEur, pct, tone } from './utils';
@@ -21,19 +24,21 @@ import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
 import { DayBanner, DailyQuote } from './Surprise';
-import { getJson, load, peek, put, invalidate } from './cache';
+import { getJson, load, peek, put, invalidate, reloadAll as reloadCache } from './cache';
 import { prefetchTabs } from './prefetch';
+import { t } from './i18n';
+import { Rich, useLang } from './lang';
 
 const TABS = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { id: 'ki', label: 'KI-Dashboard', icon: Sparkles, pc: true },
-  { id: 'positions', label: 'Positionen', icon: Table2 },
-  { id: 'trades', label: 'Handel', icon: ArrowLeftRight },
-  { id: 'structure', label: 'Struktur', icon: Layers },
-  { id: 'watchlist', label: 'Watchlist', icon: Eye },
-  { id: 'research', label: 'Recherche', icon: Search },
-  { id: 'sync', label: 'Sync', icon: CloudDownload, real: true },
-  { id: 'agent', label: 'KI-Agent', icon: Bot, sim: true },
+  { id: 'dashboard', get label() { return t('tab.dashboard'); }, icon: LayoutDashboard },
+  { id: 'ki', get label() { return t('tab.ki'); }, icon: Sparkles, pc: true },
+  { id: 'positions', get label() { return t('tab.positions'); }, icon: Table2 },
+  { id: 'trades', get label() { return t('tab.trades'); }, icon: ArrowLeftRight },
+  { id: 'structure', get label() { return t('tab.structure'); }, icon: Layers },
+  { id: 'watchlist', get label() { return t('tab.watchlist'); }, icon: Eye },
+  { id: 'research', get label() { return t('tab.research'); }, icon: Search },
+  { id: 'sync', get label() { return t('tab.sync'); }, icon: CloudDownload, real: true },
+  { id: 'agent', get label() { return t('tab.agent'); }, icon: Bot, sim: true },
 ];
 // tabs that show depot data; in the Sim account without a running simulation they show the start card
 const DEPOT_TABS = ['dashboard', 'positions', 'trades', 'structure'];
@@ -51,10 +56,10 @@ function useAccount() {
 }
 
 const ACCOUNTS = [
-  { id: 'real', label: 'Echtgeld', desc: 'Dein Depot bei Beispielbank und musterbroker', icon: Wallet, cls: 'text-slate-100' },
-  { id: 'sim', label: 'Simulation', desc: 'Sim-Depot: KI-Agent handelt mit Spielgeld', icon: Bot, cls: 'text-amber-200' },
-  { id: 'regel', label: 'Regel-Depot', desc: 'Vergleich ohne KI: gleiche Regeln, kauft stur nach der Rangliste', icon: Calculator, cls: 'text-teal-200' },
-  { id: 'live', label: 'Echtgeld · KI-Agent', desc: 'Eigener Lauf des KI-Agenten mit echtem Geld, gleiche Regeln wie die Simulation', icon: Wallet, cls: 'text-rose-300' },
+  { id: 'real', get label() { return t('account.real'); }, get desc() { return t('account.real_desc'); }, icon: Wallet, cls: 'text-slate-100' },
+  { id: 'sim', get label() { return t('account.sim'); }, get desc() { return t('account.sim_desc'); }, icon: Bot, cls: 'text-amber-200' },
+  { id: 'regel', get label() { return t('account.rule'); }, get desc() { return t('account.rule_desc'); }, icon: Calculator, cls: 'text-teal-200' },
+  { id: 'live', get label() { return t('account.live'); }, get desc() { return t('account.live_desc'); }, icon: Wallet, cls: 'text-rose-300' },
 ];
 const bookOf = (a) => (a === 'regel' ? 'regel' : a === 'live' ? 'live' : 'ki');
 const ACCOUNT_STYLE = {
@@ -85,27 +90,27 @@ function AccountMenu({ account, onChange, model, live, named }) {
   const CurIcon = cur.icon;
   return (
     <div ref={ref} className="relative shrink-0">
-      <button onClick={() => setOpen((o) => !o)} title="Konto wechseln" aria-haspopup="listbox" aria-expanded={open}
+      <button onClick={() => setOpen((o) => !o)} title={t('header.switch_account')} aria-haspopup="listbox" aria-expanded={open}
         className={`flex items-center gap-1.5 pl-2.5 pr-2 py-1.5 rounded-xl border text-sm font-medium whitespace-nowrap transition ${ACCOUNT_STYLE[account]}`}>
         <CurIcon size={15} /><span className={named ? '' : 'hidden sm:inline'}>{cur.label}</span>{account !== 'real' && model && <span className="hidden 2xl:inline text-xs font-normal opacity-70">· {model}</span>}<ChevronDown size={14} className={`text-slate-400 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div role="listbox" className="fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-2 sm:w-80 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
-          <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">Konto wählen</div>
+          <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">{t('header.choose_account')}</div>
           {listed.map(({ id, label, desc, icon: Icon, cls }) => (
             <button key={id} role="option" aria-selected={id === account} onClick={() => { setOpen(false); onChange(id); }}
               className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition ${id === account ? 'bg-slate-800' : 'hover:bg-slate-800/60'}`}>
               <Icon size={16} className={`mt-0.5 shrink-0 ${cls}`} />
               <span className="flex-1 min-w-0">
                 <span className={`block text-sm font-medium ${cls}`}>{label}</span>
-                <span className="block text-xs text-slate-500">{id === 'real' && !list?.classic ? 'Dein Depot' : id === 'sim' && model ? `Sim-Depot: KI-Agent (${model}) handelt mit Spielgeld` : id === 'live' ? (!live ? 'Noch keine Bank angebunden' : model ? `KI-Agent (${model}) handelt mit echtem Geld, eigener Lauf` : desc) : desc}</span>
+                <span className="block text-xs text-slate-500">{id === 'real' && !list?.classic ? t('account.your_depot') : id === 'sim' && model ? t('account.sim_model', { model }) : id === 'live' ? (!live ? t('account.no_bank') : model ? t('account.live_model', { model }) : desc) : desc}</span>
               </span>
               {id === account && <Check size={15} className="mt-0.5 shrink-0 text-sky-400" />}
             </button>
           ))}
           {none && (
             <button onClick={() => { setOpen(false); onChange('sim'); }} className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs text-slate-400 hover:bg-slate-800/60 hover:text-slate-200">
-              <Bot size={16} className="shrink-0" />KI-Simulation einrichten …
+              <Bot size={16} className="shrink-0" />{t('header.setup_sim')}
             </button>
           )}
         </div>
@@ -130,20 +135,20 @@ function RefreshControl({ seconds, onSeconds, busy, onRefresh }) {
   const btn = 'h-9 flex items-center text-slate-400 hover:text-slate-100 hover:bg-slate-800/70 transition';
   return (
     <div ref={ref} className="relative flex items-center shrink-0">
-      <button title="Kurse jetzt aktualisieren" onClick={onRefresh} className={`${btn} w-9 justify-center rounded-l-xl`}>
+      <button title={t('header.refresh')} onClick={onRefresh} className={`${btn} w-9 justify-center rounded-l-xl`}>
         <RefreshCw size={16} className={busy ? 'animate-spin' : ''} />
       </button>
-      <button title={seconds ? `Aktualisiert automatisch: ${label}` : 'Automatisch aktualisieren ist aus'} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
+      <button title={seconds ? t('header.auto_on', { label }) : t('header.auto_off')} aria-haspopup="listbox" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         className={`${btn} gap-1 pl-1 pr-1.5 rounded-r-xl text-xs tabular-nums`}>
         {seconds > 0 && <span className="hidden sm:inline">{label}</span>}<ChevronDown size={13} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (
         <div role="listbox" className="absolute right-0 top-full mt-2 w-52 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
-          <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">Automatisch aktualisieren</div>
+          <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">{t('header.auto')}</div>
           {REFRESH_OPTIONS.map(([v, l]) => (
             <button key={v} role="option" aria-selected={v === seconds} onClick={() => { onSeconds(v); setOpen(false); }}
               className={`w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-sm tabular-nums ${v === seconds ? 'bg-slate-800 text-slate-100' : 'text-slate-300 hover:bg-slate-800/60'}`}>
-              {l}{v === seconds && <Check size={15} className="text-sky-400" />}
+              {v ? l : t(l)}{v === seconds && <Check size={15} className="text-sky-400" />}
             </button>
           ))}
         </div>
@@ -221,14 +226,14 @@ function HealthBanner({ h }) {
     <>
       {h.demo && (
         <div className="bg-sky-950/90 border-b border-sky-500/50 text-sky-100 text-sm px-4 py-1.5 text-center font-medium" role="status">
-          Beispieldepot: Alle Firmen und Zahlen sind erfunden.
+          {t('banner.demo')}
         </div>
       )}
       {live && (
         <div className={`${live.dry_run ? 'bg-amber-950/90 border-amber-500/50 text-amber-100' : 'bg-rose-800 border-rose-400 text-white'} border-b text-sm px-4 py-1.5 text-center font-medium`} role="status">
           {live.dry_run
-            ? 'Echtgeld-Anbindung im Trockenlauf: Orders im Echtgeld-Depot werden protokolliert, aber nicht an den Broker gesendet.'
-            : `ECHTGELD AKTIV: Orders im Echtgeld-Depot gehen an den Broker${live.killed ? ' – Not-Aus gesetzt, es wird nichts gesendet' : ''}.`}
+            ? t('banner.dry_run')
+            : t(live.killed ? 'banner.live_killed' : 'banner.live')}
         </div>
       )}
       {h.ok === false && (
@@ -236,9 +241,9 @@ function HealthBanner({ h }) {
           <div className="max-w-[1800px] mx-auto flex gap-3 items-start">
             <ShieldAlert size={18} className="shrink-0 mt-0.5 text-rose-300" />
             <div>
-              <b>Datenprüfung schlägt an.</b> Die automatische Simulation ist angehalten, bis das geklärt ist.
+              <b>{t('banner.check_failed')}</b>{' '}{t('banner.check_paused')}
               <ul className="list-disc ml-5 mt-1 text-rose-200/90">{h.problems.map((p) => <li key={p}>{p}</li>)}</ul>
-              <div className="text-xs text-rose-300/80 mt-1">Sicherungen liegen in data/backups. Details: <code>./depotlive.sh check</code></div>
+              <div className="text-xs text-rose-300/80 mt-1">{t('banner.check_backups')}{' '}<code>./depotlive.sh check</code></div>
             </div>
           </div>
         </div>
@@ -253,11 +258,11 @@ function DepotEmpty({ onSync }) {
   return (
     <div className="max-w-xl mx-auto mt-6 rounded-2xl border border-slate-800 bg-slate-900/60 p-6 text-center space-y-3">
       <Wallet size={28} className="mx-auto text-slate-500" />
-      <h2 className="text-lg font-semibold text-slate-100">Noch keine Depotdaten</h2>
+      <h2 className="text-lg font-semibold text-slate-100">{t('depot_empty.title')}</h2>
       <p className="text-sm text-slate-400">{phone
-        ? 'Gleiche das Handy unter „Sync“ mit dem Laptop ab, dann erscheinen hier Positionen und Umsätze.'
-        : 'Unter „Sync“ holst du Positionen und Umsätze von musterbroker oder Beispielbank, oder du importierst PDF-Abrechnungen. Danach füllt sich diese Ansicht von selbst.'}</p>
-      {onSync && <button onClick={onSync} className="px-4 py-2 rounded-xl text-sm font-medium bg-sky-500 hover:bg-sky-400 text-slate-950"><CloudDownload size={14} className="inline mr-1.5" />Zum Sync</button>}
+        ? t('depot_empty.phone')
+        : t('depot_empty.pc')}</p>
+      {onSync && <button onClick={onSync} className="px-4 py-2 rounded-xl text-sm font-medium bg-sky-500 hover:bg-sky-400 text-slate-950"><CloudDownload size={14} className="inline mr-1.5" />{t('depot_empty.go')}</button>}
     </div>
   );
 }
@@ -268,19 +273,19 @@ function LiveEmpty() {
     <div className="max-w-3xl mx-auto rounded-2xl border border-rose-500/30 bg-rose-500/[0.05] p-6 space-y-4">
       <div className="flex items-center gap-2.5">
         <Wallet size={20} className="text-rose-300" />
-        <h2 className="text-lg font-semibold text-slate-100">Echtgeld · KI-Agent</h2>
-        <span className="text-xs px-2 py-0.5 rounded-md border border-slate-700 text-slate-400">noch keine Bank angebunden</span>
+        <h2 className="text-lg font-semibold text-slate-100">{t('account.live')}</h2>
+        <span className="text-xs px-2 py-0.5 rounded-md border border-slate-700 text-slate-400">{t('live_empty.badge')}</span>
       </div>
-      <p className="text-sm text-slate-300">Hier erscheint dein Echtgeld-Depot, sobald ein Broker angebunden ist und Geld darauf liegt. Bis dahin gibt es keine Daten: Es ist kein Geld im Spiel und es wird nichts bestellt.</p>
+      <p className="text-sm text-slate-300">{t('live_empty.intro')}</p>
       <ul className="text-sm text-slate-400 space-y-1.5 list-disc pl-5">
-        <li>Das Echtgeld-Depot ist ein eigener Lauf des KI-Agenten: gleiche Regeln, gleiche Werkzeuge und dieselben Anweisungen wie in der Simulation, aber eigene Entscheidungen und eigenes Geld. Die beiden Depots haben nichts miteinander zu tun.</li>
-        <li>Die Simulation läuft unverändert weiter, an ihren Anweisungen und Daten ändert sich nichts. Sie bleibt die Bewertungsgrundlage.</li>
-        <li>Die Ansicht ist dieselbe wie bei der Simulation, nur überall als Echtgeld beschriftet. Der Einsatz ist frei wählbar.</li>
-        <li>Schutz von Anfang an: Trockenlauf, Limits pro Order und pro Tag, Not-Aus, Abgleich mit dem Broker-Konto.</li>
+        <li>{t('live_empty.own_run')}</li>
+        <li>{t('live_empty.sim_unchanged')}</li>
+        <li>{t('live_empty.same_view')}</li>
+        <li>{t('live_empty.safety')}</li>
       </ul>
       {window.__depotLocal
-        ? <p className="text-xs text-slate-500">Das Handy zeigt nur, was beim Abgleich vom Laptop kommt. Ist am Laptop ein Broker angebunden, erscheint der Echtgeld-Lauf hier nach dem nächsten Abgleich (App danach neu öffnen). Starten und beenden geht nur am Laptop.</p>
-        : <p className="text-xs text-slate-500">Anbinden: ein Adapter für deinen Broker und dann <code>python backend/broker.py setup</code> (siehe README, Abschnitt „Echtgeld-Anbindung“). Danach erscheint hier „Echtgeld-Lauf starten“.</p>}
+        ? <p className="text-xs text-slate-500">{t('live_empty.phone')}</p>
+        : <p className="text-xs text-slate-500"><Rich k="live_empty.connect" /></p>}
     </div>
   );
 }
@@ -314,7 +319,7 @@ export default function App() {
   const [analytics, setAnalytics] = useState(null);
   const [history, setHistory] = useState([]);
   const [stats, setStats] = useState(null);
-  const [sync, setSync] = useState({ bank: { status: 'idle', message: 'Bereit' }, musterbroker: { status: 'idle', message: 'Bereit' } });
+  const [sync, setSync] = useState({ bank: { status: 'idle', message: '' }, musterbroker: { status: 'idle', message: '' } });
   const [logs, setLogs] = useState([]);
   const [settings, setSettings] = useState({});
   const [config, setConfig] = useState(() => {
@@ -389,6 +394,16 @@ export default function App() {
     const t = setInterval(loadSync, 2500);
     return () => clearInterval(t);
   }, [loadData, loadSync]);
+
+  // another language: what the server put into words is fetched again, computed texts below are made again (key of the content)
+  const lang = useLang();
+  const shownLang = useRef(lang);
+  useEffect(() => {
+    if (shownLang.current === lang) return;
+    shownLang.current = lang;
+    reloadCache();
+    reloadAll();
+  }, [lang, reloadAll]);
 
   // reload data when a sync just finished
   useEffect(() => {
@@ -466,7 +481,7 @@ export default function App() {
   // update browser tab title and dynamic favicon with live day change (refreshed in the chosen interval)
   useEffect(() => {
     const s = portfolio?.summary;
-    const name = { real: 'DepotLive', sim: 'DepotLive SIM', regel: 'DepotLive REGEL', live: 'DepotLive ECHTGELD-KI' }[account];
+    const name = { real: 'DepotLive', sim: `DepotLive ${t('title.sim')}`, regel: `DepotLive ${t('title.rule')}`, live: `DepotLive ${t('title.live')}` }[account];
     if (!s || s.day_change_amount == null) {
       document.title = name;
       updateFavicon(null);
@@ -503,7 +518,7 @@ export default function App() {
     simTabs: simRun ? { simtrades: <SimClosedTrades sim={sim} />, ...(book === 'ki' ? { forecast: <SimForecasts sim={sim} /> } : {}) } : null,
   };
   const tabs = TABS.filter((t) => (isSim ? !t.real : !t.sim) && (!t.pc || onPc))
-    .map((t) => (t.id === 'agent' && book === 'regel' ? { ...t, label: 'Regeln', icon: Calculator } : t));
+    .map((x) => (x.id === 'agent' && book === 'regel' ? { ...x, label: t('tab.rules'), icon: Calculator } : x));
   const barIds = PHONE_TABS[isSim ? 'sim' : 'real'];
   const barTabs = barIds.map((id) => tabs.find((t) => t.id === id)).filter(Boolean);
   const moreTabs = tabs.filter((t) => !barIds.includes(t.id));
@@ -521,7 +536,7 @@ export default function App() {
             <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[10px]" />
             <span className="hidden 2xl:inline">DepotLive</span>
           </div>
-          <AccountMenu account={account} onChange={setAccount} model={account === 'sim' || account === 'live' ? simModelName(sim) : account === 'regel' ? 'ohne KI' : null} live={health?.live?.configured} named={tab === 'dashboard' && !stock} />
+          <AccountMenu account={account} onChange={setAccount} model={account === 'sim' || account === 'live' ? simModelName(sim) : account === 'regel' ? t('account.no_ai') : null} live={health?.live?.configured} named={tab === 'dashboard' && !stock} />
           <nav className="hidden md:flex gap-0.5 ml-2 min-w-0">
             {tabs.map(({ id, label, icon: Icon }) => (
               <button key={id} title={label} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-1.5 2xl:gap-2 px-2.5 2xl:px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
@@ -541,6 +556,7 @@ export default function App() {
       </header>
 
       <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc ? ' !pb-20' : ''}`}>
+        <Fragment key={lang}>
         {account === 'real' && !loading && !stock && <DayBanner />}
         {loading ? (
           <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
@@ -553,7 +569,7 @@ export default function App() {
         ) : (
           <>
             {isSim && sim?.error && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
-              <div className="text-sm text-slate-400 py-16 text-center">{window.__depotLocal ? 'Noch keine Simulationsdaten auf dem Handy. Unter Sync mit dem PC abgleichen, dann erscheint das Sim-Depot.' : (account === 'live' ? 'Das Echtgeld-Depot konnte nicht geladen werden. Läuft das Backend?' : 'Das Sim-Depot konnte nicht geladen werden. Läuft das Backend?')}</div>
+              <div className="text-sm text-slate-400 py-16 text-center">{window.__depotLocal ? t('load.sim_phone') : (account === 'live' ? t('load.live_failed') : t('load.sim_failed'))}</div>
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>
@@ -573,6 +589,7 @@ export default function App() {
             {tab === 'sync' && !isSim && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} page={syncPage} onPage={setSyncPage} />}
           </>
         )}
+        </Fragment>
       </main>
 
       <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 grid grid-cols-5 pb-[env(safe-area-inset-bottom)]">
@@ -582,7 +599,7 @@ export default function App() {
           </button>
         ))}
         <button onClick={() => setMore(!more)} aria-expanded={more} className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] ${more || moreTabs.some((t) => t.id === tab) ? 'text-sky-400' : 'text-slate-400'}`}>
-          {syncing ? <Loader2 size={20} className="animate-spin" /> : more ? <X size={20} /> : <Menu size={20} />}Mehr
+          {syncing ? <Loader2 size={20} className="animate-spin" /> : more ? <X size={20} /> : <Menu size={20} />}{t('header.more')}
         </button>
       </nav>
       {more && (
@@ -590,7 +607,7 @@ export default function App() {
           <div className="w-full rounded-t-2xl border-t border-slate-700 bg-slate-900 p-3 pb-[calc(5rem+env(safe-area-inset-bottom))] space-y-1" onClick={(e) => e.stopPropagation()}>
             {moreTabs.map(({ id, label, icon: Icon }) => (
               <button key={id} data-nav onClick={() => go(id)} className={`w-full flex items-center gap-3 px-3 py-3.5 rounded-xl text-sm text-left ${tab === id ? 'bg-slate-800 text-white' : 'text-slate-200'}`}>
-                <Icon size={19} className="text-slate-400" />{label}{id === 'sync' && syncing && <span className="ml-auto text-xs text-sky-300">läuft gerade</span>}
+                <Icon size={19} className="text-slate-400" />{label}{id === 'sync' && syncing && <span className="ml-auto text-xs text-sky-300">{t('header.running')}</span>}
               </button>
             ))}
           </div>
@@ -602,7 +619,7 @@ export default function App() {
           onSettings={() => { closeSignals(); setSyncPage('notify'); if (isSim) setAccount('real'); go('sync'); }} />}
         <AlertToasts adv={advisor} onOpen={showSignals} />
       </>}
-      {onPc && <KiChat account={account} tab={tab} />}
+      {onPc && <KiChat key={lang} account={account} tab={tab} />}
       <DialogHost />
     </div>
   );

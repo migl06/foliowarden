@@ -16,6 +16,8 @@ import appconfig
 import appinfo
 import browser_store
 import demo
+import i18n
+from i18n import t
 import paths
 import rulebook
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
@@ -137,13 +139,14 @@ async def refuse_foreign_writes(request: Request, call_next):
     origin = request.headers.get("origin")
     _follow_address()
     if request.method not in ("GET", "HEAD", "OPTIONS") and origin and origin not in _LOCAL_ORIGINS:
-        return SafeJSONResponse({"detail": "Anfrage von einer fremden Seite abgelehnt."}, status_code=403)
+        return SafeJSONResponse({"detail": t("err.foreign")}, status_code=403)
     return await call_next(request)
 
 
 @app.on_event("startup")
 async def startup_event():
     init_db()
+    i18n.migrate()
     advisor.init_alerts_table()
     notifications.migrate()
     simulation.init_sim_tables()
@@ -429,7 +432,7 @@ def swing_trades_endpoint():
 def get_single_stock_analysis(symbol_or_isin: str, period: str = "1mo"):
     data = get_stock_analysis(symbol_or_isin, period=period)
     if not data:
-        raise HTTPException(status_code=404, detail="Aktie konnte nicht geladen werden")
+        raise HTTPException(status_code=404, detail=t("err.stock"))
     return data
 
 @app.get("/api/portfolio/analysis")
@@ -441,7 +444,7 @@ def get_portfolio_health_check_summary():
     return get_portfolio_health_check()
 
 # Positions are read-only: they come exclusively from the broker sync and PDF statements.
-_READ_ONLY = "Positionen kommen nur aus dem Broker-Abgleich und lassen sich nicht manuell anlegen, ändern oder löschen."
+_READ_ONLY = "err.read_only"
 
 
 @app.post("/api/positions")
@@ -450,7 +453,7 @@ _READ_ONLY = "Positionen kommen nur aus dem Broker-Abgleich und lassen sich nich
 @app.post("/api/positions/clear-all")
 @app.post("/api/positions/reset-demo")
 def positions_read_only(position_id: Optional[int] = None):
-    raise HTTPException(status_code=403, detail=_READ_ONLY)
+    raise HTTPException(status_code=403, detail=t(_READ_ONLY))
 
 
 @app.get("/api/transactions")
@@ -468,7 +471,7 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...)):
     total_imported = 0
     for file in files:
         if not file.filename.lower().endswith(".pdf"):
-            results.append({"filename": file.filename, "success": False, "message": "Nur PDF-Dateien werden unterstützt."})
+            results.append({"filename": file.filename, "success": False, "message": t("pdf.only")})
             continue
         try:
             content = await file.read()
@@ -482,7 +485,7 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...)):
             if res.get("success"):
                 total_imported += res.get("count", 0)
         except Exception as e:
-            results.append({"filename": file.filename, "success": False, "message": f"Fehler beim Verarbeiten: {e}"})
+            results.append({"filename": file.filename, "success": False, "message": t("pdf.failed", error=str(e))})
 
     return {
         "success": total_imported > 0 or any(r.get("success") for r in results),
@@ -503,7 +506,7 @@ def get_closed_trades(broker: Optional[str] = None):
 @app.get("/api/sync/status")
 def get_sync_status():
     return {
-        "state": SYNC_STATE,
+        "state": i18n.fresh(SYNC_STATE),
         "logs": get_latest_sync_logs(10),
         "settings": {
             "sync_mode": get_setting("sync_mode", "manual"),
@@ -562,7 +565,7 @@ def trigger_musterbroker_manual(background_tasks: BackgroundTasks, body: Optiona
     postbox_from = (body.postbox_from if body and body.postbox_from else None) or get_setting("mb_postbox_from", "01.01.2020")
     set_setting("mb_postbox_from", postbox_from)
     background_tasks.add_task(run_musterbroker_autosync, None, None, postbox_from, True)
-    return {"success": True, "message": "Browserfenster wird geöffnet. Bitte dort anmelden."}
+    return {"success": True, "message": t("sync_state.mb_open_window")}
 
 @app.post("/api/sync/musterbroker/submit-2fa")
 def submit_tp_code(body: CodeSubmit):
@@ -663,7 +666,7 @@ def advisor_overview():
 @app.post("/api/advisor/run")
 def advisor_run(background_tasks: BackgroundTasks):
     if advisor.STATE["running"]:
-        return {"started": False, "message": "Analyse läuft bereits"}
+        return {"started": False, "message": t("sig.already")}
     background_tasks.add_task(advisor.run, "manual")
     return {"started": True}
 
@@ -715,6 +718,19 @@ def notifications_set(body: dict[str, Any]):
     return {"kinds": notifications.save(body.get("kinds"))}
 
 
+@app.get("/api/language")
+def language_get():
+    return i18n.settings()
+
+
+@app.post("/api/language")
+def language_set(body: dict[str, Any]):
+    try:
+        return i18n.save(body.get("choice"), body.get("seen"))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.get("/api/comparisons")
 def comparisons_get():
     return comparisons.view()
@@ -743,10 +759,10 @@ def surprise_banner():
 @app.post("/api/alerts/test")
 def alerts_test():
     from notifier import send_desktop, send_ntfy
-    sent = [name for name, ok in (("System", send_desktop("DepotLive Test", "Benachrichtigungen funktionieren ")),
-                                  ("ntfy", send_ntfy("DepotLive Test", "Benachrichtigungen funktionieren "))) if ok]
-    return {"success": bool(sent), "message": f"Test gesendet ({' + '.join(sent)})" if sent else
-            "Nichts gesendet: kein ntfy-Thema eingestellt und keine System-Benachrichtigung möglich"}
+    sent = [name for name, ok in (("System", send_desktop(t("notice.test"), t("notice.test_text"))),
+                                  ("ntfy", send_ntfy(t("notice.test"), t("notice.test_text")))) if ok]
+    return {"success": bool(sent), "message": t("notice.test_sent", ways=" + ".join(sent)) if sent else
+            t("notice.nothing_sent")}
 
 
 @app.get("/api/backtest")
@@ -824,7 +840,8 @@ def backup_export():
     positions = [dict(r) for r in conn.execute("SELECT * FROM positions").fetchall()]
     transactions = [dict(r) for r in conn.execute("SELECT * FROM transactions").fetchall()]
     logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
-    skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules", notifications.BACKUP_KEY}
+    skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules", notifications.BACKUP_KEY,
+            "language", "language_seen"}   # every device has its own language
     settings = {r[0]: r[1] for r in conn.execute("SELECT key, value FROM settings").fetchall() if r[0] not in skip}
     conn.close()
     alerts = advisor.list_alerts(active_only=False, limit=500)
@@ -848,7 +865,7 @@ def dev_proxy(url: str):
         return SafeJSONResponse(invented)
     host = urlparse(url).hostname or ""
     if not (host == "yahoo.com" or host.endswith(".yahoo.com") or host == "www.tradegatebsx.com"):
-        raise HTTPException(status_code=400, detail="Nur Yahoo- und Tradegate-Adressen erlaubt")
+        raise HTTPException(status_code=400, detail=t("err.proxy_host"))
     if _PROXY_SESSION is None:
         from curl_cffi import requests as creq
         _PROXY_SESSION = creq.Session(impersonate="chrome")
@@ -909,7 +926,7 @@ def watchlists_remove(wl_id: str, symbol: str):
 
 @app.get("/api/alert-rules")
 def alert_rules_get():
-    return {"rules": alert_rules.load()["rules"], "metrics": {k: {"label": v[0], "unit": v[1]} for k, v in alert_rules.METRICS.items()}}
+    return {"rules": alert_rules.load()["rules"], "metrics": {k: {"label": t(f"metric.{k}"), "unit": v[1]} for k, v in alert_rules.METRICS.items()}}
 
 
 @app.post("/api/alert-rules")
@@ -949,7 +966,7 @@ def portfolio_stats():
 def health():
     """Data safety status: integrity, sim ledger vs. backups, golden replay. The UI shows a banner when ok is false."""
     import broker
-    return {**safety.status(), "live": broker.public_status(), "demo": os.path.exists(paths.demo_path())}
+    return {**i18n.fresh(safety.status()), "live": broker.public_status(), "demo": os.path.exists(paths.demo_path())}
 
 
 @app.get("/api/ui-config")
@@ -1093,7 +1110,7 @@ def mcp_share_create(body: McpShare):
 @app.post("/api/mcp/shares/{share_id}")
 def mcp_share_update(share_id: str, body: McpShare):
     if not _mcp_save(mcp_access.update, share_id, body.name, body.scopes, body.amounts, body.expires_on):
-        raise HTTPException(status_code=404, detail="Diesen Zugang gibt es nicht mehr.")
+        raise HTTPException(status_code=404, detail=t("mcp.gone"))
     return _mcp_view()
 
 
@@ -1120,9 +1137,9 @@ def get_network_info():
             line = line.strip()
             if line.startswith("inet ") and not line.startswith("inet 127."):
                 ip = line.split()[1].split("/")[0]
-                label = "WLAN / Lokales Netzwerk" if "172.24." in ip or "192.168." in ip or "10." in ip else "Netzwerk"
+                label = t("net.wifi") if "172.24." in ip or "192.168." in ip or "10." in ip else t("net.other")
                 if ip.startswith("100."):
-                    label = "Tailscale (Weltweit von überall)"
+                    label = t("net.tailscale")
                 ips.append({"ip": ip, "label": label, "url": f"http://{ip}:{PORT}"})
     except Exception:
         pass
@@ -1137,7 +1154,7 @@ def download_apk():
     from fastapi.responses import FileResponse
     apk_path = os.path.join(os.path.dirname(__file__), "..", "DepotLive.apk")
     if not os.path.exists(apk_path):
-        raise HTTPException(status_code=404, detail="APK nicht gefunden")
+        raise HTTPException(status_code=404, detail=t("err.apk"))
     return FileResponse(apk_path, media_type="application/vnd.android.package-archive", filename="DepotLive.apk")
 
 
@@ -1301,7 +1318,7 @@ def simulate_tax(req: TaxSimulateRequest):
     positions = get_positions()
     pos = next((p for p in positions if p.get("isin") == req.isin and req.broker in (None, p.get("broker"))), None)
     if not pos:
-        raise HTTPException(status_code=404, detail="Position nicht gefunden")
+        raise HTTPException(status_code=404, detail=t("err.position"))
 
     shares_held = float(pos.get("shares") or 0.0)
     shares_to_sell = float(req.shares) if req.shares is not None and req.shares > 0 else shares_held
@@ -1392,7 +1409,7 @@ def _sim_snapshot():
         except simulation.SimError as e:
             return {"error": str(e)}
         except Exception as e:
-            return {"error": f"Nicht lesbar: {e}"}
+            return {"error": t("err.unreadable", error=str(e))}
 
     import broker
     if broker.configured() and broker.LIVE_BOOK not in simulation.BOOKS:
@@ -1414,7 +1431,7 @@ def sim_status(run: Optional[int] = None):
 
 def _sim_book(book):
     if book not in simulation.BOOKS:
-        raise HTTPException(status_code=400, detail="Unbekanntes Sim-Depot")
+        raise HTTPException(status_code=400, detail=t("sim.unknown_book"))
     return simulation.use_book(book)
 
 
@@ -1486,7 +1503,7 @@ def sim_start():
     try:
         import sim_bot
         if simulation.any_market_open():
-            sim_bot.run_round("Start der Simulation")
+            sim_bot.run_round("Start der Simulation")   # goes into the log: i18n-ok
     except Exception as e:
         import logging
         logging.getLogger(__name__).warning(f"control group first round failed: {e}")
@@ -1495,10 +1512,10 @@ def sim_start():
 
 @app.post("/api/sim/end")
 def sim_end():
-    r = _sim_call(simulation.end, "Vom Nutzer in der App beendet")
+    r = _sim_call(simulation.end, "Vom Nutzer in der App beendet")   # goes into the log: i18n-ok
     with simulation.use_book("regel"):
         try:
-            simulation.end("Zusammen mit dem KI-Depot beendet")
+            simulation.end("Zusammen mit dem KI-Depot beendet")   # goes into the log: i18n-ok
         except simulation.SimError:
             pass
     return r
@@ -1513,7 +1530,7 @@ def live_start(body: LiveStart):
     """Starts a run of the real-money depot with the amount the AI agent may manage. Never started together with the sim books."""
     import broker
     if not broker.configured():
-        raise HTTPException(status_code=400, detail="Die Echtgeld-Anbindung ist nicht eingerichtet (python backend/broker.py setup).")
+        raise HTTPException(status_code=400, detail=t("sim.live_not_set_up"))
     with simulation.use_book(broker.LIVE_BOOK):
         return _sim_call(simulation.start, body.capital)
 
@@ -1522,9 +1539,9 @@ def live_start(body: LiveStart):
 def live_end():
     import broker
     if not broker.configured():
-        raise HTTPException(status_code=400, detail="Die Echtgeld-Anbindung ist nicht eingerichtet.")
+        raise HTTPException(status_code=400, detail=t("sim.live_not_set_up"))
     with simulation.use_book(broker.LIVE_BOOK):
-        return _sim_call(simulation.end, "Vom Nutzer in der App beendet")
+        return _sim_call(simulation.end, "Vom Nutzer in der App beendet")   # goes into the log: i18n-ok
 
 
 @app.post("/api/live/agent/run")
@@ -1534,16 +1551,16 @@ def live_agent_run():
     import subprocess
     import sys
     if not broker.configured():
-        raise HTTPException(status_code=400, detail="Die Echtgeld-Anbindung ist nicht eingerichtet.")
+        raise HTTPException(status_code=400, detail=t("sim.live_not_set_up"))
     with simulation.use_book(broker.LIVE_BOOK):
         info = simulation._agent_info() or {}
     if info.get("running"):
-        raise HTTPException(status_code=409, detail="Der KI-Agent läuft bereits.")
+        raise HTTPException(status_code=409, detail=t("sim.agent_running"))
     if not simulation.any_market_open():
-        raise HTTPException(status_code=400, detail="Börsen geschlossen – der KI-Agent handelt nur zu Börsenzeiten.")
+        raise HTTPException(status_code=400, detail=t("sim.closed_live"))
     subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "sim_agent.py"), "--book", "live", "--manual"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    return {"started": True, "message": "Runde des KI-Agenten für das Echtgeld-Depot gestartet – das dauert ein paar Minuten."}
+    return {"started": True, "message": t("sim.round_started_live")}
 
 
 @app.post("/api/sim/agent/run")
@@ -1553,13 +1570,12 @@ def sim_agent_run():
     import sys
     info = simulation._agent_info() or {}
     if info.get("running"):
-        raise HTTPException(status_code=409, detail="Der KI-Agent läuft bereits.")
+        raise HTTPException(status_code=409, detail=t("sim.agent_running"))
     if not simulation.any_market_open():
-        raise HTTPException(status_code=400, detail="Börsen geschlossen – der KI-Agent handelt nur zu Börsenzeiten "
-                                                    "(Mo–Fr 8:00–22:00 Uhr deutscher Zeit, nicht an Börsenfeiertagen).")
+        raise HTTPException(status_code=400, detail=t("sim.closed"))
     subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "sim_agent.py"), "--manual"],
                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
-    return {"started": True, "message": "Runde des KI-Agenten gestartet – das dauert ein paar Minuten."}
+    return {"started": True, "message": t("sim.round_started")}
 
 
 # Serve frontend build in production / single-server mode

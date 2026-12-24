@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { PALETTE, GAIN, LOSS, eur, compactEur, signedEur, pct, tone } from './utils';
+import { PALETTE, GAIN, LOSS, eur, compactEur, signedEur, pct, num, tone } from './utils';
 import { useGrow, EASE } from './anim';
+import { t } from './i18n';
 
 function useWidth() {
   const ref = useRef(null);
@@ -30,7 +31,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   const [grown, growRef] = useGrow();
   const clipId = `reveal-${useId().replace(/:/g, '')}`;
 
-  if (!data || data.length < 2) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">Noch nicht genug Daten</div>;
+  if (!data || data.length < 2) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">{t('chart.too_little')}</div>;
   const pad = { l: 52, r: 10, t: 10, b: 24 };
   const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const vals = data.flatMap((d) => series.map((s) => d[s.key]).filter((v) => v != null));
@@ -135,7 +136,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
     const d2 = new Date(p2.date);
     const diffDays = Math.max(0, Math.round((d2 - d1) / 864e5));
     diffDaysAll = diffDays;
-    durStr = diffDays === 0 ? 'Gleicher Tag' : `${diffDays} ${diffDays === 1 ? 'Tag' : 'Tage'}${diffDays >= 30 ? ` (~${(diffDays / 30.4).toFixed(1)} Mon.)` : ''}`;
+    durStr = diffDays === 0 ? t('chart.same_day') : diffDays >= 30 ? t('chart.months_about', { days: t('chart.days', { n: diffDays }), m: num(diffDays / 30.4, 1) }) : t('chart.days', { n: diffDays });
 
     if (p1.twr != null && p2.twr != null) {
       calcReturn = ((1 + p2.twr / 100) / (1 + p1.twr / 100) - 1) * 100;
@@ -275,25 +276,25 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
                 <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded tracking-wide shrink-0 ${
                   isLocked ? 'bg-emerald-500/20 text-emerald-300' : 'bg-sky-500/20 text-sky-300 animate-pulse'
                 }`}>
-                  {isLocked ? 'GEMESSEN' : 'LIVE-SPANNE'}
+                  {isLocked ? t('chart.measured') : t('chart.live_span')}
                 </span>
                 <span className="text-[11px] font-medium text-slate-300 truncate">
                   {hasSpan ? (
                     <>{xFormat(p1.date, true)} <span className="text-slate-500">→</span> {xFormat(p2.date, true)}</>
                   ) : (
-                    <span>Start: {xFormat(p1.date, true)}</span>
+                    <span>{t('chart.start_at', { date: xFormat(p1.date, true) })}</span>
                   )}
                 </span>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
                 <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">
-                  {durStr || '0 Tage'}
+                  {durStr || t('chart.days', { n: 0 })}
                 </span>
                 <button
                   type="button"
                   onClick={(e) => { e.stopPropagation(); setDateA(null); setDateB(null); }}
                   className="pointer-events-auto text-slate-400 hover:text-rose-400 p-0.5 ml-0.5 transition rounded hover:bg-slate-800"
-                  title="Messen beenden"
+                  title={t('chart.stop_measuring')}
                 >
                   ✕
                 </button>
@@ -302,7 +303,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
 
             <div className="grid grid-cols-2 gap-3 mb-1.5">
               <div>
-                <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">Rendite</div>
+                <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">{t('common.return')}</div>
                 <div className={`text-base font-bold tabular-nums ${tone(calcReturn ?? 0)}`}>
                   {pct(calcReturn ?? 0)}
                 </div>
@@ -312,7 +313,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
               </div>
               <div>
                 <div className="text-[10px] uppercase tracking-wide text-slate-400 font-semibold">
-                  {p1.close != null ? 'Kursänderung' : 'Gewinn'}
+                  {p1.close != null ? t('chart.price_change') : t('common.gain')}
                 </div>
                 <div className={`text-base font-bold tabular-nums ${tone(calcGain ?? 0)}`}>
                   {signedEur(calcGain ?? 0)}
@@ -323,11 +324,11 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
             {(p1.value != null || p1.close != null || (series.length && p1[series[0].key] != null)) && (
               <div className="text-[11px] text-slate-400 tabular-nums flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
                 <span>
-                  {p1.close != null ? 'Start' : 'Startwert'}:{' '}
+                  {p1.close != null ? t('chart.start') : t('chart.start_value')}:{' '}
                   <strong className="text-slate-200">{eur(p1.close ?? p1.value ?? p1[series[0].key])}</strong>
                 </span>
                 <span>
-                  {p1.close != null ? (isLocked ? 'Ende' : 'Aktuell') : (isLocked ? 'Endwert' : 'Aktuell')}:{' '}
+                  {p1.close != null ? (isLocked ? t('chart.end') : t('chart.now')) : (isLocked ? t('chart.end_value') : t('chart.now'))}:{' '}
                   <strong className="text-slate-200">{eur(p2.close ?? p2.value ?? p2[series[0].key])}</strong>
                 </span>
               </div>
@@ -335,8 +336,8 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
 
             <div className={`text-[10px] mt-1.5 text-center ${isLocked ? 'text-slate-400' : 'text-sky-400/90 font-medium'}`}>
               {isLocked
-                ? 'Klicke irgendwo im Chart zum Schließen'
-                : (hasSpan ? 'Klicke zum Festlegen · ✕ zum Abbrechen' : 'Bewege die Maus · Klicke für 2. Punkt')}
+                ? t('chart.click_close')
+                : (hasSpan ? t('chart.click_set') : t('chart.click_second'))}
             </div>
           </div>
         );
@@ -376,7 +377,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
   const [ref, width] = useWidth();
   const [grown, growRef] = useGrow();
   const [hover, setHover] = useState(null);
-  if (!data || !data.length) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">Keine Daten</div>;
+  if (!data || !data.length) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">{t('common.no_data')}</div>;
   const pad = { l: 52, r: 8, t: 10, b: 24 };
   const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const vals = data.map((d) => d.value);
@@ -435,7 +436,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
   const [hover, setHover] = useState(null);
   const [grown, growRef] = useGrow();
   const total = slices.reduce((s, x) => s + x.value, 0);
-  if (!total) return <div className="text-sm text-slate-500 py-10 text-center">Keine Daten</div>;
+  if (!total) return <div className="text-sm text-slate-500 py-10 text-center">{t('common.no_data')}</div>;
   const r = size / 2 - 14, c = 2 * Math.PI * r;
   let acc = 0;
   return (
@@ -476,7 +477,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
 /** Horizontal bars. rows: [{label,value,sub?}] */
 export function HBars({ rows, format = eur, colorByTone = true, max: maxProp }) {
   const [grown, growRef] = useGrow();
-  if (!rows.length) return <div className="text-sm text-slate-500 py-6 text-center">Keine Daten</div>;
+  if (!rows.length) return <div className="text-sm text-slate-500 py-6 text-center">{t('common.no_data')}</div>;
   const max = maxProp || Math.max(...rows.map((r) => Math.abs(r.value))) || 1;
   return (
     <ul ref={growRef} className="space-y-2.5">

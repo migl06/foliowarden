@@ -6,6 +6,7 @@ import { isNative } from './local/net'
 import { installLocalApi } from './local/api'
 import { startLocalServices } from './local/boot'
 import { watchChanges } from './cache'
+import { startLanguage } from './i18n'
 import { carryStorage, handOver } from './storage'
 
 // Phone app: everything runs on the device. Desktop browser: talks to the PC server
@@ -36,7 +37,9 @@ if (window.DepotBg) {
       </StrictMode>,
     )
   }
-  if (wantLocal) show()
+  // the language is known before the first picture
+  const start = () => startLanguage().then(show)
+  if (wantLocal) start()
   // views and filters saved under another address are there before the first render reads them
-  else carryStorage().then(handOver).then((leaving) => leaving || show())
+  else carryStorage().then(handOver).then((leaving) => leaving || start())
 }

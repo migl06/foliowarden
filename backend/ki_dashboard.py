@@ -21,7 +21,9 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
+import i18n
 from database import get_setting, set_setting
+from i18n import t
 from trade_history import parse_date
 
 log = logging.getLogger(__name__)
@@ -682,7 +684,7 @@ Antwort:
 - cannot: was sich mit dem Katalog nicht zeigen lässt und welche Daten dafür fehlen, ein kurzer Satz in Du-Form; sonst leer. Zeig in diesem Fall nichts Ähnliches als Ersatz. Ist nur ein Teil unmöglich, liefere den möglichen Teil als Karte und nenne den Rest hier.
 - groups: Karten, die thematisch zusammengehören, als Gruppe mit kurzem Titel. cards nennt jede Karte so: vorhandene mit ihrer Kennung, neue Bausteine mit der Baustein-Kennung, die Einträge aus add mit neu1, neu2 … in ihrer Reihenfolge. Prüfe, wenn du Karten dazunimmst oder der Nutzer ordnen will, auch die vorhandenen Karten ohne Gruppe. Passt eine Karte in eine bestehende Gruppe, nimm genau deren Titel. Nur was wirklich zusammengehört, sonst leer. Die App gruppiert neue Karten sofort und fragt den Nutzer, bevor sie vorhandene verschiebt: behaupte in message nicht, vorhandene Karten seien schon gruppiert.
 - message: ein kurzer Satz, was du getan hast, ohne Zahlenwerte; leer, wenn du nichts getan hast. Ist der Wunsch unverständlich, ändere nichts und stell hier eine kurze Rückfrage.
-Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas anderem gehören in cannot."""
+Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas anderem gehören in cannot.{i18n.for_model("title, message, cannot und die Titel der Gruppen")}"""
 
 
 def _run_model(prompt):
@@ -693,9 +695,9 @@ def _run_model(prompt):
         res = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=TIMEOUT_S, cwd=tempfile.gettempdir(),
                              env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
     except subprocess.TimeoutExpired:
-        raise AskError("Claude hat zu lange gebraucht. Versuch es bitte noch einmal.")
+        raise AskError(t("ai.timeout"))
     except OSError:
-        raise AskError("Claude Code wurde auf diesem Laptop nicht gefunden.")
+        raise AskError(t("ai.no_claude"))
     try:
         out = json.loads(res.stdout)
     except ValueError:
@@ -705,15 +707,15 @@ def _run_model(prompt):
     import sim_agent   # only its reading of limit messages
     hit, reset = sim_agent.limit_reset(res.stdout, res.stderr)
     if hit:
-        raise AskError("Dein Claude-Limit ist gerade erreicht." + (f" Ab {reset:%H:%M} Uhr geht es wieder." if reset else ""))
+        raise AskError(t("ai.limit_until", time=f"{reset:%H:%M}") if reset else t("ai.limit"))
     log.warning("KI-Dashboard ohne Ergebnis: %s", (res.stderr or res.stdout)[:300])
-    raise AskError("Claude ist gerade nicht erreichbar. Besteht eine Internetverbindung?")
+    raise AskError(t("ai.offline"))
 
 
 def _clean(text):
     """The model knows no values, so a sentence with an amount in it can only be made up."""
     text = _str(text, 400)
-    return "" if re.search(r"\d\s*(€|%|euro|prozent)", text, re.I) else text
+    return "" if re.search(r"€\s*\d|\d\s*(€|%|euro|prozent|per ?cent)", text, re.I) else text
 
 
 def _apply(answer, cards, read, refs=None):
@@ -803,7 +805,7 @@ def ask(text, cards, card_id=None, earlier=None, groups=None):
     """What the user wants -> {status, message, cannot, cards, changed, groups, suggest}. Nothing is stored here."""
     text = _str(text, 1000)
     if not text:
-        raise AskError("Schreib kurz, was du sehen möchtest.")
+        raise AskError(t("ai.say_wish"))
     current = []
     for c in cards[:MAX_CARDS]:
         try:
@@ -812,7 +814,7 @@ def ask(text, cards, card_id=None, earlier=None, groups=None):
             continue
     groups = [{"id": _str(g.get("id"), 20), "title": _str(g.get("title"), 40)} for g in (groups or [])[:MAX_CARDS]]
     if not _busy.acquire(blocking=False):
-        raise AskError("Eine Anfrage läuft schon.")
+        raise AskError(t("ai.request_running"))
     try:
         prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nKarten auf dem Dashboard:\n{json.dumps(current, ensure_ascii=False) if current else 'keine'}\n"
         if groups:
@@ -837,11 +839,11 @@ def ask(text, cards, card_id=None, earlier=None, groups=None):
     done = bool(changed or removed or questions)
     message = _clean(answer.get("message"))
     if done and not message:
-        message = "Erledigt."
+        message = t("ai.done")
     if not done and answer.get("cannot") and not cannot:
-        cannot = "Das kann ich mit den vorhandenen Daten nicht zeigen."
+        cannot = t("ai.not_possible")
     if not done and not cannot and not message:
-        message = "Das habe ich nicht verstanden. Beschreib bitte genauer, was du sehen möchtest."
+        message = t("ai.not_understood")
     status = "partly" if done and cannot else "done" if done else "impossible" if cannot else "question"
     return {"status": status, "message": message if done or status == "question" else "", "cannot": cannot, "cards": new, "changed": changed, "data": values,
             "groups": created, "suggest": questions}

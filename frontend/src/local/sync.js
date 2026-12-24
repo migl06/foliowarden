@@ -7,13 +7,16 @@ import { openLotCostBasis } from './portfolio';
 import { syncmusterbroker, cleanName, knownByName } from './brokers/musterbroker';
 import { syncIng } from './brokers/bank';
 import { extractText, parseBrokerDocument } from './pdf';
+import { t, msg, tx } from '../i18n';
 
+// messages are msg(): api.js shows them in the current language
 export const STATE = {
-  bank: { status: 'idle', message: 'Bereit' },
-  musterbroker: { status: 'idle', message: 'Bereit' },
+  bank: { status: 'idle', message: msg('sync_state.ready') },
+  musterbroker: { status: 'idle', message: msg('sync_state.ready') },
 };
 
-const nowDe = () => new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', '');
+// how the time is stored, on the PC too; shown with date()
+const nowDe = () => new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ''); // i18n-ok
 const setState = (broker, status, message) => { STATE[broker] = { ...STATE[broker], status, message }; };
 
 /* ---------------------------------------------------------------- musterbroker */
@@ -75,31 +78,34 @@ async function savemusterbroker({ positions, transactions, depots, skipped }) {
   await db.kvUpdate('positions', [], (list) => list.filter((p) => p.broker !== 'musterbroker'));
   for (const p of fresh) await db.savePosition(p);
   await updateAllQuotes().catch(() => {});
-  const warn = skipped?.length ? ` Achtung: ${skipped.join(', ')} konnte nicht gelesen werden.` : '';
-  return `${fresh.length} Positionen aus ${depots} Depot${depots === 1 ? '' : 's'} von musterbroker geladen (${transactions.length} Umsätze gelesen).${warn}`;
+  const vars = { n: fresh.length, depots: msg('sync_state.depots', { n: depots }), transactions: msg('sync_state.transactions', { n: transactions.length }) };
+  return skipped?.length ? msg('sync_state.mb_done_skipped', { ...vars, skipped: skipped.join(', ') }) : msg('sync_state.mb_done', vars);
 }
 
+const failure = (e) => (e?.message === 'closed' ? msg('sync_state.window_closed') : e?.message === 'timeout' ? msg('sync_state.timeout')
+  : msg('sync_state.error', { error: e?.message || String(e) }));
+
 export async function startmusterbroker() {
-  if (!isNative) return { success: false, message: 'Der Abgleich auf dem Handy funktioniert nur in der Android-App.' };
-  if (['connecting', 'waiting_for_2fa', 'fetching'].includes(STATE.musterbroker.status)) return { success: false, message: 'Läuft bereits' };
-  setState('musterbroker', 'connecting', 'Öffne musterbroker …');
+  if (!isNative) return { success: false, message: t('sync_state.app_only') };
+  if (['connecting', 'waiting_for_2fa', 'fetching'].includes(STATE.musterbroker.status)) return { success: false, message: t('sync_state.running') };
+  setState('musterbroker', 'connecting', msg('sync_state.mb_opening'));
   (async () => {
     try {
       const phone = await db.getSetting('mb_user', '');
       const test = typeof localStorage !== 'undefined' && localStorage.getItem('depot.tpTestUrl'); // dev: mock portal
       const data = await syncmusterbroker({ phone, onStatus: (s, m) => setState('musterbroker', s, m), ...(test ? { loginUrl: `${test}/login.html`, homeUrl: `${test}/depot1.html` } : {}) });
-      setState('musterbroker', 'fetching', 'Speichere Daten …');
-      const msg = await savemusterbroker(data);
+      setState('musterbroker', 'fetching', msg('sync_state.saving'));
+      const done = await savemusterbroker(data);
       await db.setSetting('mb_last_sync', nowDe());
-      await db.logSync('musterbroker', 'success', msg);
-      setState('musterbroker', 'success', msg);
+      await db.logSync('musterbroker', 'success', tx(done));
+      setState('musterbroker', 'success', done);
     } catch (e) {
-      const msg = e?.message === 'closed' ? 'Abgebrochen (Fenster geschlossen)' : e?.message === 'timeout' ? 'Zeitüberschreitung – bitte erneut versuchen' : `Fehler: ${e?.message || e}`;
-      await db.logSync('musterbroker', 'error', msg);
-      setState('musterbroker', e?.message === 'closed' ? 'idle' : 'error', msg);
+      const why = failure(e);
+      await db.logSync('musterbroker', 'error', tx(why));
+      setState('musterbroker', e?.message === 'closed' ? 'idle' : 'error', why);
     }
   })();
-  return { success: true, message: 'Login-Fenster geöffnet' };
+  return { success: true, message: t('sync_state.window_open') };
 }
 
 /* ---------------------------------------------------------------- Beispielbank */
@@ -122,33 +128,33 @@ async function saveBank(rows) {
   await db.kvUpdate('positions', [], (list) => list.filter((p) => p.broker !== 'Beispielbank'));
   for (const p of fresh) await db.savePosition(p);
   await updateAllQuotes().catch(() => {});
-  return `${fresh.length} Positionen von Beispielbank übernommen.`;
+  return msg('sync_state.bank_done', { n: fresh.length });
 }
 
 export async function startBank() {
-  if (!isNative) return { success: false, message: 'Der Abgleich auf dem Handy funktioniert nur in der Android-App.' };
-  if (['connecting', 'waiting_for_2fa', 'fetching'].includes(STATE.bank.status)) return { success: false, message: 'Läuft bereits' };
-  setState('bank', 'connecting', 'Öffne Beispielbank …');
+  if (!isNative) return { success: false, message: t('sync_state.app_only') };
+  if (['connecting', 'waiting_for_2fa', 'fetching'].includes(STATE.bank.status)) return { success: false, message: t('sync_state.running') };
+  setState('bank', 'connecting', msg('sync_state.bank_opening'));
   (async () => {
     try {
       const rows = await syncBank({ onStatus: (s, m) => setState('bank', s, m) });
-      setState('bank', 'fetching', 'Speichere Daten …');
-      const msg = await saveBank(rows);
+      setState('bank', 'fetching', msg('sync_state.saving'));
+      const done = await saveBank(rows);
       await db.setSetting('bank_last_sync', nowDe());
-      await db.logSync('Beispielbank', 'success', msg);
-      setState('bank', 'success', msg);
+      await db.logSync('Beispielbank', 'success', tx(done));
+      setState('bank', 'success', done);
     } catch (e) {
-      const msg = e?.message === 'closed' ? 'Abgebrochen (Fenster geschlossen)' : e?.message === 'timeout' ? 'Zeitüberschreitung – bitte erneut versuchen' : `Fehler: ${e?.message || e}`;
-      await db.logSync('Beispielbank', 'error', msg);
-      setState('bank', e?.message === 'closed' ? 'idle' : 'error', msg);
+      const why = failure(e);
+      await db.logSync('Beispielbank', 'error', tx(why));
+      setState('bank', e?.message === 'closed' ? 'idle' : 'error', why);
     }
   })();
-  return { success: true, message: 'Login-Fenster geöffnet' };
+  return { success: true, message: t('sync_state.window_open') };
 }
 
 export function cancel(broker) {
   Native.brokerClose?.().catch(() => {});
-  STATE[broker] = { status: 'idle', message: 'Abgebrochen' };
+  STATE[broker] = { status: 'idle', message: msg('sync_state.cancelled') };
   return { success: true };
 }
 
@@ -159,23 +165,23 @@ export async function importPdfFiles(form) {
   const results = [];
   let imported = 0;
   for (const f of files) {
-    if (!f.name.toLowerCase().endsWith('.pdf')) { results.push({ filename: f.name, success: false, message: 'Nur PDF-Dateien werden unterstützt.' }); continue; }
+    if (!f.name.toLowerCase().endsWith('.pdf')) { results.push({ filename: f.name, success: false, message: t('pdf.only') }); continue; }
     try {
       const txs = parseBrokerDocument(await extractText(await f.arrayBuffer()), f.name);
-      if (!txs.length) { results.push({ filename: f.name, success: false, message: `Keine Wertpapierabrechnung in '${f.name}' erkannt.` }); continue; }
+      if (!txs.length) { results.push({ filename: f.name, success: false, message: t('pdf.unknown', { name: f.name }) }); continue; }
       await markLocalDepot();
-      for (const tx of txs) {
-        await db.addTransaction(tx);
+      for (const booking of txs) {
+        await db.addTransaction(booking);
         // a real statement replaces the synthetic Beispielbank start lot
-        await db.kvUpdate('transactions', [], (l) => l.filter((t) => !(t.broker === tx.broker && t.order_no === `Beispielbank-${tx.isin}` && t.isin === tx.isin)));
+        await db.kvUpdate('transactions', [], (l) => l.filter((x) => !(x.broker === booking.broker && x.order_no === `Beispielbank-${booking.isin}` && x.isin === booking.isin)));
       }
       imported += txs.length;
-      results.push({ filename: f.name, success: true, count: txs.length, message: `${txs.length} Buchung(en) aus '${f.name}' importiert.`, transactions: txs });
+      results.push({ filename: f.name, success: true, count: txs.length, message: t('pdf.imported_from', { n: txs.length, name: f.name }), transactions: txs });
     } catch (e) {
-      results.push({ filename: f.name, success: false, message: `Fehler beim Verarbeiten: ${e?.message || e}` });
+      results.push({ filename: f.name, success: false, message: t('pdf.failed', { error: e?.message || String(e) }) });
     }
   }
-  return { success: imported > 0, total_files: files.length, imported_count: imported, results, message: `${imported} Buchung(en) importiert` };
+  return { success: imported > 0, total_files: files.length, imported_count: imported, results, message: t('pdf.imported', { n: imported }) };
 }
 
 /* ---------------------------------------------------------------- background */

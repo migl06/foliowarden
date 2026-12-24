@@ -4,6 +4,7 @@
 // Two-way sync with the PC: merge() = union, newer edit wins, explicit deletions (tombstones) win.
 import { kvGet, kvUpdate } from './db';
 import { liveQuote, resolveSymbol } from './market';
+import { t } from '../i18n';
 
 const DEFAULT_NAME = 'Meine Watchlist';
 const TOMBSTONE_DAYS = 180;
@@ -44,7 +45,7 @@ export async function updateList(ref, { name, private: priv } = {}) {
   let out;
   await update((d) => {
     out = find(d, ref);
-    if (!out) throw new Error('Watchlist nicht gefunden');
+    if (!out) throw new Error(t('watchlist.not_found'));
     if (name && name.trim()) out.name = name.trim();
     if (priv != null) out.private = Boolean(priv);
     out.updated_at = nowIso();

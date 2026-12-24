@@ -3,10 +3,7 @@
 import { history } from './yahoo';
 import { positionSymbol } from './market';
 
-export const PERIODS = [
-  { v: '1D', l: 'Heute' }, { v: '1W', l: '1 Woche' }, { v: '2W', l: '2 Wochen' }, { v: '1M', l: '1 Monat' },
-  { v: '3M', l: '3 Monate' }, { v: '6M', l: '6 Monate' }, { v: 'YTD', l: 'Seit Jahresbeginn' }, { v: '1Y', l: '1 Jahr' },
-];
+export const PERIODS = ['1D', '1W', '2W', '1M', '3M', '6M', 'YTD', '1Y'].map((v) => ({ v }));   // texts: period.<v>
 
 const DAY = 864e5;
 const iso = (d) => d.toISOString().slice(0, 10);

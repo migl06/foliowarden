@@ -18,7 +18,9 @@ import tempfile
 import threading
 from datetime import date
 
+import i18n
 import ki_dashboard as ki
+from i18n import t
 
 log = logging.getLogger(__name__)
 
@@ -332,7 +334,7 @@ Antwort:
 - zeig: wo in der App die Antwort steht: die id der wichtigsten Zeile, oder eine Stelle aus dieser Liste, sonst leer (z. B. bei selbst verglichenen oder gruppierten Zahlen ohne passende Stelle). Stellen:
 {chr(10).join(f'  {k} = {v[0]}' + ('' if v[4] == ALL else f' (nur {", ".join(v[4])})') for k, v in PLACES.items())}
   Eine Stelle gilt für das Depot der Frage; soll es ein anderes sein, hänge es mit @ an, z. B. regeln@ki.
-- hin: true nur, wenn der Nutzer fragt, wo etwas steht, oder es gezeigt haben will. Dann sag in antwort in normalen Worten, wo es steht (Reiter und Abschnitt), ohne die Kennungen der Liste."""
+- hin: true nur, wenn der Nutzer fragt, wo etwas steht, oder es gezeigt haben will. Dann sag in antwort in normalen Worten, wo es steht (Reiter und Abschnitt), ohne die Kennungen der Liste.{i18n.for_model("antwort")}"""
 
 
 def _resolve(zeig, depot, rows):
@@ -359,9 +361,9 @@ def _run_model(prompt, token, port):
         res = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=TIMEOUT_S, cwd=tempfile.gettempdir(),
                              env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
     except subprocess.TimeoutExpired:
-        raise ki.AskError("Die Antwort hat zu lange gedauert. Versuch es bitte noch einmal.")
+        raise ki.AskError(t("ai.answer_timeout"))
     except OSError:
-        raise ki.AskError("Claude Code wurde auf diesem Laptop nicht gefunden.")
+        raise ki.AskError(t("ai.no_claude"))
     try:
         out = json.loads(res.stdout)
     except ValueError:
@@ -371,19 +373,19 @@ def _run_model(prompt, token, port):
     import sim_agent   # only its reading of limit messages
     hit, reset = sim_agent.limit_reset(res.stdout, res.stderr)
     if hit:
-        raise ki.AskError("Dein Claude-Limit ist gerade erreicht." + (f" Ab {reset:%H:%M} Uhr geht es wieder." if reset else ""))
+        raise ki.AskError(t("ai.limit_until", time=f"{reset:%H:%M}") if reset else t("ai.limit"))
     log.warning("Fragen-Leiste ohne Ergebnis: %s", (res.stderr or res.stdout)[:300])
-    raise ki.AskError("Claude ist gerade nicht erreichbar. Besteht eine Internetverbindung?")
+    raise ki.AskError(t("ai.offline"))
 
 
 def ask(text, account="real", tab="", earlier=None, port=8642):
     """A question -> {answer, evidence: [{depot, table, row, target}], target, go}."""
     text = re.sub(r"\s+\n", "\n", str(text or "")).strip()[:1000]
     if not text:
-        raise ki.AskError("Stell eine Frage.")
+        raise ki.AskError(t("ai.ask_something"))
     depot = ACCOUNTS.get(account, "echtgeld")
     if not _busy.acquire(blocking=False):
-        raise ki.AskError("Eine Frage läuft schon.")
+        raise ki.AskError(t("ai.question_running"))
     token = secrets.token_urlsafe(24)
     try:
         session = _sessions[token] = Session()
@@ -394,7 +396,7 @@ def ask(text, account="real", tab="", earlier=None, port=8642):
         answer = _run_model(f"{prompt}\nFrage des Nutzers:\n{text}", token, port)
         ids = [i for i in dict.fromkeys(answer.get("belege") or []) if i in session.rows][:MAX_EVIDENCE]
         target = _resolve(answer.get("zeig"), depot, session.rows)
-        return {"answer": str(answer.get("antwort") or "").strip() or "Darauf habe ich keine Antwort.",
+        return {"answer": str(answer.get("antwort") or "").strip() or t("ai.no_answer"),
                 "evidence": [session.rows[i] for i in ids], "target": target, "go": bool(answer.get("hin")) and target is not None}
     finally:
         _sessions.pop(token, None)

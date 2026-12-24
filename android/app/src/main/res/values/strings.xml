@@ -4,6 +4,23 @@
     <string name="title_activity_main">DepotLive</string>
     <string name="package_name">com.depotlive.app</string>
     <string name="custom_url_scheme">com.depotlive.app</string>
-    <string name="widget_description">Depotwert, heute und gesamt – mit deinen Positionen</string>
-    <string name="widget_small_description">Depotwert, heute und gesamt</string>
+    <string name="widget_description">Depot value, today and in total, with your positions</string>
+    <string name="widget_small_description">Depot value, today and in total</string>
+    <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
+    <string name="native_locale">en-GB</string>
+    <string name="native_euro">€{n}</string>
+    <string name="native_percent">{n}%</string>
+    <string name="native_updated">As of {time}</string>
+    <string name="native_today">TODAY</string>
+    <string name="native_total">TOTAL</string>
+    <string name="native_position">POSITION</string>
+    <string name="native_open_app">Open the app</string>
+    <string name="native_capture">Read</string>
+    <string name="native_cancel">Cancel</string>
+    <string name="native_pair_data_missing">Pairing data are missing</string>
+    <string name="native_pc_unreachable">PC not reachable. Is DepotLive running on the PC? ({error})</string>
+    <string name="native_channel_alerts">Signals to buy or sell</string>
+    <string name="native_channel_alerts_text">Important signals of the automatic depot analysis</string>
+    <string name="native_channel_info">Information</string>
+    <string name="native_channel_info_text">Less important hints (dates, moves)</string>
 </resources>

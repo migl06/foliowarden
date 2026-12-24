@@ -16,6 +16,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
 
 from database import get_setting, set_setting
+from i18n import t
 
 KEY = "watchlists"
 DEFAULT_NAME = "Meine Watchlist"
@@ -78,7 +79,7 @@ def update_list(ref, name=None, private=None):
     data = load()
     wl = find(data, ref)
     if not wl:
-        raise KeyError("Watchlist nicht gefunden")
+        raise KeyError(t("watchlist.not_found"))
     if name and name.strip():
         wl["name"] = name.strip()
     if private is not None:

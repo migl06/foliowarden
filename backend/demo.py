@@ -192,8 +192,10 @@ def create(home):
     import database
     import watchlists
     import comparisons
+    import i18n
     database.init_db()
     comparisons.migrate(classic=False)   # an invented depot is not one from before the editable list
+    i18n.migrate(used_before=False)
     for t in txs:
         database.add_transaction(t)
     for p in positions:

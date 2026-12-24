@@ -15,6 +15,8 @@ import * as S from './surprise';
 import * as C from './comparisons';
 import { linePoints } from './compare';
 import * as TX from './tax';
+import * as L from './language';
+import { t, tx } from '../i18n';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 const fail = (status, detail) => json({ detail }, status);
@@ -55,7 +57,7 @@ on('GET', '/api/search', async ({ q }) => ({ results: (q.get('q') || '').trim() 
 on('GET', '/api/analysts/radar', async () => ({ radar: await M.analystRadar() }));
 on('GET', '/api/swing-trades', async () => ({ swings: await M.swingRadar() }));
 on('GET', '/api/stock-analysis/(.+)', async ({ m, q }) => {
-  try { return await M.stockAnalysis(decodeURIComponent(m[1]), q.get('period') || '1mo'); } catch { return fail(404, 'Aktie konnte nicht geladen werden'); }
+  try { return await M.stockAnalysis(decodeURIComponent(m[1]), q.get('period') || '1mo'); } catch { return fail(404, t('err.stock')); }
 });
 
 /* watchlists */
@@ -67,7 +69,7 @@ on('POST', '/api/watchlists/([^/]+)/items', ({ m, b }) => WL.addItem(decodeURICo
 on('DELETE', '/api/watchlists/([^/]+)/items/([^/]+)', ({ m }) => WL.removeItem(decodeURIComponent(m[1]), decodeURIComponent(m[2])));
 
 /* own alert rules */
-on('GET', '/api/alert-rules', async () => ({ rules: (await AR.load()).rules, metrics: Object.fromEntries(Object.entries(AR.METRICS).map(([k, [label, unit]]) => [k, { label, unit }])) }));
+on('GET', '/api/alert-rules', async () => ({ rules: (await AR.load()).rules, metrics: Object.fromEntries(Object.entries(AR.METRICS).map(([k, unit]) => [k, { label: t(`metric.${k}`), unit }])) }));
 on('POST', '/api/alert-rules', async ({ b }) => {
   const rule = await AR.upsert(b, 'app');
   if (b.enabled && !(await N.on('alarms'))) await N.save({ alarms: { on: true } });   // switching an alarm on is asking to be told
@@ -78,7 +80,7 @@ on('POST', '/api/alert-rules/check', async () => ({ fired: await A.checkRules() 
 
 /* positions & transactions */
 // Positions are read-only: they come exclusively from the broker sync and PDF statements.
-const READ_ONLY = () => fail(403, 'Positionen kommen nur aus dem Broker-Abgleich und lassen sich nicht manuell anlegen, ändern oder löschen.');
+const READ_ONLY = () => fail(403, t('err.read_only'));
 on('POST', '/api/positions', READ_ONLY);
 on('PUT', '/api/positions/(\\d+)', READ_ONLY);
 on('DELETE', '/api/positions/(\\d+)', READ_ONLY);
@@ -87,7 +89,7 @@ on('GET', '/api/transactions', ({ q }) => db.getTransactions(q.get('broker'), 50
 on('POST', '/api/transactions/upload-pdf', ({ b }) => SYNC.importPdfFiles(b));
 
 /* broker sync */
-on('GET', '/api/sync/status', async () => ({ state: SYNC.STATE, logs: await db.getLatestSyncLogs(10), settings: { sync_mode: 'manual', bank_last_sync: await db.getSetting('bank_last_sync', 'Nie') } }));
+on('GET', '/api/sync/status', async () => ({ state: Object.fromEntries(Object.entries(SYNC.STATE).map(([k, s]) => [k, { ...s, message: tx(s.message) }])), logs: await db.getLatestSyncLogs(10), settings: { sync_mode: 'manual', bank_last_sync: await db.getSetting('bank_last_sync', 'Nie') } }));
 on('POST', '/api/sync/musterbroker/trigger', ({ b }) => SYNC.startmusterbroker(b));
 on('POST', '/api/sync/musterbroker/submit-2fa', () => ({ success: true }));
 on('POST', '/api/sync/musterbroker/cancel', () => SYNC.cancel('musterbroker'));
@@ -107,12 +109,14 @@ on('POST', '/api/settings', async ({ b }) => {
   if (b.bank_user != null) { patch.bank_user = b.bank_user; patch.bank_configured = b.bank_user ? 'true' : 'false'; }
   if (b.mb_user != null) patch.mb_user = b.mb_user;
   await db.setSettings(patch);
-  return { success: true, message: 'Einstellungen gespeichert' };
+  return { success: true, message: t('common.settings_saved') };
 });
 on('GET', '/api/comparisons', () => C.view());
 on('POST', '/api/comparisons', ({ b }) => C.save(b.items));
 on('GET', '/api/ui-config', async () => { await C.migrate(); try { return JSON.parse((await db.getSetting('ui_config', '')) || '{}'); } catch { return {}; } });
 on('POST', '/api/ui-config', async ({ b }) => { await db.setSetting('ui_config', JSON.stringify(b)); return { success: true }; });
+on('GET', '/api/language', () => L.settings());
+on('POST', '/api/language', ({ b }) => L.save(b));
 on('GET', '/api/network-info', () => ({ local_mode: true }));
 
 /* advisor & alerts */
@@ -124,7 +128,7 @@ on('GET', '/api/advisor', async () => {
     run: res.run || {}, next_run: nxt ? nxt.toISOString() : null, running: A.STATE.running, backtest_state: BT.STATE };
 });
 on('POST', '/api/advisor/run', () => {
-  if (A.STATE.running) return { started: false, message: 'Analyse läuft bereits' };
+  if (A.STATE.running) return { started: false, message: t('sig.already') };
   A.run('manual').catch(() => {});
   return { started: true };
 });
@@ -165,7 +169,7 @@ const simSnap = () => db.kvGet('sim_snapshot', null);
 const simPart = async (pick) => {
   const snap = await simSnap();
   const v = snap && pick(snap);
-  if (!v) return fail(400, 'Keine Simulationsdaten auf dem Handy – am Laptop abgleichen.');
+  if (!v) return fail(400, t('sim.phone_no_data'));
   return v.error ? fail(400, v.error) : { ...v, snapshot_saved_at: snap.saved_at };
 };
 const bookOf = (q) => (q.get('book') === 'regel' ? 'regel' : q.get('book') === 'live' ? 'live' : 'ki');
@@ -174,7 +178,7 @@ on('GET', '/api/sim/account', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.ac
 on('GET', '/api/sim/account/analysis', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.analysis));
 on('GET', '/api/sim/ledger', () => simPart((s) => s.ledger));
 on('GET', '/api/sim/history', () => simPart((s) => s.history));
-const PC_ONLY = () => fail(400, 'Das geht nur am Laptop. Das Handy zeigt nur die abgeglichenen Daten der Simulation.');
+const PC_ONLY = () => fail(400, t('sim.pc_only'));
 on('POST', '/api/sim/start', PC_ONLY);
 on('POST', '/api/sim/end', PC_ONLY);
 on('POST', '/api/sim/agent/run', PC_ONLY);
@@ -212,7 +216,7 @@ export async function handle(url, init = {}) {
       return fail(500, String(e?.message || e));
     }
   }
-  return fail(404, `Nicht verfügbar in der Handy-Version: ${method} ${u.pathname}`);
+  return fail(404, t('err.not_on_phone', { path: `${method} ${u.pathname}` }));
 }
 
 /** Route /api/* to the on-device engine (everything else, e.g. /api/dev/proxy, goes to the network). */

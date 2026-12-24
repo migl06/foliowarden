@@ -12,7 +12,6 @@ from database import get_setting
 
 logger = logging.getLogger(__name__)
 
-ACTION_LABEL = {"BUY": "Kaufen", "SELL": "Verkaufen", "REDUCE": "Reduzieren", "SWAP": "Tauschen", "INFO": "Info"}
 NTFY_PRIORITY = {"info": 3, "medium": 4, "high": 5}
 
 

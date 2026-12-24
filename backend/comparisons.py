@@ -94,7 +94,7 @@ def books():
         conn.close()
 
 
-def _used_before():
+def used_before():
     conn = get_connection()
     try:
         traded = conn.execute("SELECT 1 FROM transactions LIMIT 1").fetchone() is not None
@@ -119,7 +119,7 @@ def migrate(classic=None):
     into the settings as it is (also what was only ever the default). Everyone else starts small."""
     if _stored():
         return False
-    classic = _used_before() if classic is None else classic
+    classic = used_before() if classic is None else classic
     if classic and _layout_version() != DATA["classic_layout"]["version"]:   # none saved: the app showed the default
         set_setting("ui_config", json.dumps(DATA["classic_layout"], ensure_ascii=False))
     _write(presets(classic), classic, "")

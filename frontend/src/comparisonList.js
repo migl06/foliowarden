@@ -1,6 +1,7 @@
 // The user's list of comparisons as the views need it (stored by /api/comparisons, presets in comparisons.json).
 import { useData } from './cache';
 import { linePoints } from './local/compare';
+import { preset } from './i18n';
 
 export const COMPARISONS = '/api/comparisons';
 export const useComparisons = () => useData(COMPARISONS).data;
@@ -9,6 +10,10 @@ export const chartItems = (list) => shownItems(list).filter((i) => i.chart);
 export const hasSim = (list) => !!(list?.books?.ki || list?.books?.regel);
 
 export const benchmarkKey = (id, range) => `/api/portfolio/benchmark?id=${encodeURIComponent(id)}&range=${encodeURIComponent(range || '')}`;
+
+/** Name and hint of the presets in the language of the app, unless the user renamed them. */
+export const itemName = (i) => preset(`cmp.${i.id}`, i.name);
+export const itemHint = (i) => (i.hint ? preset(`cmp.${i.id}_hint`, i.hint) : '');
 
 /** [key, loader] of a comparison's line in the chart: prices come from the server, interest is computed here. */
 export function lineRequest(item, range) {

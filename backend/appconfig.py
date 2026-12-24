@@ -12,6 +12,7 @@ import re
 import shutil
 
 import paths
+from i18n import t
 
 DEFAULT_HOST = "foliowarden.localhost"
 ALWAYS = ("localhost", "127.0.0.1")
@@ -92,14 +93,13 @@ def save(host=None, window=None):
     if host is not None:
         name = _name(host)
         if not name:
-            raise ValueError("Bitte nur einen Namen eingeben, z. B. depot.localhost (ohne http://, Port oder *).")
+            raise ValueError(t("app_config.name"))
         if not points_here(name):
-            raise ValueError(f"„{name}“ zeigt nicht auf diesen Rechner. Namen auf .localhost gehen sofort. Für jeden anderen muss "
-                             f"zuerst die Zeile „127.0.0.1 {name}“ in /etc/hosts stehen (braucht Administratorrechte).")
+            raise ValueError(t("app_config.points_elsewhere", name=name))
         cfg["host"] = name
     if window is not None:
         if window not in WINDOWS:
-            raise ValueError("Fenster: app oder browser")
+            raise ValueError(t("app_config.window"))
         cfg["window"] = window
     paths.write_private(paths.app_config_path(), json.dumps(cfg))
     return cfg

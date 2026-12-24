@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { t } from './i18n';
 
 // Questions in the app's own design instead of the system's confirm() and prompt() windows.
 let show = null; // set by the mounted <DialogHost />
@@ -33,7 +34,7 @@ export function DialogHost() {
         <p className="text-sm leading-relaxed whitespace-pre-line text-slate-200">{ask.message}</p>
         {ask.input && <input autoFocus className="mt-3 w-full rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-sm outline-none focus:border-sky-500" />}
         <div className="mt-5 flex justify-end gap-2">
-          <button type="button" onClick={() => done(false)} className={`${btn} border border-slate-700 text-slate-300 hover:bg-slate-800`}>Abbrechen</button>
+          <button type="button" onClick={() => done(false)} className={`${btn} border border-slate-700 text-slate-300 hover:bg-slate-800`}>{t('common.cancel')}</button>
           <button autoFocus={!ask.input} className={`${btn} font-medium ${ask.danger ? 'bg-rose-500 hover:bg-rose-400 text-white' : 'bg-sky-500 hover:bg-sky-400 text-slate-950'}`}>{ask.confirmLabel}</button>
         </div>
       </form>

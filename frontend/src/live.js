@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 
 // Yahoo rate-limits hard; below ~5 s every position would need its own request per second.
-export const REFRESH_OPTIONS = [[0, 'Aus'], [5, '5 s'], [15, '15 s'], [30, '30 s'], [60, '1 min'], [300, '5 min']];
+// the first one is a text key
+export const REFRESH_OPTIONS = [[0, 'live.off'], [5, '5 s'], [15, '15 s'], [30, '30 s'], [60, '1 min'], [300, '5 min']];
 
 export function useRefreshSetting() {
   const [sec, setSec] = useState(() => {

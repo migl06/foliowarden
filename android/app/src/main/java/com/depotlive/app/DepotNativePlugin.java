@@ -58,7 +58,7 @@ public class DepotNativePlugin extends Plugin {
         String id = call.getString("id");
         String relay = call.getString("relay", "");
         String request = call.getString("request");
-        if (id == null || request == null) { call.reject("Kopplungsdaten fehlen"); return; }
+        if (id == null || request == null) { call.reject(Texts.get(getContext(), "pair_data_missing", R.string.native_pair_data_missing)); return; }
         java.util.List<String> addrs = new java.util.ArrayList<>();
         com.getcapacitor.JSArray list = call.getArray("addrs", new com.getcapacitor.JSArray());
         for (int i = 0; i < list.length(); i++) addrs.add(list.optString(i));
@@ -69,7 +69,7 @@ public class DepotNativePlugin extends Plugin {
                 call.resolve(ret);
             } catch (Exception e) {
                 android.util.Log.w("IrohSync", e);
-                call.reject("PC nicht erreichbar. Läuft DepotLive am PC? (" + e.getMessage() + ")");
+                call.reject(Texts.get(getContext(), "pc_unreachable", R.string.native_pc_unreachable).replace("{error}", String.valueOf(e.getMessage())));
             }
         });
     }

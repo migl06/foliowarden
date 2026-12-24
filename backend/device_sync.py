@@ -21,6 +21,7 @@ import iroh
 
 import database
 import paths
+from i18n import t
 
 log = logging.getLogger("device_sync")
 
@@ -144,7 +145,7 @@ async def _exchange(incoming):
             _touch(peer)
         except Exception:
             log.exception("Handy-Sync fehlgeschlagen")
-            reply = {"ok": False, "error": "Der PC konnte die Daten nicht zusammenstellen (siehe Server-Log)."}
+            reply = {"ok": False, "error": t("device.export_failed")}
     send = stream.send()
     await send.write_all(json.dumps(reply).encode())
     await send.finish()
@@ -162,7 +163,7 @@ async def _authorise(peer, request):
     offered = str(request.get("pair") or "")
     session = _pairing
     if not _pairing_active() or not session["key"] or not secrets.compare_digest(offered.encode(), session["key"].encode()):
-        return "Dieses Handy ist nicht gekoppelt. Am PC „Handy koppeln“ wählen und den neuen QR-Code scannen."
+        return t("device.not_paired")
     session["key"] = None   # one code, one phone
     name = str(request.get("name") or "Handy")[:60]
     answer = asyncio.get_running_loop().create_future()
@@ -174,7 +175,7 @@ async def _authorise(peer, request):
     if _pairing is session:
         _pairing = None
     if not allowed:
-        return "Am PC nicht bestätigt."
+        return t("device.not_confirmed")
     state = _load()
     state["devices"][peer] = {"name": name, "paired_at": time.time(), "last_sync": None}
     _save(state)

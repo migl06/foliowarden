@@ -9,6 +9,7 @@ import { useNarrow } from './Fold';
 import { fillRows, useMedia } from './grid';
 import { confirmDialog } from './dialog';
 import { PhoneHome } from './Phone';
+import { t, preset } from './i18n';
 
 const SPAN_CLASS = {
   1: '',
@@ -16,10 +17,10 @@ const SPAN_CLASS = {
   3: 'md:col-span-2 xl:col-span-3',
   4: 'md:col-span-2 xl:col-span-4',
 };
-const SPAN_LABELS = { 1: 'Schmal', 2: 'Mittel', 3: 'Breit', 4: 'Voll' };
+const SPAN_LABELS = { 1: 'size.narrow', 2: 'size.medium', 3: 'size.wide', 4: 'size.full' };
 
 function OptionsEditor({ def, opts, onChange }) {
-  if (!def.options.length) return <p className="text-xs text-slate-500">Dieses Widget hat keine Einstellungen.</p>;
+  if (!def.options.length) return <p className="text-xs text-slate-500">{t('dash.no_options')}</p>;
   return (
     <div className="grid sm:grid-cols-2 gap-3">
       {def.options.map((o) => (
@@ -38,7 +39,7 @@ function OptionsEditor({ def, opts, onChange }) {
           {o.type === 'toggle' && (
             <button type="button" onClick={() => onChange({ ...opts, [o.key]: !opts[o.key] })}
               className={`rounded-lg px-2 py-1.5 text-sm border text-left ${opts[o.key] ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>
-              {opts[o.key] ? 'An' : 'Aus'}
+              {opts[o.key] ? t('common.on') : t('common.off')}
             </button>
           )}
         </label>
@@ -66,21 +67,21 @@ function WidgetCard({ w, width, ctx, editing, index, count, onUpdate, onMove, on
         <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{(ctx.book === 'live' && def.liveTitle) || (ctx.account === 'sim' && def.simTitle) || def.title}</h3>
         {editing && (
           <div className="ml-auto flex items-center gap-1">
-            <button title="Nach vorn" disabled={index === 0} onClick={() => onMove(index, index - 1)} className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><ChevronLeft size={15} /></button>
-            <button title="Nach hinten" disabled={index === count - 1} onClick={() => onMove(index, index + 1)} className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><ChevronRight size={15} /></button>
-            <button title="Einstellungen" onClick={() => setShowOpts((v) => !v)} className={`p-1.5 rounded-lg hover:bg-slate-800 ${showOpts ? 'text-sky-300' : ''}`}><Settings2 size={15} /></button>
-            <button title="Entfernen" onClick={onRemove} className="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400"><Trash2 size={15} /></button>
+            <button title={t('dash.forward')} disabled={index === 0} onClick={() => onMove(index, index - 1)} className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><ChevronLeft size={15} /></button>
+            <button title={t('dash.back')} disabled={index === count - 1} onClick={() => onMove(index, index + 1)} className="p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30"><ChevronRight size={15} /></button>
+            <button title={t('common.settings')} onClick={() => setShowOpts((v) => !v)} className={`p-1.5 rounded-lg hover:bg-slate-800 ${showOpts ? 'text-sky-300' : ''}`}><Settings2 size={15} /></button>
+            <button title={t('common.remove')} onClick={onRemove} className="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400"><Trash2 size={15} /></button>
           </div>
         )}
       </header>
       {editing && showOpts && (
         <div className="mb-4 p-3 rounded-xl bg-slate-950/60 border border-slate-800 space-y-3">
           <div>
-            <div className="text-xs text-slate-400 mb-1.5">Breite</div>
+            <div className="text-xs text-slate-400 mb-1.5">{t('dash.width')}</div>
             <div className="flex gap-1.5">
               {[1, 2, 3, 4].map((s) => (
                 <button key={s} onClick={() => onUpdate({ ...w, span: s })}
-                  className={`px-3 py-1 rounded-lg text-xs border ${w.span === s ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'border-slate-700 text-slate-400 hover:bg-slate-800'}`}>{SPAN_LABELS[s]}</button>
+                  className={`px-3 py-1 rounded-lg text-xs border ${w.span === s ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'border-slate-700 text-slate-400 hover:bg-slate-800'}`}>{t(SPAN_LABELS[s])}</button>
               ))}
             </div>
           </div>
@@ -88,15 +89,16 @@ function WidgetCard({ w, width, ctx, editing, index, count, onUpdate, onMove, on
         </div>
       )}
       {w.type === 'signals' && !ctx.advisor?.data?.bell
-        ? <p className="text-sm text-slate-500 py-6 text-center">Ausgeblendet, solange keine Benachrichtigung in der App an ist.</p>
+        ? <p className="text-sm text-slate-500 py-6 text-center">{t('dash.hidden_notify')}</p>
         : ctx.account === 'sim' && def.realOnly
-        ? <p className="text-sm text-slate-500 py-6 text-center">Gehört zum Broker-Depot und wird hier ausgeblendet.</p>
+        ? <p className="text-sm text-slate-500 py-6 text-center">{t('dash.hidden_broker')}</p>
         : <Comp ctx={ctx} opts={w.opts} onOpts={(opts) => onUpdate({ ...w, opts })} />}
     </Reveal>
   );
 }
 
-const SECTION_HINT = { overview: 'Wert, Verlauf, Verteilung', trading: 'Statistik, Monate, Kosten', signals: 'Depot-Check, Kandidaten, Modell' };
+const SECTION_HINTS = ['overview', 'trading', 'signals'];
+const viewName = (v) => preset(`view.${v.id}`, v.name);   // the preset ones, unless renamed
 
 // Widgets already shown earlier on the page (same type and settings) are skipped; the full signal list is
 // left out because it is behind the bell in the header.
@@ -136,20 +138,20 @@ export default function Dashboard({ ctx, config, onChange }) {
   };
   const addView = () => {
     const id = `view-${Date.now().toString(36)}`;
-    onChange({ ...config, active: id, views: [...config.views, { id, name: `Abschnitt ${config.views.length + 1}`, widgets: ['kpis'].map(newWidget) }] });
+    onChange({ ...config, active: id, views: [...config.views, { id, name: t('dash.section_n', { x: config.views.length + 1 }), widgets: ['kpis'].map(newWidget) }] });
     setEditing(true);
   };
   const duplicateView = (view) => {
     const id = `view-${Date.now().toString(36)}`;
-    onChange({ ...config, views: [...config.views, { id, name: `${view.name} (Kopie)`, widgets: view.widgets.map((w) => ({ ...w, id: `${w.type}-${Math.random().toString(36).slice(2, 8)}`, opts: { ...w.opts } })) }] });
+    onChange({ ...config, views: [...config.views, { id, name: t('dash.copy_name', { view: viewName(view) }), widgets: view.widgets.map((w) => ({ ...w, id: `${w.type}-${Math.random().toString(36).slice(2, 8)}`, opts: { ...w.opts } })) }] });
   };
   const deleteView = async (view) => {
-    if (config.views.length < 2 || !(await confirmDialog(`Abschnitt „${view.name}“ löschen?`, { confirmLabel: 'Löschen', danger: true }))) return;
+    if (config.views.length < 2 || !(await confirmDialog(t('dash.delete_section', { view: viewName(view) }), { confirmLabel: t('common.delete'), danger: true }))) return;
     const views = config.views.filter((v) => v.id !== view.id);
     onChange({ ...config, active: views[0].id, views });
   };
   const reset = async () => {
-    if (await confirmDialog('Alle Abschnitte auf den Standard zurücksetzen?', { confirmLabel: 'Zurücksetzen', danger: true })) { onChange(classic ? CLASSIC_CONFIG : DEFAULT_CONFIG); setEditing(false); }
+    if (await confirmDialog(t('dash.reset_ask'), { confirmLabel: t('common.reset'), danger: true })) { onChange(classic ? CLASSIC_CONFIG : DEFAULT_CONFIG); setEditing(false); }
   };
   const jump = (id) => document.getElementById(`sec-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const sections = config.views.filter((v) => editing || shown[v.id].length);
@@ -161,7 +163,7 @@ export default function Dashboard({ ctx, config, onChange }) {
       <div className="space-y-4">
         <PhoneHome ctx={ctx} widgets={config.views.flatMap((v) => shown[v.id])}
           onOpts={(id, opts) => { const v = viewOf(id); updateWidget(v, id, { ...v.widgets.find((w) => w.id === id), opts }); }} />
-        <button onClick={() => setEditing(true)} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm border border-slate-800 text-slate-300"><SlidersHorizontal size={15} />Karten anpassen</button>
+        <button onClick={() => setEditing(true)} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm border border-slate-800 text-slate-300"><SlidersHorizontal size={15} />{t('dash.customize_cards')}</button>
       </div>
     );
   }
@@ -176,18 +178,18 @@ export default function Dashboard({ ctx, config, onChange }) {
           ))}
         </div>
         <div className="ml-auto flex items-center gap-2">
-          {editing && <button onClick={addView} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border border-slate-700 hover:bg-slate-800"><Plus size={15} />Abschnitt</button>}
+          {editing && <button onClick={addView} className="flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border border-slate-700 hover:bg-slate-800"><Plus size={15} />{t('dash.section')}</button>}
           <button onClick={() => { setEditing((e) => !e); setRenaming(null); }}
             className={`flex items-center gap-1.5 px-3 py-2 rounded-xl text-sm border ${editing ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300' : 'border-slate-700 hover:bg-slate-800 text-slate-300'}`}>
-            {editing ? <><Check size={15} />Fertig</> : <><SlidersHorizontal size={15} />Anpassen</>}
+            {editing ? <><Check size={15} />{t('common.done')}</> : <><SlidersHorizontal size={15} />{t('dash.customize')}</>}
           </button>
         </div>
       </div>
 
       {editing && (
         <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-2.5 text-sm">
-          <span className="text-xs text-slate-500">Karten per Drag &amp; Drop oder mit den Pfeilen verschieben. Das Zahnrad ändert Breite und Darstellung. Gleiche Karten, die schon weiter oben stehen, werden im Normalbetrieb ausgeblendet.</span>
-          <button onClick={reset} className="ml-auto flex items-center gap-1.5 text-slate-400 hover:text-slate-200"><RotateCcw size={14} />Standard</button>
+          <span className="text-xs text-slate-500">{t('dash.customize_hint')}</span>
+          <button onClick={reset} className="ml-auto flex items-center gap-1.5 text-slate-400 hover:text-slate-200"><RotateCcw size={14} />{t('dash.default')}</button>
         </div>
       )}
 
@@ -202,20 +204,20 @@ export default function Dashboard({ ctx, config, onChange }) {
           {(editing || i > 0) && <Reveal className="flex flex-wrap items-center gap-3">
             <div className="min-w-0">
               {renaming === view.id ? (
-                <input autoFocus value={view.name} onChange={(e) => setView(view.id, { name: e.target.value })} onBlur={() => setRenaming(null)} onKeyDown={(e) => e.key === 'Enter' && setRenaming(null)}
+                <input autoFocus value={viewName(view)} onChange={(e) => setView(view.id, { name: e.target.value })} onBlur={() => setRenaming(null)} onKeyDown={(e) => e.key === 'Enter' && setRenaming(null)}
                   className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-lg font-semibold" />
               ) : (
-                <h2 className="text-lg font-semibold text-slate-100 tracking-tight">{view.name}</h2>
+                <h2 className="text-lg font-semibold text-slate-100 tracking-tight">{viewName(view)}</h2>
               )}
-              {SECTION_HINT[view.id] && <div className="text-xs text-slate-500">{SECTION_HINT[view.id]}</div>}
+              {SECTION_HINTS.includes(view.id) && <div className="text-xs text-slate-500">{t(`view.${view.id}_hint`)}</div>}
             </div>
             <div className="h-px flex-1 min-w-8 bg-gradient-to-r from-slate-700/80 to-transparent" />
             {editing && (
               <div className="flex items-center gap-1 text-sm">
-                <button onClick={() => setPicker(view.id)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-medium"><Plus size={14} />Widget</button>
-                <button title="Umbenennen" onClick={() => setRenaming(view.id)} className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300"><Pencil size={14} /></button>
-                <button title="Duplizieren" onClick={() => duplicateView(view)} className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300"><Copy size={14} /></button>
-                <button title="Löschen" onClick={() => deleteView(view)} disabled={config.views.length < 2} className="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400 disabled:opacity-30"><Trash2 size={14} /></button>
+                <button onClick={() => setPicker(view.id)} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-medium"><Plus size={14} />{t('dash.widget')}</button>
+                <button title={t('dash.rename')} onClick={() => setRenaming(view.id)} className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300"><Pencil size={14} /></button>
+                <button title={t('dash.duplicate')} onClick={() => duplicateView(view)} className="p-1.5 rounded-lg hover:bg-slate-800 text-slate-300"><Copy size={14} /></button>
+                <button title={t('common.delete')} onClick={() => deleteView(view)} disabled={config.views.length < 2} className="p-1.5 rounded-lg hover:bg-rose-500/20 text-rose-400 disabled:opacity-30"><Trash2 size={14} /></button>
               </div>
             )}
           </Reveal>}
@@ -229,7 +231,7 @@ export default function Dashboard({ ctx, config, onChange }) {
             ))}
             {!view.widgets.length && (
               <div className="md:col-span-2 xl:col-span-4 text-center text-slate-500 py-12 border border-dashed border-slate-800 rounded-2xl">
-                Dieser Abschnitt ist leer. Über „Widget“ kannst du Karten hinzufügen.
+                {t('dash.section_empty')}
               </div>
             )}
           </div>
@@ -240,7 +242,7 @@ export default function Dashboard({ ctx, config, onChange }) {
       {pickerView && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setPicker(null)}>
           <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-5" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center mb-4"><h3 className="font-semibold">Widget zu „{pickerView.name}“ hinzufügen</h3><button className="ml-auto p-1 hover:bg-slate-800 rounded-lg" onClick={() => setPicker(null)}><X size={18} /></button></div>
+            <div className="flex items-center mb-4"><h3 className="font-semibold">{t('dash.add_to', { pickerView: viewName(pickerView) })}</h3><button className="ml-auto p-1 hover:bg-slate-800 rounded-lg" onClick={() => setPicker(null)}><X size={18} /></button></div>
             <div className="grid sm:grid-cols-2 gap-3">
               {Object.entries(WIDGETS).filter(([type]) => bell || type !== 'signals').map(([type, d]) => {
                 return (
