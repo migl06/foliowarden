@@ -1,33 +1,33 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, Crosshair, MessageSquarePlus, PanelRight, PictureInPicture2, RotateCcw, Sparkles, Square, X } from 'lucide-react';
 import { KiPointer, pointAt } from './kiPoint';
-import { eur, signedEur, pct, num, tone, toDeDate } from './utils';
-import { t } from './i18n';
+import { eur, signedEur, pct, num, tone } from './utils';
+import { date, fmtDate, t, term, toDate } from './i18n';
+import { frozen } from './frozen';
 
 /* The questions to the depot (PC only): a floating field at the bottom grows into a window over the page, which can
    also be pinned to the right. Ask in words, get an answer in words, the rows it rests on and "Zeig mir". */
 
-const DEPOT_NAMES = { real: 'Echtgeld', sim: 'KI-Agent', regel: 'Algorithmus', live: 'Echtgeld · KI' };
-const EVIDENCE_NAMES = { echtgeld: 'Echtgeld', ki: 'KI-Agent', regel: 'Algorithmus', live: 'Echtgeld · KI' };
+const depotName = (account) => t(`ask.depot_${account}`);
 
 // suggestions of the empty window: what fits the tab comes first, then what fits the account
 const SUGGEST_TAB = {
-  positions: { real: ['Welche Position liegt am weitesten im Minus?', 'Welche Aktie ist am größten?'], sim: ['Welche Position liegt am weitesten im Minus?', 'Warum wurde zuletzt gekauft?'] },
-  trades: { real: ['Welcher Verkauf hat am meisten gebracht?', 'Was habe ich zuletzt gekauft?'], sim: ['Welcher Verkauf hat am meisten gebracht?', 'Warum wurde zuletzt verkauft?'] },
-  structure: { real: ['Wie viel Dividende kommt pro Jahr?', 'Welche Aktie ist am größten?'], sim: ['Welche Aktie ist am größten?', 'Welche Branche überwiegt?'] },
-  watchlist: { real: ['Was steigt heute auf der Watchlist am stärksten?'], sim: ['Was steigt heute auf der Watchlist am stärksten?'] },
-  agent: { sim: ['Was war der Anlass der letzten Runde?', 'Wo sehe ich die Regeln?'] },
+  positions: { real: ['ask.q_worst_position', 'ask.q_biggest'], sim: ['ask.q_worst_position', 'ask.q_why_bought'] },
+  trades: { real: ['ask.q_best_sale', 'ask.q_last_bought'], sim: ['ask.q_best_sale', 'ask.q_why_sold'] },
+  structure: { real: ['ask.q_dividend', 'ask.q_biggest'], sim: ['ask.q_biggest', 'ask.q_sector'] },
+  watchlist: { real: ['ask.q_watchlist'], sim: ['ask.q_watchlist'] },
+  agent: { sim: ['ask.q_last_round', 'ask.q_rules'] },
 };
 const SUGGEST_ACCOUNT = {
-  real: ['Wann war mein schlechtester Tag?', 'Welche Aktie hat mir am meisten gebracht?', 'Wie lief der letzte Monat?'],
-  sim: ['Warum hat der KI-Agent zuletzt verkauft?', 'Wie steht es seit dem Start?', 'Wo sehe ich die Regeln?'],
-  regel: ['Wie steht der Algorithmus im Vergleich zur KI?', 'Was wurde zuletzt gehandelt?', 'Wo sehe ich die Regeln?'],
-  live: ['Warum hat der KI-Agent zuletzt verkauft?', 'Wie steht es seit dem Start?', 'Wo sehe ich die Regeln?'],
+  real: ['ask.q_worst_day', 'ask.q_best_stock', 'ask.q_last_month'],
+  sim: ['ask.q_agent_sold', 'ask.q_since_start', 'ask.q_rules'],
+  regel: ['ask.q_algo_vs_ai', 'ask.q_last_trade', 'ask.q_rules'],
+  live: ['ask.q_agent_sold', 'ask.q_since_start', 'ask.q_rules'],
 };
-const suggestions = (tab, account) => [...new Set([...(SUGGEST_TAB[tab]?.[account === 'real' ? 'real' : 'sim'] || []), ...SUGGEST_ACCOUNT[account]])].slice(0, 4);
+const suggestions = (tab, account) => [...new Set([...(SUGGEST_TAB[tab]?.[account === 'real' ? 'real' : 'sim'] || []), ...SUGGEST_ACCOUNT[account]])].slice(0, 4).map((k) => t(k));
 
-const day = (v) => (/^\d{4}-\d{2}-\d{2}/.test(v || '') ? toDeDate(v.slice(0, 10)) : v);
-const month = (v) => new Date(`${v}-01`).toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+const day = (v) => (/^\d{4}-\d{2}-\d{2}/.test(v || '') ? date(v.slice(0, 10)) : v);
+const month = (v) => fmtDate(toDate(`${v}-01`), { month: 'long', year: 'numeric' });
 
 /** One evidence row: what and when, its figure and a second one. */
 function summary({ table, row: r }) {
@@ -36,12 +36,12 @@ function summary({ table, row: r }) {
     case 'tage': return [day(r.datum), signed(r.tag_gewinn), pct(r.tag_pct)];
     case 'monate': return [month(r.monat), signed(r.gewinn), pct(r.rendite_pct)];
     case 'positionen': return [r.name, signed(r.gewinn), pct(r.gewinn_pct)];
-    case 'umsaetze': return [`${day(r.datum)} · ${r.art} ${r.name}`, eur(r.betrag), `${num(r.stueck, r.stueck % 1 ? 3 : 0)} Stück`];
+    case 'umsaetze': return [`${day(r.datum)} · ${term('kind', r.art)} ${r.name}`, eur(r.betrag), t('ask.shares', { shares: num(r.stueck, r.stueck % 1 ? 3 : 0) })];
     case 'verkaeufe': return [`${day(r.verkauf)} · ${r.name}`, signed(r.gewinn), pct(r.gewinn_pct)];
-    case 'dividenden': return [r.name, eur(r.pro_jahr), 'pro Jahr'];
+    case 'dividenden': return [r.name, eur(r.pro_jahr), t('ask.per_year')];
     case 'watchlist': return [r.name, eur(r.kurs), pct(r.heute_pct)];
-    case 'runden': return [`${day(r.datum)} ${r.uhrzeit || ''}`, r.art, r.anlass];
-    case 'protokoll': return [`${day(r.datum)} · ${r.art} ${r.name || ''}`, r.kurs == null ? null : eur(r.kurs), null];
+    case 'runden': return [`${day(r.datum)} ${r.uhrzeit || ''}`, term('kind', r.art), frozen(r.anlass)];
+    case 'protokoll': return [`${day(r.datum)} · ${term('kind', r.art)} ${r.name || ''}`, r.kurs == null ? null : eur(r.kurs), null];
     case 'prognosen': return [`${day(r.datum)} · ${r.name}`, eur(r.kurs), null];
     default: return [r.name, null, null];
   }
@@ -120,7 +120,7 @@ function ResizeHandles({ box, pinned, set }) {
           <div aria-hidden onPointerDown={drag(1, 1)} className={`${edge} -top-1 -right-1 w-5 h-5 cursor-nesw-resize`} />
         </>
       )}
-      <button type="button" onPointerDown={drag(-1, pinned ? 0 : 1)} onKeyDown={keys} aria-label="Fenstergröße ändern (Pfeiltasten)" title="Größe ziehen"
+      <button type="button" onPointerDown={drag(-1, pinned ? 0 : 1)} onKeyDown={keys} aria-label={t('ask.resize')} title={t('ask.drag')}
         className={`${edge} -left-1 -top-1 w-5 h-5 rounded-tl-2xl ${pinned ? 'cursor-ew-resize' : 'cursor-nwse-resize'} focus-visible:outline-2 focus-visible:outline-sky-400`} />
     </>
   );
@@ -130,12 +130,12 @@ function ResizeHandles({ box, pinned, set }) {
 
 function Evidence({ rows, onShow }) {
   return (
-    <ul aria-label="Belege" className="grid gap-2 grid-cols-1 @lg:grid-cols-2">
+    <ul aria-label={t('ask.evidence')} className="grid gap-2 grid-cols-1 @lg:grid-cols-2">
       {rows.map((e, i) => {
         const [what, figure, extra] = summary(e);
         return (
           <li key={i} className="min-w-0">
-            <button onClick={() => onShow(e.target)} title={`In der App zeigen: ${what}`}
+            <button onClick={() => onShow(e.target)} title={t('ask.show_in_app', { what })}
               className="group w-full h-full text-left rounded-xl border border-slate-700/70 bg-slate-800/40 px-3 py-2 hover:border-sky-500/60 hover:bg-slate-800/80 focus-visible:outline-2 focus-visible:outline-sky-400 transition-colors">
               <span className="flex items-center gap-2 text-xs text-slate-400">
                 <span className="min-w-0 flex-1 truncate">{what}</span>
@@ -144,7 +144,7 @@ function Evidence({ rows, onShow }) {
               <span className="mt-1 flex items-baseline gap-2 whitespace-nowrap">
                 <span className="text-sm font-semibold tabular-nums text-slate-100">{figure}</span>
                 <span className="min-w-0 truncate text-xs tabular-nums text-slate-500">{extra}</span>
-                <span className="ml-auto text-[11px] text-slate-500">{EVIDENCE_NAMES[e.depot]}</span>
+                <span className="ml-auto text-[11px] text-slate-500">{depotName(e.depot === 'echtgeld' ? 'real' : e.depot === 'ki' ? 'sim' : e.depot)}</span>
               </span>
             </button>
           </li>
@@ -160,8 +160,8 @@ function Turn({ m, onShow, onRetry }) {
       <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-sky-500/15 px-3.5 py-2 text-sm text-sky-50 whitespace-pre-wrap break-words">{m.question}</p>
       {(m.error || m.cancelled) && (
         <div className={`flex flex-wrap items-center gap-x-3 gap-y-2 text-sm ${m.error ? 'rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2.5 text-rose-200' : 'text-slate-500'}`}>
-          <span role={m.error ? 'alert' : undefined} className="min-w-0 flex-1">{m.error || 'Abgebrochen.'}</span>
-          {onRetry && <button onClick={onRetry} className="flex items-center gap-1.5 rounded-lg border border-slate-600 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800"><RotateCcw size={12} />Noch einmal</button>}
+          <span role={m.error ? 'alert' : undefined} className="min-w-0 flex-1">{m.error || t('ask.cancelled')}</span>
+          {onRetry && <button onClick={onRetry} className="flex items-center gap-1.5 rounded-lg border border-slate-600 px-2.5 py-1 text-xs text-slate-200 hover:bg-slate-800"><RotateCcw size={12} />{t('ask.retry')}</button>}
         </div>
       )}
       {m.answer && (
@@ -169,7 +169,7 @@ function Turn({ m, onShow, onRetry }) {
           {m.answer.split(/\n\s*\n/).map((part, i) => <p key={i} className="text-[15px] leading-relaxed text-slate-100 whitespace-pre-line break-words">{part}</p>)}
           {m.target && (
             <div className="sticky -bottom-4 z-10 pointer-events-none py-2.5 bg-gradient-to-t from-slate-900 from-70% to-transparent">{/* stays in view under a long answer */}
-              <button onClick={() => onShow(m.target)} className="pointer-events-auto flex items-center gap-2 rounded-full bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 shadow-lg shadow-black/50 hover:bg-sky-400"><Crosshair size={15} />Zeig mir</button>
+              <button onClick={() => onShow(m.target)} className="pointer-events-auto flex items-center gap-2 rounded-full bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 shadow-lg shadow-black/50 hover:bg-sky-400"><Crosshair size={15} />{t('ask.show_me')}</button>
             </div>
           )}
           {!!m.evidence.length && <Evidence rows={m.evidence} onShow={onShow} />}
@@ -183,8 +183,8 @@ function Waiting({ onCancel }) {
   return (
     <div className="flex items-center gap-3">
       <span aria-hidden className="ki-dots flex gap-1"><i /><i /><i /></span>
-      <span role="status" className="text-sm text-slate-400">liest deine Daten …</span>
-      <button onClick={onCancel} className="ml-auto flex items-center gap-1.5 rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800"><Square size={9} fill="currentColor" />Abbrechen</button>
+      <span role="status" className="text-sm text-slate-400">{t('ask.reading')}</span>
+      <button onClick={onCancel} className="ml-auto flex items-center gap-1.5 rounded-full border border-slate-700 px-3 py-1 text-xs text-slate-300 hover:bg-slate-800"><Square size={9} fill="currentColor" />{t('common.cancel')}</button>
     </div>
   );
 }
@@ -270,10 +270,10 @@ export default function KiChat({ account, tab }) {
     try {
       const res = await fetch('/api/ki/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: q, account, tab, earlier }), signal: control.signal });
       const body = await res.json().catch(() => ({}));
-      got = res.ok ? body : { error: body.detail || 'Das hat nicht geklappt.' };
-    } catch { got = { error: 'Die App ist nicht erreichbar.' }; }
+      got = res.ok ? body : { error: body.detail || t('common.failed') };
+    } catch { got = { error: t('ask.unreachable') }; }
     if (control.signal.aborted) return;
-    if (cancelled.current && got.error === t('ai.question_running')) got = { error: 'Die abgebrochene Frage läuft noch zu Ende. Versuch es gleich noch einmal.' };
+    if (cancelled.current && got.error === t('ai.question_running')) got = { error: t('ask.still_running') };
     else cancelled.current = false;
     setMessages((list) => [...list.slice(0, -1), { question: q, ...got }]);
     setBusy(false);
@@ -303,7 +303,7 @@ export default function KiChat({ account, tab }) {
       return (
         <>
           {pointer}
-          <button ref={dock} data-ki-chat onClick={show} aria-label="Frag dein Depot (Strg+K)" title="Frag dein Depot (Strg+K)"
+          <button ref={dock} data-ki-chat onClick={show} aria-label={t('ask.open')} title={t('ask.open')}
             className={`${SURFACE} right-4 bottom-4 w-11 h-11 flex items-center justify-center rounded-full text-sky-300 hover:bg-slate-800`}>
             <Sparkles size={18} />
             {unseen && <span aria-hidden className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-sky-400" />}
@@ -317,10 +317,10 @@ export default function KiChat({ account, tab }) {
         <div data-ki-chat className={`${SURFACE} inset-x-0 mx-auto bottom-4 w-[min(26rem,calc(100vw-2rem))] flex items-center gap-1 rounded-full p-1.5 hover:border-sky-500/60 transition-colors`}>
           <button ref={dock} onClick={show} aria-keyshortcuts="Control+K" className="min-w-0 flex-1 flex items-center gap-2.5 rounded-full pl-3 pr-1 h-9 text-left focus-visible:outline-2 focus-visible:outline-sky-400 cursor-text">
             <Sparkles size={16} aria-hidden className="shrink-0 text-sky-300" />
-            <span className={`min-w-0 flex-1 truncate text-sm ${unseen || busy ? 'text-slate-100' : 'text-slate-400'}`}>{busy ? 'liest deine Daten …' : unseen ? 'Die Antwort ist da' : text || 'Frag dein Depot …'}</span>
-            <kbd aria-hidden className="shrink-0 rounded-md border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[11px] font-sans text-slate-400">Strg K</kbd>
+            <span className={`min-w-0 flex-1 truncate text-sm ${unseen || busy ? 'text-slate-100' : 'text-slate-400'}`}>{busy ? t('ask.reading') : unseen ? t('ask.answer_ready') : text || t('ask.field')}</span>
+            <kbd aria-hidden className="shrink-0 rounded-md border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[11px] font-sans text-slate-400">{t('ask.shortcut')}</kbd>
           </button>
-          <IconButton label="Eingabefeld wegklappen" onClick={() => { refocus.current = false; setPrefs({ hidden: true }); }}><ChevronDown size={16} /></IconButton>
+          <IconButton label={t('ask.collapse')} onClick={() => { refocus.current = false; setPrefs({ hidden: true }); }}><ChevronDown size={16} /></IconButton>
         </div>
       </>
     );
@@ -332,9 +332,9 @@ export default function KiChat({ account, tab }) {
         {pointer}
         <div data-ki-chat className={`${SURFACE} ki-rise inset-x-0 mx-auto bottom-4 w-[min(36rem,calc(100vw-2rem))] flex items-center gap-3 rounded-2xl py-2.5 pl-4 pr-2`}>
           <Crosshair size={16} aria-hidden className="shrink-0 text-sky-300" />
-          <p role="status" className="min-w-0 flex-1 text-sm text-slate-300 line-clamp-2">{last?.answer || 'Ich zeige dir die Stelle.'}</p>
-          <button autoFocus onClick={show} className="shrink-0 rounded-full border border-slate-600 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-800">Zur Antwort</button>
-          <IconButton label="Schließen" onClick={close}><X size={16} /></IconButton>
+          <p role="status" className="min-w-0 flex-1 text-sm text-slate-300 line-clamp-2">{last?.answer || t('ask.showing')}</p>
+          <button autoFocus onClick={show} className="shrink-0 rounded-full border border-slate-600 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-800">{t('ask.to_answer')}</button>
+          <IconButton label={t('common.close')} onClick={close}><X size={16} /></IconButton>
         </div>
       </>
     );
@@ -348,24 +348,24 @@ export default function KiChat({ account, tab }) {
   return (
     <>
       {pointer}
-      <section ref={box} data-ki-chat role="dialog" aria-label="Fragen" style={style}
+      <section ref={box} data-ki-chat role="dialog" aria-label={t('ask.title')} style={style}
         className={`${SURFACE} ki-rise flex flex-col rounded-2xl ${pinned ? 'right-3 bottom-3' : 'inset-x-0 mx-auto bottom-4'}`}>
         <ResizeHandles box={box} pinned={pinned} set={setPrefs} />
         <header className="flex items-center gap-2 pl-4 pr-2 pt-2 pb-1">
           <Sparkles size={15} aria-hidden className="shrink-0 text-sky-300" />
-          <h2 className="text-sm font-semibold text-slate-100">Fragen</h2>
-          <span className="min-w-0 truncate rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">{DEPOT_NAMES[account]}</span>
+          <h2 className="text-sm font-semibold text-slate-100">{t('ask.title')}</h2>
+          <span className="min-w-0 truncate rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">{depotName(account)}</span>
           <div className="ml-auto flex">
-            {!!messages.length && <IconButton label="Neues Gespräch" onClick={restart}><MessageSquarePlus size={16} /></IconButton>}
-            <IconButton label={pinned ? 'Wieder schweben lassen' : 'Rechts anheften'} onClick={() => setPrefs({ pinned: !pinned })}>{pinned ? <PictureInPicture2 size={16} /> : <PanelRight size={16} />}</IconButton>
-            <IconButton label="Schließen (Esc)" onClick={close}><X size={16} /></IconButton>
+            {!!messages.length && <IconButton label={t('ask.new_talk')} onClick={restart}><MessageSquarePlus size={16} /></IconButton>}
+            <IconButton label={pinned ? t('ask.float') : t('ask.pin')} onClick={() => setPrefs({ pinned: !pinned })}>{pinned ? <PictureInPicture2 size={16} /> : <PanelRight size={16} />}</IconButton>
+            <IconButton label={t('ask.close_esc')} onClick={close}><X size={16} /></IconButton>
           </div>
         </header>
 
-        <div ref={scroller} role="log" aria-label="Gespräch" className={`@container relative min-h-0 overflow-y-auto overscroll-contain px-4 ${messages.length || pinned ? 'flex-1 py-4 space-y-6' : 'py-2'}`}>
+        <div ref={scroller} role="log" aria-label={t('ask.talk')} className={`@container relative min-h-0 overflow-y-auto overscroll-contain px-4 ${messages.length || pinned ? 'flex-1 py-4 space-y-6' : 'py-2'}`}>
           {!messages.length && (
             <div className={pinned ? 'h-full flex flex-col justify-end gap-3' : 'space-y-2.5'}>
-              <p className="text-sm text-slate-400">Was möchtest du wissen? Ich lese nur, ich ändere nichts.</p>
+              <p className="text-sm text-slate-400">{t('ask.intro')}</p>
               <div className="flex flex-wrap gap-2">
                 {suggestions(tab, account).map((s) => <button key={s} onClick={() => ask(s)} className="rounded-full border border-slate-700 px-3 py-1.5 text-left text-[13px] text-slate-300 hover:border-sky-500/60 hover:bg-sky-500/10 hover:text-sky-100 transition-colors">{s}</button>)}
               </div>
@@ -373,16 +373,16 @@ export default function KiChat({ account, tab }) {
           )}
           {messages.map((m, i) => <Turn key={i} m={m} onShow={reveal} onRetry={i === messages.length - 1 && !busy ? () => ask(m.question) : null} />)}
           {busy && <Waiting onCancel={cancel} />}
-          {missing && <p role="status" className="text-xs text-amber-300">Die Stelle finde ich in der Ansicht nicht (vielleicht ist die Karte ausgeblendet oder gefiltert).</p>}
+          {missing && <p role="status" className="text-xs text-amber-300">{t('ask.not_found')}</p>}
         </div>
 
         <form onSubmit={(e) => { e.preventDefault(); ask(text); }} className="p-3 pt-2">
           <div className="flex items-end gap-2 rounded-2xl border border-slate-700 bg-slate-950/70 py-1.5 pl-3.5 pr-1.5 focus-within:border-sky-500/70">
-            <textarea ref={input} rows={1} value={text} maxLength={1000} aria-label="Deine Frage" placeholder={messages.length ? 'Weiterfragen …' : 'Frag dein Depot …'}
+            <textarea ref={input} rows={1} value={text} maxLength={1000} aria-label={t('ask.question')} placeholder={messages.length ? t('ask.follow_up') : t('ask.field')}
               onChange={(e) => setText(e.target.value)}
               onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); ask(text); } }}
               className="min-w-0 flex-1 resize-none bg-transparent py-1.5 text-sm leading-5 text-slate-100 placeholder:text-slate-500 focus:outline-none" />
-            <button type="submit" disabled={busy || !text.trim()} aria-label="Fragen" title="Fragen (Enter, neue Zeile mit Umschalt+Enter)"
+            <button type="submit" disabled={busy || !text.trim()} aria-label={t('ask.title')} title={t('ask.send_hint')}
               className="shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500"><ArrowUp size={17} /></button>
           </div>
         </form>
