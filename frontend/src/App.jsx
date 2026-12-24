@@ -46,7 +46,6 @@ const DEPOT_TABS = ['dashboard', 'positions', 'trades', 'structure'];
 // on the phone the bar at the bottom has room for four tabs, the others are behind "Mehr"
 const PHONE_TABS = { real: ['dashboard', 'positions', 'trades', 'watchlist'], sim: ['dashboard', 'positions', 'trades', 'agent'] };
 
-/** Which depot the app shows: the real one or Claude's Sim-Depot (on the phone read-only: data copied from the PC). */
 /** Some languages have longer tab names: where they do not fit beside the figures, only the open tab keeps its name. */
 function useTabsFit() {
   const ref = useRef(null);
@@ -64,6 +63,7 @@ function useTabsFit() {
   return ref;
 }
 
+/** Which depot the app shows: the real one or Claude's Sim-Depot (on the phone read-only: data copied from the PC). */
 function useAccount() {
   const [account, setAccount] = useState(() => {
     try { const a = localStorage.getItem('depot.account'); return a === 'sim' || a === 'regel' ? a : 'real'; } catch { return 'real'; }
