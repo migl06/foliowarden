@@ -4,6 +4,7 @@ import { Native, isNative, pcSync } from './net';
 import { merge as mergeWatchlists } from './watchlists';
 import { merge as mergeRules } from './alertRules';
 import * as N from './notify';
+import * as S from './surprise';
 
 const KEYS = ['positions', 'transactions', 'settings', 'alerts', 'sync_logs', 'seq', 'symmap', 'advisor_last', 'watchlists', 'alert_rules', 'sim_snapshot', 'device_rules'];
 
@@ -37,6 +38,8 @@ async function keepPhoneState(data, keepDepot) {
   // notifications: whoever chose last wins
   const chosen = (text) => { try { return JSON.parse(text).updated_at || ''; } catch { return ''; } };
   if (settings.notify_config && chosen(settings.notify_config) > chosen(data.settings?.notify_config)) out.settings.notify_config = settings.notify_config;
+  if (settings.surprise_config && chosen(settings.surprise_config) > chosen(data.settings?.surprise_config)) out.settings.surprise_config = settings.surprise_config;
+  if ((settings.surprise_banner_day || '') > (data.settings?.surprise_banner_day || '')) out.settings.surprise_banner_day = settings.surprise_banner_day;
   if (Array.isArray(data.alerts)) {
     const mine = (await kvGet('alerts', [])) || [];
     const known = new Set(mine.map((a) => a.key));
@@ -137,11 +140,12 @@ async function exchange({ qr, auto = false, busy } = {}) {
   const state = qr ? {} : await syncState();
   // the phone's watchlists + alarms go along, the PC merges them and answers with the result
   const request = JSON.stringify({ pair, watchlists: await kvGet('watchlists', null), alert_rules: await kvGet('alert_rules', null),
-    notify_config: await N.raw(),
+    notify_config: await N.raw(), surprise_config: await S.raw(), banner_day: await S.bannerDay(),
     ...(auto && state.stamp ? { have: state.stamp } : {}) });
   const reply = JSON.parse((await pcSync({ ...link, request })).body);
   if (!reply.ok) throw Object.assign(new Error(reply.error || 'Der PC hat den Abgleich abgelehnt'), { fromPc: true });
   await kvSet(PC_LINK, link);
+  await S.seen(reply.banner_day);
   const now = Date.now();
   if (reply.unchanged) {
     await kvSet(PC_STATE, { ...state, checked_at: now, error: null });

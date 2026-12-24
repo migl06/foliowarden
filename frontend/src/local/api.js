@@ -11,6 +11,7 @@ import * as BK from './backup';
 import * as WL from './watchlists';
 import * as AR from './alertRules';
 import * as N from './notify';
+import * as S from './surprise';
 import * as TX from './tax';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -123,6 +124,9 @@ on('POST', '/api/notifications', async ({ b }) => {
   await SYNC.scheduleBackground();
   return { kinds };
 });
+on('GET', '/api/surprise', async () => ({ ...(await S.config()), banner_day: await S.bannerDay() }));
+on('POST', '/api/surprise', ({ b }) => S.save(b));
+on('POST', '/api/surprise/banner', async () => ({ banner: await S.claim() }));
 on('GET', '/api/alerts/settings', () => A.alertSettings());
 on('POST', '/api/alerts/settings', async ({ b }) => {
   const allowed = Object.keys(A.DEFAULTS);

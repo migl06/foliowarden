@@ -54,3 +54,10 @@
 @media (prefers-reduced-motion: reduce) {
   .ki-rise, .ki-dots i { animation: none; }
 }
+
+/* the day's banner: a short, quiet celebration for a gain, nothing for a loss */
+.surprise-win { animation: surprise-in .5s ease-out; }
+.surprise-sparks i { position: absolute; bottom: 0; width: 5px; height: 5px; border-radius: 9999px; background: #6ee7b7; opacity: 0; pointer-events: none; animation: surprise-spark 1.4s ease-out 2; }
+@keyframes surprise-in { from { opacity: 0; transform: translateY(-6px); } }
+@keyframes surprise-spark { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: .8; } 100% { opacity: 0; transform: translateY(-46px); } }
+@media (prefers-reduced-motion: reduce) { .surprise-win, .surprise-sparks i { animation: none; } }

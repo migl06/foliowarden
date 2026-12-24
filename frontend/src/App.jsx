@@ -19,6 +19,7 @@ import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
+import { DayBanner, DailyQuote } from './Surprise';
 import { getJson, load, peek, put, invalidate } from './cache';
 import { prefetchTabs } from './prefetch';
 
@@ -529,6 +530,7 @@ export default function App() {
       </header>
 
       <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc ? ' !pb-20' : ''}`}>
+        {account === 'real' && !loading && !stock && <DayBanner />}
         {loading ? (
           <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
         ) : stock ? (
@@ -544,6 +546,7 @@ export default function App() {
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>
+              {tab === 'dashboard' && <DailyQuote />}
               {tab === 'dashboard' && <Dashboard ctx={ctx} config={config} onChange={setConfig} />}
               {tab === 'positions' && <div className="space-y-4" data-ki="view:positions"><PositionsView ctx={ctx} />{simRun && <SimPositionCards sim={sim} />}</div>}
               {tab === 'trades' && <div data-ki="view:trades"><TradesView key={account} ctx={ctx} /></div>}
