@@ -14,6 +14,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -24,6 +25,7 @@ from datetime import date, datetime, timedelta
 
 import ai_models
 import i18n
+import ki_sources
 import market_calendar as mcal
 from i18n import t
 from trade_history import parse_date
@@ -106,6 +108,9 @@ CATALOG = {  # i18n-ok
                 "fields": {"name": ("text", "Börse"), "status": ("text", "Status"), "open": ("text", "Öffnet"), "close": ("text", "Schließt"),  # i18n-ok
                            "hint": ("text", "Hinweis"), "next_day": ("date", "Nächster Handelstag")}},  # i18n-ok
 }  # i18n-ok
+# everything else the app knows: the model sees one line each and asks for the fields it needs
+CATALOG.update(ki_sources.CATALOG)
+CATALOG.update(ki_sources.book_sources(CATALOG["sim_positions"]["fields"], _CLOSED, _TRADES))
 KINDS = {"number": "eine große Zahl", "bar": "waagrechte Balken (Rangliste, Vergleich)", "column": "senkrechte Säulen (Zeit, z. B. Monate)",  # i18n-ok
          "line": "Linien über die Zeit, mehrere Felder möglich", "donut": "Ring für Anteile, nur positive Werte", "table": "Tabelle mit mehreren Feldern"}  # i18n-ok
 AGGS = {"none": "", "sum": "Summe", "avg": "Durchschnitt", "min": "Minimum", "max": "Maximum", "count": "Anzahl", "last": "letzter Stand"}  # i18n-ok
@@ -125,7 +130,8 @@ def shown(text):
 
 
 # rows carry German identifiers; people read them in their language
-_TERMS = {"sector": "sector", "country": "country", "type": "kind", "month_name": "kid", "status": "kid", "hint": "kid"}
+_TERMS = {"sector": "sector", "country": "country", "type": "kind", "month_name": "kid", "status": "kid", "hint": "kid",
+          **dict.fromkeys(("action", "active", "verdict", "uptrend", "metric", "op", "rule", "short_status", "mid_status"), "kid")}
 
 
 def _words(key, value):
@@ -136,7 +142,8 @@ def _words(key, value):
 
 def date_field(source):
     """The field a period refers to: when something happened, not when it is expected."""
-    return {"history": "date", "months": "month", "trades": "date", "sim_trades": "date", "closed": "sell_date", "sim_closed": "sell_date"}.get(source)
+    own = {"history": "date", "months": "month", "trades": "date", "sim_trades": "date", "closed": "sell_date", "sim_closed": "sell_date"}
+    return own.get(source) or CATALOG.get(source, {}).get("when")
 
 
 # ---------------------------------------------------------------- ready-made cards
@@ -375,8 +382,12 @@ def _sim(part):
 
 
 def _sim_positions():
+    return _book_positions(LOADERS["sim"]("ki"))
+
+
+def _book_positions(account):
     out = []
-    for p in _sim("portfolio").get("positions", []):
+    for p in (account.get("portfolio") or {}).get("positions", []):
         s = p["sim"]
         out.append({**_position(p, p["sector"]), "stop": s["stop"], "stop_dist_pct": s["stop_dist_pct"], "target": s.get("target_mid_price"), "opened": _iso(s["opened_date"]),
                     "trading_days": s["trading_days"]})
@@ -414,6 +425,9 @@ READERS = {
     "sim_closed": lambda: [_closed(c) for c in _sim("closed_trades").get("closed_trades", [])],
     "sim_trades": lambda: [_trade(t) for t in _sim("transactions") or []],
 }
+
+
+READERS.update(ki_sources.readers(sys.modules[__name__]))
 
 
 # ---------------------------------------------------------------- checking a card
@@ -711,7 +725,7 @@ def _load(sources, read):
 
 def preload():
     """Fetch everything in the background when the page opens, so that the first wish does not wait for quotes."""
-    threading.Thread(target=_load, args=(list(CATALOG), _read), daemon=True).start()
+    threading.Thread(target=_load, args=([k for k, c in CATALOG.items() if not c.get("extra")], _read), daemon=True).start()
 
 
 def _reader():
@@ -769,12 +783,25 @@ SCHEMA = _object(blocks=_array(_enum(BLOCKS)), add=_array(_CARD), replace=_array
                  widgets=_array(_object(type=_enum(WIDGETS), width=_INT, height=_INT, options=_OPTIONS)),
                  change=_array(_object(id=_TEXT, width=_INT, height=_INT, options=_OPTIONS)),
                  remove=_array(_TEXT), order=_array(_TEXT), groups=_array(_object(title=_TEXT, cards=_array(_TEXT))),
-                 message=_TEXT, cannot=_TEXT)
+                 message=_TEXT, cannot=_TEXT,
+                 need=_array(_enum([k for k, c in CATALOG.items() if c.get("extra")])))
 
 
-def _catalog_text():
+def _index_text():
+    """One line per further source, by area: enough to know where to look."""
+    areas = defaultdict(list)
+    for key, c in CATALOG.items():
+        if c.get("extra"):
+            areas[c["area"]].append(f"  {key}: {c['label']}. {c['desc']}.")
+    return "\n".join(f"{area}:\n" + "\n".join(lines) for area, lines in areas.items())
+
+
+def _catalog_text(sources=None):
+    """Sources with their fields: the everyday ones, or those asked for."""
     out = []
     for key, c in CATALOG.items():
+        if key not in sources if sources is not None else c.get("extra"):
+            continue
         out.append(f"{key}: {c['label']}. {c['desc']}.{'' if date_field(key) else ' Kein Zeitraum möglich.'}")
         for name in c["fields"]:
             t, label, extra = spec(key, name)
@@ -793,6 +820,10 @@ Normale Karten (Typ: Titel, Inhalt; mehr gibt es nicht):
 
 Datenkatalog für eigene Karten (mehr gibt es nicht):
 {_catalog_text()}
+
+Weitere Datenquellen (Verzeichnis ohne Felder):
+{_index_text()}
+Braucht ein Wunsch eine Quelle aus dem Verzeichnis, nenne sie in need und lass alles andere leer: die App schickt dir dann ihre Felder. Sag nie, Daten fehlen, ohne im Verzeichnis nachgesehen zu haben.
 
 Fertige eigene Karten (Bausteine; Kennung: Titel, Darstellung):
 {chr(10).join(f"{k}: {b['title']}, {b['kind']}" for k, b in BLOCKS.items())}
@@ -1072,6 +1103,10 @@ def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", requ
         prompt += f"\nWunsch des Nutzers:\n{text}"  # i18n-ok
         read = _reader()
         answer = _run_model(prompt)
+        need = [s for s in dict.fromkeys(answer.get("need") or []) if s in CATALOG]
+        if need:
+            prompt += f"\n\nFelder der angefragten Quellen:\n{_catalog_text(need)}\nAntworte jetzt mit den Karten und lass need leer."  # i18n-ok
+            answer = _run_model(prompt)
         refs = {}
         new, problems, changed, removed, values = _apply(answer, cards, read, depot, refs)
         if problems and not changed and not removed and not answer.get("cannot"):   # one chance to correct itself

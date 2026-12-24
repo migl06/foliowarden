@@ -1011,11 +1011,24 @@ def _sim_payload(book, run_id=None):
             return {}
 
 
+def _sim_look(book):
+    """A book of the simulation as it stands, for reading: nothing gets booked, and a book that is not set up is empty."""
+    import sim_account
+    try:
+        with simulation.use_book(book):
+            return sim_account.account(None, with_tick=False)
+    except simulation.SimError:
+        return {}
+
+
 ki_dashboard.LOADERS.update(
     portfolio=lambda: get_portfolio(), history=lambda: get_portfolio_history(), stats=lambda: get_portfolio_stats(),
     closed=lambda: calculate_closed_trades(), analytics=lambda: get_portfolio_analytics(), trades=lambda: get_transactions(limit=100000),
     watchlists=lambda: watchlists.with_quotes(), sim=_sim_payload, benchmark=lambda name: get_benchmark_endpoint(name),
-    tax=lambda: get_tax_yearly())
+    tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: get_costs_yearly(),
+    alerts=lambda: notifications.visible(advisor.list_alerts(active_only=False, limit=500)), alert_rules=lambda: alert_rules.load()["rules"],
+    metric=lambda key: alert_rules.METRICS.get(key, (key,))[0], health=lambda: get_portfolio_health_check(), backtest=lambda: backtest.get_stats(),
+    radar=lambda: get_analyst_radar(), swings=lambda: get_swing_trades_radar(), book=_sim_look)
 
 
 class KiCards(BaseModel):
