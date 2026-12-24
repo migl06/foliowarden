@@ -96,15 +96,16 @@ export function Quote({ config, onHide }) {
   const list = pool(config);
   if (!list.length) return null;
   const q = list[(dayNumber() + n) % list.length];
-  const source = q.quelle.split(', https://')[0];
+  // who said it; without a person, what kind of saying it is (own ones are the reader's)
+  const source = q.quelle.split(', https://')[0] || t(`surprise.by_${q.art || 'own'}`);
   return (
     // a fixed height, so that neither loading nor the next saying moves anything
-    <figure className={`group relative h-52 sm:h-44 overflow-hidden ${box}`}>
+    <figure className={`group relative mx-auto w-full max-w-2xl h-52 sm:h-44 overflow-hidden ${box}`}>
       <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1 sm:left-6 font-serif text-7xl leading-none text-sky-400/25 select-none">“</span>
       <button type="button" onClick={() => { step = n + 1; setN(step); }} title={t('surprise.next')}
         className="w-full h-full flex flex-col items-center justify-center-safe gap-3 overflow-y-auto px-5 text-center rounded-xl">
         <blockquote lang={q.sprache} className={`max-w-2xl font-serif text-balance break-words text-slate-200 ${q.text.length > 110 ? 'text-base leading-snug' : 'text-lg sm:text-xl leading-snug'}`}>{q.text}</blockquote>
-        {source && <figcaption className="text-xs text-slate-500">— {source}</figcaption>}
+        <figcaption className="text-xs text-slate-500">— {source}</figcaption>
       </button>
       {onHide && <button type="button" onClick={() => onHide(q.text)} title={t('surprise.hide')} aria-label={t('surprise.hide')}
         className="absolute right-2 top-2 p-2 rounded-lg text-slate-600 hover:text-slate-300 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"><EyeOff size={14} /></button>}

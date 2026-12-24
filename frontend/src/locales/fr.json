@@ -329,6 +329,10 @@
   "surprise.own_one": "Votre propre citation",
   "surprise.hidden_n": "Masquées ({length})",
   "surprise.show_again": "Réafficher",
+  "surprise.by_boerse": "Sagesse boursière",
+  "surprise.by_sprichwort": "Proverbe",
+  "surprise.by_humor": "Humour de l’application",
+  "surprise.by_own": "Votre dicton",
 
   "ai.copy": "Copier {label}",
   "ai.expired": "expiré",
