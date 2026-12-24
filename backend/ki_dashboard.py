@@ -21,6 +21,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, timedelta
 
+import ai_models
 import i18n
 from database import get_setting, set_setting
 from i18n import t
@@ -28,7 +29,7 @@ from trade_history import parse_date
 
 log = logging.getLogger(__name__)
 
-MODEL = "claude-sonnet-5-6"
+MODEL = ai_models.DASHBOARD
 TIMEOUT_S = 90
 STORE_KEY = "ki_dashboards"
 MAX_CARDS = 24
