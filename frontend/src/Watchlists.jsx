@@ -7,6 +7,7 @@ import { useLiveRefresh } from './live';
 import { load as fetchNow, useData } from './cache';
 import { Placeholder } from './Placeholder';
 import { preset, t } from './i18n';
+import { marketText } from './market_texts';
 
 const api = (url, method = 'GET', body) => fetch(url, {
   method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
@@ -83,7 +84,7 @@ function StockSearch({ onPick }) {
           {res.map((r) => (
             <button type="button" key={r.symbol} onClick={() => pick(r)} className="w-full text-left px-3 py-2 hover:bg-slate-800 flex items-center gap-2">
               <span className="text-sm text-slate-100 truncate">{r.name || r.symbol}</span>
-              <span className="ml-auto text-xs text-slate-500 shrink-0">{r.symbol}{r.exchange ? ` · ${r.exchange}` : ''}</span>
+              <span className="ml-auto text-xs text-slate-500 shrink-0">{r.symbol}{r.exchange ? ` · ${marketText(r.exchange)}` : ''}</span>
             </button>
           ))}
         </div>
