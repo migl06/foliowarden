@@ -86,7 +86,9 @@ function WidgetCard({ w, width, ctx, editing, index, count, onUpdate, onMove, on
           <OptionsEditor def={def} opts={w.opts} onChange={(opts) => onUpdate({ ...w, opts })} />
         </div>
       )}
-      {ctx.account === 'sim' && def.realOnly
+      {w.type === 'signals' && !ctx.advisor?.data?.bell
+        ? <p className="text-sm text-slate-500 py-6 text-center">Ausgeblendet, solange keine Benachrichtigung in der App an ist.</p>
+        : ctx.account === 'sim' && def.realOnly
         ? <p className="text-sm text-slate-500 py-6 text-center">Gehört zum Broker-Depot und wird hier ausgeblendet.</p>
         : <Comp ctx={ctx} opts={w.opts} onOpts={(opts) => onUpdate({ ...w, opts })} />}
     </Reveal>
@@ -97,10 +99,10 @@ const SECTION_HINT = { overview: 'Wert, Verlauf, Verteilung', trading: 'Statisti
 
 // Widgets already shown earlier on the page (same type and settings) are skipped; the full signal list is
 // left out because it is behind the bell in the header.
-const visibleWidgets = (views, sim) => {
+const visibleWidgets = (views, sim, bell) => {
   const seen = new Set();
   return Object.fromEntries(views.map((v) => [v.id, v.widgets.filter((w) => {
-    if (w.type === 'signals' && (w.opts?.filter || 'all') === 'all') return false;
+    if (w.type === 'signals' && (!bell || (w.opts?.filter || 'all') === 'all')) return false;
     if (sim && WIDGETS[w.type]?.realOnly) return false; // advisor, dividends, savings goal belong to the real depot
     const key = `${w.type}:${JSON.stringify(w.opts)}`;
     if (seen.has(key)) return false;
@@ -118,7 +120,8 @@ export default function Dashboard({ ctx, config, onChange }) {
   const narrow = useNarrow();
   const wide = useMedia('(min-width: 1280px)'), medium = useMedia('(min-width: 768px)');
   const columns = wide ? 4 : medium ? 2 : 1;
-  const shown = visibleWidgets(config.views, sim);
+  const bell = !!ctx.advisor?.data?.bell; // no notifications in the app: the card of the hints is gone
+  const shown = visibleWidgets(config.views, sim, bell);
 
   const setView = (id, patch) => onChange({ ...config, views: config.views.map((v) => (v.id === id ? { ...v, ...patch } : v)) });
   const updateWidget = (view, id, w) => setView(view.id, { widgets: view.widgets.map((x) => (x.id === id ? w : x)) });
@@ -237,7 +240,7 @@ export default function Dashboard({ ctx, config, onChange }) {
           <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-5" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center mb-4"><h3 className="font-semibold">Widget zu „{pickerView.name}“ hinzufügen</h3><button className="ml-auto p-1 hover:bg-slate-800 rounded-lg" onClick={() => setPicker(null)}><X size={18} /></button></div>
             <div className="grid sm:grid-cols-2 gap-3">
-              {Object.entries(WIDGETS).map(([type, d]) => {
+              {Object.entries(WIDGETS).filter(([type]) => bell || type !== 'signals').map(([type, d]) => {
                 return (
                   <button key={type} onClick={() => { setView(pickerView.id, { widgets: [...pickerView.widgets, newWidget(type)] }); setPicker(null); }}
                     className="text-left p-4 rounded-xl border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/50 transition">

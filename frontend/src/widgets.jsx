@@ -1472,6 +1472,5 @@ export const DEFAULT_CONFIG = {
   active: 'overview',
   views: [
     { id: 'overview', name: 'Überblick', widgets: GLANCE_LAYOUT.map(([t, span]) => at(t, span)) },
-    { id: 'signals', name: 'Signale', widgets: ['signals', 'holdings_check', 'candidates'].map(newWidget) },
   ],
 };

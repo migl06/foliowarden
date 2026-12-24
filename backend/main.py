@@ -43,6 +43,7 @@ from trading_calendar import market_closed_today, position_market_closed
 import backtest
 import watchlists
 import alert_rules
+import notifications
 import ki_chat
 import ki_dashboard
 import simulation
@@ -138,6 +139,7 @@ async def refuse_foreign_writes(request: Request, call_next):
 async def startup_event():
     init_db()
     advisor.init_alerts_table()
+    notifications.migrate()
     simulation.init_sim_tables()
     try:   # backup + integrity check on every start; a failure here must never keep the app from starting
         await asyncio.get_running_loop().run_in_executor(None, safety.maintain)
@@ -633,11 +635,12 @@ ALERT_SETTING_KEYS = list(advisor.DEFAULTS.keys()) + ["app_url"]
 def advisor_overview():
     import json
     from datetime import datetime
-    alerts = advisor.list_alerts(active_only=True)
+    alerts = notifications.visible(advisor.list_alerts(active_only=True))
     res = advisor.get_last_result()
     last = res.get("run", {}).get("time")
     nxt = next_advisor_run(last_run=datetime.fromisoformat(last) if last else None)
     return {
+        "bell": notifications.in_app(),
         "alerts": alerts,
         "unread": sum(1 for a in alerts if not a["read"]),
         "holdings": res.get("holdings") or [],
@@ -660,7 +663,7 @@ def advisor_run(background_tasks: BackgroundTasks):
 
 @app.get("/api/alerts")
 def alerts_list(all: bool = False, limit: int = 100):
-    alerts = advisor.list_alerts(active_only=not all, limit=limit)
+    alerts = notifications.visible(advisor.list_alerts(active_only=not all, limit=limit))
     return {"alerts": alerts, "unread": sum(1 for a in alerts if a["active"] and not a["read"])}
 
 
@@ -695,11 +698,23 @@ def alerts_settings_set(values: dict[str, Any]):
     return {"success": True}
 
 
+@app.get("/api/notifications")
+def notifications_get():
+    return {"kinds": notifications.config()}
+
+
+@app.post("/api/notifications")
+def notifications_set(body: dict[str, Any]):
+    return {"kinds": notifications.save(body.get("kinds"))}
+
+
 @app.post("/api/alerts/test")
 def alerts_test():
-    from notifier import send_ntfy
-    ok = send_ntfy("DepotLive Test", "Benachrichtigungen funktionieren ")
-    return {"success": ok, "message": "Test-Push gesendet" if ok else "Kein ntfy-Thema eingestellt oder Versand fehlgeschlagen"}
+    from notifier import send_desktop, send_ntfy
+    sent = [name for name, ok in (("System", send_desktop("DepotLive Test", "Benachrichtigungen funktionieren ")),
+                                  ("ntfy", send_ntfy("DepotLive Test", "Benachrichtigungen funktionieren "))) if ok]
+    return {"success": bool(sent), "message": f"Test gesendet ({' + '.join(sent)})" if sent else
+            "Nichts gesendet: kein ntfy-Thema eingestellt und keine System-Benachrichtigung möglich"}
 
 
 @app.get("/api/backtest")
@@ -726,6 +741,7 @@ def _phone_sync(request: dict) -> dict:
         merged = store.merge(mine, theirs)
         if merged != mine:
             store.save(merged)
+    notifications.merge(request.get("notify_config"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
         return {"unchanged": True, "stamp": stamp, "depot_at": depot_at}
@@ -774,7 +790,7 @@ def backup_export():
     positions = [dict(r) for r in conn.execute("SELECT * FROM positions").fetchall()]
     transactions = [dict(r) for r in conn.execute("SELECT * FROM transactions").fetchall()]
     logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
-    skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules"}
+    skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules", notifications.BACKUP_KEY}
     settings = {r[0]: r[1] for r in conn.execute("SELECT key, value FROM settings").fetchall() if r[0] not in skip}
     conn.close()
     alerts = advisor.list_alerts(active_only=False, limit=500)
@@ -865,9 +881,12 @@ def alert_rules_get():
 @app.post("/api/alert-rules")
 def alert_rules_upsert(rule: dict[str, Any]):
     try:
-        return alert_rules.upsert(rule, created_by="app")
+        stored = alert_rules.upsert(rule, created_by="app")
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    if rule.get("enabled") and not notifications.on("alarms"):
+        notifications.save({"alarms": {"on": True}})   # switching an alarm on is asking to be told
+    return stored
 
 
 @app.delete("/api/alert-rules/{rule_id}")

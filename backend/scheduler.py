@@ -42,8 +42,9 @@ def _hm(value, default):
 def next_advisor_run(now=None, last_run=None):
     """When the advisor should run next: once in the morning, then every N hours inside the market window."""
     import advisor
+    import notifications
     now = now or datetime.now()
-    if advisor.setting("alerts_enabled") != "true":
+    if not notifications.analysis_needed():
         return None
     weekends = advisor.setting("alerts_weekends") == "true"
     interval = max(0.5, float(advisor.setting("alerts_interval_hours") or 2))

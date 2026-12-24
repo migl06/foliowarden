@@ -4,7 +4,8 @@ import { autoSync, syncState } from './backup';
 import { isStale } from './stats';
 import { runBacktest } from './backtest';
 import { getPositions } from './db';
-import { Native, isNative } from './net';
+import { isNative } from './net';
+import { migrate, config, askPermission } from './notify';
 
 const brokerBusy = () => Object.values(BROKERS).some((s) => ['connecting', 'waiting_for_2fa', 'fetching'].includes(s.status));
 
@@ -24,8 +25,11 @@ export function startLocalServices() {
     syncState().then((s) => { shownImport = s.imported_at || 0; return phoneSync('open'); }).catch(() => {});
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') phoneSync('resume').catch(() => {}); });
   }
-  scheduleBackground();
-  if (isNative) Native.requestNotificationPermission().catch(() => {});
+  // everything off on the first start; the permission is only asked for by someone who wants system notifications
+  migrate().catch(() => {}).then(async () => {
+    scheduleBackground();
+    if (isNative && Object.values(await config()).some((k) => k.on && k.system)) await askPermission();
+  });
   // keep the backtest fresh (weekly), but not while the user is busy starting the app
   setTimeout(async () => {
     if (await isStale(7)) {

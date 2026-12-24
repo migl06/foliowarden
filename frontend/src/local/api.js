@@ -10,6 +10,7 @@ import * as SYNC from './sync';
 import * as BK from './backup';
 import * as WL from './watchlists';
 import * as AR from './alertRules';
+import * as N from './notify';
 import * as TX from './tax';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -53,7 +54,11 @@ on('DELETE', '/api/watchlists/([^/]+)/items/([^/]+)', ({ m }) => WL.removeItem(d
 
 /* own alert rules */
 on('GET', '/api/alert-rules', async () => ({ rules: (await AR.load()).rules, metrics: Object.fromEntries(Object.entries(AR.METRICS).map(([k, [label, unit]]) => [k, { label, unit }])) }));
-on('POST', '/api/alert-rules', ({ b }) => AR.upsert(b, 'app'));
+on('POST', '/api/alert-rules', async ({ b }) => {
+  const rule = await AR.upsert(b, 'app');
+  if (b.enabled && !(await N.on('alarms'))) await N.save({ alarms: { on: true } });   // switching an alarm on is asking to be told
+  return rule;
+});
 on('DELETE', '/api/alert-rules/([^/]+)', ({ m }) => AR.remove(decodeURIComponent(m[1])));
 on('POST', '/api/alert-rules/check', async () => ({ fired: await A.checkRules() }));
 
@@ -96,10 +101,10 @@ on('GET', '/api/network-info', () => ({ local_mode: true }));
 
 /* advisor & alerts */
 on('GET', '/api/advisor', async () => {
-  const alerts = await A.listAlerts(true);
+  const alerts = await N.visible(await A.listAlerts(true));
   const res = await A.lastResult();
   const nxt = await A.nextRun();
-  return { alerts, unread: alerts.filter((a) => !a.read).length, holdings: res.holdings || [], candidates: res.candidates || [], backtest: await getStats(),
+  return { bell: await N.inApp(), alerts, unread: alerts.filter((a) => !a.read).length, holdings: res.holdings || [], candidates: res.candidates || [], backtest: await getStats(),
     run: res.run || {}, next_run: nxt ? nxt.toISOString() : null, running: A.STATE.running, backtest_state: BT.STATE };
 });
 on('POST', '/api/advisor/run', () => {
@@ -107,10 +112,17 @@ on('POST', '/api/advisor/run', () => {
   A.run('manual').catch(() => {});
   return { started: true };
 });
-on('GET', '/api/alerts', async ({ q }) => { const alerts = await A.listAlerts(q.get('all') !== 'true', Number(q.get('limit')) || 100); return { alerts, unread: alerts.filter((a) => a.active && !a.read).length }; });
+on('GET', '/api/alerts', async ({ q }) => { const alerts = await N.visible(await A.listAlerts(q.get('all') !== 'true', Number(q.get('limit')) || 100)); return { alerts, unread: alerts.filter((a) => a.active && !a.read).length }; });
 on('POST', '/api/alerts/read-all', async () => { await A.markRead(null); return { success: true }; });
 on('POST', '/api/alerts/(\\d+)/read', async ({ m }) => { await A.markRead(m[1]); return { success: true }; });
 on('POST', '/api/alerts/(\\d+)/dismiss', async ({ m }) => { await A.dismiss(m[1]); return { success: true }; });
+on('GET', '/api/notifications', async () => ({ kinds: await N.config() }));
+on('POST', '/api/notifications', async ({ b }) => {
+  const kinds = await N.save(b.kinds);
+  if (Object.values(kinds).some((k) => k.on && k.system)) await N.askPermission();
+  await SYNC.scheduleBackground();
+  return { kinds };
+});
 on('GET', '/api/alerts/settings', () => A.alertSettings());
 on('POST', '/api/alerts/settings', async ({ b }) => {
   const allowed = Object.keys(A.DEFAULTS);

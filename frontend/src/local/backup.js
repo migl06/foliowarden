@@ -3,6 +3,7 @@ import { kvGet, kvSet, kvDel } from './db';
 import { Native, isNative, pcSync } from './net';
 import { merge as mergeWatchlists } from './watchlists';
 import { merge as mergeRules } from './alertRules';
+import * as N from './notify';
 
 const KEYS = ['positions', 'transactions', 'settings', 'alerts', 'sync_logs', 'seq', 'symmap', 'advisor_last', 'watchlists', 'alert_rules', 'sim_snapshot', 'device_rules'];
 
@@ -33,6 +34,9 @@ async function keepPhoneState(data, keepDepot) {
   const out = { ...data };
   const settings = (await kvGet('settings', {})) || {};
   out.settings = { ...settings, ...(data.settings || {}) };
+  // notifications: whoever chose last wins
+  const chosen = (text) => { try { return JSON.parse(text).updated_at || ''; } catch { return ''; } };
+  if (settings.notify_config && chosen(settings.notify_config) > chosen(data.settings?.notify_config)) out.settings.notify_config = settings.notify_config;
   if (Array.isArray(data.alerts)) {
     const mine = (await kvGet('alerts', [])) || [];
     const known = new Set(mine.map((a) => a.key));
@@ -133,6 +137,7 @@ async function exchange({ qr, auto = false, busy } = {}) {
   const state = qr ? {} : await syncState();
   // the phone's watchlists + alarms go along, the PC merges them and answers with the result
   const request = JSON.stringify({ pair, watchlists: await kvGet('watchlists', null), alert_rules: await kvGet('alert_rules', null),
+    notify_config: await N.raw(),
     ...(auto && state.stamp ? { have: state.stamp } : {}) });
   const reply = JSON.parse((await pcSync({ ...link, request })).body);
   if (!reply.ok) throw Object.assign(new Error(reply.error || 'Der PC hat den Abgleich abgelehnt'), { fromPc: true });
@@ -144,7 +149,14 @@ async function exchange({ qr, auto = false, busy } = {}) {
   }
   if (busy?.()) return { success: false, message: 'Am Handy läuft gerade ein Broker-Abruf' };
   const keepDepot = auto && await phoneDepotIsNewer(reply.depot_at, !state.stamp);
+  const known = new Set(((await kvGet('alerts', [])) || []).map((a) => a.key));
   const res = await importData(reply.data, { auto, keepDepot });
+  // rounds of the AI run on the PC: tell about new ones here too (ntfy was sent by the PC)
+  if (auto && state.stamp) {
+    for (const a of (await kvGet('alerts', [])) || []) {
+      if (/^ki_/.test(a.type) && a.active && !known.has(a.key)) await N.deliver(a.type, [{ id: a.id, title: a.title, message: a.message }], { ntfy: false });
+    }
+  }
   if (!keepDepot) await kvDel('local_depot_at');
   await kvSet(PC_STATE, { stamp: reply.stamp || null, changed_at: reply.changed_at || null, checked_at: now, imported_at: now, kept: keepDepot, error: null });
   res.message += ' · Watchlisten & Alarme abgeglichen';

@@ -195,7 +195,7 @@ def create(home):
         database.add_transaction(t)
     for p in positions:
         database.save_position(p)
-    for key, value in (("alerts_enabled", "false"), ("musterbroker_last_sync", "Beispieldaten"), ("bank_last_sync", "Beispieldaten")):
+    for key, value in (("musterbroker_last_sync", "Beispieldaten"), ("bank_last_sync", "Beispieldaten")):
         database.set_setting(key, value)
     wl = watchlists.create("Beobachten (Demo)")
     for s in content["stocks"]:

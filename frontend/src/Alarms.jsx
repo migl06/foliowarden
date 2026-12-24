@@ -77,16 +77,22 @@ export default function AlarmsPanel({ prefill, onPrefillUsed }) {
   const [checking, setChecking] = useState(false);
   const [msg, setMsg] = useState(null);
 
-  const load = useCallback(() => fetchNow('/api/alert-rules').catch(() => {}), []);
+  const kinds = useData('/api/notifications').data?.kinds;
+  const off = kinds && !kinds.alarms.on;
+
+  const load = useCallback(() => {
+    window.dispatchEvent(new Event('depot:notify'));
+    return fetchNow('/api/alert-rules').catch(() => {});
+  }, []);
   useEffect(() => { if (prefill) { setForm(prefill); onPrefillUsed?.(); } }, [prefill, onPrefillUsed]);
 
-  const toggle = async (r) => { await api('/api/alert-rules', 'POST', { id: r.id, enabled: !r.enabled }); load(); };
+  const toggle = async (r) => { await api('/api/alert-rules', 'POST', { id: r.id, enabled: off || !r.enabled }); load(); };
   const del = async (r) => { await api(`/api/alert-rules/${r.id}`, 'DELETE'); load(); };
   const checkNow = async () => {
     setChecking(true); setMsg(null);
     try {
       const d = await api('/api/alert-rules/check', 'POST');
-      setMsg(d.fired?.length ? `${d.fired.length} Alarm(e) ausgelöst` : 'Keine Bedingung erfüllt');
+      setMsg(off ? 'Alarme sind ausgeschaltet' : d.fired?.length ? `${d.fired.length} Alarm(e) ausgelöst` : 'Keine Bedingung erfüllt');
       load();
     } catch (e) { setMsg(e.message); } finally { setChecking(false); }
   };
@@ -108,7 +114,12 @@ export default function AlarmsPanel({ prefill, onPrefillUsed }) {
       </div>
       {form && <RuleForm initial={form} metrics={data.metrics} onSaved={() => { setForm(null); load(); }} onCancel={() => setForm(null)} />}
       {rules.length === 0 && !form && <div className="rounded-xl border border-slate-800 p-6 text-center text-sm text-slate-500">Noch keine Alarme.</div>}
-      {rules.map((r) => (
+      {off && rules.length > 0 && (
+        <p className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3 text-xs text-amber-200">
+          Alle Alarme sind ausgeschaltet. Ein Tipp auf die durchgestrichene Glocke schaltet einen wieder an.
+        </p>
+      )}
+      {rules.map((r) => ({ ...r, enabled: r.enabled && !off })).map((r) => (
         <div key={r.id} className={`rounded-xl border p-3 ${r.enabled ? 'border-slate-800 bg-slate-950/60' : 'border-slate-800/50 bg-slate-950/30 opacity-60'}`}>
           <div className="flex items-start gap-2">
             <div className="min-w-0">

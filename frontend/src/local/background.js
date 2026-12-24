@@ -4,6 +4,7 @@ import { run, nextRun, checkRules } from './advisor';
 import { updateAllQuotes } from './market';
 import { refreshWidget } from './widget';
 import { autoSync, autoActive } from './backup';
+import { migrate } from './notify';
 
 // WorkManager wakes up every ~15 min; ask for slightly less so a slightly early wake-up isn't skipped
 export const BG_INTERVAL_MS = 14 * 60e3;
@@ -30,6 +31,7 @@ export async function nextBackgroundRun(now = new Date()) {
 export async function runBackgroundJob() {
   const log = (m) => window.DepotBg?.log(String(m));
   const now = new Date();
+  try { await migrate(); } catch (e) { log(`notification settings: ${e?.message || e}`); }
   // first, so that analysis, alarms and widget see the new data
   try { const r = await autoSync('background'); if (r) log(`pc sync ${r.imported ? 'imported' : r.success ? 'unchanged' : 'failed'}`); } catch (e) { log(`pc sync failed: ${e?.message || e}`); }
   let analyse = false;

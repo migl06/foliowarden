@@ -107,7 +107,8 @@ export function watchChanges() {
     const url = typeof input === 'string' ? input : input?.url || '';
     if (res.ok && url.startsWith('/api/') && (init?.method || 'GET') !== 'GET' && !HARMLESS.test(url)) {
       const list = url.match(OWN_LISTS);
-      invalidate(list ? new RegExp(`^(${list[0]}|/api/ki/data)`) : undefined);
+      // switching an alarm on can also switch the notifications for alarms on
+      invalidate(list ? new RegExp(`^(${list[0]}|/api/ki/data|/api/notifications)`) : undefined);
     }
     return res;
   };

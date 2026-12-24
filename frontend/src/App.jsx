@@ -280,6 +280,7 @@ export default function App() {
   const tab = picked === 'ki' && !onPc ? 'dashboard' : picked;
   const [more, setMore] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
+  const [syncPage, setSyncPage] = useState('depots');
   const [account, setAccountState] = useAccount();
   const isSim = account !== 'real';             // Sim-Depot of the AI agent or the control group without AI
   const book = bookOf(account);
@@ -521,7 +522,7 @@ export default function App() {
               <div className="text-sm font-semibold tabular-nums">{eur(s.total_value)}</div>
               <div className={`text-xs tabular-nums ${tone(s.day_change_amount)}`}>{signedEur(s.day_change_amount)} · {pct(s.day_change_percent)}</div>
             </div>
-            {!isSim && <AlertBell adv={advisor} onClick={showSignals} />}
+            {!isSim && advisor.data?.bell && <AlertBell adv={advisor} onClick={showSignals} />}
             <RefreshControl seconds={refreshSec} onSeconds={setRefreshSec} busy={refreshing} onRefresh={refreshPrices} />
           </div>
         </div>
@@ -555,7 +556,7 @@ export default function App() {
             {tab === 'ki' && <KiDashboard refreshSec={refreshSec} />}
             {tab === 'watchlist' && <div data-ki="view:watchlist"><WatchlistView openStock={setStock} refreshSec={refreshSec} /></div>}
             {tab === 'research' && <ResearchView ctx={ctx} />}
-            {tab === 'sync' && !isSim && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} />}
+            {tab === 'sync' && !isSim && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} page={syncPage} onPage={setSyncPage} />}
           </>
         )}
       </main>
@@ -582,8 +583,11 @@ export default function App() {
         </div>
       )}
 
-      {signalsOpen && <AlertsDrawer adv={advisor} onClose={closeSignals} openStock={(x) => { closeSignals(); setStock(x); }} />}
-      <AlertToasts adv={advisor} onOpen={showSignals} />
+      {advisor.data?.bell && <>
+        {signalsOpen && <AlertsDrawer adv={advisor} onClose={closeSignals} openStock={(x) => { closeSignals(); setStock(x); }}
+          onSettings={() => { closeSignals(); setSyncPage('notify'); if (isSim) setAccount('real'); go('sync'); }} />}
+        <AlertToasts adv={advisor} onOpen={showSignals} />
+      </>}
       {onPc && <KiChat account={account} tab={tab} />}
       <DialogHost />
     </div>
