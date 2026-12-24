@@ -1,41 +1,31 @@
 import { GrowFill } from './anim';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, Calculator, ArrowRight, Settings2, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { eur, pct, tone } from './utils';
+import { load as fetchNow, useData } from './cache';
+import { Placeholder } from './Placeholder';
 
 // the same stock can be held at two brokers
 const posKey = (p) => `${p.broker}|${p.isin}`;
 
+/** [key, loader] of "what tax would selling this cost", for the cache. */
+export function taxSimRequest(p, shares) {
+  const body = JSON.stringify({ isin: p.isin, broker: p.broker, shares: Number(shares) });
+  return [`/api/tax/simulate#${body}`, () => fetch('/api/tax/simulate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error('simulate'))))];
+}
+
 export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
-  const [taxData, setTaxData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const { data: taxData, error: taxError } = useData('/api/tax/summary');
   const [editingLimit, setEditingLimit] = useState(false);
   const [limitInput, setLimitInput] = useState('1000');
+  useEffect(() => { if (taxData) setLimitInput(String(taxData.allowance_total)); }, [taxData]);
 
   // Simulator state
-  const [selectedIsin, setSelectedIsin] = useState('');
-  const [simShares, setSimShares] = useState(1);
-  const [simResult, setSimResult] = useState(null);
-  const [simLoading, setSimLoading] = useState(false);
+  const [selectedIsin, setSelectedIsin] = useState(() => (positions[0] ? posKey(positions[0]) : ''));
+  const [simShares, setSimShares] = useState(() => positions[0]?.shares || 1);
 
-  const loadTaxSummary = async () => {
-    try {
-      const res = await fetch('/api/tax/summary');
-      if (res.ok) {
-        const d = await res.json();
-        setTaxData(d);
-        setLimitInput(String(d.allowance_total));
-      }
-    } catch {
-      /* offline */
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    loadTaxSummary();
-  }, []);
+  const loadTaxSummary = () => fetchNow('/api/tax/summary').catch(() => {});
 
   // Set default selected ISIN when positions load
   useEffect(() => {
@@ -53,31 +43,12 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
     }
   }, [selectedIsin]);
 
-  // Run simulation whenever selection or shares change
-  useEffect(() => {
-    if (!activePos) return;
-    let cancelled = false;
-    const runSim = async () => {
-      setSimLoading(true);
-      try {
-        const res = await fetch('/api/tax/simulate', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ isin: activePos.isin, broker: activePos.broker, shares: Number(simShares) }),
-        });
-        if (res.ok && !cancelled) {
-          const r = await res.json();
-          setSimResult(r);
-        }
-      } catch {
-        /* offline */
-      } finally {
-        if (!cancelled) setSimLoading(false);
-      }
-    };
-    const t = setTimeout(runSim, 150);
-    return () => { cancelled = true; clearTimeout(t); };
-  }, [activePos?.isin, activePos?.broker, simShares]);
+  // the answer follows the selection and the number of shares; the previous one stays until it is there
+  const request = activePos ? taxSimRequest(activePos, simShares) : null;
+  const sim = useData(request?.[0], request?.[1]);
+  const lastSim = useRef(null);
+  if (sim.data) lastSim.current = sim.data;
+  const simResult = sim.data || lastSim.current;
 
   const saveLimit = async () => {
     const val = parseFloat(limitInput.replace(',', '.'));
@@ -95,8 +66,8 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
     }
   };
 
-  if (loading && !taxData) {
-    return <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 text-center text-slate-500 text-sm">Lade Steuerdaten …</div>;
+  if (!taxData && !taxError) {
+    return <Placeholder h={620} className="rounded-2xl bg-slate-900 border border-slate-800">Lade Steuerdaten …</Placeholder>;
   }
 
   const d = taxData || {
@@ -276,6 +247,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
             </div>
 
             {/* Simulation Results Table */}
+            {!simResult && activePos && <Placeholder h={230} pending={!sim.error} className="rounded-2xl border border-slate-800/80">{sim.error ? 'Die Steuer konnte nicht berechnet werden.' : 'Lade Berechnung …'}</Placeholder>}
             {simResult && (
               <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-3">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
@@ -354,11 +326,8 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
 
 
 export function TaxYearsWidget() {
-  const [d, setD] = useState(null);
-  useEffect(() => {
-    fetch('/api/tax/yearly').then((r) => (r.ok ? r.json() : null)).then(setD).catch(() => {});
-  }, []);
-  if (!d) return <div className="p-6 rounded-2xl bg-slate-900 border border-slate-800 text-center text-slate-500 text-sm">Lade Verlustverrechnung …</div>;
+  const { data: d, error } = useData('/api/tax/yearly');
+  if (!d) return <Placeholder h={220} pending={!error} className="rounded-2xl bg-slate-900 border border-slate-800">{error ? 'Die Verlustverrechnung konnte nicht geladen werden.' : 'Lade Verlustverrechnung …'}</Placeholder>;
   const years = [...d.years].reverse();
   if (!years.length) return null;
   return (

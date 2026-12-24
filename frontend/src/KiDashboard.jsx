@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { load as fetchNow, peek, put, useData } from './cache';
+import { Placeholder } from './Placeholder';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Sparkles, Send, Loader2, Trash2, ChevronLeft, ChevronRight, Pencil, Undo2, Plus, X, CircleCheck, CircleAlert, CircleHelp, MessageSquarePlus, LayoutGrid, Group, Ungroup,
 } from 'lucide-react';
@@ -372,11 +374,27 @@ function Blocks({ kit, onAdd }) {
   );
 }
 
+const NO_KIT = { blocks: [], templates: [] };
+const activeBoard = () => { try { return localStorage.getItem('depot.kiBoard'); } catch { return null; } };
+
+/** [key, loader] of the values of these cards. Only what they depend on is in the key: moving or widening reloads nothing. */
+function dataRequest(cards) {
+  if (!cards.length) return null;
+  const wanted = JSON.stringify(cards.map((c) => ({ ...c, width: 1, group: undefined })).sort((a, b) => (a.id < b.id ? -1 : 1)));
+  return [`/api/ki/data#${wanted}`, () => post('/api/ki/data', { cards: JSON.parse(wanted) })];
+}
+
+/** The request of the dashboard that opens first, once the dashboards are there. */
+export function kiDataRequest() {
+  const boards = peek('/api/ki/dashboards')?.dashboards;
+  return dataRequest((boards?.find((b) => b.id === activeBoard()) || boards?.[0])?.cards || []);
+}
+
 /** Dashboard the user builds by saying what they want to see. Claude only chooses the cards; every value comes from the depot data. */
 export default function KiDashboard({ refreshSec }) {
-  const [boards, setBoards] = useState(null);
-  const [active, setActive] = useState(() => { try { return localStorage.getItem('depot.kiBoard'); } catch { return null; } });
-  const [values, setValues] = useState({});
+  const stored = useData('/api/ki/dashboards');
+  const [boards, setBoards] = useState(() => stored.data?.dashboards || null);
+  const [active, setActive] = useState(activeBoard);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
   const [answer, setAnswer] = useState(null); // {status, message, cannot, asked}
@@ -385,38 +403,39 @@ export default function KiDashboard({ refreshSec }) {
   const [target, setTarget] = useState(null); // card the next wish is about
   const [renaming, setRenaming] = useState(false);
   const [undo, setUndo] = useState([]); // earlier states of all dashboards, newest last
-  const [kit, setKit] = useState({ blocks: [], templates: [] }); // ready-made cards
+  const kit = stored.data ? { blocks: stored.data.blocks, templates: stored.data.templates } : NO_KIT; // ready-made cards
   const [showKit, setShowKit] = useState(false);
   const earlier = useRef({});
   const input = useRef(null);
 
+  useEffect(() => { if (stored.data) setBoards(stored.data.dashboards); }, [stored.data]);
   useEffect(() => {
-    fetch('/api/ki/dashboards').then((r) => (r.ok ? r.json() : Promise.reject(new Error()))).then((d) => { setBoards(d.dashboards); setKit({ blocks: d.blocks, templates: d.templates }); })
-      .catch(() => { setBoards([]); setAnswer({ status: 'error', message: 'Die gespeicherten Dashboards konnten nicht geladen werden. Läuft das Backend?' }); });
-  }, []);
+    if (stored.error && !stored.data) { setBoards([]); setAnswer({ status: 'error', message: 'Die gespeicherten Dashboards konnten nicht geladen werden. Läuft das Backend?' }); }
+  }, [stored.error, stored.data]);
   const board = boards?.find((b) => b.id === active) || boards?.[0];
   const cards = useMemo(() => board?.cards || [], [board]);
   const picked = cards.find((c) => c.id === target);
   const groups = useMemo(() => board?.groups || [], [board]);
   const [naming, setNaming] = useState(null); // group whose name is being typed
 
-  // values are calculated by the server from the current depot data, without the AI. Only what they depend on triggers a reload, not moving or widening
-  const wanted = useMemo(() => JSON.stringify(cards.map((c) => ({ ...c, width: 1, group: undefined })).sort((a, b) => (a.id < b.id ? -1 : 1))), [cards]);
-  const load = useCallback(() => {
-    const list = JSON.parse(wanted);
-    if (!list.length) return Promise.resolve();
-    return post('/api/ki/data', { cards: list }).then((d) => setValues((v) => ({ ...v, ...d })))
-      .catch((e) => setValues((v) => Object.fromEntries(list.map((c) => [c.id, v[c.id] || { error: e.message }]))));
-  }, [wanted]);
+  // values are calculated by the server from the current depot data, without the AI
+  const request = dataRequest(cards);
+  const { data, error } = useData(request?.[0], request?.[1]);
+  const key = request?.[0];
+  // what a card showed stays until its new value is there
+  const last = useRef({});
+  const values = data ? (last.current = { ...last.current, ...data })
+    : error ? Object.fromEntries(cards.map((c) => [c.id, last.current[c.id] || { error: error.message }])) : last.current;
   useEffect(() => {
-    load();
-    const t = setInterval(() => document.visibilityState === 'visible' && load(), Math.max(refreshSec || 0, 60) * 1000);
+    if (!key) return undefined;
+    const t = setInterval(() => document.visibilityState === 'visible' && fetchNow(key).catch(() => {}), Math.max(refreshSec || 0, 60) * 1000);
     return () => clearInterval(t);
-  }, [load, refreshSec]);
+  }, [key, refreshSec]);
 
   const store = (next, remember = true) => {
     if (remember) setUndo((u) => [...u.slice(-29), boards]);
     setBoards(next);
+    put('/api/ki/dashboards', { ...peek('/api/ki/dashboards'), dashboards: next });
     post('/api/ki/dashboards', { dashboards: next }).catch((e) => setAnswer({ status: 'error', message: `Nicht gespeichert: ${e.message}` }));
   };
   const change = (patch) => store(boards.map((b) => (b.id === board.id ? { ...b, ...patch } : b)));
@@ -485,7 +504,7 @@ export default function KiDashboard({ refreshSec }) {
     try {
       const res = await post('/api/ki/ask', { text: wish, cards, card_id: picked?.id || null, groups, earlier: earlier.current[board.id] || [] });
       earlier.current[board.id] = [...(earlier.current[board.id] || []), wish].slice(-4);
-      if (res.status === 'done' || res.status === 'partly') { setValues((v) => ({ ...v, ...res.data })); const all = withColors(res.groups); change({ groups: all, cards: inOrder(res.cards, all) }); setSuggest(res.suggest); setFresh(res.changed); setText(''); setTarget(null); }
+      if (res.status === 'done' || res.status === 'partly') { last.current = { ...last.current, ...res.data }; const all = withColors(res.groups); change({ groups: all, cards: inOrder(res.cards, all) }); setSuggest(res.suggest); setFresh(res.changed); setText(''); setTarget(null); }
       setAnswer({ ...res, asked: wish });
     } catch (e) {
       setAnswer({ status: 'error', message: e.message, asked: wish });
@@ -493,7 +512,7 @@ export default function KiDashboard({ refreshSec }) {
     setBusy(false);
   };
 
-  if (!boards) return <div className="py-24 flex justify-center"><Loader2 className="animate-spin text-slate-500" /></div>;
+  if (!boards) return <Placeholder h={480}><Loader2 className="animate-spin text-slate-500" /></Placeholder>;
   if (!board) return <p className="text-sm text-slate-400 py-16 text-center">{answer?.message}</p>;
   const S = answer && STATUS[answer.status];
 

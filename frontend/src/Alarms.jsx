@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
+import { load as fetchNow, useData } from './cache';
+import { Placeholder } from './Placeholder';
 import { Bell, BellOff, Bot, Plus, Trash2, Loader2, Play } from 'lucide-react';
 
 const api = (url, method = 'GET', body) => fetch(url, {
@@ -70,13 +72,12 @@ export function RuleForm({ initial, metrics, onSaved, onCancel }) {
 }
 
 export default function AlarmsPanel({ prefill, onPrefillUsed }) {
-  const [data, setData] = useState(null);
+  const { data, error } = useData('/api/alert-rules');
   const [form, setForm] = useState(null);
   const [checking, setChecking] = useState(false);
   const [msg, setMsg] = useState(null);
 
-  const load = useCallback(() => api('/api/alert-rules').then(setData).catch(() => setData({ rules: [], metrics: {} })), []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(() => fetchNow('/api/alert-rules').catch(() => {}), []);
   useEffect(() => { if (prefill) { setForm(prefill); onPrefillUsed?.(); } }, [prefill, onPrefillUsed]);
 
   const toggle = async (r) => { await api('/api/alert-rules', 'POST', { id: r.id, enabled: !r.enabled }); load(); };
@@ -90,7 +91,7 @@ export default function AlarmsPanel({ prefill, onPrefillUsed }) {
     } catch (e) { setMsg(e.message); } finally { setChecking(false); }
   };
 
-  if (!data) return <div className="py-10 flex justify-center"><Loader2 className="animate-spin text-slate-500" /></div>;
+  if (!data) return <Placeholder h={240} pending={!error}>{error ? 'Die Alarme konnten nicht geladen werden.' : 'Lade Alarme …'}</Placeholder>;
   const rules = data.rules || [];
   return (
     <div className="space-y-3">

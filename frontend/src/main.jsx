@@ -5,6 +5,7 @@ import App from './App.jsx'
 import { isNative } from './local/net'
 import { installLocalApi } from './local/api'
 import { startLocalServices } from './local/boot'
+import { watchChanges } from './cache'
 
 // Phone app: everything runs on the device. Desktop browser: talks to the PC server
 // (append ?local=1 once to test the on-device engine in the browser).
@@ -26,6 +27,7 @@ if (window.DepotBg) {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat() })
     window.addEventListener('pagehide', () => navigator.sendBeacon('/api/heartbeat', new Blob([JSON.stringify({ id: tab, bye: true })], { type: 'application/json' })))
   }
+  watchChanges() // after the local API: it wraps whatever fetch is then
   createRoot(document.getElementById('root')).render(
     <StrictMode>
       <App />

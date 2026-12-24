@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
+import { load as fetchNow, put, peek, useData } from './cache';
 import { Database, Download, Upload, Loader2, RefreshCw, QrCode, X, CheckCircle2, AlertCircle } from 'lucide-react';
 import jsQR from 'jsqr';
 import { Native, isNative } from './local/net';
@@ -137,17 +138,16 @@ function QrScannerModal({ onScan, onClose }) {
 export function BackupCard({ reloadAll }) {
   const [busy, setBusy] = useState(null);
   const [msg, setMsg] = useState(null);
-  const [pc, setPc] = useState({ paired: false, auto: true });
+  const pc = useData('/api/backup/paired').data || { paired: false, auto: true };
   const paired = pc.paired;
   const [scanning, setScanning] = useState(false);
-  const loadPc = () => fetch('/api/backup/paired').then((r) => r.json()).then(setPc).catch(() => {});
+  const loadPc = () => fetchNow('/api/backup/paired').catch(() => {});
   useEffect(() => {
-    loadPc();
     window.addEventListener('depot:sync', loadPc);
     return () => window.removeEventListener('depot:sync', loadPc);
   }, []);
   const toggleAuto = async (on) => {
-    setPc((p) => ({ ...p, auto: on }));
+    put('/api/backup/paired', { ...peek('/api/backup/paired'), auto: on });
     await post('/api/backup/auto', { on }).catch(() => {});
     loadPc();
   };

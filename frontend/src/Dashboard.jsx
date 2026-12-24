@@ -5,6 +5,7 @@ import {
 import { WIDGETS, DEFAULT_CONFIG, newWidget } from './widgets';
 import { Reveal } from './anim';
 import { useNarrow } from './Fold';
+import { fillRows, useMedia } from './grid';
 import { confirmDialog } from './dialog';
 import { PhoneHome } from './Phone';
 
@@ -45,7 +46,7 @@ function OptionsEditor({ def, opts, onChange }) {
   );
 }
 
-function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove, drag }) {
+function WidgetCard({ w, width, ctx, editing, index, count, onUpdate, onMove, onRemove, drag }) {
   const def = WIDGETS[w.type];
   const [showOpts, setShowOpts] = useState(false);
   if (!def) return null;
@@ -56,6 +57,7 @@ function WidgetCard({ w, ctx, editing, index, count, onUpdate, onMove, onRemove,
       onDragStart={() => drag.set(index)}
       onDragOver={(e) => editing && e.preventDefault()}
       onDrop={() => { if (editing && drag.from != null) onMove(drag.from, index); drag.set(null); }}
+      style={width ? { gridColumn: `span ${width}` } : undefined}
       className={`@container min-w-0 rounded-2xl border bg-slate-900/60 backdrop-blur p-4 ${SPAN_CLASS[w.span]} ${editing ? 'border-sky-500/40 border-dashed' : 'border-slate-800'}`}
     >
       <header className="flex items-center gap-2 mb-3">
@@ -114,6 +116,8 @@ export default function Dashboard({ ctx, config, onChange }) {
   const [renaming, setRenaming] = useState(null);
   const sim = ctx.account === 'sim';
   const narrow = useNarrow();
+  const wide = useMedia('(min-width: 1280px)'), medium = useMedia('(min-width: 768px)');
+  const columns = wide ? 4 : medium ? 2 : 1;
   const shown = visibleWidgets(config.views, sim);
 
   const setView = (id, patch) => onChange({ ...config, views: config.views.map((v) => (v.id === id ? { ...v, ...patch } : v)) });
@@ -184,7 +188,11 @@ export default function Dashboard({ ctx, config, onChange }) {
 
       {sim && ctx.simPanel}
 
-      {sections.map((view, i) => (
+      {sections.map((view, i) => {
+        // outside of editing no row keeps a hole, whatever cards and widths are chosen
+        const list = editing ? view.widgets : shown[view.id];
+        const widths = editing ? [] : fillRows(list.map((w) => w.span), columns);
+        return (
         <section key={view.id} id={`sec-${view.id}`} className="space-y-4 scroll-mt-20">
           {(editing || i > 0) && <Reveal className="flex flex-wrap items-center gap-3">
             <div className="min-w-0">
@@ -208,8 +216,8 @@ export default function Dashboard({ ctx, config, onChange }) {
           </Reveal>}
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-3">
-            {(editing ? view.widgets : shown[view.id]).map((w, i) => (
-              <WidgetCard key={w.id} w={w} ctx={ctx} editing={editing} index={i} count={view.widgets.length}
+            {list.map((w, i) => (
+              <WidgetCard key={w.id} w={w} width={widths[i]} ctx={ctx} editing={editing} index={i} count={view.widgets.length}
                 onUpdate={(nw) => updateWidget(view, w.id, nw)} onMove={(from, to) => move(view, from, to)}
                 onRemove={() => setView(view.id, { widgets: view.widgets.filter((x) => x.id !== w.id) })}
                 drag={{ from: dragFrom, set: setDragFrom }} />
@@ -221,7 +229,8 @@ export default function Dashboard({ ctx, config, onChange }) {
             )}
           </div>
         </section>
-      ))}
+        );
+      })}
 
       {pickerView && (
         <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setPicker(null)}>

@@ -19,6 +19,8 @@ import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
+import { getJson, load, peek, put, invalidate } from './cache';
+import { prefetchTabs } from './prefetch';
 
 const TABS = [
   { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard },
@@ -137,8 +139,6 @@ function RefreshControl({ seconds, onSeconds, busy, onRefresh }) {
     </div>
   );
 }
-
-const getJson = (url) => fetch(url).then((r) => (r.ok ? r.json() : Promise.reject(new Error(url))));
 
 const sanitizeConfig = (cfg) => {
   if (!cfg?.views?.length || cfg.version !== CONFIG_VERSION) return DEFAULT_CONFIG;
@@ -317,40 +317,48 @@ export default function App() {
   const [refreshSec, setRefreshSec] = useRefreshSetting();
 
   // every part is shown as soon as it arrives: on the phone, charts and analysis need many Yahoo lookups
-  // (half a minute or more after a fresh sync) and must not hide the positions that are already there
+  // (half a minute or more after a fresh sync) and must not hide the positions that are already there.
+  // The last state from the cache is shown first, so switching the account back does not start from nothing.
   const loadData = useCallback(async () => {
     const acc = accountRef.current;
     if (acc === 'live' && !liveReadyRef.current) {   // no bank connected yet: the tab shows its empty state instead
       setSim(null); setPortfolio({ summary: {}, positions: [] }); setLoading(false);
       return;
     }
+    const part = (url, set) => {
+      const apply = (v) => { if (accountRef.current === acc) set(v); };
+      const last = peek(url);
+      if (last !== undefined) apply(last);
+      return load(url).then(apply);
+    };
     if (acc !== 'real') {
       // one call delivers the Sim-Depot in the same shapes as the real endpoints; the structure follows separately
       const bk = bookOf(acc);
+      const runQ = simRunRef.current ? `&run=${simRunRef.current}` : '';
       try {
-        const runQ = simRunRef.current ? `&run=${simRunRef.current}` : '';
-        const d = await getJson(`/api/sim/account?book=${bk}${runQ}`);
-        if (accountRef.current !== acc) return;
-        setSim(d.sim ? { ...d.sim, compare: d.compare } : d.sim);
-        setPortfolio(d.portfolio || { summary: {}, positions: [] });
-        setTradeHistory(d.closed_trades || { summary: {}, closed_trades: [] });
-        setTransactions(d.transactions || []);
-        setHistory(d.history?.points || []);
-        setStats(d.stats || null);
-        setAnalytics(null);
-        if (d.portfolio) getJson(`/api/sim/account/analysis?book=${bk}${runQ}`).then((a) => accountRef.current === acc && setAnalysis(a)).catch(() => {});
-      } catch { setSim({ error: true }); }
-      setLoading(false);
+        await part(`/api/sim/account?book=${bk}${runQ}`, (d) => {
+          setSim(d.sim ? { ...d.sim, compare: d.compare } : d.sim);
+          setPortfolio(d.portfolio || { summary: {}, positions: [] });
+          setTradeHistory(d.closed_trades || { summary: {}, closed_trades: [] });
+          setTransactions(d.transactions || []);
+          setHistory(d.history?.points || []);
+          setStats(d.stats || null);
+          setAnalytics(null);
+          setLoading(false);
+          if (d.portfolio) part(`/api/sim/account/analysis?book=${bk}${runQ}`, setAnalysis).catch(() => {});
+        });
+      } catch { if (accountRef.current === acc) setSim({ error: true }); }
+      if (accountRef.current === acc) setLoading(false);
       return;
     }
-    const part = (url, set) => getJson(url).then(set).catch(() => {});
+    const real = (url, set) => part(url, set).catch(() => {});
     await Promise.all([
-      part('/api/portfolio', (v) => { if (accountRef.current === 'real') { setPortfolio(v); setLoading(false); refreshWidget(); } }),
-      part('/api/portfolio/closed-trades', setTradeHistory), part('/api/transactions', (v) => { setTransactions(v); setBookedNothing(!v.length); }),
-      part('/api/portfolio/analysis', setAnalysis), part('/api/portfolio/analytics', setAnalytics),
-      part('/api/portfolio/history', (v) => setHistory(v.points || [])), part('/api/portfolio/stats', setStats),
+      real('/api/portfolio', (v) => { setPortfolio(v); setLoading(false); refreshWidget(); }),
+      real('/api/portfolio/closed-trades', setTradeHistory), real('/api/transactions', (v) => { setTransactions(v); setBookedNothing(!v.length); }),
+      real('/api/portfolio/analysis', setAnalysis), real('/api/portfolio/analytics', setAnalytics),
+      real('/api/portfolio/history', (v) => setHistory(v.points || [])), real('/api/portfolio/stats', setStats),
     ]);
-    setLoading(false);
+    if (accountRef.current === acc) setLoading(false);
     refreshWidget();
   }, []);
 
@@ -373,7 +381,7 @@ export default function App() {
   // reload data when a sync just finished
   useEffect(() => {
     const cur = sync.musterbroker.status + sync.bank.status;
-    if (prevStatus.current.includes('fetching') && !cur.includes('fetching') && cur.includes('success')) loadData();
+    if (prevStatus.current.includes('fetching') && !cur.includes('fetching') && cur.includes('success')) { invalidate(); loadData(); }
     prevStatus.current = cur;
   }, [sync, loadData]);
 
@@ -405,7 +413,7 @@ export default function App() {
 
   // phone: the automatic sync brought new data
   useEffect(() => {
-    const onSync = (e) => { if (e.detail?.imported) reloadAll(); };
+    const onSync = (e) => { if (e.detail?.imported) { invalidate(); reloadAll(); } };
     window.addEventListener('depot:sync', onSync);
     return () => window.removeEventListener('depot:sync', onSync);
   }, [reloadAll]);
@@ -435,7 +443,8 @@ export default function App() {
     const pf = await fetch('/api/portfolio/refresh-prices', { method: 'POST' }).then((r) => (r.ok ? r.json() : Promise.reject()));
     if (accountRef.current !== 'real') return;
     setPortfolio(pf);
-    const [ay, hi, st] = await Promise.allSettled([getJson('/api/portfolio/analytics'), getJson('/api/portfolio/history'), getJson('/api/portfolio/stats')]);
+    put('/api/portfolio', pf);
+    const [ay, hi, st] = await Promise.allSettled([load('/api/portfolio/analytics'), load('/api/portfolio/history'), load('/api/portfolio/stats')]);
     if (ay.status === 'fulfilled') setAnalytics(ay.value);
     if (hi.status === 'fulfilled') setHistory(hi.value.points || []);
     if (st.status === 'fulfilled') setStats(st.value);
@@ -457,6 +466,14 @@ export default function App() {
     updateFavicon(s.day_change_amount);
   }, [portfolio?.summary?.day_change_amount, portfolio?.summary?.day_change_percent, account]);
 
+  // fetch what the other tabs show while nobody is waiting for it; again after a change of account or holdings
+  const holdings = (portfolio.positions || []).map((p) => p.isin || p.symbol).join(',');
+  useEffect(() => {
+    if (loading) return undefined;
+    const t = setTimeout(() => prefetchTabs({ account, live: liveReady, onPc, config, history, positions: portfolio.positions || [] }), 400);
+    return () => clearTimeout(t);
+  }, [loading, account, liveReady, onPc, holdings, history.length, transactions.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const showSignals = () => { setMore(false); setSignalsOpen(true); };
   const closeSignals = useCallback(() => setSignalsOpen(false), []);
 
@@ -467,6 +484,8 @@ export default function App() {
     // real depot: return without the effect of deposits (as in the chart); dividing by all purchases would count reinvested money again
     totalReturnPct: isSim ? portfolio.summary?.all_time_profit_percent : history[history.length - 1]?.twr,
     account: isSim ? 'sim' : 'real', book, // both Sim-Depots share the sim views
+    // parts of the real depot that have not answered yet, so that cards do not claim there is no data
+    pending: isSim ? null : { history: peek('/api/portfolio/history') === undefined, stats: peek('/api/portfolio/stats') === undefined },
     sim: simRun ? sim : null, openAgent: () => setTab('agent'),
     simPanel: simRun ? <SimOverview sim={sim} onOpenAgent={() => setTab('agent')} onSelectRun={(id) => { simRunRef.current = id; loadData(); }} /> : null,
     simTabs: simRun ? { simtrades: <SimClosedTrades sim={sim} />, ...(book === 'ki' ? { forecast: <SimForecasts sim={sim} /> } : {}) } : null,

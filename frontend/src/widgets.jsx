@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Wallet, LineChart as LineIcon, PieChart, Flame, CalendarDays, Table2, Receipt, Gauge,
   History, Coins, ShieldAlert, Trophy, Target, BellRing, ListChecks, Rocket, FlaskConical, Compass, Scale, Bot
@@ -13,6 +13,8 @@ import { useMaxWeight } from './useMaxWeight';
 import { compareReturns, GROUPS } from './local/compare';
 import { comparePositions, PERIODS } from './local/positionCompare';
 import { useKiTarget } from './kiPoint';
+import { load, useData, useMany } from './cache';
+import { Placeholder } from './Placeholder';
 import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
 const RANGES = [
@@ -104,17 +106,19 @@ const MODE_BTNS = [['gain', 'Gewinn €'], ['twr', 'Rendite %'], ['value', 'Depo
 
 const INTRADAY_RANGES = ['1D', '1W', '1M'];
 
+export const intradayKey = (range) => (INTRADAY_RANGES.includes(range) ? `/api/portfolio/history?range=${range}` : null);
+export const benchmarkKey = (id, range) => `/api/portfolio/benchmark?id=${id}&range=${encodeURIComponent(range || '')}`;
+
 /** Intraday depot history (5 min / 15 min / hourly), reloaded whenever the live depot value changes. */
 function useIntradayHistory(range, liveValue) {
-  const [state, setState] = useState({ range: null, points: [] });
+  const key = intradayKey(range);
+  const { data } = useData(key);
+  const last = useRef(liveValue);
   useEffect(() => {
-    if (!INTRADAY_RANGES.includes(range)) return undefined;
-    let alive = true;
-    fetch(`/api/portfolio/history?range=${range}`).then((r) => (r.ok ? r.json() : Promise.reject()))
-      .then((d) => alive && setState({ range, points: d.points || [] })).catch(() => {});
-    return () => { alive = false; };
-  }, [range, liveValue]);
-  return state.range === range ? state.points : null;
+    if (key && last.current !== liveValue) load(key).catch(() => {});
+    last.current = liveValue;
+  }, [key, liveValue]);
+  return data ? data.points || [] : null;
 }
 
 const periodStart = (d) => (d.length > 10
@@ -157,44 +161,11 @@ function getAvailableBenchmarks(ctx) {
   ];
 }
 
+/** { id: data } of the chosen benchmarks that are there and have prices. */
 function useMultipleBenchmarkPoints(benchmarkIds, range) {
-  const [cache, setCache] = useState({});
-  const rng = range || '';
-  const idsKey = (benchmarkIds || []).slice().sort().join(',');
-
-  useEffect(() => {
-    if (!benchmarkIds?.length) return;
-    let alive = true;
-    const missing = benchmarkIds.filter((id) => !cache[`${id}:${rng}`]);
-    if (!missing.length) return;
-
-    Promise.all(missing.map((id) =>
-      fetch(`/api/portfolio/benchmark?id=${id}&range=${encodeURIComponent(rng)}`)
-        .then((r) => (r.ok ? r.json() : null))
-        .then((d) => ({ id, data: d }))
-        .catch(() => ({ id, data: null }))
-    )).then((results) => {
-      if (!alive) return;
-      setCache((prev) => {
-        const next = { ...prev };
-        for (const { id, data } of results) {
-          next[`${id}:${rng}`] = data?.points?.length ? data : null;
-        }
-        return next;
-      });
-    });
-
-    return () => { alive = false; };
-  }, [idsKey, rng]);
-
-  return useMemo(() => {
-    const res = {};
-    for (const id of benchmarkIds || []) {
-      const d = cache[`${id}:${rng}`];
-      if (d) res[id] = d;
-    }
-    return res;
-  }, [cache, idsKey, rng]);
+  const ids = benchmarkIds || [];
+  const got = useMany(ids.map((id) => benchmarkKey(id, range)));
+  return Object.fromEntries(ids.map((id, i) => [id, got[i].data]).filter(([, d]) => d?.points?.length));
 }
 
 function ValueChart({ ctx, opts: saved, onOpts }) {
@@ -812,15 +783,11 @@ const TYPE_LABEL = { BUY: 'Käufe', SELL: 'Verkäufe', DIVIDEND: 'Dividenden', S
 function Costs({ ctx }) {
   const st = ctx.stats;
   const sim = ctx.account === 'sim';
-  const [data, setData] = useState(null);
+  const { data, error } = useData(sim ? null : '/api/costs/yearly');
   const [sel, setSel] = useState('ALL');
-  useEffect(() => {
-    if (sim) return;
-    let alive = true;
-    fetch('/api/costs/yearly').then((r) => (r.ok ? r.json() : null)).then((d) => alive && setData(d)).catch(() => {});
-    return () => { alive = false; };
-  }, [sim, ctx.transactions?.length]);
+  if (!st && ctx.pending?.stats) return <Placeholder h={460}>Lade Kosten …</Placeholder>;
   if (!st) return <Empty>Keine Daten</Empty>;
+  if (!sim && !data && !error) return <Placeholder h={460}>Lade Kosten …</Placeholder>;
   const perf = ctx.summary.all_time_profit || 0;
   const years = data?.years || [];
   const cur = sel === 'ALL' ? null : years.find((y) => y.year === sel);
@@ -895,6 +862,7 @@ function Costs({ ctx }) {
 
 function TradeStats({ ctx }) {
   const st = ctx.stats, sm = ctx.tradeHistory?.summary;
+  if (!st && ctx.pending?.stats) return <Placeholder h={448}>Lade Statistik …</Placeholder>;
   if (!st || !sm) return <Empty>Keine Daten</Empty>;
   const win = Math.abs(st.avg_win || 0), loss = Math.abs(st.avg_loss || 0), big = Math.max(win, loss) || 1;
   const pf = Number(st.profit_factor);
@@ -1072,36 +1040,38 @@ function Goal({ ctx, opts }) {
 
 const CMP_RANGES = [['3M', '3M'], ['6M', '6M'], ['YTD', 'YTD'], ['1Y', '1 Jahr'], ['MAX', 'Seit Beginn']];
 
+/** What the own depot made in the range, from its history; null if there is too little of it. */
+function ownWindow(history, range) {
+  const pts = sliceRange(history || [], { range });
+  if (pts.length < 2) return null;
+  const first = pts[0], last = pts[pts.length - 1];
+  const begin = first === history[0];
+  const baseTwr = begin ? 0 : first.twr, baseProfit = begin ? 0 : first.profit;
+  const net = (p) => (p.net_invested != null ? p.net_invested : (p.cost || p.value || 0));
+  const capital = begin ? net(last) : Math.max(0, (first.value || 0) + (net(last) - net(first)));
+  return {
+    from: first.date.slice(0, 10), to: last.date.slice(0, 10),
+    ret: ((1 + last.twr / 100) / (1 + baseTwr / 100) - 1) * 100,
+    gain: last.profit - baseProfit, capital,
+  };
+}
+
+/** [key, loader] of the alternatives over the same period, for the cache. */
+export function compareRequest(history, range) {
+  const own = ownWindow(history, CMP_RANGES.some(([v]) => v === range) ? range : 'MAX');
+  return own ? [`cmp:${own.from}:${own.to}`, () => compareReturns(own.from, own.to)] : null;
+}
+
 function CompareWidget({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range); // the phone view renders this card without onOpts
   const set = (patch) => { if (patch.range) setLocalRange(patch.range); if (onOpts) onOpts({ ...opts, ...patch }); };
   const range = CMP_RANGES.some(([v]) => v === (onOpts ? opts.range : localRange)) ? (onOpts ? opts.range : localRange) : 'MAX';
-  const own = useMemo(() => {
-    const pts = sliceRange(ctx.history || [], { range });
-    if (pts.length < 2) return null;
-    const first = pts[0], last = pts[pts.length - 1];
-    const begin = first === ctx.history[0];
-    const baseTwr = begin ? 0 : first.twr, baseProfit = begin ? 0 : first.profit;
-    const net = (p) => (p.net_invested != null ? p.net_invested : (p.cost || p.value || 0));
-    const capital = begin ? net(last) : Math.max(0, (first.value || 0) + (net(last) - net(first)));
-    return {
-      from: first.date.slice(0, 10), to: last.date.slice(0, 10),
-      ret: ((1 + last.twr / 100) / (1 + baseTwr / 100) - 1) * 100,
-      gain: last.profit - baseProfit, capital,
-    };
-  }, [ctx.history, range]);
+  const own = useMemo(() => ownWindow(ctx.history, range), [ctx.history, range]);
+  const request = compareRequest(ctx.history, range);
+  const { data: rows, error } = useData(request?.[0], request?.[1]);
+  const failed = !!error && !rows;
 
-  const [rows, setRows] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const from = own?.from, to = own?.to;
-  useEffect(() => {
-    if (!from || !to) return undefined;
-    let alive = true;
-    setRows(null); setFailed(false);
-    compareReturns(from, to).then((r) => alive && setRows(r)).catch(() => alive && setFailed(true));
-    return () => { alive = false; };
-  }, [from, to]);
-
+  if (!own && ctx.pending?.history) return <Placeholder h={512}>Lade Verlauf …</Placeholder>;
   if (!own) return <Empty>Noch zu wenig Verlauf für einen Vergleich.</Empty>;
   const ok = (rows || []).filter((r) => r.ret != null);
   const all = [...ok.map((r) => ({ ...r, eur: own.capital * r.ret / 100 })), { id: 'me', label: ctx.book === 'live' ? 'Dein Echtgeld-Depot' : ctx.account === 'sim' ? 'Dein Sim-Depot' : 'Dein Depot', me: true, ret: own.ret, eur: own.gain }]
@@ -1118,12 +1088,12 @@ function CompareWidget({ ctx, opts, onOpts }) {
         <div className="flex gap-6 flex-wrap">
           <Stat label={range === 'MAX' ? 'Dein Gewinn gesamt' : 'Dein Gewinn im Zeitraum'} value={<span className={tone(own.gain)}>{signedEur(own.gain)}</span>}
             sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100, 1)}</span> auf dein eingesetztes Geld ({eur(own.capital, 0)}) · </>}ohne Einzahlungen · {fmtDate(own.from)} – {fmtDate(own.to)}</span>} />
-          {rows && <Stat label="Platzierung" value={`${rank}. von ${all.length}`} sub={<span className="text-slate-500">besser als {beaten} Alternativen</span>} />}
+          <Stat label="Platzierung" value={rows ? `${rank}. von ${all.length}` : '–'} sub={<span className="text-slate-500">{rows ? `besser als ${beaten} Alternativen` : 'wird berechnet'}</span>} />
         </div>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{l}</button>)}</div>
       </div>
-      {!rows && !failed && <Empty>Lade aktuelle Vergleichswerte …</Empty>}
-      {failed && <Empty>Vergleichswerte konnten nicht geladen werden.</Empty>}
+      {!rows && !failed && <Placeholder h={384}>Lade aktuelle Vergleichswerte …</Placeholder>}
+      {failed && <Placeholder h={384} pending={false}>Vergleichswerte konnten nicht geladen werden.</Placeholder>}
       {rows && (
         <div className="space-y-1.5 max-h-96 overflow-y-auto pr-1">
           {all.map((r) => (
@@ -1155,21 +1125,23 @@ function CompareWidget({ ctx, opts, onOpts }) {
 
 /* ---------- positions compared with each other (equal weighting) ---------- */
 
+const securityOf = (p) => (p.isin && !p.isin.startsWith('MB_') ? p.isin : p.symbol || p.name);
+
+/** [key, loader] of the comparison of the positions, for the cache. */
+export function positionRequest(positions, range) {
+  if (!positions?.length) return null;
+  const r = PERIODS.some((x) => x.v === range) ? range : '1W';
+  return [`pos:${r}:${positions.map((p) => `${securityOf(p)}@${p.broker}`).join(',')}`, () => comparePositions(positions, r)];
+}
+
 function PositionCompareWidget({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range);
   const range = PERIODS.some((x) => x.v === (onOpts ? opts.range : localRange)) ? (onOpts ? opts.range : localRange) : '1W';
   const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
-  const [rows, setRows] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const sig = ctx.positions.map((p) => p.id).join(',');
-  useEffect(() => {
-    if (!ctx.positions.length) return undefined;
-    let alive = true;
-    setRows(null); setFailed(false);
-    comparePositions(ctx.positions, range).then((r) => alive && setRows(r)).catch(() => alive && setFailed(true));
-    return () => { alive = false; };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sig, range]);
+  const request = positionRequest(ctx.positions, range);
+  const { data: rows, error } = useData(request?.[0], request?.[1]);
+  const failed = !!error && !rows;
+  const height = new Set(ctx.positions.map(securityOf)).size * 48 - 6; // one row per security
 
   if (!ctx.positions.length) return <Empty>Keine Positionen</Empty>;
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
@@ -1183,16 +1155,14 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
-        {avg != null && (
-          <div className="flex gap-6 flex-wrap">
-            <Stat label="Durchschnitt (alle gleich gewichtet)" value={<span className={tone(avg)}>{pct(avg, 1)}</span>} sub={<span className="text-slate-500">{period}</span>} />
-            {ok.length > 1 && <Stat label="Beste / Schwächste" value={<><span className={tone(best.ret)}>{pct(best.ret, 1)}</span> <span className="text-slate-600">/</span> <span className={tone(worst.ret)}>{pct(worst.ret, 1)}</span></>} sub={<span className="text-slate-500 truncate">{best.name}</span>} />}
-          </div>
-        )}
+        <div className="flex gap-6 flex-wrap">
+          <Stat label="Durchschnitt (alle gleich gewichtet)" value={<span className={tone(avg)}>{avg != null ? pct(avg, 1) : '–'}</span>} sub={<span className="text-slate-500">{period || (failed ? 'keine Kurse' : 'wird berechnet')}</span>} />
+          {(!rows ? ctx.positions.length > 1 : ok.length > 1) && <Stat label="Beste / Schwächste" value={best ? <><span className={tone(best.ret)}>{pct(best.ret, 1)}</span> <span className="text-slate-600">/</span> <span className={tone(worst.ret)}>{pct(worst.ret, 1)}</span></> : '–'} sub={<span className="text-slate-500 truncate">{best ? best.name : '\u00a0'}</span>} />}
+        </div>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{PERIODS.map(({ v, l }) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{l}</button>)}</div>
       </div>
-      {!rows && !failed && <Empty>Lade Kurse …</Empty>}
-      {failed && <Empty>Kurse konnten nicht geladen werden.</Empty>}
+      {!rows && !failed && <Placeholder h={height}>Lade Kurse …</Placeholder>}
+      {failed && <Placeholder h={height} pending={false}>Kurse konnten nicht geladen werden.</Placeholder>}
       {rows && (
         <div className="space-y-1.5">
           {ok.map((r, i) => (
@@ -1265,28 +1235,19 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
   );
 }
 
+export const DEPOT_KEYS = ['/api/sim/account?book=ki', '/api/sim/account?book=regel', '/api/portfolio/history'];
+const NO_POINTS = [];
+
 function DepotsCompared({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range);
   const cur = onOpts ? opts.range : localRange;
   const range = DEPOT_RANGES.some(([v]) => v === cur) ? cur : 'SIM';
   const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
-  const [sims, setSims] = useState(null); // { ki, regel } account payloads
-  const [realHistory, setRealHistory] = useState(null);
-
-  useEffect(() => {
-    let alive = true;
-    Promise.all(['ki', 'regel'].map((b) => fetch(`/api/sim/account?book=${b}`).then((r) => (r.ok ? r.json() : null)).catch(() => null)))
-      .then(([ki, regel]) => alive && setSims({ ki, regel }));
-
-    fetch('/api/portfolio/history')
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => alive && setRealHistory(d?.points || []))
-      .catch(() => {});
-
-    return () => { alive = false; };
-  }, []);
-
-  const realPts = (ctx.account === 'real' && ctx.history?.length) ? ctx.history : (realHistory || []);
+  const [ki, regel, real] = useMany(DEPOT_KEYS);
+  // { ki, regel } account payloads, once both have answered (a failed one stays empty)
+  const ready = [ki, regel].every((x) => x.data !== undefined || x.error);
+  const sims = useMemo(() => (ready ? { ki: ki.data, regel: regel.data } : null), [ready, ki.data, regel.data]);
+  const realPts = (ctx.account === 'real' && ctx.history?.length) ? ctx.history : (real.data?.points || NO_POINTS);
 
   const series = useMemo(() => {
     if (!sims) return null;
@@ -1341,7 +1302,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
       <div>
         <p className="text-xs text-slate-500">Rendite{series?.from ? ` ab ${fmtDate(series.from)}` : ''}</p>
         <div className="flex gap-1 my-2 -mx-1">{DEPOT_RANGES.map(([v, l]) => <button key={v} aria-pressed={range === v} className={`${chip(range === v)} flex-1 py-2 !px-1 whitespace-nowrap`} onClick={() => set(v)}>{({ SIM: 'Sim-Start' })[v] || l.replace('Wochen', 'Wo.').replace('Woche', 'Wo.').replace('Monate', 'Mon.').replace('Monat', 'Mon.')}</button>)}</div>
-        {!sims && <Empty>Lade Vergleich …</Empty>}
+        {!sims && <Placeholder h={170}>Lade Vergleich …</Placeholder>}
         {series?.empty && <Empty>{series.noSim ? 'Noch keine Simulation gestartet. Starte eine im Konto „Simulation“ oder wähle oben einen Zeitraum.' : 'Noch zu wenig Verlauf für einen Vergleich.'}</Empty>}
         <ul className="space-y-2.5">
           {(series?.items || []).map((i) => {
@@ -1364,7 +1325,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
         <p className="text-xs text-slate-500">Rendite in %, unabhängig vom Geldeinsatz{series?.from ? ` · ab ${fmtDate(series.from)}` : ''}</p>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{DEPOT_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{l}</button>)}</div>
       </div>
-      {!sims && <Empty>Lade Vergleich …</Empty>}
+      {!sims && <Placeholder h={405}>Lade Vergleich …</Placeholder>}
       {series?.empty && <Empty>{series.noSim ? 'Noch keine Simulation gestartet. Starte eine im Konto „Simulation“ oder wähle oben einen Zeitraum.' : 'Noch zu wenig Verlauf für einen Vergleich.'}</Empty>}
 
       {hasHeadToHead && (

@@ -514,7 +514,7 @@ export default function StructureAndDividends({
             {regions.length > 0 && (
               <div className="grid grid-cols-2 gap-2 mb-4">
                 {regions.map((reg, idx) => (
-                  <div key={idx} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl">
+                  <div key={idx} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl odd:last:col-span-2">
                     <span className="text-[10px] text-slate-400 font-semibold uppercase block">{reg.name}</span>
                     <span className="text-sm font-bold text-white block mt-0.5">{formatCurrency(reg.value)}</span>
                     <span className="text-[11px] font-bold text-sky-400">{reg.percent}% des Depots</span>

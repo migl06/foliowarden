@@ -4,6 +4,8 @@ import AlarmsPanel from './Alarms';
 import { eur, pct, tone, num } from './utils';
 import { EarningsBadge } from './Earnings';
 import { useLiveRefresh } from './live';
+import { load as fetchNow, useData } from './cache';
+import { Placeholder } from './Placeholder';
 
 const api = (url, method = 'GET', body) => fetch(url, {
   method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
@@ -145,16 +147,14 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
 }
 
 export default function WatchlistView({ openStock, refreshSec }) {
-  const [data, setData] = useState(null);
+  const { data, error } = useData('/api/watchlists');
   const [active, setActive] = useState(null);
   const [newName, setNewName] = useState(null);
   const [renaming, setRenaming] = useState(null);
-  const [err, setErr] = useState(null);
   const [view, setView] = useState('lists');
   const [alarmPrefill, setAlarmPrefill] = useState(null);
 
-  const load = useCallback(() => api('/api/watchlists').then((d) => { setData(d); setErr(null); }).catch((e) => setErr(e.message)), []);
-  useEffect(() => { load(); }, [load]);
+  const load = useCallback(() => fetchNow('/api/watchlists').catch(() => {}), []);
   useLiveRefresh(refreshSec, load);
 
   const lists = data?.lists || [];
@@ -204,10 +204,10 @@ export default function WatchlistView({ openStock, refreshSec }) {
       </div>
 
       <StockSearch onPick={addStock} />
-      {err && <div className="text-xs text-rose-300">{err}</div>}
+      {error && data && <div className="text-xs text-rose-300">Die Watchlisten konnten nicht neu geladen werden.</div>}
 
       {!data ? (
-        <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-slate-500" /></div>
+        <Placeholder h={240} pending={!error} className="rounded-2xl border border-slate-800">{error ? 'Die Watchlisten konnten nicht geladen werden.' : 'Lade Watchlisten …'}</Placeholder>
       ) : !cur || cur.items.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-400">
           Noch keine Aktien auf der Watchlist. Suche oben nach einer Aktie, tippe in einer Aktienansicht auf „Zur Watchlist“, oder lass die KI über den MCP-Server Ideen eintragen.
