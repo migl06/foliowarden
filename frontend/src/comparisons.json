@@ -1,0 +1,32 @@
+{
+  "catalog": [
+    {"id": "dax", "name": "DAX", "group": "stocks", "color": "#f59e0b", "hint": "Deutsche Großkonzerne (ETF)", "source": {"type": "price", "symbol": "EXS1.DE"}, "chart": true, "line": {"type": "price", "symbol": "^GDAXI"}},
+    {"id": "sp500", "name": "S&P 500", "group": "stocks", "color": "#3b82f6", "hint": "Die 500 größten US-Firmen (ETF)", "source": {"type": "price", "symbol": "SXR8.DE"}, "chart": true, "line": {"type": "price", "symbol": "^GSPC"}},
+    {"id": "msci_world", "name": "MSCI World", "group": "stocks", "color": "#ec4899", "hint": "Industrieländer weltweit (ETF)", "source": {"type": "price", "symbol": "EUNL.DE"}, "chart": true},
+    {"id": "ftse_all", "name": "FTSE All-World", "group": "stocks", "color": "#8b5cf6", "hint": "Industrie- und Schwellenländer (Vanguard-ETF)", "source": {"type": "price", "symbol": "VWCE.DE"}, "chart": false},
+    {"id": "stoxx50", "name": "Euro Stoxx 50", "group": "stocks", "color": "#6366f1", "hint": "Die 50 größten Firmen der Eurozone (ETF)", "source": {"type": "price", "symbol": "EXW1.DE"}, "chart": false},
+    {"id": "inflation", "name": "Inflation Deutschland", "group": "safe", "color": "#f43f5e", "hint": "Kaufkraftverlust: so viel hättest du nur halten müssen (Eurostat, monatlich)", "source": {"type": "hicp", "geo": "DE"}, "chart": false},
+    {"id": "deposit", "name": "Tagesgeld", "group": "safe", "color": "#22c55e", "hint": "Zinsen auf Höhe des EZB-Einlagenzinses, laufend verzinst", "source": {"type": "ecb_deposit"}, "chart": false},
+    {"id": "bund1y", "name": "Staatsanleihe 1 Jahr", "group": "safe", "color": "#84cc16", "hint": "Euro-Staatsanleihen, Rendite zum Start gesichert (EZB)", "source": {"type": "ecb_yield", "series": "SR_1Y"}, "chart": false},
+    {"id": "bund10y", "name": "Staatsanleihe 10 Jahre", "group": "safe", "color": "#10b981", "hint": "Euro-Staatsanleihen, Rendite zum Start gesichert (EZB)", "source": {"type": "ecb_yield", "series": "SR_10Y"}, "chart": false},
+    {"id": "bonds", "name": "Staatsanleihen-Fonds", "group": "safe", "color": "#06b6d4", "hint": "iShares Core € Govt Bond (ETF)", "source": {"type": "price", "symbol": "EUNH.DE"}, "chart": false},
+    {"id": "gold", "name": "Gold", "group": "real", "color": "#eab308", "hint": "Goldpreis in Euro (ETC)", "source": {"type": "price", "symbol": "EWG2.SG"}, "chart": false},
+    {"id": "silver", "name": "Silber", "group": "real", "color": "#94a3b8", "hint": "Silberpreis, in Euro umgerechnet (ETC)", "source": {"type": "price", "symbol": "ISLN.L", "ccy": "USD"}, "chart": false},
+    {"id": "house_de", "name": "Immobilien Deutschland", "group": "real", "color": "#d97706", "hint": "Wohnimmobilien-Preisindex (Eurostat, quartalsweise), ohne Mieteinnahmen", "source": {"type": "hpi", "geo": "DE"}, "chart": false},
+    {"id": "reit", "name": "Immobilien-Aktien", "group": "real", "color": "#fb7185", "hint": "Börsennotierte Immobilienfirmen weltweit (ETF)", "source": {"type": "price", "symbol": "IQQ6.DE"}, "chart": false},
+    {"id": "btc", "name": "Bitcoin", "group": "real", "color": "#f97316", "hint": "Kryptowährung in Euro", "source": {"type": "price", "symbol": "BTC-EUR"}, "chart": false}
+  ],
+  "standard": ["msci_world", "deposit"],
+  "classic_layout": {"version": 2, "seen": ["compare", "order2", "depot_compare", "depot_cmp_top", "glance"], "active": "overview", "views": [{"id": "overview", "name": "Überblick", "widgets": [
+    {"id": "kpis-classic", "type": "kpis", "span": 4, "opts": {"layout": "compact"}},
+    {"id": "value_chart-classic", "type": "value_chart", "span": 2, "opts": {"range": "3M", "mode": "gain", "showCost": true, "from": "", "to": "", "benchmarks": ["dax"]}},
+    {"id": "depot_compare-classic", "type": "depot_compare", "span": 1, "opts": {"range": "SIM", "view": "depots"}},
+    {"id": "upcoming-classic", "type": "upcoming", "span": 1, "opts": {}},
+    {"id": "positions_glance-classic", "type": "positions_glance", "span": 2, "opts": {}},
+    {"id": "latest-classic", "type": "latest", "span": 1, "opts": {}},
+    {"id": "allocation-classic", "type": "allocation", "span": 1, "opts": {"groupBy": "position", "style": "donut"}},
+    {"id": "position_compare-classic", "type": "position_compare", "span": 2, "opts": {"range": "1W"}},
+    {"id": "movers-classic", "type": "movers", "span": 1, "opts": {"metric": "day"}},
+    {"id": "risk-classic", "type": "risk", "span": 1, "opts": {}}
+  ]}]}
+}

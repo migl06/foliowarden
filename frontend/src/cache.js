@@ -54,12 +54,13 @@ export function put(key, data) {
 }
 
 /** [{ data, error }] per key; data is the last known state. An empty key loads nothing. */
-export function useMany(keys, loader) {
+export function useMany(keys, loader) { // loader: one for all, or one per key
   const [, render] = useState(0);
   useEffect(() => {
     const f = () => render((n) => n + 1);
-    const used = keys.filter(Boolean).map((key) => {
-      const e = entry(key, loader);
+    const loaderOf = (i) => (Array.isArray(loader) ? loader[i] : loader);
+    const used = keys.map((key, i) => [key, loaderOf(i)]).filter(([key]) => key).map(([key, own]) => {
+      const e = entry(key, own);
       e.subs.add(f);
       if (Date.now() - e.at > STALE_AFTER) load(key).catch(() => {});
       return e;
@@ -95,7 +96,7 @@ export function invalidate(only) {
 }
 
 // changes to these leave the depot as it is: only their own answers and the dashboard cards that list them are outdated
-const OWN_LISTS = /^\/api\/(watchlists|alert-rules|surprise)/;
+const OWN_LISTS = /^\/api\/(watchlists|alert-rules|surprise|comparisons)/;
 // requests that change nothing a view shows
 const HARMLESS = /^\/api\/(heartbeat|app$|ui-storage|ui-config|ki\/(data|ask|dashboards)|tax\/simulate|surprise\/banner|portfolio\/refresh-prices|alerts\/(\d+\/)?(read|read-all|dismiss|test)$)/;
 

@@ -12,6 +12,8 @@ import * as WL from './watchlists';
 import * as AR from './alertRules';
 import * as N from './notify';
 import * as S from './surprise';
+import * as C from './comparisons';
+import { linePoints } from './compare';
 import * as TX from './tax';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -33,6 +35,17 @@ on('GET', '/api/portfolio/analytics', ({ q }) => P.portfolioAnalytics(q.get('bro
 on('POST', '/api/portfolio/refresh-prices', async () => { await M.updateAllQuotes(); return P.portfolioSummary(); });
 on('GET', '/api/portfolio/analysis', () => P.portfolioAnalysis());
 on('GET', '/api/portfolio/health-check', () => A.healthCheck());
+on('GET', '/api/portfolio/benchmark', async ({ q }) => {
+  const id = q.get('id') || '';
+  if (id === 'real') return { id, points: (await P.portfolioHistory()).points.map((p) => ({ date: p.date, close: p.value })) };
+  if (id === 'sim_ki' || id === 'sim_regel') {
+    const points = (await db.kvGet('sim_snapshot', null))?.books?.[id.slice(4)]?.account?.history?.points || [];
+    return { id, points: points.map((p) => ({ date: p.date, close: p.value })) };
+  }
+  const item = (await C.config()).items.find((i) => i.id === id) || C.CATALOG[id];
+  const source = item && (item.line || item.source);
+  return { id, label: item?.name || id, ...(source?.type === 'price' ? await linePoints(source) : { points: [] }) };
+});
 on('GET', '/api/portfolio/history', ({ q }) => (['1D', '1W', '1M'].includes(q.get('range')) ? P.portfolioIntraday(q.get('range')) : P.portfolioHistory()));
 on('GET', '/api/portfolio/stats', () => P.portfolioStats());
 on('GET', '/api/portfolio/closed-trades', ({ q }) => P.closedTrades(q.get('broker')));
@@ -96,7 +109,9 @@ on('POST', '/api/settings', async ({ b }) => {
   await db.setSettings(patch);
   return { success: true, message: 'Einstellungen gespeichert' };
 });
-on('GET', '/api/ui-config', async () => { try { return JSON.parse((await db.getSetting('ui_config', '')) || '{}'); } catch { return {}; } });
+on('GET', '/api/comparisons', () => C.view());
+on('POST', '/api/comparisons', ({ b }) => C.save(b.items));
+on('GET', '/api/ui-config', async () => { await C.migrate(); try { return JSON.parse((await db.getSetting('ui_config', '')) || '{}'); } catch { return {}; } });
 on('POST', '/api/ui-config', async ({ b }) => { await db.setSetting('ui_config', JSON.stringify(b)); return { success: true }; });
 on('GET', '/api/network-info', () => ({ local_mode: true }));
 

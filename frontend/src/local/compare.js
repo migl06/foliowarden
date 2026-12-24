@@ -1,29 +1,11 @@
-// "What would other investments have made?": returns of alternatives over the same period as the depot.
+// "What would other investments have made?": returns of the user's comparisons (see comparisons.js) over the same period as
+// the depot, and the lines of the chart.
 // All data is pulled live: Yahoo (ETFs, gold, bitcoin), ECB (euro yield curve), Eurostat (German house prices).
 import { history } from './yahoo';
 import { getJson } from './net';
 import { kvGet, kvSet } from './db';
 
-export const GROUPS = { stocks: 'Aktien & Fonds', safe: 'Sichere Anlagen & Inflation', real: 'Sachwerte' };
-
-// Yahoo series use the adjusted close, so dividends/distributions are counted (total return).
-export const ASSETS = [
-  { id: 'inflation', label: 'Inflation Deutschland', sub: 'Kaufkraftverlust: so viel hättest du nur halten müssen (Eurostat, monatlich)', group: 'safe', hicp: 'DE' },
-  { id: 'deposit', label: 'Tagesgeld', sub: 'Zinsen auf Höhe des EZB-Einlagenzinses, laufend verzinst', group: 'safe', depo: true },
-  { id: 'bund1y', label: 'Staatsanleihe 1 Jahr', sub: 'Euro-Staatsanleihen, Rendite zum Start gesichert (EZB)', group: 'safe', ecb: 'SR_1Y' },
-  { id: 'bund10y', label: 'Staatsanleihe 10 Jahre', sub: 'Euro-Staatsanleihen, Rendite zum Start gesichert (EZB)', group: 'safe', ecb: 'SR_10Y' },
-  { id: 'bonds', label: 'Staatsanleihen-Fonds', sub: 'iShares Core € Govt Bond (ETF)', group: 'safe', yahoo: 'EUNH.DE' },
-  { id: 'msci_world', label: 'MSCI World', sub: 'Industrieländer weltweit (ETF)', group: 'stocks', yahoo: 'EUNL.DE' },
-  { id: 'ftse_all', label: 'FTSE All-World', sub: 'Industrie- und Schwellenländer (Vanguard-ETF)', group: 'stocks', yahoo: 'VWCE.DE' },
-  { id: 'sp500', label: 'S&P 500', sub: 'Die 500 größten US-Firmen (ETF)', group: 'stocks', yahoo: 'SXR8.DE' },
-  { id: 'stoxx50', label: 'Euro Stoxx 50', sub: 'Die 50 größten Firmen der Eurozone (ETF)', group: 'stocks', yahoo: 'EXW1.DE' },
-  { id: 'dax', label: 'DAX', sub: 'Deutsche Großkonzerne (ETF)', group: 'stocks', yahoo: 'EXS1.DE' },
-  { id: 'gold', label: 'Gold', sub: 'Goldpreis in Euro (ETC)', group: 'real', yahoo: 'EWG2.SG' },
-  { id: 'silver', label: 'Silber', sub: 'Silberpreis, in Euro umgerechnet (ETC)', group: 'real', yahoo: 'ISLN.L', usd: true },
-  { id: 'house_de', label: 'Immobilien Deutschland', sub: 'Wohnimmobilien-Preisindex (Eurostat, quartalsweise), ohne Mieteinnahmen', group: 'real', hpi: 'DE' },
-  { id: 'reit', label: 'Immobilien-Aktien', sub: 'Börsennotierte Immobilienfirmen weltweit (ETF)', group: 'real', yahoo: 'IQQ6.DE' },
-  { id: 'btc', label: 'Bitcoin', sub: 'Kryptowährung in Euro', group: 'real', yahoo: 'BTC-EUR' },
-];
+export const GROUPS = { stocks: 'Aktien & Fonds', safe: 'Sichere Anlagen & Inflation', real: 'Sachwerte', own: 'Eigene Vergleiche' };
 
 const DAY = 864e5;
 const addDays = (iso, n) => new Date(new Date(iso).getTime() + n * DAY).toISOString().slice(0, 10);
@@ -52,13 +34,16 @@ async function cached(key, ttlMs, fn) {
   }
 }
 
-async function yahooReturn(symbol, from, to, usd = false) {
-  const h = await history(symbol);
-  let rows = h.rows;
-  if (usd) { // priced in USD: divide by USD per EUR to get the euro price
-    const fx = (await history('EURUSD=X')).rows;
-    rows = rows.map((r) => ({ ...r, close: r.close / rowAt(fx, r.date).close }));
-  }
+/** Daily rows of a price; in another currency they are divided by its rate per euro (an index stays in its own unit). */
+async function priceRows({ symbol, ccy }) {
+  const rows = (await history(symbol)).rows;
+  if (!ccy || ccy.toUpperCase() === 'EUR' || symbol.startsWith('^') || !rows?.length) return rows;
+  const fx = (await history(`EUR${ccy.toUpperCase()}=X`)).rows;
+  return rows.map((r) => ({ ...r, close: r.close / rowAt(fx, r.date).close }));
+}
+
+async function yahooReturn(source, from, to) {
+  const rows = await priceRows(source);
   if (!rows?.length) throw new Error('keine Kursdaten');
   const a = rowAt(rows, from), b = rowAt(rows, to);
   if (!(a.close > 0) || !(b.close > 0)) throw new Error('keine Kursdaten');
@@ -111,25 +96,45 @@ async function hicpReturn(geo, from, to) {
   return { ret: (at(to).close / at(from).close - 1) * 100, asOf: at('9999-12').month.replace('-', '/') };
 }
 
-/** Tagesgeld: ECB deposit facility rate (changes only), compounded daily over the period. */
+/** The ECB's deposit facility rate, changes only. */
+const depositChanges = () => cached('cmp:dfr', 24 * 3600e3, async () => {
+  const d = await getJson('https://data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.DFR.LEV?startPeriod=2012-01-01&format=jsondata');
+  const series = Object.values(d.dataSets?.[0]?.series || {})[0];
+  const times = d.structure?.dimensions?.observation?.[0]?.values || [];
+  const out = Object.entries(series?.observations || {}).map(([k, v]) => ({ date: times[Number(k)]?.id, rate: v[0] })).filter((c) => c.date && c.rate != null).sort((a, b) => a.date.localeCompare(b.date));
+  if (!out.length) throw new Error('keine Daten');
+  return out;
+});
+
+const rateAt = (changes, date) => { let r = changes[0].rate; for (const c of changes) if (c.date <= date) r = c.rate; return r; };
+
+/** Tagesgeld: the deposit rate compounded daily over the period. */
 async function depositReturn(from, to) {
-  const changes = await cached('cmp:dfr', 24 * 3600e3, async () => {
-    const d = await getJson('https://data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.DFR.LEV?startPeriod=2012-01-01&format=jsondata');
-    const series = Object.values(d.dataSets?.[0]?.series || {})[0];
-    const times = d.structure?.dimensions?.observation?.[0]?.values || [];
-    const out = Object.entries(series?.observations || {}).map(([k, v]) => ({ date: times[Number(k)]?.id, rate: v[0] })).filter((c) => c.date && c.rate != null).sort((a, b) => a.date.localeCompare(b.date));
-    if (!out.length) throw new Error('keine Daten');
-    return out;
-  });
+  const changes = await depositChanges();
   let factor = 1, cur = from;
-  const rateAt = (date) => { let r = changes[0].rate; for (const c of changes) if (c.date <= date) r = c.rate; return r; };
   for (const c of changes) {
     if (c.date <= from || c.date >= to) continue;
-    factor *= Math.pow(1 + Math.max(0, rateAt(cur)) / 100, daysBetween(cur, c.date) / 365);
+    factor *= Math.pow(1 + Math.max(0, rateAt(changes, cur)) / 100, daysBetween(cur, c.date) / 365);
     cur = c.date;
   }
-  factor *= Math.pow(1 + Math.max(0, rateAt(cur)) / 100, daysBetween(cur, to) / 365);
-  return { ret: (factor - 1) * 100, rateNow: rateAt(to) };
+  factor *= Math.pow(1 + Math.max(0, rateAt(changes, cur)) / 100, daysBetween(cur, to) / 365);
+  return { ret: (factor - 1) * 100, rateNow: rateAt(changes, to) };
+}
+
+/** A fixed interest rate, compounded daily. */
+export const rateReturn = (rate, from, to) => (Math.pow(1 + rate / 100, Math.max(0, daysBetween(from, to)) / 365) - 1) * 100;
+
+/** { points: [{date, close}] } of a comparison for the chart: prices as they are, interest as a value growing from 100. */
+export async function linePoints(source, since = '2015-01-01') {
+  if (source.type === 'price') return { points: (await priceRows(source)).map((r) => ({ date: r.date, close: r.close })) };
+  const changes = source.type === 'ecb_deposit' ? await depositChanges() : null;
+  const points = [];
+  let value = 100;
+  for (let date = since, today = new Date().toISOString().slice(0, 10); date <= today; date = addDays(date, 1)) {
+    points.push({ date, close: value });
+    value *= Math.pow(1 + (changes ? Math.max(0, rateAt(changes, date)) : source.rate) / 100, 1 / 365);
+  }
+  return { points };
 }
 
 const interp = (pts, date) => {
@@ -152,24 +157,29 @@ async function hpiReturn(geo, from, to) {
   return { ret: (interp(pts, to) / interp(pts, from) - 1) * 100, asOf: last.quarter.replace('-', ' ') };
 }
 
+const de = (v) => v.toFixed(2).replace('.', ',');
+
 /**
- * Returns [{...asset, ret (%), error?, note?}] for the period from..to (ISO dates).
- * Every asset loads independently, so one failing source never blanks the whole list.
+ * Returns [{...comparison, sub, ret (%), error?, note?}] for the period from..to (ISO dates).
+ * Every one loads independently, so one failing source never blanks the whole list.
  */
-export async function compareReturns(from, to) {
+export async function compareReturns(from, to, items) {
   const f = from.slice(0, 10), t = to.slice(0, 10);
-  return Promise.all(ASSETS.map(async (a) => {
+  return Promise.all(items.map(async (item) => {
+    const s = item.source, a = { ...item, label: item.name, sub: item.hint };
     try {
       let r;
-      if (a.yahoo) r = await yahooReturn(a.yahoo, f, t, a.usd);
-      else if (a.hicp) r = await hicpReturn(a.hicp, f, t);
-      else if (a.depo) r = await depositReturn(f, t);
-      else if (a.ecb) r = await ecbReturn(a.ecb, f, t);
-      else r = await hpiReturn(a.hpi, f, t);
+      if (s.type === 'price') r = await yahooReturn(s, f, t);
+      else if (s.type === 'rate') r = { ret: rateReturn(s.rate, f, t), fixed: s.rate };
+      else if (s.type === 'hicp') r = await hicpReturn(s.geo, f, t);
+      else if (s.type === 'ecb_deposit') r = await depositReturn(f, t);
+      else if (s.type === 'ecb_yield') r = await ecbReturn(s.series, f, t);
+      else r = await hpiReturn(s.geo, f, t);
       let note = null;
       if (r.partialFrom) note = `Daten erst ab ${r.partialFrom.split('-').reverse().join('.')}`;
-      else if (r.yieldPct != null) note = `${r.yieldPct.toFixed(2).replace('.', ',')} % p. a. zum Start`;
-      else if (r.rateNow != null) note = `Zins aktuell ${r.rateNow.toFixed(2).replace('.', ',')} %`;
+      else if (r.yieldPct != null) note = `${de(r.yieldPct)} % p. a. zum Start`;
+      else if (r.rateNow != null) note = `Zins aktuell ${de(r.rateNow)} %`;
+      else if (r.fixed != null) note = `${de(r.fixed)} % p. a. fest`;
       else if (r.asOf) note = `Stand ${r.asOf}`;
       return { ...a, ret: r.ret, note };
     } catch (e) {

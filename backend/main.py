@@ -44,6 +44,7 @@ import backtest
 import watchlists
 import alert_rules
 import notifications
+import comparisons
 import ki_chat
 import ki_dashboard
 import simulation
@@ -142,6 +143,7 @@ async def startup_event():
     advisor.init_alerts_table()
     notifications.migrate()
     simulation.init_sim_tables()
+    comparisons.migrate()
     try:   # backup + integrity check on every start; a failure here must never keep the app from starting
         await asyncio.get_running_loop().run_in_executor(None, safety.maintain)
     except Exception as e:
@@ -709,6 +711,16 @@ def notifications_set(body: dict[str, Any]):
     return {"kinds": notifications.save(body.get("kinds"))}
 
 
+@app.get("/api/comparisons")
+def comparisons_get():
+    return comparisons.view()
+
+
+@app.post("/api/comparisons")
+def comparisons_set(body: dict[str, Any]):
+    return comparisons.save(body.get("items"))
+
+
 @app.get("/api/surprise")
 def surprise_get():
     return {**surprise.config(), "banner_day": surprise.banner_day()}
@@ -758,6 +770,7 @@ def _phone_sync(request: dict) -> dict:
         if merged != mine:
             store.save(merged)
     notifications.merge(request.get("notify_config"))
+    comparisons.merge(request.get("comparisons_config"))
     surprise.merge(request.get("surprise_config"), request.get("banner_day"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
@@ -1065,7 +1078,7 @@ def download_apk():
 @app.get("/api/portfolio/benchmark")
 def get_benchmark_endpoint(id: str = "sp500", range: Optional[str] = None):
     """
-    Returns close points for benchmark indices/ETFs (sp500, msci_world, dax).
+    Returns close points of one comparison (comparisons.py), or of another depot.
     Supports intraday range=1D, 1W, 1M or daily history.
     """
     if id in ("sim_ki", "sim_regel"):  # the other Sim-Depot as comparison line in the value chart

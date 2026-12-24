@@ -12,6 +12,7 @@ import { useAutoReveal } from './anim';
 import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, SyncView, StockDetailView } from './Views';
 import { DEFAULT_CONFIG, CONFIG_VERSION, GLANCE_LAYOUT, WIDGETS, newWidget } from './widgets';
+import { useComparisons } from './comparisonList';
 import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts, AlertsDrawer } from './Signals';
 import WatchlistView from './Watchlists';
@@ -76,6 +77,11 @@ function AccountMenu({ account, onChange, model, live, named }) {
     return () => { document.removeEventListener('mousedown', close); document.removeEventListener('keydown', esc); };
   }, [open]);
   const cur = ACCOUNTS.find((a) => a.id === account) || ACCOUNTS[0];
+  // depots of the AI and the algorithm only once they exist; users from before the list see all of them, as then
+  const list = useComparisons();
+  const all = !list || list.classic;
+  const listed = ACCOUNTS.filter((a) => all || a.id === 'real' || a.id === account || list.books?.[bookOf(a.id)] || (a.id === 'live' && live));
+  const none = !all && listed.every((a) => a.id === 'real');
   const CurIcon = cur.icon;
   return (
     <div ref={ref} className="relative shrink-0">
@@ -86,17 +92,22 @@ function AccountMenu({ account, onChange, model, live, named }) {
       {open && (
         <div role="listbox" className="fixed left-3 right-3 top-[4.5rem] sm:absolute sm:left-0 sm:right-auto sm:top-full sm:mt-2 sm:w-80 rounded-xl border border-slate-700 bg-slate-900 shadow-2xl shadow-black/50 p-1.5 z-50">
           <div className="px-2.5 pt-1.5 pb-1 text-[11px] uppercase tracking-wide text-slate-500">Konto wählen</div>
-          {ACCOUNTS.map(({ id, label, desc, icon: Icon, cls }) => (
+          {listed.map(({ id, label, desc, icon: Icon, cls }) => (
             <button key={id} role="option" aria-selected={id === account} onClick={() => { setOpen(false); onChange(id); }}
               className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition ${id === account ? 'bg-slate-800' : 'hover:bg-slate-800/60'}`}>
               <Icon size={16} className={`mt-0.5 shrink-0 ${cls}`} />
               <span className="flex-1 min-w-0">
                 <span className={`block text-sm font-medium ${cls}`}>{label}</span>
-                <span className="block text-xs text-slate-500">{id === 'sim' && model ? `Sim-Depot: KI-Agent (${model}) handelt mit Spielgeld` : id === 'live' ? (!live ? 'Noch keine Bank angebunden' : model ? `KI-Agent (${model}) handelt mit echtem Geld, eigener Lauf` : desc) : desc}</span>
+                <span className="block text-xs text-slate-500">{id === 'real' && !list?.classic ? 'Dein Depot' : id === 'sim' && model ? `Sim-Depot: KI-Agent (${model}) handelt mit Spielgeld` : id === 'live' ? (!live ? 'Noch keine Bank angebunden' : model ? `KI-Agent (${model}) handelt mit echtem Geld, eigener Lauf` : desc) : desc}</span>
               </span>
               {id === account && <Check size={15} className="mt-0.5 shrink-0 text-sky-400" />}
             </button>
           ))}
+          {none && (
+            <button onClick={() => { setOpen(false); onChange('sim'); }} className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-lg text-left text-xs text-slate-400 hover:bg-slate-800/60 hover:text-slate-200">
+              <Bot size={16} className="shrink-0" />KI-Simulation einrichten …
+            </button>
+          )}
         </div>
       )}
     </div>

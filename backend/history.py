@@ -506,11 +506,6 @@ def get_portfolio_stats():
     }
 
 
-BENCHMARKS = {
-    "sp500": {"symbol": "^GSPC", "label": "S&P 500"},
-    "msci_world": {"symbol": "EUNL.DE", "label": "MSCI World (EUR)"},
-    "dax": {"symbol": "^GDAXI", "label": "DAX"},
-}
 INTRADAY_BM = {
     "1D": ("2d", "5m"),
     "1W": ("7d", "15m"),
@@ -520,21 +515,37 @@ _BENCHMARK_CACHE = {}  # cache_key -> {"time": ts, "points": [...]}
 BENCHMARK_TTL = 1800  # 30 min default
 
 
+def _in_euros(points, rates):
+    """Divides each close by the currency's daily rate per euro (the last one at or before that day)."""
+    days = [(d.strftime("%Y-%m-%d"), float(c)) for d, c in zip(rates.index, rates["Close"]) if float(c) > 0]
+    if not days:
+        raise ValueError("no exchange rate")
+    out, i = [], 0
+    for p in points:
+        while i + 1 < len(days) and days[i + 1][0] <= p["date"][:10]:
+            i += 1
+        out.append({"date": p["date"], "close": round(p["close"] / days[i][1], 4)})
+    return out
+
+
 def get_benchmark_history(benchmark_id="sp500", range_mode=None, start_date=None):
     """
-    Fetches close points for a benchmark index/ETF:
-    - sp500: ^GSPC (S&P 500)
-    - msci_world: EUNL.DE (iShares Core MSCI World UCITS ETF EUR)
-    - dax: ^GDAXI (DAX)
-    Supports range_mode in ('1D', '1W', '1M') for intraday resolution.
+    Close points of the chart line of one comparison (see comparisons.py), in euros for prices in another currency
+    (an index stays in its own unit). Supports range_mode in ('1D', '1W', '1M') for intraday resolution.
+    An unknown id gets no points: another index must never show up under its name.
     """
-    b_id = (benchmark_id or "sp500").lower().replace("-", "_")
-    bm = BENCHMARKS.get(b_id, BENCHMARKS["sp500"])
-    sym = bm["symbol"]
-    label = bm["label"]
+    import comparisons
+    b_id = benchmark_id or "sp500"
+    if b_id not in comparisons.CATALOG:
+        b_id = {"msci-world": "msci_world"}.get(b_id.lower(), b_id)
+    label, source = comparisons.line_source(b_id)
+    if not source:
+        return {"id": b_id, "symbol": "", "label": label, "points": []}
+    sym = source["symbol"]
+    ccy = "" if sym.startswith("^") else source.get("ccy", "").upper()
 
     rng = (range_mode or "").upper()
-    cache_key = f"{b_id}_{rng}"
+    cache_key = f"{sym}_{ccy}_{rng}"
     ttl = 60 if rng in INTRADAY_BM else BENCHMARK_TTL
 
     now = time.time()
@@ -576,6 +587,9 @@ def get_benchmark_history(benchmark_id="sp500", range_mode=None, start_date=None
                     "close": round(float(c), 2),
                 })
 
+        if ccy and ccy != "EUR":
+            points = _in_euros(points, yf.Ticker(f"EUR{ccy}=X").history(start=points[0]["date"][:10] if points else None,
+                                                                       auto_adjust=False))
         if not points:
             raise ValueError("no data")
         _BENCHMARK_CACHE[cache_key] = {"time": now, "points": points}

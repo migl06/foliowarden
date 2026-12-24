@@ -14,6 +14,9 @@ import { compareReturns, GROUPS } from './local/compare';
 import { comparePositions, PERIODS } from './local/positionCompare';
 import { useKiTarget } from './kiPoint';
 import { load, useData, useMany } from './cache';
+import { benchmarkKey, chartItems, chosenLines, hasSim, indexName, lineRequest, shownItems, useComparisons } from './comparisonList';
+import { ManageComparisons } from './Comparisons';
+import COMPARISON_DATA from './comparisons.json';
 import { Placeholder } from './Placeholder';
 import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
@@ -68,7 +71,7 @@ export function kpiItems(ctx) {
   return sim ? [
     { label: 'Depotwert', value: eur(s.total_value), sub: grey(`Start ${eur(s.start_capital, 0)}`) },
     day,
-    { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), sub: <><span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>{s.benchmark_return_pct != null && grey(` · MSCI ${pct(s.benchmark_return_pct)}`)}</>, t: s.all_time_profit },
+    { label: 'Gesamtgewinn', value: signedEur(s.all_time_profit), sub: <><span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>{s.benchmark_return_pct != null && grey(` · ${indexName(s.benchmark_name).replace('MSCI World', 'MSCI')} ${pct(s.benchmark_return_pct)}`)}</>, t: s.all_time_profit },
     open,
     { label: 'Verkauft', value: signedEur(s.realized_profit), sub: grey(`${ctx.stats?.sell_count ?? 0} Verkäufe`), t: s.realized_profit },
     { label: 'Freies Geld', value: eur(s.cash), sub: grey(`${num(s.total_value ? (s.cash / s.total_value) * 100 : 0, 0)} % des Depots`) },
@@ -107,7 +110,6 @@ const MODE_BTNS = [['gain', 'Gewinn €'], ['twr', 'Rendite %'], ['value', 'Depo
 const INTRADAY_RANGES = ['1D', '1W', '1M'];
 
 export const intradayKey = (range) => (INTRADAY_RANGES.includes(range) ? `/api/portfolio/history?range=${range}` : null);
-export const benchmarkKey = (id, range) => `/api/portfolio/benchmark?id=${id}&range=${encodeURIComponent(range || '')}`;
 
 /** Intraday depot history (5 min / 15 min / hourly), reloaded whenever the live depot value changes. */
 function useIntradayHistory(range, liveValue) {
@@ -125,47 +127,32 @@ const periodStart = (d) => (d.length > 10
   ? new Date(d).toLocaleString('de-DE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
   : new Date(d).toLocaleDateString('de-DE'));
 
-const BENCHMARK_CONFIG_ALL = [
-  { id: 'dax', label: 'DAX', color: '#f59e0b' },
-  { id: 'sp500', label: 'S&P 500', color: '#3b82f6' },
-  { id: 'msci_world', label: 'MSCI World', color: '#ec4899' },
-  { id: 'sim_ki', label: 'KI-Agent', color: '#a855f7' },
-  { id: 'sim_regel', label: 'Ohne KI', color: '#14b8a6' },
-  { id: 'real', label: 'Echtgeld', color: '#0ea5e9' },
-];
+/** Lines of the other depots in the value chart; the comparisons come from the user's list. */
+const DEPOT_LINES = {
+  sim_ki: { label: 'KI-Agent', long: 'KI-Agent (Simulation)', color: '#a855f7', book: 'ki' },
+  sim_regel: { label: 'Ohne KI', long: 'Ohne KI (Regel-Depot)', color: '#14b8a6', book: 'regel' },
+  real: { label: 'Echtgeld', long: 'Echtgeld', color: '#0ea5e9' },
+};
 
-function getAvailableBenchmarks(ctx) {
-  const base = [
-    { id: 'dax', label: 'DAX', color: '#f59e0b' },
-    { id: 'sp500', label: 'S&P 500', color: '#3b82f6' },
-    { id: 'msci_world', label: 'MSCI World', color: '#ec4899' },
-  ];
-  if (ctx.account === 'real') {
-    return [
-      ...base,
-      { id: 'sim_ki', label: 'KI-Agent (Simulation)', color: '#a855f7' },
-      { id: 'sim_regel', label: 'Ohne KI (Regel-Depot)', color: '#14b8a6' },
-    ];
-  }
-  if (ctx.book === 'regel') {
-    return [
-      ...base,
-      { id: 'sim_ki', label: 'KI-Agent (Simulation)', color: '#a855f7' },
-      { id: 'real', label: 'Echtgeld', color: '#0ea5e9' },
-    ];
-  }
+function getAvailableBenchmarks(ctx, list) {
+  if (!list) return [];
+  const own = ctx.account === 'real' ? 'real' : ctx.book === 'regel' ? 'sim_regel' : 'sim_ki';
+  const depots = (ctx.account === 'real' ? ['sim_ki', 'sim_regel'] : [own === 'sim_ki' ? 'sim_regel' : 'sim_ki', 'real'])
+    .filter((id) => list.classic || !DEPOT_LINES[id].book || list.books?.[DEPOT_LINES[id].book]);
   return [
-    ...base,
-    { id: 'sim_regel', label: 'Ohne KI (Regel-Depot)', color: '#14b8a6' },
-    { id: 'real', label: 'Echtgeld', color: '#0ea5e9' },
+    ...chartItems(list).map((i) => ({ id: i.id, label: i.name, color: i.color, hint: i.hint, request: (range) => lineRequest(i, range) })),
+    ...depots.map((id) => ({ id, label: DEPOT_LINES[id].long, color: DEPOT_LINES[id].color, request: (range) => [benchmarkKey(id, range)] })),
   ];
 }
 
-/** { id: data } of the chosen benchmarks that are there and have prices. */
-function useMultipleBenchmarkPoints(benchmarkIds, range) {
-  const ids = benchmarkIds || [];
-  const got = useMany(ids.map((id) => benchmarkKey(id, range)));
-  return Object.fromEntries(ids.map((id, i) => [id, got[i].data]).filter(([, d]) => d?.points?.length));
+/** { ids: data } of the chosen lines that are there and have prices; `gone` are those that can't be fetched. */
+function useMultipleBenchmarkPoints(lines, range) {
+  const requests = lines.map((l) => l.request(range));
+  const got = useMany(requests.map((r) => r[0]), requests.map((r) => r[1]));
+  return {
+    points: Object.fromEntries(lines.map((l, i) => [l.id, got[i].data]).filter(([, d]) => d?.points?.length)),
+    gone: new Set(lines.filter((l, i) => got[i].error || (got[i].data && !got[i].data.points?.length)).map((l) => l.id)),
+  };
 }
 
 function ValueChart({ ctx, opts: saved, onOpts }) {
@@ -179,29 +166,23 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   const isIntraday = INTRADAY_RANGES.includes(opts.range);
   const useIntraday = isIntraday && !!intraday?.length;
 
-  const availableBenchmarks = useMemo(() => getAvailableBenchmarks(ctx), [ctx.account, ctx.book]);
-  const bmLookup = useMemo(() => {
-    const map = {};
-    for (const b of BENCHMARK_CONFIG_ALL) map[b.id] = b;
-    return map;
-  }, []);
+  const list = useComparisons();
+  const availableBenchmarks = useMemo(() => getAvailableBenchmarks(ctx, list), [ctx.account, ctx.book, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const bmLookup = useMemo(() => ({
+    ...DEPOT_LINES, ...Object.fromEntries((list?.items || []).map((i) => [i.id, { label: i.name, color: i.color }])),
+  }), [list]);
 
-  const activeBenchmarks = useMemo(() => {
-    if (Array.isArray(opts.benchmarks)) return opts.benchmarks;
-    if (typeof opts.benchmark === 'string') {
-      return opts.benchmark === 'none' ? [] : [opts.benchmark];
-    }
-    return ['dax'];
-  }, [opts.benchmarks, opts.benchmark]);
+  // the saved choice keeps lines that are hidden or gone for now
+  const chosen = useMemo(() => chosenLines(opts, list), [opts, list]);
+  const activeBenchmarks = useMemo(() => chosen.filter((id) => availableBenchmarks.some((b) => b.id === id)), [chosen, availableBenchmarks]);
 
   const toggleBenchmark = (id) => {
-    const next = activeBenchmarks.includes(id)
-      ? activeBenchmarks.filter((x) => x !== id)
-      : [...activeBenchmarks, id];
+    const next = chosen.includes(id) ? chosen.filter((x) => x !== id) : [...chosen, id];
     set({ benchmarks: next, benchmark: next[0] || 'none' });
   };
 
-  const bmDataMap = useMultipleBenchmarkPoints(activeBenchmarks, useIntraday ? opts.range : '');
+  const { points: bmDataMap, gone } = useMultipleBenchmarkPoints(
+    activeBenchmarks.map((id) => availableBenchmarks.find((b) => b.id === id)), useIntraday ? opts.range : '');
 
   const data = useMemo(() => {
     const pts = useIntraday ? intraday : sliceRange(ctx.history, opts);
@@ -389,11 +370,12 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
       </div>
       <div className="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
         <span className="text-slate-500 text-[11px] font-semibold mr-1">Benchmark:</span>
-        {availableBenchmarks.map(({ id, label, color }) => {
+        {availableBenchmarks.map(({ id, label, color, hint }) => {
           const active = activeBenchmarks.includes(id);
           return (
             <button
               key={id}
+              title={gone.has(id) ? 'Gerade nicht abrufbar' : hint}
               onClick={() => toggleBenchmark(id)}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs transition border ${
                 active
@@ -405,7 +387,7 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
                 className="w-2 h-2 rounded-full shrink-0 transition-opacity"
                 style={{ backgroundColor: color, opacity: active ? 1 : 0.4 }}
               />
-              <span>{label}</span>
+              <span className={gone.has(id) ? 'line-through opacity-60' : ''}>{label}</span>
             </button>
           );
         })}
@@ -418,6 +400,7 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
             Zurücksetzen
           </button>
         )}
+        <ManageComparisons />
       </div>
       {opts.range === 'CUSTOM' && (
         <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-slate-400">
@@ -1057,9 +1040,12 @@ function ownWindow(history, range) {
 }
 
 /** [key, loader] of the alternatives over the same period, for the cache. */
-export function compareRequest(history, range) {
+export function compareRequest(history, range, list) {
   const own = ownWindow(history, CMP_RANGES.some(([v]) => v === range) ? range : 'MAX');
-  return own ? [`cmp:${own.from}:${own.to}`, () => compareReturns(own.from, own.to)] : null;
+  if (!own || !list) return null;
+  const items = shownItems(list);
+  const which = JSON.stringify(items.map((i) => [i.id, i.name, i.hint, i.group, i.source]));
+  return [`cmp:${own.from}:${own.to}:${which}`, () => compareReturns(own.from, own.to, items)];
 }
 
 function CompareWidget({ ctx, opts, onOpts }) {
@@ -1067,7 +1053,8 @@ function CompareWidget({ ctx, opts, onOpts }) {
   const set = (patch) => { if (patch.range) setLocalRange(patch.range); if (onOpts) onOpts({ ...opts, ...patch }); };
   const range = CMP_RANGES.some(([v]) => v === (onOpts ? opts.range : localRange)) ? (onOpts ? opts.range : localRange) : 'MAX';
   const own = useMemo(() => ownWindow(ctx.history, range), [ctx.history, range]);
-  const request = compareRequest(ctx.history, range);
+  const list = useComparisons();
+  const request = compareRequest(ctx.history, range, list);
   const { data: rows, error } = useData(request?.[0], request?.[1]);
   const failed = !!error && !rows;
 
@@ -1088,9 +1075,9 @@ function CompareWidget({ ctx, opts, onOpts }) {
         <div className="flex gap-6 flex-wrap">
           <Stat label={range === 'MAX' ? 'Dein Gewinn gesamt' : 'Dein Gewinn im Zeitraum'} value={<span className={tone(own.gain)}>{signedEur(own.gain)}</span>}
             sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100, 1)}</span> auf dein eingesetztes Geld ({eur(own.capital, 0)}) · </>}ohne Einzahlungen · {fmtDate(own.from)} – {fmtDate(own.to)}</span>} />
-          <Stat label="Platzierung" value={rows ? `${rank}. von ${all.length}` : '–'} sub={<span className="text-slate-500">{rows ? `besser als ${beaten} Alternativen` : 'wird berechnet'}</span>} />
+          <Stat label="Platzierung" value={rows ? `${rank}. von ${all.length}` : '–'} sub={<span className="text-slate-500">{rows ? `besser als ${beaten} ${beaten === 1 ? 'Alternative' : 'Alternativen'}` : 'wird berechnet'}</span>} />
         </div>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{l}</button>)}</div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{l}</button>)}<ManageComparisons /></div>
       </div>
       {!rows && !failed && <Placeholder h={384}>Lade aktuelle Vergleichswerte …</Placeholder>}
       {failed && <Placeholder h={384} pending={false}>Vergleichswerte konnten nicht geladen werden.</Placeholder>}
@@ -1218,8 +1205,13 @@ function windowReturn(points, fromIso) {
 /** One card for all comparisons: against the AI agent, the rules and the index, or against other investments. */
 function DepotCompareWidget({ ctx, opts, onOpts }) {
   const [localView, setLocalView] = useState(opts.view);
+  const list = useComparisons();
   const view = (onOpts ? opts.view : localView) === 'assets' ? 'assets' : 'depots';
   const set = (v) => { setLocalView(v); if (onOpts) onOpts({ ...opts, view: v }); };
+  if (!list) return <Placeholder h={opts.compact ? 170 : 405}>Lade Vergleich …</Placeholder>;
+  // without a simulation there are no other depots: only the comparisons with other investments
+  const assets = <CompareWidget ctx={ctx} opts={{ range: opts.assetRange || 'MAX' }} onOpts={onOpts && ((o) => onOpts({ ...opts, assetRange: o.range }))} />;
+  if (!list.classic && !hasSim(list)) return assets;
   if (opts.compact) return <DepotsCompared ctx={ctx} opts={opts} onOpts={onOpts} />;
   return (
     <div>
@@ -1228,9 +1220,7 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
           <button key={v} onClick={() => set(v)} className={`px-3 py-1 rounded-lg text-xs transition ${view === v ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}>{l}</button>
         ))}
       </div>
-      {view === 'assets'
-        ? <CompareWidget ctx={ctx} opts={{ range: opts.assetRange || 'MAX' }} onOpts={onOpts && ((o) => onOpts({ ...opts, assetRange: o.range }))} />
-        : <DepotsCompared ctx={ctx} opts={opts} onOpts={onOpts} />}
+      {view === 'assets' ? assets : <DepotsCompared ctx={ctx} opts={opts} onOpts={onOpts} />}
     </div>
   );
 }
@@ -1247,6 +1237,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
   // { ki, regel } account payloads, once both have answered (a failed one stays empty)
   const ready = [ki, regel].every((x) => x.data !== undefined || x.error);
   const sims = useMemo(() => (ready ? { ki: ki.data, regel: regel.data } : null), [ready, ki.data, regel.data]);
+  const list = useComparisons();
   const realPts = (ctx.account === 'real' && ctx.history?.length) ? ctx.history : (real.data?.points || NO_POINTS);
 
   const series = useMemo(() => {
@@ -1268,6 +1259,8 @@ function DepotsCompared({ ctx, opts, onOpts }) {
       from = d.toISOString().slice(0, 10);
     }
     if (!from) return { empty: true, noSim: true };
+    const index = indexName([sims.ki, sims.regel].map((s) => s?.compare?.benchmark?.name).find(Boolean));
+    const exists = (i) => !list || list.classic || (i.id === 'ki' ? ki.length : i.id === 'regel' ? regel.length : true);
     return {
       from,
       simStart,
@@ -1275,10 +1268,10 @@ function DepotsCompared({ ctx, opts, onOpts }) {
         { id: 'real', label: 'Echtgeld', sub: 'dein Depot', r: realPts?.length ? windowReturn(realPts, from) : null, cls: 'border-sky-500/40 bg-sky-500/10', text: 'text-sky-200', barColor: '#38bdf8' },
         { id: 'ki', label: 'KI-Agent', sub: 'Sim-Depot mit KI', r: ki.length ? windowReturn(ki, from) : null, cls: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-200', barColor: '#f59e0b' },
         { id: 'regel', label: 'Algorithmus', sub: 'Regel-Depot ohne KI', r: regel.length ? windowReturn(regel, from) : null, cls: 'border-teal-500/40 bg-teal-500/10', text: 'text-teal-200', barColor: '#14b8a6' },
-        { id: 'msci', label: 'MSCI World', sub: 'einfach kaufen und halten', r: msci.length ? windowReturn(msci, from) : null, cls: 'border-slate-700 bg-slate-800/40', text: 'text-slate-200', barColor: '#94a3b8' },
-      ],
+        { id: 'msci', label: index, sub: 'einfach kaufen und halten', r: msci.length ? windowReturn(msci, from) : null, cls: 'border-slate-700 bg-slate-800/40', text: 'text-slate-200', barColor: '#94a3b8' },
+      ].filter(exists),
     };
-  }, [sims, realPts, range]);
+  }, [sims, realPts, range, list]);
 
   const BASE_CAPITAL = 10000;
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
@@ -1413,10 +1406,10 @@ export const WIDGETS = {
     options: [sel('layout', 'Darstellung', [{ v: 'compact', l: 'Kompakt' }, { v: 'large', l: 'Groß' }])], defaults: { layout: 'compact' } },
   value_chart: { title: 'Depotverlauf', desc: 'Wert, Gesamtgewinn oder Rendite über die Zeit', icon: LineIcon, span: 4, Comp: ValueChart,
     options: [sel('range', 'Zeitraum', RANGES), sel('mode', 'Anzeige', [{ v: 'gain', l: 'Gewinn in € (ohne Einzahlungen)' }, { v: 'twr', l: 'Rendite in % (ohne Einzahlungen)' }, { v: 'value', l: 'Depotwert' }, { v: 'open', l: 'Rendite offene Positionen (%)' }]), { key: 'showCost', label: 'Eingezahltes Kapital zeigen (bei Depotwert)', type: 'toggle' }],
-    defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '', benchmarks: ['dax'] } },
-  compare: { title: 'Vergleich mit anderen Anlagen', desc: 'Dein Gewinn im Vergleich zu MSCI World, Gold, Immobilien, Staatsanleihen, Bitcoin & Co. (live)', icon: Scale, span: 4, Comp: CompareWidget,
+    defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '' } },
+  compare: { title: 'Vergleich mit anderen Anlagen', desc: 'Dein Gewinn im Vergleich zu deinen Vergleichen: Indizes, Zinsen und andere Anlagen (live)', icon: Scale, span: 4, Comp: CompareWidget,
     options: [sel('range', 'Zeitraum', CMP_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'MAX' } },
-  depot_compare: { title: 'Vergleich', desc: 'Dein Depot, KI-Agent, Algorithmus und MSCI World über gleiche Zeiträume; umschaltbar auf andere Anlagen', icon: Scale, span: 1, Comp: DepotCompareWidget,
+  depot_compare: { title: 'Vergleich', desc: 'Dein Depot gegen KI-Agent und Algorithmus, sonst gegen deine Vergleiche, über gleiche Zeiträume', icon: Scale, span: 1, Comp: DepotCompareWidget,
     options: [sel('range', 'Zeitraum', DEPOT_RANGES.map(([v, l]) => ({ v, l })))], defaults: { range: 'SIM', view: 'depots' } },
   positions_glance: { title: 'Positionen auf einen Blick', desc: 'Je Position heute, Gewinn und Anteil; in der Simulation mit Stop, Kurs und Ziel', icon: Table2, span: 2, Comp: PositionsGlance, options: [], defaults: {} },
   upcoming: { title: 'Steht an', desc: 'Nächste Runde, Quartalszahlen, Dividenden, Börsenpausen und Positionen nahe an Stop oder Ziel', icon: CalendarDays, span: 1, Comp: Upcoming, options: [], defaults: {} },
@@ -1460,17 +1453,13 @@ export const newWidget = (type) => ({ id: `${type}-${Date.now().toString(36)}${_
 export const CONFIG_VERSION = 2;
 const at = (type, span) => ({ ...newWidget(type), span });
 // four columns: the row spans add up to 4 so that no gaps are left
-export const GLANCE_LAYOUT = [
-  ['kpis', 4],
-  ['value_chart', 2], ['depot_compare', 1], ['upcoming', 1],
-  ['positions_glance', 2], ['latest', 1], ['allocation', 1],
-  ['position_compare', 2], ['movers', 1], ['risk', 1],
-];
+export const GLANCE_LAYOUT = COMPARISON_DATA.classic_layout.views[0].widgets.map((w) => [w.type, w.span]);
+const START_LAYOUT = [['kpis', 4], ['value_chart', 4], ['positions_glance', 2], ['allocation', 1], ['depot_compare', 1]];
 export const DEFAULT_CONFIG = {
   version: CONFIG_VERSION,
   seen: ['compare', 'order2', 'depot_compare', 'depot_cmp_top', 'glance'],
   active: 'overview',
-  views: [
-    { id: 'overview', name: 'Überblick', widgets: GLANCE_LAYOUT.map(([t, span]) => at(t, span)) },
-  ],
+  views: [{ id: 'overview', name: 'Überblick', widgets: START_LAYOUT.map(([t, span]) => at(t, span)) }],
 };
+/** The layout of users from before the list of comparisons. */
+export const CLASSIC_CONFIG = COMPARISON_DATA.classic_layout;

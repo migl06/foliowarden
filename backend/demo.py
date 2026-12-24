@@ -191,6 +191,9 @@ def create(home):
         json.dump(content, f, ensure_ascii=False)
     import database
     import watchlists
+    import comparisons
+    database.init_db()
+    comparisons.migrate(classic=False)   # an invented depot is not one from before the editable list
     for t in txs:
         database.add_transaction(t)
     for p in positions:
