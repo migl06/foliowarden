@@ -96,8 +96,8 @@ export function Quote({ config, onHide }) {
   const list = pool(config);
   if (!list.length) return null;
   const q = list[(dayNumber() + n) % list.length];
-  // who said it; without a person, what kind of saying it is (own ones are the reader's)
-  const source = q.quelle.split(', https://')[0] || t(`surprise.by_${q.art || 'own'}`);
+  // who said it (own ones are the reader's)
+  const source = q.quelle.split(', https://')[0] || t('surprise.by_own');
   return (
     // a fixed height, so that neither loading nor the next saying moves anything
     <figure className={`group relative mx-auto w-full max-w-2xl h-52 sm:h-44 overflow-hidden ${box}`}>

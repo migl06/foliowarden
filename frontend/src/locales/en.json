@@ -329,9 +329,6 @@
   "surprise.own_one": "Your own saying",
   "surprise.hidden_n": "Hidden ({length})",
   "surprise.show_again": "Show again",
-  "surprise.by_boerse": "Market wisdom",
-  "surprise.by_sprichwort": "Proverb",
-  "surprise.by_humor": "Humour from the app",
   "surprise.by_own": "Your own saying",
 
   "ai.copy": "Copy {label}",

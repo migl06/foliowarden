@@ -329,9 +329,6 @@
   "surprise.own_one": "Su propia frase",
   "surprise.hidden_n": "Ocultas ({length})",
   "surprise.show_again": "Volver a mostrar",
-  "surprise.by_boerse": "Sabiduría bursátil",
-  "surprise.by_sprichwort": "Refrán",
-  "surprise.by_humor": "Humor de la app",
   "surprise.by_own": "Frase propia",
 
   "ai.copy": "Copiar {label}",
