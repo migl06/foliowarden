@@ -21,6 +21,7 @@ import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts, AlertsDrawer } from './Signals';
 import WatchlistView from './Watchlists';
 import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
+import { DepotTag } from './depotKind';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
@@ -123,7 +124,7 @@ function AccountMenu({ account, onChange, model, live, named }) {
               className={`w-full flex items-start gap-2.5 px-2.5 py-2 rounded-lg text-left transition ${id === account ? 'bg-slate-800' : 'hover:bg-slate-800/60'}`}>
               <Icon size={16} className={`mt-0.5 shrink-0 ${cls}`} />
               <span className="flex-1 min-w-0">
-                <span className={`block text-sm font-medium ${cls}`}>{label}</span>
+                <span className={`flex items-center gap-1.5 text-sm font-medium ${cls}`}>{label}<DepotTag id={id === 'sim' ? 'ki' : id} /></span>
                 <span className="block text-xs text-slate-500">{id === 'real' && !list?.classic ? t('account.your_depot') : id === 'sim' && model ? t('account.sim_model', { model }) : id === 'live' ? (!live ? t('account.no_bank') : model ? t('account.live_model', { model }) : desc) : desc}</span>
               </span>
               {id === account && <Check size={15} className="mt-0.5 shrink-0 text-sky-400" />}

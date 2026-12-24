@@ -1,10 +1,13 @@
 import { useState } from 'react';
-import { AppWindow, Bell, Bot, Languages, PartyPopper } from 'lucide-react';
+import { AppWindow, Bell, Bot, Languages, PartyPopper, Tags } from 'lucide-react';
 import { Card } from './Views';
 import Notifications from './Notifications';
 import { SurpriseSettings } from './Surprise';
 import AiAccess from './AiAccess';
 import AppCard from './AppCard';
+import { saveMarks, useDepotMarks } from './depotKind';
+import { DEPOTS, KINDS, kindOf } from './depots';
+import { useComparisons } from './comparisonList';
 import { t, getChoice, languages, offered, setLanguage } from './i18n';
 
 /* Behind the gear: everything that is set once. Broker accounts and devices stay in the tab "Sync". */
@@ -36,10 +39,41 @@ function LanguageCard() {
   );
 }
 
+/** Which sign each depot carries. Only the sign: nothing else in the app depends on it. */
+function DepotKindCard() {
+  const marks = useDepotMarks();
+  const books = useComparisons()?.books;
+  const [error, setError] = useState('');
+  const pick = async (id, kind) => {
+    setError('');
+    try { await saveMarks({ ...marks, [id]: kind }); } catch { setError(t('common.save_failed')); }
+  };
+  return (
+    <Card title={t('depot_kind.title')}>
+      <div className="space-y-2">
+        {DEPOTS.filter((d) => d.id === 'real' || books?.[d.id]).map((d) => (
+          <div key={d.id} className="flex items-center justify-between gap-3" role="radiogroup" aria-label={t(d.label)} data-depot={d.id}>
+            <span className="text-sm text-slate-200 min-w-0">{t(d.label)}</span>
+            <span className="flex gap-1 p-1 rounded-xl bg-slate-950/50 border border-slate-800 shrink-0">
+              {KINDS.map((k) => (
+                <button key={k} role="radio" aria-checked={kindOf(marks, d.id) === k} disabled={!marks} onClick={() => pick(d.id, k)}
+                  className={`px-3 py-1 rounded-lg text-xs transition ${kindOf(marks, d.id) === k ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200'}`}>{t(`depot_kind.${k}`)}</button>
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
+      <p className="text-[11px] text-slate-500 mt-3">{t('depot_kind.note')}</p>
+      {error && <div className="text-xs text-rose-400 mt-2">{error}</div>}
+    </Card>
+  );
+}
+
 // AI access and the address of the app exist on the PC only
 const PAGES = [
   { id: 'notify', icon: Bell, get label() { return t('settings.tab_notify'); } },
   { id: 'surprise', icon: PartyPopper, get label() { return t('settings.tab_surprise'); } },
+  { id: 'depots', icon: Tags, get label() { return t('depot_kind.title'); } },
   { id: 'language', icon: Languages, get label() { return t('language.title'); } },
   { id: 'ai', icon: Bot, pc: true, get label() { return t('settings.tab_ai'); } },
   { id: 'app', icon: AppWindow, pc: true, get label() { return t('appcard.title'); } },
@@ -63,6 +97,7 @@ export function SettingsView({ page, onPage, phone }) {
         <div className="flex-1 min-w-0 max-w-3xl space-y-4">
           {open === 'notify' ? <Notifications phone={phone} />
             : open === 'surprise' ? <SurpriseSettings />
+            : open === 'depots' ? <DepotKindCard />
             : open === 'language' ? <LanguageCard />
             : open === 'ai' ? <AiAccess />
             : <AppCard Card={Card} />}

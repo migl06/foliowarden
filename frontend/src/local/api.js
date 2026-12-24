@@ -14,6 +14,7 @@ import * as N from './notify';
 import * as S from './surprise';
 import * as C from './comparisons';
 import * as D from './dashboards';
+import * as DM from './depotMarks';
 import { linePoints } from './compare';
 import * as TX from './tax';
 import * as L from './language';
@@ -112,6 +113,8 @@ on('POST', '/api/settings', async ({ b }) => {
   await db.setSettings(patch);
   return { success: true, message: t('common.settings_saved') };
 });
+on('GET', '/api/depot-marks', () => DM.view());
+on('POST', '/api/depot-marks', ({ b }) => DM.save(b.marks));
 on('GET', '/api/comparisons', () => C.view());
 on('POST', '/api/comparisons', ({ b }) => C.save(b.items));
 on('GET', '/api/dashboards', () => D.view());

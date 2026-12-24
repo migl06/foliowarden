@@ -49,6 +49,7 @@ import watchlists
 import alert_rules
 import notifications
 import comparisons
+import depot_marks
 import ki_chat
 import dashboards
 import ki_dashboard
@@ -733,6 +734,16 @@ def language_set(body: dict[str, Any]):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.get("/api/depot-marks")  # i18n-ok
+def depot_marks_get():
+    return depot_marks.view()
+
+
+@app.post("/api/depot-marks")  # i18n-ok
+def depot_marks_set(body: dict[str, Any]):
+    return depot_marks.save(body.get("marks"))
+
+
 @app.get("/api/comparisons")
 def comparisons_get():
     return comparisons.view()
@@ -794,6 +805,7 @@ def _phone_sync(request: dict) -> dict:
     notifications.merge(request.get("notify_config"))
     comparisons.merge(request.get("comparisons_config"))
     surprise.merge(request.get("surprise_config"), request.get("banner_day"))
+    depot_marks.merge(request.get("depot_marks"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
         return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day()}

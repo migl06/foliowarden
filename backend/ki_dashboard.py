@@ -206,7 +206,7 @@ WIDGETS = {  # i18n-ok
     "value_chart": ("Wertentwicklung", "Diagramm des Depots, mit Vergleichslinien", {"range": (("1M", "3M", "6M", "YTD", "1Y", "MAX"), "3M"),  # i18n-ok
                     "mode": (("gain", "twr", "value", "open"), "gain"), "showCost": (bool, True), "benchmarks": (["dax", "msci_world", "sp500"], [])}),
     "compare": ("Vergleich", "Depot gegen Aktien und Indizes", {"range": (("3M", "6M", "YTD", "1Y", "MAX"), "MAX")}),  # i18n-ok
-    "depot_compare": ("Depotvergleich", "Echtgeld, KI-Agent und Algorithmus", {"range": (("1W", "2W", "1M", "3M", "SIM"), "SIM"),  # i18n-ok
+    "depot_compare": ("Depotvergleich", "Alle Depots nebeneinander; SIM = gemeinsamer Zeitraum", {"range": (("1W", "2W", "1M", "3M", "SIM"), "SIM"),  # i18n-ok
                       "view": (("depots", "assets"), "depots")}),
     "positions_glance": ("Positionen kurz", "die größten Positionen", {}),  # i18n-ok
     "upcoming": ("Termine", "nächste Quartalszahlen und Ex-Tage", {}),  # i18n-ok

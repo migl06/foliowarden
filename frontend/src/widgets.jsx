@@ -12,10 +12,12 @@ import { analyzeStrategy } from './local/strategy';
 import { useMaxWeight } from './useMaxWeight';
 import { compareReturns } from './local/compare';
 import { comparePositions, PERIODS } from './local/positionCompare';
+import { askedDepots, compareDepots, kindOf } from './depots';
+import { KindTag, useDepotMarks } from './depotKind';
 import { useKiTarget } from './kiPoint';
 import { load, useData, useMany } from './cache';
 import { t, tx, term, preset, date, fmtDate, getLang } from './i18n';
-import { benchmarkKey, chartItems, chosenLines, hasSim, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
+import { benchmarkKey, chartItems, chosenLines, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
 import { ManageComparisons } from './Comparisons';
 import { Placeholder } from './Placeholder';
 import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
@@ -1173,29 +1175,6 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
 
 const DEPOT_RANGES = ['1W', '2W', '1M', '3M', 'SIM'].map((v) => [v, `period.${v}`]);   // short ones for the phone: period_short.<v>
 
-/** Time-weighted return (%) of a history series over the window; null if the series does not cover it. */
-function windowReturn(points, fromIso) {
-  if (!points?.length) return null;
-  const last = points[points.length - 1];
-  let base = null;
-  for (let i = points.length - 1; i >= 0; i--) {
-    if (points[i].date.slice(0, 10) < fromIso) {
-      base = points[i];
-      break;
-    }
-  }
-  if (!base) {
-    base = { twr: 0, date: points[0].date, begin: true };
-  }
-  const baseTwr = base.twr ?? 0;
-  const lastTwr = last.twr ?? 0;
-  return {
-    ret: ((1 + lastTwr / 100) / (1 + baseTwr / 100) - 1) * 100,
-    from: base.date.slice(0, 10),
-    to: last.date.slice(0, 10),
-  };
-}
-
 /** One card for all comparisons: against the AI agent, the rules and the index, or against other investments. */
 function DepotCompareWidget({ ctx, opts, onOpts }) {
   const [localView, setLocalView] = useState(opts.view);
@@ -1205,7 +1184,7 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
   if (!list) return <Placeholder h={opts.compact ? 170 : 516}>{t('depots.loading')}</Placeholder>;
   // without a simulation there are no other depots: only the comparisons with other investments
   const assets = <CompareWidget ctx={ctx} opts={{ range: opts.assetRange || 'MAX' }} onOpts={onOpts && ((o) => onOpts({ ...opts, assetRange: o.range }))} />;
-  if (!list.classic && !hasSim(list)) return assets;
+  if (!list.classic && !Object.values(list.books || {}).some(Boolean)) return assets;
   if (opts.compact) return <DepotsCompared ctx={ctx} opts={opts} onOpts={onOpts} />;
   return (
     <div>
@@ -1219,7 +1198,8 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
   );
 }
 
-export const DEPOT_KEYS = ['/api/sim/account?book=ki', '/api/sim/account?book=regel', '/api/portfolio/history'];
+/** The depots every start asks for (the live one is added once it has a run). */
+export const DEPOT_KEYS = askedDepots().map((d) => d.url);
 const NO_POINTS = [];
 
 function DepotsCompared({ ctx, opts, onOpts }) {
@@ -1227,45 +1207,31 @@ function DepotsCompared({ ctx, opts, onOpts }) {
   const cur = onOpts ? opts.range : localRange;
   const range = DEPOT_RANGES.some(([v]) => v === cur) ? cur : 'SIM';
   const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
-  const [ki, regel, real] = useMany(DEPOT_KEYS);
-  // { ki, regel } account payloads, once both have answered (a failed one stays empty)
-  const ready = [ki, regel].every((x) => x.data !== undefined || x.error);
-  const sims = useMemo(() => (ready ? { ki: ki.data, regel: regel.data } : null), [ready, ki.data, regel.data]);
   const list = useComparisons();
-  const realPts = (ctx.account === 'real' && ctx.history?.length) ? ctx.history : (real.data?.points || NO_POINTS);
+  const marks = useDepotMarks();
+  const asked = askedDepots(list?.books);
+  const answers = useMany(asked.map((d) => d.url));
+  const own = ctx.account === 'real' && ctx.history?.length ? ctx.history : null;
+  // shown once every depot has answered (a failed one stays out), so the common period does not jump
+  const ready = asked.every((d, i) => (d.id === 'real' && own) || answers[i].data !== undefined || answers[i].error);
+  const loaded = answers.map((a) => a.data);
 
   const series = useMemo(() => {
-    if (!sims) return null;
-    const ki = sims.ki?.history?.points || [], regel = sims.regel?.history?.points || [];
-    // the index in euros comes along with the simulation's history (from its start on)
-    const withBm = [ki, regel].find((h) => h[0]?.benchmark) || [];
-    const msci = withBm.filter((p) => p.benchmark).map((p) => ({ date: p.date, twr: (p.benchmark / withBm[0].benchmark - 1) * 100 }));
-    const simStart = [ki[0]?.date, regel[0]?.date].filter(Boolean).map((d) => d.slice(0, 10)).sort()[0] || null;
-    const lastDate = [ki, regel, realPts].map((a) => a[a.length - 1]?.date?.slice(0, 10)).filter(Boolean).sort().pop();
-    if (!lastDate) return { empty: true };
-    let from;
-    if (range === 'SIM') from = simStart;
-    else {
-      const d = new Date(`${lastDate}T00:00:00Z`);
-      if (range === '3M') d.setUTCMonth(d.getUTCMonth() - 3);
-      else if (range === '1M') d.setUTCMonth(d.getUTCMonth() - 1);
-      else d.setUTCDate(d.getUTCDate() - (range === '2W' ? 14 : 7));
-      from = d.toISOString().slice(0, 10);
+    if (!ready) return null;
+    const entries = asked.map((d, i) => ({ id: d.id, points: d.id === 'real' ? own || loaded[i]?.points || NO_POINTS : loaded[i]?.history?.points || NO_POINTS }));
+    const res = compareDepots(entries, range);
+    if (!res) return { empty: true };
+    const items = res.rows.map((row) => {
+      const d = asked.find((x) => x.id === row.id);
+      return { ...d, label: t(d.label), sub: t(d.sub), r: row.r };
+    });
+    if (res.index) {
+      const name = indexName(loaded[asked.findIndex((d) => d.id === res.index.source)]?.compare?.benchmark?.name);
+      items.push({ id: 'msci', label: name, sub: t('depots.index_sub'), r: res.index.r, cls: 'border-slate-700 bg-slate-800/40', text: 'text-slate-200', barColor: '#94a3b8' });
     }
-    if (!from) return { empty: true, noSim: true };
-    const index = indexName([sims.ki, sims.regel].map((s) => s?.compare?.benchmark?.name).find(Boolean));
-    const exists = (i) => !list || list.classic || (i.id === 'ki' ? ki.length : i.id === 'regel' ? regel.length : true);
-    return {
-      from,
-      simStart,
-      items: [
-        { id: 'real', label: t('account.real'), sub: t('depots.your_depot'), r: realPts?.length ? windowReturn(realPts, from) : null, cls: 'border-sky-500/40 bg-sky-500/10', text: 'text-sky-200', barColor: '#38bdf8' },
-        { id: 'ki', label: t('line.sim_ki'), sub: t('depots.ki_sub'), r: ki.length ? windowReturn(ki, from) : null, cls: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-200', barColor: '#f59e0b' },
-        { id: 'regel', label: t('depots.algorithm'), sub: t('depots.rule_sub'), r: regel.length ? windowReturn(regel, from) : null, cls: 'border-teal-500/40 bg-teal-500/10', text: 'text-teal-200', barColor: '#14b8a6' },
-        { id: 'msci', label: index, sub: t('depots.index_sub'), r: msci.length ? windowReturn(msci, from) : null, cls: 'border-slate-700 bg-slate-800/40', text: 'text-slate-200', barColor: '#94a3b8' },
-      ].filter(exists),
-    };
-  }, [sims, realPts, range, list]);
+    return { from: res.from, items };
+  }, [ready, own, range, ...loaded]); // eslint-disable-line react-hooks/exhaustive-deps
+  const tag = (id) => id !== 'msci' && <KindTag kind={kindOf(marks, id)} />;
 
   const BASE_CAPITAL = 10000;
   const chip = (active) => `px-2.5 py-1 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
@@ -1288,14 +1254,14 @@ function DepotsCompared({ ctx, opts, onOpts }) {
       <div>
         <p className="text-xs text-slate-500">{series?.from ? t('depots.return_from', { date: date(series.from) }) : t('common.return')}</p>
         <div className="flex gap-1 my-2 -mx-1">{DEPOT_RANGES.map(([v]) => <button key={v} aria-pressed={range === v} className={`${chip(range === v)} flex-1 py-2 !px-1 whitespace-nowrap`} onClick={() => set(v)}>{t(`period_short.${v}`)}</button>)}</div>
-        {!sims && <Placeholder h={170}>{t('depots.loading')}</Placeholder>}
-        {series?.empty && <Empty>{series.noSim ? t('depots.no_sim') : t('compare.too_little')}</Empty>}
+        {!series && <Placeholder h={170}>{t('depots.loading')}</Placeholder>}
+        {series?.empty && <Empty>{t('compare.too_little')}</Empty>}
         <ul className="space-y-2.5">
           {(series?.items || []).map((i) => {
             const ret = i.r?.ret;
             return (
               <li key={i.id}>
-                <div className="flex justify-between text-sm"><span className={i.text}>{i.label}</span><span className={`tabular-nums font-medium ${tone(ret)}`}>{ret != null ? pct(ret) : t('depots.too_little')}</span></div>
+                <div className="flex justify-between gap-2 text-sm"><span className="flex items-center gap-1.5 min-w-0"><span className={`truncate ${i.text}`}>{i.label}</span>{tag(i.id)}</span><span className={`tabular-nums font-medium ${tone(ret)}`}>{ret != null ? pct(ret) : t('depots.too_little')}</span></div>
                 <div className="h-1.5 rounded-full bg-slate-800/80 mt-1 overflow-hidden"><div className="h-full rounded-full" style={{ width: ret == null ? 0 : `${Math.max(2, (Math.abs(ret) / maxAbs) * 100)}%`, backgroundColor: ret < 0 ? '#fb7185' : i.barColor }} /></div>
               </li>
             );
@@ -1311,8 +1277,8 @@ function DepotsCompared({ ctx, opts, onOpts }) {
         <p className="text-xs text-slate-500">{t('depots.return_note')}{series?.from ? ` · ${t('depots.from', { date: date(series.from) })}` : ''}</p>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{DEPOT_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(l)}</button>)}</div>
       </div>
-      {!sims && <Placeholder h={467}>{t('depots.loading')}</Placeholder>}
-      {series?.empty && <Empty>{series.noSim ? t('depots.no_sim') : t('compare.too_little')}</Empty>}
+      {!series && <Placeholder h={467}>{t('depots.loading')}</Placeholder>}
+      {series?.empty && <Empty>{t('compare.too_little')}</Empty>}
 
       {hasHeadToHead && (
         <div className={`mb-3 p-3 rounded-xl border flex flex-col @2xl:flex-row @2xl:items-center justify-between gap-2 ${
@@ -1344,7 +1310,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
       )}
 
       {series?.items && (
-        <div className="grid grid-cols-2 @2xl:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 @2xl:grid-cols-[repeat(auto-fit,minmax(9.5rem,1fr))] gap-2">
           {series.items.map((i) => {
             const ret = i.r?.ret;
             const normProfit = ret != null ? (BASE_CAPITAL * ret) / 100 : null;
@@ -1352,8 +1318,9 @@ function DepotsCompared({ ctx, opts, onOpts }) {
             return (
               <div key={i.id} className={`rounded-xl border p-3 flex flex-col justify-between ${i.cls} ${(ctx.account === 'real' ? 'real' : ctx.book) === i.id ? 'ring-1 ring-white/20' : ''}`}>
                 <div>
-                  <div className="flex items-center justify-between">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
                     <span className={`text-xs font-semibold ${i.text}`}>{i.label}</span>
+                    {tag(i.id)}
                     {showBest && ret === best && <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white font-medium">{t('depots.leading')}</span>}
                   </div>
                   <div className={`text-2xl font-bold tabular-nums mt-1 ${tone(ret)}`}>{ret != null ? pct(ret) : '–'}</div>
