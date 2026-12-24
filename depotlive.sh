@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # DepotLive launcher: start/stop the local server (systemd user service) and open it in the browser.
-#   depotlive.sh [open|start|stop|restart|status|check|backup|install|address|window]
+#   depotlive.sh [open|start|stop|restart|status|check|backup|install|uninstall|address|window]
 #   restart: syntax/import check and tests first (a broken change never replaces the running server), backup, restart, smoke test.
 #   check:   tests + data check (+ smoke test against the running server).
-#   install: write the systemd units for this folder from systemd/ (--dry-run only shows them).
+#   install: set up for this user (environment, interface, services, menu entry, icon); uninstall takes it back. --dry-run only shows.
 #   address [name] / window [app|browser]: the name in the address and how the app opens.
 #   backup:  data backup now (more: .venv/bin/python backend/safety.py list|restore <file>).
 PORT="${DEPOTLIVE_PORT:-8642}"
@@ -39,8 +39,8 @@ preflight() {
 smoke() { "$PY" -W ignore "$ROOT/backend/smoke.py" "${URL}"; }
 
 case "${1:-open}" in
-  install)
-    "$PY" -W ignore "$ROOT/backend/install.py" "${@:2}" ;;
+  install|uninstall)
+    "$PY" -W ignore "$ROOT/backend/install.py" "$@" ;;
   address|window)
     "$PY" -W ignore "$ROOT/backend/launcher.py" "$@" ;;
   check)
