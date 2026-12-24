@@ -282,8 +282,21 @@ def get_portfolio_history():
 
     data = {"points": points}
     _apply_live(points, tail, positions)
-    _HISTORY_CACHE.update(key=cache_key, time=now, data=data, days=days, symbols=symbols, tail=tail)
+    _HISTORY_CACHE.update(key=cache_key, time=now, data=data, days=days, symbols=symbols, tail=tail,
+                          close_days={i: set(closes.get(s, {})) for i, s in symbols.items()})
     return data
+
+
+def priced_share(day):
+    """Share of the depot's value on `day` (cached history) that rests on a close of the week up to then."""
+    held = (_HISTORY_CACHE.get("days") or {}).get(day)
+    if not held:
+        return 0.0
+    week = {f"{datetime.strptime(day, '%Y-%m-%d') - timedelta(days=n):%Y-%m-%d}" for n in range(7)}
+    values = {i: sh * held["prices"].get(i, 0) for i, sh in held["holdings"].items()}
+    total = sum(values.values())
+    priced = sum(v for i, v in values.items() if week & _HISTORY_CACHE["close_days"].get(i, set()))
+    return priced / total if total else 1.0   # nothing held: nothing to be missing
 
 
 def _apply_live(points, tail, positions):

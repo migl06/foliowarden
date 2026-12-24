@@ -50,6 +50,7 @@ import simulation
 import safety
 import device_sync
 import phone_state
+import surprise
 import profile_form
 import logging
 
@@ -708,6 +709,21 @@ def notifications_set(body: dict[str, Any]):
     return {"kinds": notifications.save(body.get("kinds"))}
 
 
+@app.get("/api/surprise")
+def surprise_get():
+    return {**surprise.config(), "banner_day": surprise.banner_day()}
+
+
+@app.post("/api/surprise")
+def surprise_set(body: dict[str, Any]):
+    return surprise.save(body)
+
+
+@app.post("/api/surprise/banner")
+def surprise_banner():
+    return {"banner": surprise.claim()}
+
+
 @app.post("/api/alerts/test")
 def alerts_test():
     from notifier import send_desktop, send_ntfy
@@ -742,12 +758,13 @@ def _phone_sync(request: dict) -> dict:
         if merged != mine:
             store.save(merged)
     notifications.merge(request.get("notify_config"))
+    surprise.merge(request.get("surprise_config"), request.get("banner_day"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
-        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at}
+        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day()}
     data = json.loads(SafeJSONResponse(backup_export()).body)   # same clean-up (NaN, ...) as the HTTP answers
     log_sync("Handy-Sync", "success", "Erfolgreich mit Smartphone synchronisiert")
-    return {"data": data, "stamp": stamp, "depot_at": depot_at}
+    return {"data": data, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day()}
 
 
 @app.post("/api/sync/device/pair")
