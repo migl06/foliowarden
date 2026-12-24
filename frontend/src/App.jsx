@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X
 } from 'lucide-react';
@@ -47,6 +47,23 @@ const DEPOT_TABS = ['dashboard', 'positions', 'trades', 'structure'];
 const PHONE_TABS = { real: ['dashboard', 'positions', 'trades', 'watchlist'], sim: ['dashboard', 'positions', 'trades', 'agent'] };
 
 /** Which depot the app shows: the real one or Claude's Sim-Depot (on the phone read-only: data copied from the PC). */
+/** Some languages have longer tab names: where they do not fit beside the figures, only the open tab keeps its name. */
+function useTabsFit() {
+  const ref = useRef(null);
+  const fit = useCallback(() => {
+    const nav = ref.current;
+    if (!nav) return;
+    nav.removeAttribute('data-compact');
+    if (nav.scrollWidth > nav.clientWidth) nav.setAttribute('data-compact', '');
+  }, []);
+  useLayoutEffect(fit);
+  useEffect(() => {
+    window.addEventListener('resize', fit);
+    return () => window.removeEventListener('resize', fit);
+  }, [fit]);
+  return ref;
+}
+
 function useAccount() {
   const [account, setAccount] = useState(() => {
     try { const a = localStorage.getItem('depot.account'); return a === 'sim' || a === 'regel' ? a : 'real'; } catch { return 'real'; }
@@ -310,6 +327,7 @@ export default function App() {
   accountRef.current = account;
   const simRunRef = useRef(null); // earlier run picked in the Sim account (null = the current one)
   const mainRef = useRef(null);
+  const tabsRef = useTabsFit();
   useAutoReveal(mainRef);
   const [portfolio, setPortfolio] = useState({ summary: {}, positions: [] });
   const [tradeHistory, setTradeHistory] = useState({ summary: {}, closed_trades: [] });
@@ -537,10 +555,10 @@ export default function App() {
             <span className="hidden 2xl:inline">DepotLive</span>
           </div>
           <AccountMenu account={account} onChange={setAccount} model={account === 'sim' || account === 'live' ? simModelName(sim) : account === 'regel' ? t('account.no_ai') : null} live={health?.live?.configured} named={tab === 'dashboard' && !stock} />
-          <nav className="hidden md:flex gap-0.5 ml-2 min-w-0">
+          <nav ref={tabsRef} className="group/tabs hidden md:flex gap-0.5 ml-2 min-w-0">
             {tabs.map(({ id, label, icon: Icon }) => (
               <button key={id} title={label} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-1.5 2xl:gap-2 px-2.5 2xl:px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
-                <Icon size={16} /><span className="hidden xl:inline">{label}</span>{id === 'sync' && syncing && <Loader2 size={12} className="animate-spin text-sky-400" />}
+                <Icon size={16} /><span className={`hidden xl:inline ${tab === id && !stock ? '' : 'group-data-compact/tabs:hidden'}`}>{label}</span>{id === 'sync' && syncing && <Loader2 size={12} className="animate-spin text-sky-400" />}
               </button>
             ))}
           </nav>
