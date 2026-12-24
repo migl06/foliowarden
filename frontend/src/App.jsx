@@ -10,7 +10,7 @@ import KiDashboard from './KiDashboard';
 import KiChat from './KiChat';
 import { useKiTarget } from './kiPoint';
 import { useNarrow } from './Fold';
-import { useAutoReveal } from './anim';
+import { useAutoReveal, holdStill } from './anim';
 import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, StockDetailView } from './Views';
 import { SyncView } from './Sync';
@@ -25,7 +25,9 @@ import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
 import { DayBanner, DailyQuote } from './Surprise';
-import { getJson, load, peek, put, invalidate, reloadAll as reloadCache } from './cache';
+import { getJson, load, loadTogether, peek, put, invalidate, reloadAll as reloadCache } from './cache';
+import { makePlaces } from './places';
+import { Placeholder } from './Placeholder';
 import { prefetchTabs } from './prefetch';
 import { APP, t } from './i18n';
 import { Rich, useLang } from './lang';
@@ -354,27 +356,24 @@ export default function App() {
   const advisor = useAdvisor();
   const [refreshSec, setRefreshSec] = useRefreshSetting();
 
-  // every part is shown as soon as it arrives: on the phone, charts and analysis need many Yahoo lookups
-  // (half a minute or more after a fresh sync) and must not hide the positions that are already there.
-  // The last state from the cache is shown first, so switching the account back does not start from nothing.
+  // What is cached shows in the first frame. What is missing is waited for, so that the parts of a depot appear together;
+  // a slow one holds them back for a moment only: on the phone, charts and analysis need many Yahoo lookups.
   const loadData = useCallback(async () => {
     const acc = accountRef.current;
     if (acc === 'live' && !liveReadyRef.current) {   // no bank connected yet: the tab shows its empty state instead
       setSim(null); setPortfolio({ summary: {}, positions: [] }); setLoading(false);
       return;
     }
-    const part = (url, set) => {
-      const apply = (v) => { if (accountRef.current === acc) set(v); };
-      const last = peek(url);
-      if (last !== undefined) apply(last);
-      return load(url).then(apply);
-    };
+    const mine = (set) => (v) => { if (accountRef.current === acc) set(v); };
     if (acc !== 'real') {
       // one call delivers the Sim-Depot in the same shapes as the real endpoints; the structure follows separately
       const bk = bookOf(acc);
       const runQ = simRunRef.current ? `&run=${simRunRef.current}` : '';
-      try {
-        await part(`/api/sim/account?book=${bk}${runQ}`, (d) => {
+      const depot = `/api/sim/account?book=${bk}${runQ}`;
+      const structure = `/api/sim/account/analysis?book=${bk}${runQ}`;
+      let first;
+      await loadTogether([
+        [depot, mine((d) => {
           setSim(d.sim ? { ...d.sim, compare: d.compare } : d.sim);
           setPortfolio(d.portfolio || { summary: {}, positions: [] });
           setTradeHistory(d.closed_trades || { summary: {}, closed_trades: [] });
@@ -383,18 +382,19 @@ export default function App() {
           setStats(d.stats || null);
           setAnalytics(null);
           setLoading(false);
-          if (d.portfolio) part(`/api/sim/account/analysis?book=${bk}${runQ}`, setAnalysis).catch(() => {});
-        });
-      } catch { if (accountRef.current === acc) setSim({ error: true }); }
+        }), mine(() => { setSim({ error: true }); setLoading(false); }), () => (first = load(depot))],
+        // one after the other: both book due stops in the simulation
+        [structure, mine(setAnalysis), null, () => first.catch(() => {}).then(() => load(structure))],
+      ]);
       if (accountRef.current === acc) setLoading(false);
       return;
     }
-    const real = (url, set) => part(url, set).catch(() => {});
-    await Promise.all([
-      real('/api/portfolio', (v) => { setPortfolio(v); setLoading(false); refreshWidget(); }),
-      real('/api/portfolio/closed-trades', setTradeHistory), real('/api/transactions', (v) => { setTransactions(v); setBookedNothing(!v.length); }),
-      real('/api/portfolio/analysis', setAnalysis), real('/api/portfolio/analytics', setAnalytics),
-      real('/api/portfolio/history', (v) => setHistory(v.points || [])), real('/api/portfolio/stats', setStats),
+    await loadTogether([
+      ['/api/portfolio', mine((v) => { setPortfolio(v); setLoading(false); refreshWidget(); })],
+      ['/api/portfolio/closed-trades', mine(setTradeHistory)],
+      ['/api/transactions', mine((v) => { setTransactions(v); setBookedNothing(!v.length); })],
+      ['/api/portfolio/analysis', mine(setAnalysis)], ['/api/portfolio/analytics', mine(setAnalytics)],
+      ['/api/portfolio/history', mine((v) => setHistory(v.points || []))], ['/api/portfolio/stats', mine(setStats)],
     ]);
     if (accountRef.current === acc) setLoading(false);
     refreshWidget();
@@ -445,9 +445,44 @@ export default function App() {
 
   useEffect(() => { if (accountRef.current === 'live') loadData(); }, [liveReady, loadData]);
 
+  // Each depot opens where it was left. The page can only be scrolled there once it is tall enough again.
+  const places = useRef(null);
+  places.current ||= makePlaces();
+  const goal = useRef(null); // scroll position still to be restored
+  useLayoutEffect(() => {
+    const y = goal.current;
+    if (y == null) return undefined;
+    const waiting = loading && tab !== 'settings';
+    window.scrollTo(0, waiting ? 0 : y);
+    if (waiting) return undefined;
+    let timer;
+    const grown = new ResizeObserver(() => follow());
+    const stop = () => { grown.disconnect(); clearTimeout(timer); goal.current = null; };
+    const follow = () => {
+      if (goal.current !== y) { grown.disconnect(); return; }
+      window.scrollTo(0, y);
+      if (Math.abs(window.scrollY - y) < 2) stop();
+    };
+    grown.observe(mainRef.current);
+    timer = setTimeout(stop, 4000);
+    follow();
+    return () => { grown.disconnect(); clearTimeout(timer); };
+  }, [account, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { // whoever scrolls on their own stays where they are
+    const own = () => { goal.current = null; };
+    const types = ['wheel', 'touchmove'];
+    types.forEach((x) => window.addEventListener(x, own, { passive: true }));
+    return () => types.forEach((x) => window.removeEventListener(x, own));
+  }, []);
+
   // switching the account: clear the shown depot and load the other one
   const setAccount = (a) => {
     if (a === account) return;
+    const next = places.current.swap(account, { tab: picked, y: goal.current ?? (stock ? 0 : window.scrollY) }, a);
+    goal.current = next.y;
+    holdStill();
+    setTab(next.tab);
+    setSim(null);
     accountRef.current = a;
     simRunRef.current = null;
     setAccountState(a);
@@ -455,7 +490,6 @@ export default function App() {
     setLoading(true);
     setPortfolio({ summary: {}, positions: [] }); setTradeHistory({ summary: {}, closed_trades: [] }); setTransactions([]);
     setHistory([]); setStats(null); setAnalysis(null); setAnalytics(null);
-    if ((a !== 'real' && tab === 'sync') || (a === 'real' && tab === 'agent')) setTab('dashboard');
     loadData();
   };
 
@@ -474,6 +508,7 @@ export default function App() {
     if (kiTarget.account !== accountRef.current) setAccount(kiTarget.account);
     if (kiTarget.account !== 'real' && simRunRef.current !== run) { simRunRef.current = run; loadData(); }
     setStock(null);
+    goal.current = null; // the frame scrolls to its place itself
     setTab(kiTarget.tab);
   }, [kiTarget?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -543,7 +578,7 @@ export default function App() {
   const barIds = PHONE_TABS[isSim ? 'sim' : 'real'];
   const barTabs = barIds.map((id) => tabs.find((t) => t.id === id)).filter(Boolean);
   const moreTabs = tabs.filter((t) => !barIds.includes(t.id));
-  const go = (id) => { setStock(null); setMore(false); setTab(id); window.scrollTo(0, 0); };
+  const go = (id) => { goal.current = null; setStock(null); setMore(false); setTab(id); window.scrollTo(0, 0); };
   const s = ctx.summary;
   const syncing = ['connecting', 'waiting_for_2fa', 'fetching'].some((x) => sync.musterbroker.status === x || sync.bank.status === x);
 
@@ -560,7 +595,7 @@ export default function App() {
           <AccountMenu account={account} onChange={setAccount} model={account === 'sim' || account === 'live' ? simModelName(sim) : account === 'regel' ? t('account.no_ai') : null} live={health?.live?.configured} named={tab === 'dashboard' && !stock} />
           <nav ref={tabsRef} className="group/tabs hidden md:flex gap-0.5 ml-2 min-w-0">
             {tabs.filter((x) => !x.gear).map(({ id, label, icon: Icon }) => (
-              <button key={id} title={label} onClick={() => { setStock(null); setTab(id); }} className={`flex items-center gap-1.5 2xl:gap-2 px-2.5 2xl:px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
+              <button key={id} title={label} onClick={() => { goal.current = null; setStock(null); setTab(id); }} className={`flex items-center gap-1.5 2xl:gap-2 px-2.5 2xl:px-3 py-2 rounded-xl text-sm whitespace-nowrap transition ${tab === id && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}>
                 <Icon size={16} /><span className={`hidden xl:inline ${tab === id && !stock ? '' : 'group-data-compact/tabs:hidden'}`}>{label}</span>{id === 'sync' && syncing && <Loader2 size={12} className="animate-spin text-sky-400" />}
               </button>
             ))}
@@ -579,12 +614,13 @@ export default function App() {
       </header>
 
       <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc ? ' !pb-20' : ''}`}>
-        <Fragment key={lang}>
+        {/* keyed: nothing of one depot is carried over into another */}
+        <Fragment key={`${lang} ${account}`}>
         {account === 'real' && !loading && !stock && <DayBanner />}
         {tab === 'settings' && !stock ? (
           <SettingsView page={settingsPage} onPage={setSettingsPage} phone={settings.local_mode} />
         ) : loading ? (
-          <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
+          <Placeholder h="80vh"><Loader2 className="animate-spin text-slate-500" size={28} /></Placeholder>
         ) : stock ? (
           <StockDetailView stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />
         ) : account === 'live' && !liveReady ? (

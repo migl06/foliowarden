@@ -27,22 +27,25 @@ function prefetchAll({ account, live, onPc, config, history, positions }, list) 
     const first = real && positions[0];
     inTurn([first && taxSimRequest(first, first.shares || 1), ...(onPc ? [kiDataRequest()] : [])]);
     // the price comparisons of the other depots, so that switching the account does not load either
-    inTurn(books.flatMap((b) => {
-      const d = peek(`/api/sim/account?book=${b}`);
-      return d?.portfolio ? [positionRequest(d.portfolio.positions, '1W'), compareRequest(d.history?.points, 'MAX', list)] : [];
-    }));
+    const others = books.map((b) => peek(`/api/sim/account?book=${b}`)).filter((d) => d?.portfolio)
+      .map((d) => [d.portfolio.positions, d.history?.points]);
+    if (!real) others.push([peek('/api/portfolio')?.positions || [], peek('/api/portfolio/history')?.points || []]);
+    inTurn(others.flatMap(([p, h]) => cardRequests(p, h)));
   });
 
   // prices: the cards of the dashboard with their own settings, and those of "Handel" with the default ones
   const cards = config.views.flatMap((v) => v.widgets);
-  inTurn([
-    positionRequest(positions, '1W'), compareRequest(history, 'MAX', list),
+  const cardRequests = (p, h) => [
+    positionRequest(p, '1W'), compareRequest(h, 'MAX', list),
     ...cards.map((w) => {
-      if (w.type === 'position_compare') return positionRequest(positions, w.opts.range);
-      if (w.type === 'compare') return compareRequest(history, w.opts.range, list);
-      if (w.type === 'depot_compare' && w.opts.view === 'assets') return compareRequest(history, w.opts.assetRange || 'MAX', list);
+      if (w.type === 'position_compare') return positionRequest(p, w.opts.range);
+      if (w.type === 'compare') return compareRequest(h, w.opts.range, list);
+      if (w.type === 'depot_compare' && w.opts.view === 'assets') return compareRequest(h, w.opts.assetRange || 'MAX', list);
       return null;
     }),
+  ];
+  inTurn([
+    ...cardRequests(positions, history),
     ...cards.filter((w) => w.type === 'value_chart').flatMap((w) => {
       const intraday = real && intradayKey(w.opts.range);
       const lines = chosenLines(w.opts, list).map((id) => chartItems(list).find((i) => i.id === id)).filter(Boolean);

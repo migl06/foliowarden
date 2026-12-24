@@ -47,6 +47,32 @@ export function prefetch(key, loader) {
 
 export const peek = (key) => entries.get(key)?.data;
 
+/**
+ * Loads answers that belong together; parts are [key, apply, fail, start]. When all are known they are applied at once. When
+ * one is missing, everything is applied in one go after all have answered, at the latest after `ms`, and what comes later
+ * follows by itself. `fail` runs instead of `apply` if there is nothing to show; `start` replaces the request (to order two).
+ */
+export async function loadTogether(parts, ms = 3000) {
+  const known = ([key]) => entries.get(key)?.data !== undefined || !!entries.get(key)?.error;
+  const show = ([key, apply, fail]) => {
+    if (peek(key) !== undefined) apply(peek(key));
+    else if (entries.get(key)?.error) fail?.();
+  };
+  let held = !parts.every(known);
+  if (!held) parts.forEach(show);
+  const all = Promise.allSettled(parts.map(([key, apply, fail, start]) => (start ? start() : load(key)).then(
+    (data) => { if (!held) apply(data); },
+    () => { if (!held && peek(key) === undefined) fail?.(); },
+  )));
+  if (!held) return all;
+  let timer;
+  await Promise.race([all, new Promise((done) => { timer = setTimeout(done, ms); })]);
+  clearTimeout(timer);
+  held = false;
+  parts.forEach(show);
+  return all;
+}
+
 export function put(key, data) {
   const e = entry(key);
   Object.assign(e, { data, error: null, at: Date.now(), promise: null });
@@ -90,7 +116,7 @@ export function invalidate(only) {
     if (!key.startsWith('/api/') || (only && !only.test(key)) || MARKET.test(key) || forgotten(key, e)) continue;
     e.promise = null;
     e.at = 0;
-    if (!e.subs.size) e.data = undefined; // nothing on screen: better gone than old
+    if (!e.subs.size) e.data = e.error = undefined; // nothing on screen: better gone than old
     load(key).catch(() => {});
   }
 }

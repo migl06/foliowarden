@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { PALETTE, GAIN, LOSS, eur, compactEur, signedEur, pct, num, share, tone } from './utils';
 import { useGrow, EASE } from './anim';
 import { t } from './i18n';
@@ -6,6 +6,8 @@ import { t } from './i18n';
 function useWidth() {
   const ref = useRef(null);
   const [w, setW] = useState(400);
+  // measured before the first frame, so that a chart is not drawn once in the wrong size
+  useLayoutEffect(() => { if (ref.current) setW(Math.max(120, ref.current.clientWidth)); }, []);
   useEffect(() => {
     if (!ref.current) return;
     const ro = new ResizeObserver(([e]) => setW(Math.max(120, e.contentRect.width)));

@@ -1203,7 +1203,7 @@ function DepotCompareWidget({ ctx, opts, onOpts }) {
   const list = useComparisons();
   const view = (onOpts ? opts.view : localView) === 'assets' ? 'assets' : 'depots';
   const set = (v) => { setLocalView(v); if (onOpts) onOpts({ ...opts, view: v }); };
-  if (!list) return <Placeholder h={opts.compact ? 170 : 405}>{t('depots.loading')}</Placeholder>;
+  if (!list) return <Placeholder h={opts.compact ? 170 : 516}>{t('depots.loading')}</Placeholder>;
   // without a simulation there are no other depots: only the comparisons with other investments
   const assets = <CompareWidget ctx={ctx} opts={{ range: opts.assetRange || 'MAX' }} onOpts={onOpts && ((o) => onOpts({ ...opts, assetRange: o.range }))} />;
   if (!list.classic && !hasSim(list)) return assets;
@@ -1312,7 +1312,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
         <p className="text-xs text-slate-500">{t('depots.return_note')}{series?.from ? ` · ${t('depots.from', { date: date(series.from) })}` : ''}</p>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{DEPOT_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(l)}</button>)}</div>
       </div>
-      {!sims && <Placeholder h={405}>{t('depots.loading')}</Placeholder>}
+      {!sims && <Placeholder h={467}>{t('depots.loading')}</Placeholder>}
       {series?.empty && <Empty>{series.noSim ? t('depots.no_sim') : t('compare.too_little')}</Empty>}
 
       {hasHeadToHead && (
