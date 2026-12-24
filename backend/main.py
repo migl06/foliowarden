@@ -10,6 +10,9 @@ from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
+import appconfig
+import appinfo
+import browser_store
 import demo
 import paths
 import rulebook
@@ -89,7 +92,27 @@ app = FastAPI(title="DepotLive API", description="Live Portfolio Tracker für Be
 
 # The main server only listens on localhost. Only the desktop UI (and the Vite dev server) may call it,
 # so other websites open in the browser cannot read the depot via fetch() or DNS rebinding.
-_LOCAL_ORIGINS = [f"http://{h}:{p}" for h in ("localhost", "127.0.0.1") for p in (PORT, 5173)]
+# Both lists follow the address set in the app (appconfig.py), so they are updated in place.
+_LOCAL_ORIGINS: list = []
+_ALLOWED_HOSTS: list = []
+
+
+def _follow_address():
+    _ALLOWED_HOSTS[:] = appconfig.allowed_hosts()
+    _LOCAL_ORIGINS[:] = appconfig.origins(PORT)
+
+
+class _OwnNamesOnly(TrustedHostMiddleware):
+    def __init__(self, app):
+        super().__init__(app, allowed_hosts=[], www_redirect=False)
+        self.allowed_hosts = _ALLOWED_HOSTS
+
+    async def __call__(self, scope, receive, send):
+        _follow_address()
+        await super().__call__(scope, receive, send)
+
+
+_follow_address()
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_LOCAL_ORIGINS,
@@ -97,7 +120,7 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-app.add_middleware(TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"])
+app.add_middleware(_OwnNamesOnly)
 
 
 @app.middleware("http")
@@ -105,6 +128,7 @@ async def refuse_foreign_writes(request: Request, call_next):
     """CORS only keeps other websites from reading the answer; a plain form POST would still be carried out. Browsers name
     the sending page in Origin on every cross-site write, so anything but the app itself is refused."""
     origin = request.headers.get("origin")
+    _follow_address()
     if request.method not in ("GET", "HEAD", "OPTIONS") and origin and origin not in _LOCAL_ORIGINS:
         return SafeJSONResponse({"detail": "Anfrage von einer fremden Seite abgelehnt."}, status_code=403)
     return await call_next(request)
@@ -560,6 +584,45 @@ def update_app_settings(settings: SettingsUpdate):
         set_setting("bank_user", settings.bank_user)
         set_setting("bank_configured", "true" if settings.bank_user else "false")
     return {"success": True, "message": "Einstellungen gespeichert"}
+
+# ---------------------------------------------------------------- address, window and browser storage (PC only)
+
+class AppSettings(BaseModel):
+    host: Optional[str] = None
+    window: Optional[str] = None
+
+
+def _app_info():
+    cfg = appconfig.load()
+    active = appconfig.active_host()
+    browser = appconfig.app_browser()
+    return {"name": appinfo.NAME, "host": cfg["host"], "active": active, "window": cfg["window"], "port": PORT,
+            "url": appconfig.url(PORT, active), "browser": os.path.basename(browser) if browser else None}
+
+
+@app.get("/api/app")
+def get_app_address():
+    return _app_info()
+
+
+@app.post("/api/app")
+def set_app_address(body: AppSettings):
+    try:
+        appconfig.save(body.host, body.window)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return _app_info()
+
+
+@app.get("/api/ui-storage")
+def get_ui_storage():
+    return {"values": browser_store.load()}
+
+
+@app.post("/api/ui-storage")
+def save_ui_storage(changes: dict[str, Any]):
+    browser_store.merge(changes)
+    return {"success": True}
 
 # ---------------------------------------------------------------- advisor & alerts
 

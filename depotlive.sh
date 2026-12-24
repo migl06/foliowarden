@@ -1,17 +1,21 @@
 #!/usr/bin/env bash
 # DepotLive launcher: start/stop the local server (systemd user service) and open it in the browser.
-#   depotlive.sh [open|start|stop|restart|status|check|backup|install]
+#   depotlive.sh [open|start|stop|restart|status|check|backup|install|address|window]
 #   restart: syntax/import check and tests first (a broken change never replaces the running server), backup, restart, smoke test.
 #   check:   tests + data check (+ smoke test against the running server).
 #   install: write the systemd units for this folder from systemd/ (--dry-run only shows them).
+#   address [name] / window [app|browser]: the name in the address and how the app opens.
 #   backup:  data backup now (more: .venv/bin/python backend/safety.py list|restore <file>).
 PORT="${DEPOTLIVE_PORT:-8642}"
-URL="http://localhost:${PORT}"
+URL="http://localhost:${PORT}"      # always works; the browser gets the chosen name (backend/launcher.py)
+export DEPOTLIVE_PORT="$PORT"
 UNIT="depotlive.service"
 ROOT="$(dirname "$(readlink -f "$0")")"
 PY="$ROOT/.venv/bin/python"
+[ -x "$PY" ] || PY=python3           # before the first install
+APP="$(sed -n 's/^NAME = "\(.*\)"$/\1/p' "$ROOT/backend/appinfo.py")"
 
-notify() { command -v notify-send >/dev/null && notify-send -a DepotLive -i "$(dirname "$(readlink -f "$0")")/frontend/public/icon.svg" "DepotLive" "$1"; }
+notify() { command -v notify-send >/dev/null && notify-send -a "$APP" -i "$ROOT/frontend/public/icon.svg" "$APP" "$1"; }
 
 wait_ready() {
   for _ in $(seq 1 60); do
@@ -37,6 +41,8 @@ smoke() { "$PY" -W ignore "$ROOT/backend/smoke.py" "${URL}"; }
 case "${1:-open}" in
   install)
     "$PY" -W ignore "$ROOT/backend/install.py" "${@:2}" ;;
+  address|window)
+    "$PY" -W ignore "$ROOT/backend/launcher.py" "$@" ;;
   check)
     (cd "$ROOT" && "$PY" -W ignore -m unittest discover -s tests -t . 2>&1 | tail -n 4) ; "$PY" -W ignore "$ROOT/backend/safety.py" check
     curl -s -o /dev/null "${URL}/api/settings" && smoke || echo "Server läuft nicht – Smoke-Test übersprungen." ;;
@@ -45,23 +51,23 @@ case "${1:-open}" in
   start)
     systemctl --user start "$UNIT" && wait_ready ;;
   stop)
-    systemctl --user stop "$UNIT" && notify "DepotLive wurde beendet." ;;
+    systemctl --user stop "$UNIT" && notify "$APP wurde beendet." ;;
   restart)
     preflight || { notify "Neustart abgebrochen: Prüfung fehlgeschlagen"; exit 1; }
     "$PY" -W ignore "$ROOT/backend/safety.py" backup >/dev/null
-    systemctl --user restart "$UNIT" && wait_ready || { notify "DepotLive startet nicht. journalctl --user -u depotlive"; exit 1; }
-    smoke && notify "DepotLive wurde neu gestartet." || notify "Neu gestartet, aber der Smoke-Test meldet Fehler." ;;
+    systemctl --user restart "$UNIT" && wait_ready || { notify "$APP startet nicht. journalctl --user -u depotlive"; exit 1; }
+    smoke && notify "$APP wurde neu gestartet." || notify "Neu gestartet, aber der Smoke-Test meldet Fehler." ;;
   status)
     systemctl --user --no-pager status "$UNIT" ;;
   open|*)
     if ! systemctl --user is-active --quiet "$UNIT"; then
-      notify "DepotLive startet …"
+      notify "$APP startet …"
       systemctl --user start "$UNIT"
     fi
     if wait_ready; then
-      xdg-open "$URL" >/dev/null 2>&1 &
+      "$PY" -W ignore "$ROOT/backend/launcher.py" open
     else
-      notify "DepotLive konnte nicht gestartet werden. Schon eingerichtet (./depotlive.sh install)? Details: journalctl --user -u depotlive"
+      notify "$APP konnte nicht gestartet werden. Schon eingerichtet (./depotlive.sh install)? Details: journalctl --user -u depotlive"
       exit 1
     fi ;;
 esac

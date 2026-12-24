@@ -66,6 +66,21 @@ def demo_path():
     return os.path.join(data_dir(), "demo.json")
 
 
+def app_config_path():
+    """Address and window of the app, see appconfig.py."""
+    return os.path.join(data_dir(), "app.json")
+
+
+def browser_store_path():
+    """What the interface keeps in the browser, so that it survives a change of address or browser."""
+    return os.path.join(data_dir(), "browser.json")
+
+
+def install_state_dir():
+    """What `depotlive.sh install` wrote and what was there before. Not part of the data."""
+    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "depotlive-install")
+
+
 def agent_log_dir():
     return os.path.join(data_dir(), "sim_agent")
 
@@ -138,6 +153,15 @@ def ensure_private_file(path):
     except FileExistsError:
         pass
     return path
+
+
+def write_private(path, text):
+    """Replaces the file in one step, readable by the user only."""
+    ensure_dir(os.path.dirname(path))
+    tmp = f"{path}.{os.getpid()}.neu"
+    with open(ensure_private_file(tmp), "w", encoding="utf-8") as f:
+        f.write(text)
+    os.replace(tmp, path)
 
 
 if __name__ == "__main__":
