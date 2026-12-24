@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from 'react';
 import { GrowFill, useGrow, EASE } from './anim';
+import { date, euro, percent, t, term, tx } from './i18n';
 import {
   PieChart, Globe, ShieldCheck, AlertTriangle, Calendar, Wallet,
   ArrowUpRight, ArrowDownRight, ChevronRight, Info, Sparkles, RefreshCw
@@ -18,12 +19,6 @@ const SECTOR_COLORS = [
   '#64748b'  // slate
 ];
 
-const MONTH_NAMES = ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'];
-const MONTH_FULL = [
-  'Januar', 'Februar', 'März', 'April', 'Mai', 'Juni',
-  'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'
-];
-
 export default function StructureAndDividends({
   portfolio,
   tradeHistory,
@@ -39,16 +34,8 @@ export default function StructureAndDividends({
   const [selectedMonth, setSelectedMonth] = useState(null);
   const [dividendSort, setDividendSort] = useState('payout'); // 'payout', 'yield', 'name'
 
-  // Helper formatters
-  const formatCurrency = (val) => {
-    return new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(val || 0);
-  };
-
-  const formatPercent = (val) => {
-    if (val == null) return '–';
-    const prefix = val > 0 ? '+' : '';
-    return `${prefix}${(val || 0).toFixed(2)}%`;
-  };
+  const formatCurrency = (val) => euro(val || 0);
+  const formatPercent = (val) => (val == null ? '–' : `${val > 0 ? '+' : ''}${percent(val || 0)}`);
 
   // Performance calculations
   const totalValue = portfolio?.summary?.total_value || 0;
@@ -90,8 +77,6 @@ export default function StructureAndDividends({
     // Fallback: distribute evenly or mock 12 empty months
     return Array.from({ length: 12 }, (_, i) => ({
       month: i + 1,
-      name: MONTH_NAMES[i],
-      fullName: MONTH_FULL[i],
       amount: 0,
       stocks: []
     }));
@@ -139,6 +124,10 @@ export default function StructureAndDividends({
     });
   }, [sectors, totalValue]);
 
+  const rating = diversification.rating;
+  const atRisk = rating === 'Erhöhtes Klumpenrisiko'; // i18n-ok: identifier
+  // the server's sentences come with their keys (advice); older answers only have the German text
+  const advice = (diversification.recommendations || []).map((r, i) => (diversification.advice?.[i] ? tx(diversification.advice[i]) : r));
   const activeSector = selectedSectorIndex !== null ? sectors[selectedSectorIndex] : null;
 
   return (
@@ -154,13 +143,13 @@ export default function StructureAndDividends({
             <div className="flex items-center gap-2 mb-1.5">
               <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-2.5 py-0.5 rounded-full border border-emerald-500/20 flex items-center gap-1.5">
                 <Sparkles className="w-3 h-3" />
-                Gesamtperformance & Vermögensstatus
+                {t('structure.overall')}
               </span>
-              <span className="text-xs text-slate-400 hidden sm:inline">Alle Broker synchronisiert</span>
+              <span className="text-xs text-slate-400 hidden sm:inline">{t('structure.all_synced')}</span>
             </div>
 
             <div className="text-slate-400 text-xs font-semibold uppercase tracking-wider mb-1">
-              Gesamtgewinn aller Zeiten (Buchgewinne + Verkäufe)
+              {t('structure.all_time')}
             </div>
 
             <div className="flex flex-wrap items-baseline gap-3">
@@ -176,12 +165,12 @@ export default function StructureAndDividends({
               }`}>
                 {allTimeProfit >= 0 ? <ArrowUpRight className="w-4 h-4" /> : <ArrowDownRight className="w-4 h-4" />}
                 <span>{formatPercent(allTimeProfitPct)}</span>
-                <span className="text-[10px] text-slate-400 font-medium ml-0.5">Allzeit-Rendite</span>
+                <span className="text-[10px] text-slate-400 font-medium ml-0.5">{t('structure.all_time_return')}</span>
               </div>
             </div>
 
             <p className="text-xs text-slate-400 mt-2 max-w-xl">
-              Kombiniert offene Wertsteigerungen deiner gehaltenen Positionen mit bereits realisierten Netto-Gewinnen aus abgeschlossenen Trades.
+              {t('structure.all_time_hint')}
             </p>
           </div>
 
@@ -194,7 +183,7 @@ export default function StructureAndDividends({
                 className="px-4 py-2 rounded-xl bg-slate-800/80 hover:bg-slate-700/80 text-slate-200 text-xs font-bold transition border border-slate-700/60 flex items-center gap-2"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin text-emerald-400' : ''}`} />
-                <span>Werte aktualisieren</span>
+                <span>{t('structure.refresh')}</span>
               </button>
             </div>
           )}
@@ -204,7 +193,7 @@ export default function StructureAndDividends({
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 pt-6 relative z-10">
           {/* Card 1: Offene Buchgewinne */}
           <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
-            <span className="text-[11px] font-semibold text-slate-400 block mb-1">Offene Buchgewinne</span>
+            <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.open_gains')}</span>
             <div className={`text-lg md:text-xl font-black ${
               unrealizedProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
             }`}>
@@ -213,24 +202,24 @@ export default function StructureAndDividends({
             <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
               <span>{formatPercent(unrealizedProfitPct)}</span>
               <span>•</span>
-              <span className="text-slate-500">Unrealisiert</span>
+              <span className="text-slate-500">{t('structure.unrealized')}</span>
             </div>
           </div>
 
           {/* Card 2: Realisierte Gewinne */}
           <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
-            <span className="text-[11px] font-semibold text-slate-400 block mb-1">Realisierte Gewinne</span>
+            <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.realized_gains')}</span>
             <div className={`text-lg md:text-xl font-black ${
               realizedProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
             }`}>
               {formatCurrency(realizedProfit)}
             </div>
             <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
-              <span>{closedCount} Trades</span>
+              <span>{t('structure.trades', { n: closedCount })}</span>
               {winRate > 0 && (
                 <>
                   <span>•</span>
-                  <span className="text-emerald-400">{winRate}% Treffer</span>
+                  <span className="text-emerald-400">{t('structure.win_rate', { share: percent(String(winRate)) })}</span>
                 </>
               )}
             </div>
@@ -238,25 +227,25 @@ export default function StructureAndDividends({
 
           {/* Card 3: Erwartete Dividende */}
           <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
-            <span className="text-[11px] font-semibold text-slate-400 block mb-1">Erwartete Dividende</span>
+            <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.expected_div')}</span>
             <div className="text-lg md:text-xl font-black text-amber-400">
               {formatCurrency(annualDividends)}
             </div>
             <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
-              <span>{divYieldPortfolio.toFixed(2)}% Rendite</span>
+              <span>{t('structure.yield', { share: percent(divYieldPortfolio) })}</span>
               <span>•</span>
-              <span className="text-slate-500">pro Jahr</span>
+              <span className="text-slate-500">{t('structure.per_year')}</span>
             </div>
           </div>
 
           {/* Card 4: Depot-Marktwert vs. Investiertes Kapital */}
           <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
-            <span className="text-[11px] font-semibold text-slate-400 block mb-1">Gesamtwert / Kapital</span>
+            <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.value_capital')}</span>
             <div className="text-lg md:text-xl font-black text-white">
               {formatCurrency(totalValue)}
             </div>
             <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
-              <span className="text-slate-500">Investiert:</span>
+              <span className="text-slate-500">{t('structure.invested')}</span>
               <span>{formatCurrency(totalCost)}</span>
             </div>
           </div>
@@ -268,10 +257,10 @@ export default function StructureAndDividends({
             <div className="flex items-center justify-between text-xs text-slate-400 mb-1.5 font-medium">
               <span className="flex items-center gap-1.5">
                 <Wallet className="w-3.5 h-3.5 text-slate-400" />
-                Kapitalbasis vs. Portfoliowert
+                {t('structure.capital_vs_value')}
               </span>
               <span className="font-semibold text-slate-200">
-                Wertzuwachs: <span className={allTimeProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
+                {t('structure.growth')}{' '}<span className={allTimeProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}>
                   {formatPercent(allTimeProfitPct)}
                 </span> ({formatCurrency(allTimeProfit)})
               </span>
@@ -282,7 +271,7 @@ export default function StructureAndDividends({
                   width: `${Math.min(100, (totalCost / Math.max(totalValue, totalCost)) * 100)}%`
                 }}
                 className="bg-slate-600 rounded-full h-full"
-                title={`Investiert: ${formatCurrency(totalCost)}`}
+                title={t('structure.invested_of', { amount: formatCurrency(totalCost) })}
               />
               {totalValue > totalCost && (
                 <div
@@ -290,7 +279,7 @@ export default function StructureAndDividends({
                     width: `${Math.min(100, ((totalValue - totalCost) / totalValue) * 100)}%`
                   }}
                   className="bg-emerald-500 rounded-full h-full ml-0.5 shadow-sm shadow-emerald-500/50"
-                  title={`Gewinn: ${formatCurrency(totalValue - totalCost)}`}
+                  title={t('structure.gain_of', { amount: formatCurrency(totalValue - totalCost) })}
                 />
               )}
             </div>
@@ -303,11 +292,11 @@ export default function StructureAndDividends({
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3.5">
             <div className={`w-12 h-12 rounded-2xl flex items-center justify-center shrink-0 shadow-lg ${
-              diversification.rating === 'Erhöhtes Klumpenrisiko'
+              atRisk
                 ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
                 : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
             }`}>
-              {diversification.rating === 'Erhöhtes Klumpenrisiko' ? (
+              {atRisk ? (
                 <AlertTriangle className="w-6 h-6" />
               ) : (
                 <ShieldCheck className="w-6 h-6" />
@@ -316,17 +305,17 @@ export default function StructureAndDividends({
 
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-bold text-base text-white">Portfolio-Diversifikation & Risiko-Check</h3>
+                <h3 className="font-bold text-base text-white">{t('structure.risk_title')}</h3>
                 <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
-                  diversification.rating === 'Erhöhtes Klumpenrisiko'
+                  atRisk
                     ? 'bg-amber-500/10 text-amber-400 border border-amber-500/20'
                     : 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                 }`}>
-                  {diversification.rating || 'Solide Basis'}
+                  {rating ? term('rating', rating) : t('structure.solid_base')}
                 </span>
               </div>
               <p className="text-xs text-slate-400 mt-1 max-w-2xl">
-                {diversification.recommendations?.[0] || 'Ausgewogene Gewichtung über Branchen und Einzeltitel.'}
+                {advice[0] || t('structure.balanced')}
               </p>
             </div>
           </div>
@@ -334,26 +323,26 @@ export default function StructureAndDividends({
           {/* Quick Metrics Bar */}
           <div className="flex items-center gap-4 bg-slate-950 p-3 rounded-2xl border border-slate-800/80 text-xs shrink-0">
             <div>
-              <span className="text-[10px] text-slate-500 uppercase block font-semibold">Größte Position</span>
+              <span className="text-[10px] text-slate-500 uppercase block font-semibold">{t('structure.largest')}</span>
               <span className="font-bold text-slate-200">
-                {diversification.top_1_name || '-'}: <span className="text-amber-400">{diversification.top_1_weight || 0}%</span>
+                {diversification.top_1_name || '-'}: <span className="text-amber-400">{percent(String(diversification.top_1_weight || 0))}</span>
               </span>
             </div>
             <div className="border-l border-slate-800 pl-3">
-              <span className="text-[10px] text-slate-500 uppercase block font-semibold">Top 3 Gewicht</span>
-              <span className="font-bold text-slate-200">{diversification.top_3_weight || 0}%</span>
+              <span className="text-[10px] text-slate-500 uppercase block font-semibold">{t('structure.top3')}</span>
+              <span className="font-bold text-slate-200">{percent(String(diversification.top_3_weight || 0))}</span>
             </div>
             <div className="border-l border-slate-800 pl-3">
-              <span className="text-[10px] text-slate-500 uppercase block font-semibold">Branchen</span>
-              <span className="font-bold text-emerald-400">{diversification.sector_count || sectors.length} Sektoren</span>
+              <span className="text-[10px] text-slate-500 uppercase block font-semibold">{t('structure.sectors_label')}</span>
+              <span className="font-bold text-emerald-400">{t('structure.sectors', { n: diversification.sector_count || sectors.length })}</span>
             </div>
           </div>
         </div>
 
-        {diversification.recommendations && diversification.recommendations.length > 1 && (
+        {advice.length > 1 && (
           <div className="mt-3.5 pt-3.5 border-t border-slate-800/80 flex items-start gap-2 text-xs text-slate-400">
             <Info className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
-            <span>{diversification.recommendations[1]}</span>
+            <span>{advice[1]}</span>
           </div>
         )}
       </div>
@@ -366,12 +355,12 @@ export default function StructureAndDividends({
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <PieChart className="w-5 h-5 text-emerald-400" />
-                <h3 className="font-bold text-base text-white">Branchen- & Sektorallokation</h3>
+                <h3 className="font-bold text-base text-white">{t('structure.sector_title')}</h3>
               </div>
-              <span className="shrink-0 text-xs text-slate-400 font-semibold">{sectors.length} Sektoren</span>
+              <span className="shrink-0 text-xs text-slate-400 font-semibold">{t('structure.sectors', { n: sectors.length })}</span>
             </div>
             <p className="text-xs text-slate-400 mb-6">
-              Interaktiver Donut: Klicke oder fahre über ein Segment, um die enthaltenen Aktien und genaue Anteile zu sehen.
+              {t('structure.donut_hint')}
             </p>
 
             {/* Donut and Legend Grid */}
@@ -413,13 +402,13 @@ export default function StructureAndDividends({
                 {/* Center Label inside Donut */}
                 <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-4">
                   <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
-                    {activeSector ? activeSector.name : 'Depotwert'}
+                    {activeSector ? term('sector', activeSector.name) : t('structure.depot_value')}
                   </span>
                   <span className="text-sm font-black text-white mt-0.5">
                     {activeSector ? formatCurrency(activeSector.value) : formatCurrency(totalValue)}
                   </span>
                   <span className="text-[11px] font-bold text-emerald-400">
-                    {activeSector ? `${activeSector.percent}%` : `${portfolio.positions?.length || 0} Aktien`}
+                    {activeSector ? percent(String(activeSector.percent)) : t('structure.stocks', { n: portfolio.positions?.length || 0 })}
                   </span>
                 </div>
               </div>
@@ -447,16 +436,16 @@ export default function StructureAndDividends({
                             className="w-2.5 h-2.5 rounded-full shrink-0"
                             style={{ backgroundColor: color }}
                           />
-                          <span className="font-bold text-slate-200">{sec.name}</span>
+                          <span className="font-bold text-slate-200">{term('sector', sec.name)}</span>
                           {sec.count > 0 && (
                             <span className="text-[10px] text-slate-500 font-medium">
-                              ({sec.count} {sec.count === 1 ? 'Aktie' : 'Aktien'})
+                              ({t('structure.stocks', { n: sec.count })})
                             </span>
                           )}
                         </div>
                         <div className="text-right">
                           <span className="font-bold text-slate-200">{formatCurrency(sec.value)}</span>
-                          <span className="text-slate-400 ml-1.5 text-[11px]">({sec.percent}%)</span>
+                          <span className="text-slate-400 ml-1.5 text-[11px]">({percent(String(sec.percent))})</span>
                         </div>
                       </div>
 
@@ -502,12 +491,12 @@ export default function StructureAndDividends({
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <Globe className="w-5 h-5 text-sky-400" />
-                <h3 className="font-bold text-base text-white">Länder- & Regionen-Struktur</h3>
+                <h3 className="font-bold text-base text-white">{t('structure.geo_title')}</h3>
               </div>
-              <span className="shrink-0 text-xs text-slate-400 font-semibold">{countries.length} Länder</span>
+              <span className="shrink-0 text-xs text-slate-400 font-semibold">{t('structure.countries', { n: countries.length })}</span>
             </div>
             <p className="text-xs text-slate-400 mb-5">
-              Geografische Verteilung nach Hauptsitz und Marktausrichtung deiner Unternehmen.
+              {t('structure.geo_hint')}
             </p>
 
             {/* Regional Overview Cards */}
@@ -515,9 +504,9 @@ export default function StructureAndDividends({
               <div className="grid grid-cols-2 gap-2 mb-4">
                 {regions.map((reg, idx) => (
                   <div key={idx} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl odd:last:col-span-2">
-                    <span className="text-[10px] text-slate-400 font-semibold uppercase block">{reg.name}</span>
+                    <span className="text-[10px] text-slate-400 font-semibold uppercase block">{term('region', reg.name)}</span>
                     <span className="text-sm font-bold text-white block mt-0.5">{formatCurrency(reg.value)}</span>
-                    <span className="text-[11px] font-bold text-sky-400">{reg.percent}% des Depots</span>
+                    <span className="text-[11px] font-bold text-sky-400">{t('structure.of_depot', { share: percent(String(reg.percent)) })}</span>
                   </div>
                 ))}
               </div>
@@ -530,12 +519,12 @@ export default function StructureAndDividends({
                   <div className="flex items-center justify-between text-xs mb-1.5">
                     <div className="flex items-center gap-2">
                       <span className="text-base">{c.flag || ''}</span>
-                      <span className="font-bold text-slate-200">{c.name}</span>
-                      <span className="text-[10px] text-slate-500 font-medium">({c.region})</span>
+                      <span className="font-bold text-slate-200">{term('country', c.name)}</span>
+                      <span className="text-[10px] text-slate-500 font-medium">({term('region', c.region)})</span>
                     </div>
                     <div className="text-right">
                       <span className="font-bold text-slate-200">{formatCurrency(c.value)}</span>
-                      <span className="text-slate-400 ml-1.5 font-semibold text-[11px]">({c.percent}%)</span>
+                      <span className="text-slate-400 ml-1.5 font-semibold text-[11px]">({percent(String(c.percent))})</span>
                     </div>
                   </div>
 
@@ -548,8 +537,8 @@ export default function StructureAndDividends({
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-800/60 text-[11px] text-slate-500 flex items-center justify-between">
-            <span>Währungsexposure: 100% EUR bewertet</span>
-            <span className="text-sky-400 font-medium">Währungsbereinigt</span>
+            <span>{t('structure.currency')}</span>
+            <span className="text-sky-400 font-medium">{t('structure.currency_adjusted')}</span>
           </div>
         </div>
       </div>
@@ -561,26 +550,26 @@ export default function StructureAndDividends({
           <div>
             <div className="flex items-center gap-2">
               <Calendar className="w-5 h-5 text-emerald-400" />
-              <h3 className="font-bold text-lg text-white">Dividenden-Kalender & Renditeprognose</h3>
+              <h3 className="font-bold text-lg text-white">{t('structure.calendar_title')}</h3>
             </div>
             <p className="text-xs text-slate-400 mt-1">
-              Erwarteter passiver Cashflow aufgeschlüsselt über das gesamte Jahr (Januar bis Dezember).
+              {t('structure.calendar_hint')}
             </p>
           </div>
 
           {/* Quick Dividend Summary Cards */}
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <div className="px-4 py-2.5 rounded-2xl bg-emerald-500/10 border border-emerald-500/20 text-right">
-              <span className="text-[10px] uppercase font-bold text-emerald-400/90 block">Gesamt / Jahr</span>
+              <span className="text-[10px] uppercase font-bold text-emerald-400/90 block">{t('structure.total_year')}</span>
               <span className="text-base font-black text-emerald-400">{formatCurrency(annualDividends)}</span>
             </div>
             <div className="px-4 py-2.5 rounded-2xl bg-slate-950 border border-slate-800 text-right">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Schnitt / Monat</span>
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('structure.avg_month')}</span>
               <span className="text-base font-black text-slate-200">{formatCurrency(monthlyAverage)}</span>
             </div>
             <div className="px-4 py-2.5 rounded-2xl bg-slate-950 border border-slate-800 text-right hidden sm:block">
-              <span className="text-[10px] uppercase font-bold text-slate-400 block">Yield on Cost</span>
-              <span className="text-base font-black text-amber-400">{divYieldCost.toFixed(2)}%</span>
+              <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('structure.yoc')}</span>
+              <span className="text-base font-black text-amber-400">{percent(divYieldCost)}</span>
             </div>
           </div>
         </div>
@@ -591,9 +580,9 @@ export default function StructureAndDividends({
             <div className="flex items-center justify-between text-xs text-slate-400 mb-3 font-semibold">
               <span className="flex items-center gap-1.5 text-emerald-400">
                 <Sparkles size={14} />
-                <span>Nächste anstehende Ausschüttungen & Countdown</span>
+                <span>{t('structure.upcoming')}</span>
               </span>
-              <span className="text-slate-500 font-normal">{upcomingDividends.length} Termine</span>
+              <span className="text-slate-500 font-normal">{t('structure.dates', { length: upcomingDividends.length })}</span>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
               {upcomingDividends.map((item, i) => (
@@ -609,7 +598,7 @@ export default function StructureAndDividends({
                     </div>
                     <div className="text-right">
                       <div className="text-sm font-black text-emerald-400">{formatCurrency(item.estimated_payout_eur)}</div>
-                      <div className="text-[10px] text-slate-500">ca. Netto/Ausschüttung</div>
+                      <div className="text-[10px] text-slate-500">{t('structure.approx_net')}</div>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 pt-1 border-t border-slate-900 text-[11px]">
@@ -619,11 +608,11 @@ export default function StructureAndDividends({
                           ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30'
                           : 'bg-slate-800 text-slate-300 border-slate-700/60'
                       }`}>
-                        Ex-Tag: {item.days_until_ex === 0 ? 'Heute!' : item.days_until_ex === 1 ? 'Morgen' : `in ${item.days_until_ex} Tagen`} ({item.next_ex_date})
+                        {t('structure.ex_day', { when: item.days_until_ex === 0 ? t('structure.today') : item.days_until_ex === 1 ? t('structure.tomorrow') : t('structure.in_days', { n: item.days_until_ex }), day: date(item.next_ex_date) })}
                       </span>
                     ) : item.next_pay_date ? (
                       <span className="px-2 py-0.5 rounded-md bg-teal-500/10 text-teal-300 border border-teal-500/30 font-semibold">
-                        Zahltag: {item.days_until_pay != null && item.days_until_pay >= 0 ? `in ${item.days_until_pay}d` : item.next_pay_date}
+                        {t('structure.pay_day', { when: item.days_until_pay != null && item.days_until_pay >= 0 ? t('structure.in_d', { n: item.days_until_pay }) : date(item.next_pay_date) })}
                       </span>
                     ) : null}
                   </div>
@@ -636,8 +625,8 @@ export default function StructureAndDividends({
         {/* 12-MONTH VISUAL BAR CHART */}
         <div className="pt-2">
           <div className="flex items-center justify-between text-xs text-slate-400 mb-3 font-semibold">
-            <span>Ausschüttungen nach Monaten</span>
-            <span className="text-slate-500 font-normal">Klicke auf einen Monat für Details</span>
+            <span>{t('structure.by_month')}</span>
+            <span className="text-slate-500 font-normal">{t('structure.click_month')}</span>
           </div>
 
           <div className="grid grid-cols-6 sm:grid-cols-12 gap-2">
@@ -658,7 +647,7 @@ export default function StructureAndDividends({
                       : 'bg-slate-950/30 border-slate-800/40 opacity-60'
                   }`}
                 >
-                  <span className="text-[10px] font-bold text-slate-400 uppercase mb-2">{m.name}</span>
+                  <span className="text-[10px] font-bold text-slate-400 uppercase mb-2">{t(`month_short.${m.month}`)}</span>
 
                   {/* Vertical bar container */}
                   <div className="w-full h-24 flex items-end justify-center py-1">
@@ -677,7 +666,7 @@ export default function StructureAndDividends({
                   <span className={`text-[11px] font-extrabold mt-2 ${
                     hasPayout ? 'text-emerald-400' : 'text-slate-600'
                   }`}>
-                    {hasPayout ? `${m.amount.toFixed(1)}€` : '0€'}
+                    {hasPayout ? euro(m.amount, 1) : euro(0, 0)}
                   </span>
                 </div>
               );
@@ -689,7 +678,7 @@ export default function StructureAndDividends({
             <div className="mt-4 p-4 rounded-2xl bg-slate-950 border border-slate-800 flex items-center justify-between">
               <div>
                 <span className="text-xs font-bold text-emerald-400 block">
-                  Ausschüttungen im {MONTH_FULL[selectedMonth - 1]}:
+                  {t('structure.payouts_in', { month: t(`month.${selectedMonth}`) })}
                 </span>
                 <span className="text-sm font-black text-white">
                   {formatCurrency(monthlyCalendar[selectedMonth - 1]?.amount || 0)}
@@ -703,7 +692,7 @@ export default function StructureAndDividends({
                     </span>
                   ))
                 ) : (
-                  <span className="text-xs text-slate-500">Keine Ausschüttung in diesem Monat geplant.</span>
+                  <span className="text-xs text-slate-500">{t('structure.no_payout')}</span>
                 )}
               </div>
             </div>
@@ -714,20 +703,20 @@ export default function StructureAndDividends({
         <div className="pt-4 border-t border-slate-800/80">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
             <div>
-              <h4 className="font-bold text-sm text-white">Dividenden-Aktien im Detail</h4>
-              <p className="text-xs text-slate-400">Übersicht aller ausschüttenden Werte mit Turnus und Rendite</p>
+              <h4 className="font-bold text-sm text-white">{t('structure.detail_title')}</h4>
+              <p className="text-xs text-slate-400">{t('structure.detail_hint')}</p>
             </div>
 
             {/* Sort Toggle */}
             <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs self-start">
-              <span className="text-slate-500 text-[10px] uppercase font-bold px-2">Sortieren:</span>
+              <span className="text-slate-500 text-[10px] uppercase font-bold px-2">{t('structure.sort')}</span>
               <button
                 onClick={() => setDividendSort('payout')}
                 className={`px-2.5 py-1 rounded-lg font-medium transition ${
                   dividendSort === 'payout' ? 'bg-slate-800 text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Ertrag (€)
+                {t('structure.sort_income')}
               </button>
               <button
                 onClick={() => setDividendSort('yield')}
@@ -735,7 +724,7 @@ export default function StructureAndDividends({
                   dividendSort === 'yield' ? 'bg-slate-800 text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Rendite (%)
+                {t('structure.sort_yield')}
               </button>
               <button
                 onClick={() => setDividendSort('name')}
@@ -743,25 +732,25 @@ export default function StructureAndDividends({
                   dividendSort === 'name' ? 'bg-slate-800 text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                Name
+                {t('common.name')}
               </button>
             </div>
           </div>
 
           {dividendStocks.length === 0 ? (
             <div className="p-8 text-center bg-slate-950/40 rounded-2xl border border-slate-800 text-xs text-slate-500">
-              Keine Dividenden-Zahler im aktuellen Portfolio gefunden.
+              {t('structure.no_payers')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-800 text-slate-400 font-semibold">
-                    <th className="pb-3 pl-2">Aktie</th>
-                    <th className="pb-3 text-right">Positionswert</th>
-                    <th className="pb-3 text-center">Ausschüttungsmonate</th>
-                    <th className="pb-3 text-right">Dividendenrendite</th>
-                    <th className="pb-3 text-right pr-2">Ertrag / Jahr</th>
+                    <th className="pb-3 pl-2">{t('structure.stock')}</th>
+                    <th className="pb-3 text-right">{t('structure.position_value')}</th>
+                    <th className="pb-3 text-center">{t('structure.payout_months')}</th>
+                    <th className="pb-3 text-right">{t('structure.div_yield')}</th>
+                    <th className="pb-3 text-right pr-2">{t('structure.per_year_income')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/60 font-medium">
@@ -777,7 +766,7 @@ export default function StructureAndDividends({
                           <ChevronRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition text-emerald-400" />
                         </div>
                         <div className="text-[10px] text-slate-500">
-                          {stock.shares} Stk. • {stock.symbol || stock.isin}
+                          {t('structure.shares', { shares: stock.shares })} • {stock.symbol || stock.isin}
                         </div>
                       </td>
 
@@ -787,12 +776,12 @@ export default function StructureAndDividends({
 
                       <td className="py-3.5 text-center">
                         <span className="inline-block px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-300">
-                          {stock.payout_months_names || 'Quartalsweise'}
+                          {(stock.payout_months || []).map((x) => t(`month_short.${x}`)).join(', ') || t('structure.quarterly')}
                         </span>
                       </td>
 
                       <td className="py-3.5 text-right font-bold text-emerald-400">
-                        {stock.dividend_yield ? `${stock.dividend_yield.toFixed(2)}%` : '-'}
+                        {stock.dividend_yield ? percent(stock.dividend_yield) : '-'}
                       </td>
 
                       <td className="py-3.5 text-right pr-2">
@@ -800,7 +789,7 @@ export default function StructureAndDividends({
                           {formatCurrency(stock.annual_payout)}
                         </div>
                         <div className="text-[10px] text-slate-500">
-                          ~{formatCurrency(stock.monthly_payout)}/Mo
+                          {t('structure.per_month', { amount: formatCurrency(stock.monthly_payout) })}
                         </div>
                       </td>
                     </tr>
