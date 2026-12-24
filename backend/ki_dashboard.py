@@ -20,10 +20,11 @@ import time
 import uuid
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import ai_models
 import i18n
+import market_calendar as mcal
 from i18n import t
 from trade_history import parse_date
 
@@ -100,6 +101,10 @@ CATALOG = {  # i18n-ok
                                  "target": ("eur", "Kursziel", {"level": True}), "opened": ("date", "Gekauft am"), "trading_days": ("int", "Gehalten (Handelstage)", {"level": True})}},  # i18n-ok
     "sim_closed": {"label": "Sim-Depot des KI-Agenten, Verkäufe", "desc": "abgeschlossene Trades des KI-Agenten", "fields": _CLOSED},  # i18n-ok
     "sim_trades": {"label": "Sim-Depot des KI-Agenten, Umsätze", "desc": "alle Käufe und Verkäufe des KI-Agenten. type ist Kauf oder Verkauf", "fields": _TRADES},  # i18n-ok
+    "markets": {"label": "Börsenzeiten", "desc": "heute, eine Zeile je Börse: Tradegate, Xetra, Euronext, SIX Zürich, NYSE/Nasdaq. Uhrzeiten in deutscher Zeit, "  # i18n-ok
+                "status ist offen oder geschlossen. Andere Börsen und außerplanmäßige Schließungen fehlen",  # i18n-ok
+                "fields": {"name": ("text", "Börse"), "status": ("text", "Status"), "open": ("text", "Öffnet"), "close": ("text", "Schließt"),  # i18n-ok
+                           "hint": ("text", "Hinweis"), "next_day": ("date", "Nächster Handelstag")}},  # i18n-ok
 }  # i18n-ok
 KINDS = {"number": "eine große Zahl", "bar": "waagrechte Balken (Rangliste, Vergleich)", "column": "senkrechte Säulen (Zeit, z. B. Monate)",  # i18n-ok
          "line": "Linien über die Zeit, mehrere Felder möglich", "donut": "Ring für Anteile, nur positive Werte", "table": "Tabelle mit mehreren Feldern"}  # i18n-ok
@@ -120,13 +125,13 @@ def shown(text):
 
 
 # rows carry German identifiers; people read them in their language
-_TERMS = {"sector": "sector", "country": "country", "type": "kind", "month_name": "kid"}
+_TERMS = {"sector": "sector", "country": "country", "type": "kind", "month_name": "kid", "status": "kid", "hint": "kid"}
 
 
 def _words(key, value):
     if key not in _TERMS or not isinstance(value, str):
         return value
-    return shown(value) if key == "month_name" else i18n.term(_TERMS[key], value)
+    return shown(value) if _TERMS[key] == "kid" else i18n.term(_TERMS[key], value)
 
 
 def date_field(source):
@@ -175,6 +180,7 @@ BLOCKS = {  # i18n-ok
     "sim_positionen": _block("KI-Agent", "Positionen des KI-Agenten", "table", "sim_positions", "name", ["value", "profit", "profit_pct", "stop", "stop_dist_pct", "target"], 4, sort_by="value"),  # i18n-ok
     "sim_verkaeufe": _block("KI-Agent", "Verkäufe des KI-Agenten", "table", "sim_closed", "name", ["sell_date", "profit", "profit_pct", "holding_days"], sort_by="profit"),  # i18n-ok
     "watchlist": _block("Watchlist", "Watchlist", "table", "watchlist", "name", ["price", "day_pct", "since_added_pct", "earnings_date"]),  # i18n-ok
+    "boersenzeiten": _block("Märkte", "Börsenzeiten", "table", "markets", "name", ["status", "open", "close", "hint", "next_day"], 4),  # i18n-ok
 }  # i18n-ok
 TEMPLATES = {  # i18n-ok
     "Überblick": ["depotwert", "heute", "gewinn_gesamt", "dividende_jahr", "vergleich_indizes", "gewinn_je_aktie", "verteilung_branchen", "monate_gewinn", "quartalszahlen", "positionen"],  # i18n-ok
@@ -377,7 +383,22 @@ def _sim_positions():
     return out
 
 
+def _markets(now=None):
+    """Opening hours of today in German time, from the app's own exchange calendar."""
+    now = now or datetime.now(mcal.BERLIN)
+    day = now.astimezone(mcal.BERLIN).date()
+    out = []
+    for exchange in mcal.EXCHANGES:
+        s = mcal.session(exchange, day)
+        closed = s["closed"]
+        out.append({"name": s["name"], "status": "offen" if mcal.is_open(exchange, now) else "geschlossen",  # i18n-ok
+                    "open": None if closed else s["open"], "close": None if closed else s["close"],
+                    "hint": closed or ("Halber Handelstag" if s["short_day"] else None), "next_day": s["next_day"]})  # i18n-ok
+    return out
+
+
 READERS = {
+    "markets": _markets,
     "positions": _positions,
     "history": _history,
     "months": lambda: LOADERS["stats"]()["months"],

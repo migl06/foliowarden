@@ -50,9 +50,10 @@ export function kiCard({ id, type: _type, width, height, group, span: _span, ki:
 }
 
 /** The depot an AI card reads, if it is not the one of the dashboard it sits on: its figures then need a sign.
-    Watchlists belong to no depot, a comparison of several depots names them itself. */
+    Watchlists and market hours belong to no
+    depot, a comparison of several depots names them itself. */
 export function foreignDepot({ source, fields = [] }, depot) {
-  if (!source || source === 'watchlist' || fields.some((f) => f === 'ki_twr' || f === 'regel_twr')) return null;
+  if (!source || source === 'watchlist' || source === 'markets' || fields.some((f) => f === 'ki_twr' || f === 'regel_twr')) return null;
   const read = source.startsWith('sim_') ? 'ki' : 'real';
   return read === (depot === 'sim' ? 'ki' : depot) ? null : read;
 }
