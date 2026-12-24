@@ -165,7 +165,7 @@ function Turn({ m, onShow, onRetry }) {
       )}
       {m.answer && (
         <div className="space-y-3">
-          <p className="text-[15px] leading-7 text-slate-100 whitespace-pre-line break-words">{m.answer}</p>
+          {m.answer.split(/\n\s*\n/).map((part, i) => <p key={i} className="text-[15px] leading-relaxed text-slate-100 whitespace-pre-line break-words">{part}</p>)}
           {m.target && (
             <div className="sticky -bottom-4 z-10 pointer-events-none py-2.5 bg-gradient-to-t from-slate-900 from-70% to-transparent">{/* stays in view under a long answer */}
               <button onClick={() => onShow(m.target)} className="pointer-events-auto flex items-center gap-2 rounded-full bg-sky-500 px-4 py-2 text-sm font-semibold text-slate-950 shadow-lg shadow-black/50 hover:bg-sky-400"><Crosshair size={15} />Zeig mir</button>

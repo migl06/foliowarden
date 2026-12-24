@@ -210,7 +210,7 @@ export default function StructureAndDividends({
             }`}>
               {formatCurrency(unrealizedProfit)}
             </div>
-            <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5 font-medium">
+            <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
               <span>{formatPercent(unrealizedProfitPct)}</span>
               <span>•</span>
               <span className="text-slate-500">Unrealisiert</span>
@@ -225,7 +225,7 @@ export default function StructureAndDividends({
             }`}>
               {formatCurrency(realizedProfit)}
             </div>
-            <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5 font-medium">
+            <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
               <span>{closedCount} Trades</span>
               {winRate > 0 && (
                 <>
@@ -242,7 +242,7 @@ export default function StructureAndDividends({
             <div className="text-lg md:text-xl font-black text-amber-400">
               {formatCurrency(annualDividends)}
             </div>
-            <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5 font-medium">
+            <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
               <span>{divYieldPortfolio.toFixed(2)}% Rendite</span>
               <span>•</span>
               <span className="text-slate-500">pro Jahr</span>
@@ -255,7 +255,7 @@ export default function StructureAndDividends({
             <div className="text-lg md:text-xl font-black text-white">
               {formatCurrency(totalValue)}
             </div>
-            <div className="flex items-center gap-1 text-[11px] text-slate-400 mt-0.5 font-medium">
+            <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
               <span className="text-slate-500">Investiert:</span>
               <span>{formatCurrency(totalCost)}</span>
             </div>
@@ -315,7 +315,7 @@ export default function StructureAndDividends({
             </div>
 
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-bold text-base text-white">Portfolio-Diversifikation & Risiko-Check</h3>
                 <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider ${
                   diversification.rating === 'Erhöhtes Klumpenrisiko'
@@ -368,7 +368,7 @@ export default function StructureAndDividends({
                 <PieChart className="w-5 h-5 text-emerald-400" />
                 <h3 className="font-bold text-base text-white">Branchen- & Sektorallokation</h3>
               </div>
-              <span className="text-xs text-slate-400 font-semibold">{sectors.length} Sektoren</span>
+              <span className="shrink-0 text-xs text-slate-400 font-semibold">{sectors.length} Sektoren</span>
             </div>
             <p className="text-xs text-slate-400 mb-6">
               Interaktiver Donut: Klicke oder fahre über ein Segment, um die enthaltenen Aktien und genaue Anteile zu sehen.
@@ -504,7 +504,7 @@ export default function StructureAndDividends({
                 <Globe className="w-5 h-5 text-sky-400" />
                 <h3 className="font-bold text-base text-white">Länder- & Regionen-Struktur</h3>
               </div>
-              <span className="text-xs text-slate-400 font-semibold">{countries.length} Länder</span>
+              <span className="shrink-0 text-xs text-slate-400 font-semibold">{countries.length} Länder</span>
             </div>
             <p className="text-xs text-slate-400 mb-5">
               Geografische Verteilung nach Hauptsitz und Marktausrichtung deiner Unternehmen.

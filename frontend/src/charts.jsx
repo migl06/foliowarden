@@ -464,7 +464,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
           <li key={i} className="flex items-center gap-2" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="truncate text-slate-300">{s.label}</span>
-            <span className="ml-auto text-slate-400 tabular-nums">{((s.value / total) * 100).toFixed(1)} %</span>
+            <span className="ml-auto whitespace-nowrap text-slate-400 tabular-nums">{((s.value / total) * 100).toFixed(1)} %</span>
             <span className="w-16 text-right text-slate-200 tabular-nums">{eur(s.value, 0)}</span>
           </li>
         ))}

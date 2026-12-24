@@ -219,7 +219,7 @@ export default function WatchlistView({ openStock, refreshSec }) {
       )}
 
       {cur && (
-        <div className="flex items-center gap-2 text-xs text-slate-500 pt-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-500 pt-2 whitespace-nowrap">
           {renaming == null ? (
             <>
               <button onClick={() => setRenaming(cur.name)} className="inline-flex items-center gap-1 hover:text-slate-300"><Pencil size={12} />Umbenennen</button>
