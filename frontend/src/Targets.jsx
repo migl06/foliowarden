@@ -41,7 +41,7 @@ function TargetRow({ target }) {
       <div className="flex items-baseline gap-2 flex-wrap">
         <span className={`text-xs font-semibold ${c.text}`}>{targetLabel(target)}</span>
         <span className="text-lg font-bold text-slate-100 tabular-nums">{eur(target.price)}</span>
-        <span className={`text-sm font-semibold tabular-nums ${c.text}`}>{pct(target.percent, 1)}</span>
+        <span className={`text-sm font-semibold tabular-nums ${c.text}`}>{pct(target.percent)}</span>
         <span className={`ml-auto text-xl font-bold ${c.text}`}>{t('targets.of_ten', { n: counts[0] })}</span>
       </div>
       <Dots counts={counts} colors={colors} />
@@ -82,7 +82,7 @@ export function TargetLadder({ setup }) {
         <div className="flex items-baseline gap-2 flex-wrap">
           <span className="text-xs font-semibold text-rose-300">{t('targets.stop_loss')}</span>
           <span className="text-lg font-bold text-slate-100 tabular-nums">{eur(s.price)}</span>
-          <span className="text-sm font-semibold tabular-nums text-rose-300">-{percent(num(s.percent, 1))}</span>
+          <span className="text-sm font-semibold tabular-nums text-rose-300">-{percent(num(s.percent))}</span>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed mt-1">
           <Rich k="targets.stop_text" vars={{ times: times(stopCount) }} />
@@ -107,7 +107,7 @@ export function TargetChips({ setup, withAnalyst = false }) {
         return (
           <div key={x.key} className={`rounded-lg px-2 py-1 bg-slate-900/70 border ${c.border}`}>
             <div className={`text-[10px] font-semibold ${c.text}`}>{targetLabel(x)}</div>
-            <div className="text-xs font-bold text-slate-100 tabular-nums">{eur(x.price)} <span className="text-slate-400 font-normal">+{percent(num(x.percent, 1))}</span></div>
+            <div className="text-xs font-bold text-slate-100 tabular-nums">{eur(x.price)} <span className="text-slate-400 font-normal">+{percent(num(x.percent))}</span></div>
             {n != null && <div className={`text-[11px] font-bold ${c.text}`}>{t(x.key === 't3' ? 'targets.reached_year' : 'targets.reached_weeks', { n })}</div>}
           </div>
         );

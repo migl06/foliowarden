@@ -467,7 +467,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
         </svg>
         <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
           <div className="text-xs text-slate-400">{hover != null ? slices[hover].label : centerTop}</div>
-          <div className="text-lg font-semibold text-slate-100">{hover != null ? share((slices[hover].value / total) * 100, 1) : centerBottom}</div>
+          <div className="text-lg font-semibold text-slate-100">{hover != null ? share((slices[hover].value / total) * 100) : centerBottom}</div>
         </div>
       </div>
       <ul className="w-full space-y-1.5 text-sm">
@@ -475,7 +475,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
           <li key={i} className="flex items-center gap-2" onMouseEnter={() => setHover(i)} onMouseLeave={() => setHover(null)}>
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="truncate text-slate-300">{s.label}</span>
-            <span className="ml-auto whitespace-nowrap text-slate-400 tabular-nums">{share((s.value / total) * 100, 1)}</span>
+            <span className="ml-auto whitespace-nowrap text-slate-400 tabular-nums">{share((s.value / total) * 100)}</span>
             <span className="w-16 text-right text-slate-200 tabular-nums">{eur(s.value, 0)}</span>
           </li>
         ))}

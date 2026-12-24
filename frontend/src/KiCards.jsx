@@ -3,7 +3,7 @@ import { load as fetchNow, useMany } from './cache';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { LineChart, BarChart, Donut, HBars } from './charts';
-import { PALETTE, compactEur, eur, monthLabel, num, pct, shortDate, tone } from './utils';
+import { PALETTE, compactEur, eur, monthLabel, num, pct, share, shortDate, tone } from './utils';
 import { date, t } from './i18n';
 
 export const post = async (url, body) => {
@@ -14,12 +14,12 @@ export const post = async (url, body) => {
 };
 
 const SIGNED = /^(profit|profit_pct|day_change|day_pct|gain|twr|ki_twr|regel_twr|dax|msci|sp500|realized|since_added_pct)$/;
-const plainPct = (v, d = 1) => (v == null ? '–' : `${num(v, d)} %`);
+
 /** Formats a value by the type the server names. */
 const fmt = (v, type, signed) => {
   if (v == null || v === '') return '–';
   if (type === 'eur') return signed && v > 0 ? `+${eur(v)}` : eur(v);
-  if (type === 'pct') return signed ? pct(v) : plainPct(v);
+  if (type === 'pct') return signed ? pct(v) : share(v);
   if (type === 'int') return num(v, 0);
   if (type === 'num') return num(v, Number.isInteger(v) ? 0 : 2);
   if (type === 'date') return date(String(v).slice(0, 10));
@@ -71,7 +71,7 @@ export function CardBody({ card, d }) {
           </div>
         )}
         <Fill on={fixed} usual={260}>{(height) => <LineChart data={d.rows.map((r) => ({ ...r, date: r[first.key] }))} series={lines.map((c, i) => ({ key: c.key, label: c.label, color: PALETTE[i % PALETTE.length], area: lines.length === 1 }))}
-          height={height} zeroLine={lines.every((c) => SIGNED.test(c.key))} xFormat={axis} yFormat={percent ? (v) => plainPct(v, 0) : second.type === 'eur' ? compactEur : (v) => num(v, 0)}
+          height={height} zeroLine={lines.every((c) => SIGNED.test(c.key))} xFormat={axis} yFormat={percent ? (v) => share(v, 0) : second.type === 'eur' ? compactEur : (v) => num(v, 0)}
           tipFormat={(v) => fmt(v, second.type, SIGNED.test(second.key))} />}</Fill>
       </div>
     );

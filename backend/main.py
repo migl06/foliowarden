@@ -1300,7 +1300,7 @@ def get_tax_summary():
     total_taxable_income = max(0.0, net_realized_ytd)
     allowance_used = min(allowance_total, total_taxable_income)
     allowance_remaining = round(max(0.0, allowance_total - allowance_used), 2)
-    allowance_percent = round((allowance_used / allowance_total) * 100, 1) if allowance_total > 0 else 0.0
+    allowance_percent = round((allowance_used / allowance_total) * 100, 2) if allowance_total > 0 else 0.0
 
     # 25% KapESt + 5.5% Soli = 26.375%
     tax_rate = 26.375

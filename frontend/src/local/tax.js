@@ -22,7 +22,7 @@ export async function taxSummary() {
   const used = Math.min(total, taxable);
   return {
     year, allowance_total: total, allowance_used: used, allowance_remaining: r2(Math.max(0, total - used)),
-    allowance_percent: total > 0 ? Math.round((used / total) * 1000) / 10 : 0,
+    allowance_percent: total > 0 ? Math.round((used / total) * 10000) / 100 : 0,
     realized_gains_ytd: r2(gains), realized_losses_ytd: r2(Math.abs(losses)), net_realized_ytd: net,
     tax_rate_percent: RATE * 100, estimated_tax_paid: r2(Math.max(0, taxable - total) * RATE),
     loss_carryforward: net < 0 ? r2(Math.abs(net)) : 0, trades_count_ytd: ytd.length, closed_trades_ytd: ytd,

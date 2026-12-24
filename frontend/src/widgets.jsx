@@ -75,15 +75,15 @@ export function kpiItems(ctx) {
     { id: 'gain', label: t('kpi.gain'), value: signedEur(s.all_time_profit), sub: <><span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>{s.benchmark_return_pct != null && grey(` · ${indexName(s.benchmark_name).replace('MSCI World', 'MSCI')} ${pct(s.benchmark_return_pct)}`)}</>, t: s.all_time_profit },
     open,
     { id: 'sold', label: t('kpi.sold'), value: signedEur(s.realized_profit), sub: grey(t('kpi.sales', { n: ctx.stats?.sell_count ?? 0 })), t: s.realized_profit },
-    { id: 'cash', label: t('kpi.cash'), value: eur(s.cash), sub: grey(t('kpi.of_depot', { x: num(s.total_value ? (s.cash / s.total_value) * 100 : 0, 0) })) },
-    { id: 'hits', label: t('kpi.hit_rate'), value: ctx.sim?.summary?.win_rate == null ? '–' : share(ctx.sim.summary.win_rate, 0),
+    { id: 'cash', label: t('kpi.cash'), value: eur(s.cash), sub: grey(t('kpi.of_depot', { x: num(s.total_value ? (s.cash / s.total_value) * 100 : 0) })) },
+    { id: 'hits', label: t('kpi.hit_rate'), value: ctx.sim?.summary?.win_rate == null ? '–' : share(ctx.sim.summary.win_rate),
       sub: grey(t('kpi.stop_outs', { n: ctx.sim?.summary?.stop_outs ?? 0 }) + (short?.evaluated ? ` · ${t('kpi.forecasts', { hits: short.hits, evaluated: short.evaluated })}` : '')) },
   ] : [
     { id: 'value', label: t('kpi.depot_value'), value: eur(s.total_value), sub: grey(t('kpi.cost', { total_cost: eur(s.total_cost, 0) })) },
     day,
     { id: 'gain', label: t('kpi.gain'), value: signedEur(s.all_time_profit), t: s.all_time_profit, sub: onMoney == null ? <span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>
-      : <span title={t('kpi.on_money_hint')}><span className={tone(onMoney)}>{pct(onMoney, 1)}</span>{<> {grey(t('kpi.on_money'))}</>}</span> },
-    { id: 'twr', label: t('kpi.stock_return'), value: pct(ctx.totalReturnPct, 1), t: ctx.totalReturnPct, sub: <span title={t('kpi.twr_hint')}>{grey(t('kpi.twr_sub'))}</span> },
+      : <span title={t('kpi.on_money_hint')}><span className={tone(onMoney)}>{pct(onMoney)}</span>{<> {grey(t('kpi.on_money'))}</>}</span> },
+    { id: 'twr', label: t('kpi.stock_return'), value: pct(ctx.totalReturnPct), t: ctx.totalReturnPct, sub: <span title={t('kpi.twr_hint')}>{grey(t('kpi.twr_sub'))}</span> },
     open,
     { id: 'sold', label: t('kpi.sold'), value: signedEur(s.realized_profit), sub: grey(t('kpi.sales', { n: ctx.stats?.sell_count ?? 0 })), t: s.realized_profit },
     { id: 'dividends', label: t('kpi.dividends'), value: eur(s.annual_dividends, 0), sub: grey(t('common.estimated')) },
@@ -344,15 +344,15 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   };
   const moneyStat = last && {
     label: ownPct != null ? t('chart.on_money') : t('chart.return_period'),
-    value: <span className={tone(ownPct ?? last.gainPct)}>{ownPct != null ? pct(ownPct, 1) : pct(last.gainPct)}</span>,
+    value: <span className={tone(ownPct ?? last.gainPct)}>{ownPct != null ? pct(ownPct) : pct(last.gainPct)}</span>,
     sub: <span className="text-slate-500">{t('chart.gain_on', { gain: signedEur(last.gain, 0), capital: eur(last.capital, 0) })}</span>,
   };
   const twrStat = last && {
-    label: t('chart.twr'), value: <span className={tone(last.gainPct)}>{pct(last.gainPct, 1)}</span>,
-    sub: <span className="text-slate-500">{t('chart.twr_hint')}{perYear != null && <> ⌀ {pct(perYear, 1)} p. a.</>}</span>,
+    label: t('chart.twr'), value: <span className={tone(last.gainPct)}>{pct(last.gainPct)}</span>,
+    sub: <span className="text-slate-500">{t('chart.twr_hint')}{perYear != null && <> ⌀ {pct(perYear)} p. a.</>}</span>,
   };
   const openStat = last && {
-    label: t('chart.open_return'), value: <span className={tone(last.openPct)}>{pct(last.openPct, 1)}</span>,
+    label: t('chart.open_return'), value: <span className={tone(last.openPct)}>{pct(last.openPct)}</span>,
     sub: <span className="text-slate-500">{t('chart.open_hint')}</span>,
   };
   const statPair = !last ? [] : [gainStat, opts.mode === 'twr' || opts.mode === 'growth' ? twrStat : opts.mode === 'open' ? openStat : moneyStat];
@@ -451,8 +451,8 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
                 <div key={id} className="min-w-[140px] flex-1">
                   <Stat
                     label={t('chart.alpha', { label: opt.label })}
-                    value={<span className={tone(diff)}>{pct(diff, 1)}</span>}
-                    sub={<span className="text-slate-400">{opt.label}: {pct(bPct, 1)}</span>}
+                    value={<span className={tone(diff)}>{pct(diff)}</span>}
+                    sub={<span className="text-slate-400">{opt.label}: {pct(bPct)}</span>}
                   />
                 </div>
               );
@@ -491,7 +491,7 @@ function Allocation({ ctx, opts }) {
   }, [ctx, opts.groupBy]).sort((a, b) => b.value - a.value);
   if (!slices.length) return <Empty>{t('common.no_positions')}</Empty>;
   return opts.style === 'bars'
-    ? <HBars rows={slices.map((s) => ({ ...s, sub: share((s.value / ctx.summary.total_value) * 100, 1) }))} colorByTone={false} />
+    ? <HBars rows={slices.map((s) => ({ ...s, sub: share((s.value / ctx.summary.total_value) * 100) }))} colorByTone={false} />
     : <Donut slices={slices} centerTop={t('common.depot')} centerBottom={compactEur(ctx.summary.total_value)} />;
 }
 
@@ -641,7 +641,7 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
         <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
           <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{t('monthly.winning')}</div>
           <div className="text-xl font-bold tabular-nums text-slate-200 mt-0.5">{positiveMonths} / {months.length}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">{t('monthly.positive', { pct: num((positiveMonths / months.length) * 100, 0) })}</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">{t('monthly.positive', { pct: num((positiveMonths / months.length) * 100) })}</div>
         </div>
       </div>
 
@@ -750,7 +750,7 @@ function PositionsTable({ ctx, opts }) {
               <td className={`text-right tabular-nums ${tone(p.day_change_percent)}`}>{pct(p.day_change_percent)}</td>
               <td className="text-right tabular-nums font-medium">{eur(p.total_value)}</td>
               <td className={`text-right tabular-nums ${tone(p.profit_loss_amount)}`}>{signedEur(p.profit_loss_amount)}<div className="text-xs">{pct(p.profit_loss_percent)}</div></td>
-              <td className="text-right tabular-nums pr-2 text-slate-400">{share(p.weight, 1)}</td>
+              <td className="text-right tabular-nums pr-2 text-slate-400">{share(p.weight)}</td>
             </tr>
           ))}
         </tbody>
@@ -836,7 +836,7 @@ function Costs({ ctx }) {
         </div>
       )}
       <p className="text-xs text-slate-500">
-        {perf > 0 ? t('costs.of_gain', { turnover: eur(st.turnover, 0), share: share((st.costs_total / (perf + st.costs_total)) * 100, 1) }) : t('costs.no_gain', { turnover: eur(st.turnover, 0) })}
+        {perf > 0 ? t('costs.of_gain', { turnover: eur(st.turnover, 0), share: share((st.costs_total / (perf + st.costs_total)) * 100) }) : t('costs.no_gain', { turnover: eur(st.turnover, 0) })}
       </p>
     </div>
   );
@@ -860,7 +860,7 @@ function TradeStats({ ctx }) {
       <div className="grid gap-6 md:grid-cols-[auto_1fr] items-center">
         <div className="flex flex-col items-center gap-1.5">
           <Ring value={sm.win_rate || 0} max={100} size={150}
-            label={<span className="text-2xl font-semibold tabular-nums"><CountUp value={sm.win_rate || 0} format={(v) => share(v, 0)} /></span>}
+            label={<span className="text-2xl font-semibold tabular-nums"><CountUp value={sm.win_rate || 0} format={(v) => share(v)} /></span>}
             sub={t('kpi.hit_rate')} />
           <div className="text-xs text-slate-500">{t('stats.won_lost', { winning_trades_count: sm.winning_trades_count, losing_trades_count: sm.losing_trades_count })}</div>
         </div>
@@ -988,7 +988,7 @@ function Risk({ ctx }) {
           <div className={`text-2xl font-semibold ${level[1]}`}>{level[0]}</div>
         </div>
       </div>
-      <HBars colorByTone={false} format={(v) => share(v, 1)} max={100} rows={[
+      <HBars colorByTone={false} format={(v) => share(v)} max={100} rows={[
         { label: t('risk.largest'), value: top1 },
         { label: t('risk.top3'), value: top3 },
         ...(topSector ? [{ label: t('risk.top_sector', { x: term('sector', topSector.name) }), value: topSector.percent }] : []),
@@ -1009,7 +1009,7 @@ function Goal({ ctx, opts }) {
   const missing = Math.max(0, target - v);
   return (
     <div className="flex items-center gap-6">
-      <Ring value={v} max={target} label={share(target ? Math.min(100, (v / target) * 100) : 0, 0)} sub={t('goal.of')} />
+      <Ring value={v} max={target} label={share(target ? Math.min(100, (v / target) * 100) : 0)} sub={t('goal.of')} />
       <div className="space-y-2">
         <Stat label={t('goal.goal')} value={eur(target, 0)} />
         <Stat label={t('goal.missing')} value={eur(missing, 0)} />
@@ -1072,7 +1072,7 @@ function CompareWidget({ ctx, opts, onOpts }) {
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
         <div className="flex gap-6 flex-wrap">
           <Stat label={range === 'MAX' ? t('compare.gain_total') : t('compare.gain_period')} value={<span className={tone(own.gain)}>{signedEur(own.gain)}</span>}
-            sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100, 1)}</span> {t('compare.on_capital', { capital: eur(own.capital, 0) })} · </>}{t('kpi.no_deposits')} · {date(own.from)} – {date(own.to)}</span>} />
+            sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100)}</span> {t('compare.on_capital', { capital: eur(own.capital, 0) })} · </>}{t('kpi.no_deposits')} · {date(own.from)} – {date(own.to)}</span>} />
           <Stat label={t('compare.rank')} value={rows ? t('compare.rank_of', { rank, length: all.length }) : '–'} sub={<span className="text-slate-500">{rows ? t('compare.beaten', { n: beaten }) : t('compare.calculating')}</span>} />
         </div>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{t(l)}</button>)}<ManageComparisons /></div>
@@ -1086,7 +1086,7 @@ function CompareWidget({ ctx, opts, onOpts }) {
               <div className="flex items-baseline gap-2 text-sm">
                 <span className={`font-medium ${r.me ? 'text-sky-200' : 'text-slate-200'}`}>{r.me ? r.label : preset(`cmp.${r.id}`, r.label)}</span>
                 <span className="text-[11px] text-slate-500 truncate hidden @xl:inline">{r.me ? t('compare.me_note') : [t(`cmp_group.${r.group}`), tx(r.note)].filter(Boolean).join(' · ')}</span>
-                <span className={`ml-auto tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret, 1)}</span>
+                <span className={`ml-auto tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret)}</span>
                 <span className="tabular-nums text-xs text-slate-400 w-24 text-right">{signedEur(r.eur, 0)}</span>
               </div>
               <div className="h-1.5 rounded bg-slate-800 mt-1 overflow-hidden">
@@ -1139,8 +1139,8 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
         <div className="flex gap-6 flex-wrap">
-          <Stat label={t('poscmp.average')} value={<span className={tone(avg)}>{avg != null ? pct(avg, 1) : '–'}</span>} sub={<span className="text-slate-500">{period || (failed ? t('poscmp.no_prices') : t('compare.calculating'))}</span>} />
-          {(!rows ? ctx.positions.length > 1 : ok.length > 1) && <Stat label={t('poscmp.best_worst')} value={best ? <><span className={tone(best.ret)}>{pct(best.ret, 1)}</span> <span className="text-slate-600">/</span> <span className={tone(worst.ret)}>{pct(worst.ret, 1)}</span></> : '–'} sub={<span className="text-slate-500 truncate">{best ? best.name : '\u00a0'}</span>} />}
+          <Stat label={t('poscmp.average')} value={<span className={tone(avg)}>{avg != null ? pct(avg) : '–'}</span>} sub={<span className="text-slate-500">{period || (failed ? t('poscmp.no_prices') : t('compare.calculating'))}</span>} />
+          {(!rows ? ctx.positions.length > 1 : ok.length > 1) && <Stat label={t('poscmp.best_worst')} value={best ? <><span className={tone(best.ret)}>{pct(best.ret)}</span> <span className="text-slate-600">/</span> <span className={tone(worst.ret)}>{pct(worst.ret)}</span></> : '–'} sub={<span className="text-slate-500 truncate">{best ? best.name : '\u00a0'}</span>} />}
         </div>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{PERIODS.map(({ v }) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(`period.${v}`)}</button>)}</div>
       </div>
@@ -1154,7 +1154,7 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
                 <span className="text-xs text-slate-600 tabular-nums w-5">{i + 1}.</span>
                 <span className="font-medium text-slate-200 truncate">{r.name}</span>
                 {r.partial && <span className="text-[11px] text-slate-500 hidden sm:inline">{t('cmp.data_from', { from: date(r.from) })}</span>}
-                <span className={`ml-auto tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret, 1)}</span>
+                <span className={`ml-auto tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret)}</span>
               </div>
               <div className="h-1.5 rounded bg-slate-800 mt-1 overflow-hidden">
                 <div className="h-full rounded" style={{ width: `${Math.max(2, (Math.abs(r.ret) / maxAbs) * 100)}%`, background: r.ret >= 0 ? GAIN : LOSS, opacity: 0.7 }} />

@@ -84,6 +84,12 @@ export const number = (v, d = 2) => fmtNumber(v, digits(d));
 export const euro = (v, d = 2) => fmtNumber(v, { style: 'currency', currency: 'EUR', ...digits(d) });
 /** "12,3 %" in German, "12.3%" in English; also for a number that is text already. */
 export const percent = (v, d = 2) => LOCALES[lang]._meta.percent.replace('{n}', typeof v === 'string' ? v : number(v, d));
+/** Gives every percent figure in a finished German text two places, for the patterns that translate such texts
+    (they expect a dot, German shows a comma). */
+export const twoPlaces = (text) => text.replace(/(\d+(?:[.,]\d+)?)(?= %)/g, (n) => {
+  const out = Number(n.replace(',', '.')).toFixed(2);
+  return lang === 'de' ? out.replace('.', ',') : out;
+});
 export const DATES = {
   date: { day: '2-digit', month: '2-digit', year: 'numeric' },
   short: { day: '2-digit', month: '2-digit' },

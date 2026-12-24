@@ -126,8 +126,8 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-slate-400">
-        {it.since_added_percent != null && <span>{t('watchlist.since_added')}{' '}<b className={tone(it.since_added_percent)}>{pct(it.since_added_percent, 1)}</b></span>}
-        {it.target_price ? <span>{t('watchlist.target', { target_price: eur(it.target_price) })} <b className={tone(it.to_target_percent)}>({pct(it.to_target_percent, 1)})</b></span> : null}
+        {it.since_added_percent != null && <span>{t('watchlist.since_added')}{' '}<b className={tone(it.since_added_percent)}>{pct(it.since_added_percent)}</b></span>}
+        {it.target_price ? <span>{t('watchlist.target', { target_price: eur(it.target_price) })} <b className={tone(it.to_target_percent)}>({pct(it.to_target_percent)})</b></span> : null}
         {it.raw_currency && it.raw_currency !== 'EUR' && it.raw_price != null && <span>{num(it.raw_price)} {it.raw_currency}</span>}
         <span className="ml-auto flex gap-1">
           <button onClick={() => onAlarm({ symbol: it.symbol, name: it.name, metric: 'price', op: 'above', value: it.target_price || '' })} className="p-1 rounded hover:bg-slate-800" title={t('watchlist.alarm')}><Bell size={13} /></button>

@@ -1,6 +1,6 @@
 // The simulation of the AI agent is frozen: its log and its status texts stay German, character by character.
 // What the app shows of them is translated here, by pattern. Unknown texts (the agent's own words) stay as they are.
-import { getLang, known, t } from './i18n.js';
+import { getLang, known, t, twoPlaces } from './i18n.js';
 
 const n = (v, d) => ({ n: Number(v), d: d ?? (String(v).split('.')[1] || '').length });
 const pct = (v) => ({ pct: Number(v), d: (v.split('.')[1] || '').length, s: v.startsWith('+') });
@@ -107,12 +107,30 @@ function sentences(text) {
   return out === text ? known('frozen', text) : out;
 }
 
+// Sentences that report a result get two places. Rules and the limits in them stay as they are written.
+const FIGURES = [
+  /Stop \S+ % darunter \(mindestens Einstand\)/g, // i18n-ok
+  /weiter gestiegen auf \S+ % \(bei der letzten Prüfung \S+ %\)/g, // i18n-ok
+  /unter das Hoch von \S+ % zurückgefallen, jetzt \S+ %/g, // i18n-ok
+  /Ein Stop kostet \S+ % \([^)]*\), ein Gewinner bringt \S+ %/g, // i18n-ok
+  /müssen \S+ % der Trades aufgehen/g, // i18n-ok
+  /\(bisher \S+ % von/g, // i18n-ok
+  /Brächte ein Gewinner im Schnitt \+\S+ %, reichten \S+ %/g, // i18n-ok
+  /Regel-Depot ohne KI: [+-][\d.,]+ %/g, // i18n-ok
+  /6 Monate [+-][\d.,]+ %, Jahresschwankung [\d.,]+ %/g, // i18n-ok
+  /Verkauft [^()]+ \([+-][\d.,]+ %\)/g, // i18n-ok
+];
+const ZONE = /^(Zielzone erreicht|Erneute Prüfung in der Zielzone): /; // i18n-ok
+
 export function frozen(text) {
-  if (!text || typeof text !== 'string' || getLang() === 'de') return text;
+  if (!text || typeof text !== 'string') return text;
+  text = FIGURES.reduce((s, re) => s.replace(re, twoPlaces), text);
+  if (ZONE.test(text)) text = text.replace(/[+-][\d.,]+ %/g, twoPlaces); // i18n-ok
+  if (getLang() === 'de') return text;
   for (const [re, fn] of WHOLE) {
     const m = re.exec(text);
     if (m) return fn(m);
   }
-  if (!/^(Zielzone erreicht|Erneute Prüfung in der Zielzone): /.test(text)) return sentences(text); // i18n-ok
+  if (!ZONE.test(text)) return sentences(text);
   return PARTS.reduce((s, [re, fn]) => s.replace(re, fn), text);
 }

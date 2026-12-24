@@ -249,10 +249,10 @@ public class DepotWidget extends AppWidgetProvider {
                     for (double[] r : rows) {
                         RemoteViews row = new RemoteViews(ctx.getPackageName(), R.layout.widget_row);
                         row.setTextViewText(R.id.w_name, hold.getJSONObject((int) r[3]).optString("name"));
-                        row.setTextViewText(R.id.w_day, t.percent(r[1], 1, true));
+                        row.setTextViewText(R.id.w_day, t.percent(r[1], 2, true));
                         row.setTextColor(R.id.w_day, tone(r[1]));
                         boolean b = hold.getJSONObject((int) r[3]).optDouble("buy_price", 0) > 0;
-                        row.setTextViewText(R.id.w_gain, b ? t.percent(r[2], 1, true) : "–");
+                        row.setTextViewText(R.id.w_gain, b ? t.percent(r[2], 2, true) : "–");
                         row.setTextColor(R.id.w_gain, tone(r[2]));
                         row.setOnClickFillInIntent(R.id.w_row, new Intent());
                         items.addItem((long) r[3], row);

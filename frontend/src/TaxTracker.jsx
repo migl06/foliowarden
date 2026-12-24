@@ -133,7 +133,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
         <div className="space-y-2">
           <div className="flex justify-between items-center text-xs">
             <span className="font-semibold text-slate-300">
-              {t('tax.used', { used: eur(d.allowance_used), total: eur(d.allowance_total), share: percent(pctUsed, 1) })}
+              {t('tax.used', { used: eur(d.allowance_used), total: eur(d.allowance_total), share: percent(pctUsed) })}
             </span>
             <span className={`font-semibold ${d.allowance_remaining > 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
               {t('tax.still_free', { allowance_remaining: eur(d.allowance_remaining) })}
@@ -296,7 +296,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                   <div>
                     <span className="text-slate-500 block">{t('tax.effective')}</span>
                     <span className="font-semibold text-amber-400">
-                      {percent(simResult.effective_tax_percent, 1)}
+                      {percent(simResult.effective_tax_percent)}
                     </span>
                   </div>
                 </div>
@@ -368,7 +368,7 @@ export function TaxYearsWidget() {
           </div>
         </div>
       ))}
-      <p className="text-[11px] text-slate-500">{t('tax.estimate', { rate: percent(d.rate_percent, 3) })}</p>
+      <p className="text-[11px] text-slate-500">{t('tax.estimate', { rate: percent(d.rate_percent) })}</p>
     </div>
   );
 }
