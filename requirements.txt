@@ -23,8 +23,8 @@ iroh==2.0.0
 jsonschema-specifications==2025.9.1
 jsonschema==4.26.0
 lxml==6.2.1
-mcp-types==2.4.0
-mcp==2.4.0
+mcp-types==2.3.0
+mcp==2.3.0
 mt-940==5.1.3
 multitasking==0.0.13
 numpy==2.5.5
