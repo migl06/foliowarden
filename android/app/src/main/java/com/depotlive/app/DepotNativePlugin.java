@@ -139,7 +139,7 @@ public class DepotNativePlugin extends Plugin {
     public void brokerOpen(PluginCall call) {
         Intent i = new Intent(getContext(), BrokerActivity.class);
         i.putExtra("url", call.getString("url"));
-        i.putExtra("title", call.getString("title", "Anmelden"));
+        i.putExtra("title", call.getString("title", Texts.get(getContext(), "sign_in", R.string.native_sign_in)));
         i.putExtra("capture", call.getBoolean("capture", false));
         getActivity().startActivity(i);
         call.resolve();

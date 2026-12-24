@@ -1756,6 +1756,7 @@
   "native.channel_alerts_text": "Wichtige Signale der automatischen Depot-Analyse",
   "native.channel_info": "Infos",
   "native.channel_info_text": "Weniger wichtige Hinweise (Termine, Bewegungen)",
+  "native.sign_in": "Anmelden",
 
   "targets.rare": "selten (weniger als 1 von 10)",
   "targets.of_ten": "{n} von 10",

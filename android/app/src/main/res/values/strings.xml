@@ -4,6 +4,7 @@
     <string name="title_activity_main">DepotLive</string>
     <string name="package_name">com.depotlive.app</string>
     <string name="custom_url_scheme">com.depotlive.app</string>
+    <string name="widget_small_label">DepotLive compact</string>
     <string name="widget_description">Depot value, today and in total, with your positions</string>
     <string name="widget_small_description">Depot value, today and in total</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
@@ -16,6 +17,7 @@
     <string name="native_position">POSITION</string>
     <string name="native_open_app">Open the app</string>
     <string name="native_capture">Read</string>
+    <string name="native_sign_in">Sign in</string>
     <string name="native_cancel">Cancel</string>
     <string name="native_pair_data_missing">Pairing data are missing</string>
     <string name="native_pc_unreachable">PC not reachable. Is DepotLive running on the PC? ({error})</string>
