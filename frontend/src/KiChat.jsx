@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, Crosshair, MessageSquarePlus, PanelRight, PictureInPicture2, RotateCcw, Sparkles, Square, X } from 'lucide-react';
 import { KiPointer, pointAt } from './kiPoint';
+import { keyAction, shapeOf } from './kiDock';
+import { EASE } from './anim';
 import { eur, signedEur, pct, num, tone } from './utils';
 import { date, fmtDate, t, term, toDate } from './i18n';
 import { frozen } from './frozen';
 
-/* The questions to the depot (PC only): a floating field at the bottom grows into a window over the page, which can
-   also be pinned to the right. Ask in words, get an answer in words, the rows it rests on and "Zeig mir". */
+/* The questions to the depot (PC only): one floating element at the bottom, a field that grows into a window over the
+   page, which can also be pinned to the right. Ask in words, get an answer in words, the rows it rests on and "Zeig mir". */
 
 const depotName = (account) => t(`ask.depot_${account}`);
 
@@ -83,6 +85,43 @@ function useHeaderBottom(active) {
   return bottom;
 }
 
+/** The one element glides from its last place and size to the new one when its form changes. */
+function useMorph(box, form) {
+  const last = useRef(null);
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) { last.current = null; return; }
+    const changed = last.current && last.current.form !== form;
+    const running = el.getAnimations();
+    if (!changed && running.length) return;
+    const from = changed && (running.length ? el.getBoundingClientRect() : last.current.rect);
+    running.forEach((a) => a.cancel());
+    const rect = el.getBoundingClientRect();
+    last.current = { form, rect };
+    if (!from || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    // clip, not hidden: focusing the input must not scroll the box while it is still small
+    const at = (r) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `${r.width}px`, height: `${r.height}px`, right: 'auto', bottom: 'auto', margin: 0, maxHeight: 'none', minHeight: 0, overflow: 'clip' });
+    el.animate([at(from), at(rect)], { duration: 260, easing: EASE });
+  });
+}
+
+/** A window pinned to the right takes its own strip of the page, so that it covers no button (see index.css). */
+function useSideRoom(width) {
+  useLayoutEffect(() => {
+    if (!width) return undefined;
+    const root = document.documentElement;
+    const apply = () => {
+      const px = Math.min(width, window.innerWidth - 24) + 24;
+      const fits = window.innerWidth - px >= 640;   // too narrow otherwise: the window lies over the page
+      root.toggleAttribute('data-ki-side', fits);
+      root.style.setProperty('--ki-side', `${px}px`);
+    };
+    apply();
+    window.addEventListener('resize', apply);
+    return () => { window.removeEventListener('resize', apply); root.removeAttribute('data-ki-side'); root.style.removeProperty('--ki-side'); };
+  }, [width]);
+}
+
 /** Handles on the edges of the window. Floating, it is centred, so a side moves both sides. */
 function ResizeHandles({ box, pinned, set }) {
   const drag = (dirX, dirY) => (e) => {
@@ -121,7 +160,7 @@ function ResizeHandles({ box, pinned, set }) {
         </>
       )}
       <button type="button" onPointerDown={drag(-1, pinned ? 0 : 1)} onKeyDown={keys} aria-label={t('ask.resize')} title={t('ask.drag')}
-        className={`${edge} -left-1 -top-1 w-5 h-5 rounded-tl-2xl ${pinned ? 'cursor-ew-resize' : 'cursor-nwse-resize'} focus-visible:outline-2 focus-visible:outline-sky-400`} />
+        className={`${edge} -left-1 -top-1 w-5 h-5 rounded-tl-3xl ${pinned ? 'cursor-ew-resize' : 'cursor-nwse-resize'} focus-visible:outline-2 focus-visible:outline-sky-400`} />
     </>
   );
 }
@@ -194,9 +233,9 @@ const IconButton = ({ label, children, ...props }) => (
     className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-sky-400 disabled:opacity-30">{children}</button>
 );
 
-const SURFACE = 'fixed z-[35] border border-slate-700 bg-slate-900/95 backdrop-blur-xl shadow-2xl shadow-black/70';   // below the header and its menus
+const SURFACE = 'fixed z-[35] flex flex-col rounded-3xl border border-slate-700 bg-slate-900/95 backdrop-blur-xl shadow-2xl shadow-black/70';   // below the header and its menus
 
-export default function KiChat({ account, tab, aside }) { // aside: something else needs the bottom of the page
+export default function KiChat({ account, tab, aside, off }) { // aside: something else needs the bottom of the page; off: window too narrow
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -211,33 +250,30 @@ export default function KiChat({ account, tab, aside }) { // aside: something el
   const dock = useRef(null);
   const running = useRef(null);       // AbortController of the question under way
   const cancelled = useRef(false);    // the server still works on a cancelled question
-  const isOpen = useRef(false);
+  const isWide = useRef(false);
   const refocus = useRef(false);
   const wide = open && !showing;
-  const headerBottom = useHeaderBottom(wide);
+  const headerBottom = useHeaderBottom(wide && !off);
+  const shape = shapeOf({ open, showing, round: prefs.hidden || aside, pinned: prefs.pinned });
 
   const show = () => { setOpen(true); setShowing(false); setUnseen(false); };
-  const close = () => { refocus.current = true; setOpen(false); setShowing(false); setMissing(false); pointAt(null); };
+  const close = (focusBack = true) => { refocus.current = focusBack; setOpen(false); setShowing(false); setMissing(false); pointAt(null); };
   const reveal = (target) => { setMissing(false); setShowing(true); pointAt(target); };
 
-  useEffect(() => { isOpen.current = open; }, [open]);
+  useEffect(() => { isWide.current = wide; }, [wide]);
   useEffect(() => { if (wide) input.current?.focus(); }, [wide, prefs.pinned]);
   useEffect(() => { if (!open && refocus.current) { refocus.current = false; dock.current?.focus(); } }, [open]);
 
-  // Strg+K opens and closes from anywhere, Escape closes while the focus is in here or nowhere
   useEffect(() => {
+    if (off) return undefined;
     const onKey = (e) => {
-      if (document.querySelector('dialog[open], [aria-modal="true"]')) return;
-      const inside = !!e.target.closest?.('[data-ki-chat]');
-      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        if (!wide) show();
-        else if (inside) close();
-        else input.current?.focus();
-      } else if (e.key === 'Escape' && open && (inside || e.target === document.body)) {
-        e.preventDefault();
-        close();
-      }
+      const modal = !!document.querySelector('dialog[open], [aria-modal="true"]');
+      const action = keyAction(e, { open, showing, modal });
+      if (!action || (e.key === 'Escape' && document.querySelector('.drag-ghost'))) return;   // Escape ends the drag first
+      e.preventDefault();
+      // the focus goes back to the field only if it was in here, not out of another input
+      if (action === 'open') show();
+      else close(!!e.target.closest?.('[data-ki-chat]') || e.target === document.body);
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
@@ -249,14 +285,17 @@ export default function KiChat({ account, tab, aside }) { // aside: something el
     if (!el) return;
     const last = [...el.querySelectorAll('[data-turn]')].pop();
     el.scrollTop = busy || missing || !last ? el.scrollHeight : last.offsetTop - 16;
-  }, [messages, busy, missing, wide, prefs.pinned]);
+  }, [messages, busy, missing, wide, off, prefs.pinned]);
 
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [text, wide, prefs.pinned, prefs.w, prefs.pw]);
+  }, [text, wide, off, prefs.pinned, prefs.w, prefs.pw]);
+
+  useMorph(box, off ? null : `${shape}${aside && open ? ' raised' : ''}`);
+  useSideRoom(!off && shape === 'pinned' ? prefs.pw : 0);
 
   const ask = async (question) => {
     const q = question.trim();
@@ -277,8 +316,8 @@ export default function KiChat({ account, tab, aside }) { // aside: something el
     else cancelled.current = false;
     setMessages((list) => [...list.slice(0, -1), { question: q, ...got }]);
     setBusy(false);
-    if (!isOpen.current) setUnseen(true);
-    if (got.go) { if (isOpen.current) reveal(got.target); else pointAt(got.target); }
+    if (!isWide.current) setUnseen(true);
+    else if (got.go) reveal(got.target);   // asked to be shown, and still looking
   };
 
   const cancel = () => {
@@ -296,69 +335,63 @@ export default function KiChat({ account, tab, aside }) { // aside: something el
   };
 
   const last = messages[messages.length - 1];
-  const pointer = <KiPointer onMissing={() => { setMissing(true); setShowing(false); }} />;
-
-  if (!open) {
-    if (prefs.hidden || aside) {
-      return (
-        <>
-          {pointer}
-          <button ref={dock} data-ki-chat onClick={show} aria-label={t('ask.open')} title={t('ask.open')}
-            className={`${SURFACE} right-4 bottom-4 w-11 h-11 flex items-center justify-center rounded-full text-sky-300 hover:bg-slate-800`}>
-            <Sparkles size={18} />
-            {unseen && <span aria-hidden className="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-sky-400" />}
-          </button>
-        </>
-      );
-    }
-    return (
-      <>
-        {pointer}
-        <div data-ki-chat className={`${SURFACE} inset-x-0 mx-auto bottom-4 w-[min(26rem,calc(100vw-2rem))] flex items-center gap-1 rounded-full p-1.5 hover:border-sky-500/60 transition-colors`}>
-          <button ref={dock} onClick={show} aria-keyshortcuts="Control+K" className="min-w-0 flex-1 flex items-center gap-2.5 rounded-full pl-3 pr-1 h-9 text-left focus-visible:outline-2 focus-visible:outline-sky-400 cursor-text">
-            <Sparkles size={16} aria-hidden className="shrink-0 text-sky-300" />
-            <span className={`min-w-0 flex-1 truncate text-sm ${unseen || busy ? 'text-slate-100' : 'text-slate-400'}`}>{busy ? t('ask.reading') : unseen ? t('ask.answer_ready') : text || t('ask.field')}</span>
-            <kbd aria-hidden className="shrink-0 rounded-md border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[11px] font-sans text-slate-400">{t('ask.shortcut')}</kbd>
-          </button>
-          <IconButton label={t('ask.collapse')} onClick={() => { refocus.current = false; setPrefs({ hidden: true }); }}><ChevronDown size={16} /></IconButton>
-        </div>
-      </>
-    );
-  }
-
-  if (showing) {
-    return (
-      <>
-        {pointer}
-        <div data-ki-chat className={`${SURFACE} ki-rise inset-x-0 mx-auto bottom-4 w-[min(36rem,calc(100vw-2rem))] flex items-center gap-3 rounded-2xl py-2.5 pl-4 pr-2`}>
-          <Crosshair size={16} aria-hidden className="shrink-0 text-sky-300" />
-          <p role="status" className="min-w-0 flex-1 text-sm text-slate-300 line-clamp-2">{last?.answer || t('ask.showing')}</p>
-          <button autoFocus onClick={show} className="shrink-0 rounded-full border border-slate-600 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-800">{t('ask.to_answer')}</button>
-          <IconButton label={t('common.close')} onClick={close}><X size={16} /></IconButton>
-        </div>
-      </>
-    );
-  }
+  const pointer = <KiPointer onMissing={() => setMissing(true)} />;
+  if (off) return pointer;
 
   const { pinned, w, h, pw } = prefs;
-  const room = `calc(100vh - ${headerBottom + 28}px)`;   // never over the header
-  const style = pinned ? { width: `min(${pw}px, calc(100vw - 1.5rem))`, top: headerBottom + 12 }
-    : { width: `min(${w}px, calc(100vw - 1.5rem))`, maxHeight: room, ...(messages.length ? (h ? { height: h } : { maxHeight: `min(40rem, ${room})` }) : {}) };
+  const lift = aside ? 80 : 16;   // above the bar of editing or of a proposal
+  const room = `calc(100vh - ${headerBottom + lift + 12}px)`;   // never over the header
+  const centred = 'inset-x-0 mx-auto';
+  const LOOK = {
+    dot: { className: 'right-4 bottom-4 w-12 h-12 hover:bg-slate-800' },
+    field: { className: `${centred} bottom-4 w-[min(26rem,calc(100vw-2rem))] h-12 hover:border-sky-500/60 cursor-text`, onClick: show },
+    show: { className: `${centred} w-[min(32rem,calc(100vw-2rem))] min-h-12 cursor-pointer hover:border-sky-500/60`, style: { bottom: lift }, onClick: show },
+    window: { className: centred, style: { bottom: lift, width: `min(${w}px, calc(100vw - 1.5rem))`, maxHeight: room, ...(messages.length ? (h ? { height: h } : { maxHeight: `min(40rem, ${room})` }) : {}) } },
+    pinned: { className: 'right-3', style: { bottom: aside ? lift : 12, width: `min(${pw}px, calc(100vw - 1.5rem))`, top: headerBottom + 12 } },
+  }[shape];
 
-  return (
-    <>
-      {pointer}
-      <section ref={box} data-ki-chat role="dialog" aria-label={t('ask.title')} style={style}
-        className={`${SURFACE} ki-rise flex flex-col rounded-2xl ${pinned ? 'right-3 bottom-3' : 'inset-x-0 mx-auto bottom-4'}`}>
+  let content;
+  if (shape === 'dot') {
+    content = (
+      <button ref={dock} onClick={show} aria-label={unseen ? t('ask.answer_ready') : t('ask.open')} title={unseen ? t('ask.answer_ready') : t('ask.open')} aria-keyshortcuts="Control+K"
+        className="w-full h-full flex items-center justify-center rounded-3xl text-sky-300 focus-visible:outline-2 focus-visible:outline-sky-400">
+        <Sparkles size={18} />
+        {(unseen || busy) && <span aria-hidden className={`absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-sky-400 ${busy ? 'animate-pulse motion-reduce:animate-none' : ''}`} />}
+      </button>
+    );
+  } else if (shape === 'field') {
+    content = (
+      <div className="flex items-center gap-1 p-[5px]">
+        <button ref={dock} aria-keyshortcuts="Control+K" className="min-w-0 flex-1 flex items-center gap-2.5 rounded-full pl-3 pr-1 h-9 text-left focus-visible:outline-2 focus-visible:outline-sky-400 cursor-text">
+          <Sparkles size={16} aria-hidden className="shrink-0 text-sky-300" />
+          <span className={`min-w-0 flex-1 truncate text-sm ${unseen || busy ? 'text-slate-100' : 'text-slate-400'}`}>{busy ? t('ask.reading') : unseen ? t('ask.answer_ready') : text || t('ask.field')}</span>
+          {unseen && !busy && <span aria-hidden className="shrink-0 w-2.5 h-2.5 rounded-full bg-sky-400" />}
+          <kbd aria-hidden className="shrink-0 rounded-md border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[11px] font-sans text-slate-400">{t('ask.shortcut')}</kbd>
+        </button>
+        <IconButton label={t('ask.collapse')} onClick={(e) => { e.stopPropagation(); setPrefs({ hidden: true }); }}><ChevronDown size={16} /></IconButton>
+      </div>
+    );
+  } else if (shape === 'show') {
+    content = (
+      <div className="flex items-center gap-3 py-[5px] pl-4 pr-2">
+        <Crosshair size={16} aria-hidden className="shrink-0 text-sky-300" />
+        <p role="status" className={`min-w-0 flex-1 text-sm line-clamp-2 ${missing ? 'text-amber-300' : 'text-slate-300'}`}>{missing ? t('ask.not_found') : busy ? t('ask.reading') : unseen ? t('ask.answer_ready') : last?.answer || t('ask.showing')}</p>
+        <button autoFocus className="shrink-0 rounded-full border border-slate-600 px-3 py-1.5 text-xs font-medium text-slate-100 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-sky-400">{t('ask.to_answer')}</button>
+        <IconButton label={t('common.close')} onClick={(e) => { e.stopPropagation(); close(); }}><X size={16} /></IconButton>
+      </div>
+    );
+  } else {
+    content = (
+      <>
         <ResizeHandles box={box} pinned={pinned} set={setPrefs} />
-        <header className="flex items-center gap-2 pl-4 pr-2 pt-2 pb-1">
+        <header className="flex items-center gap-2 pl-5 pr-2 pt-2 pb-1">
           <Sparkles size={15} aria-hidden className="shrink-0 text-sky-300" />
           <h2 className="text-sm font-semibold text-slate-100">{t('ask.title')}</h2>
           <span className="min-w-0 truncate rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">{depotName(account)}</span>
           <div className="ml-auto flex">
             {!!messages.length && <IconButton label={t('ask.new_talk')} onClick={restart}><MessageSquarePlus size={16} /></IconButton>}
             <IconButton label={pinned ? t('ask.float') : t('ask.pin')} onClick={() => setPrefs({ pinned: !pinned })}>{pinned ? <PictureInPicture2 size={16} /> : <PanelRight size={16} />}</IconButton>
-            <IconButton label={t('ask.close_esc')} onClick={close}><X size={16} /></IconButton>
+            <IconButton label={t('ask.close_esc')} onClick={() => close()}><X size={16} /></IconButton>
           </div>
         </header>
 
@@ -376,7 +409,7 @@ export default function KiChat({ account, tab, aside }) { // aside: something el
           {missing && <p role="status" className="text-xs text-amber-300">{t('ask.not_found')}</p>}
         </div>
 
-        <form onSubmit={(e) => { e.preventDefault(); ask(text); }} className="p-3 pt-2">
+        <form onSubmit={(e) => { e.preventDefault(); ask(text); }} className="p-2">
           <div className="flex items-end gap-2 rounded-2xl border border-slate-700 bg-slate-950/70 py-1.5 pl-3.5 pr-1.5 focus-within:border-sky-500/70">
             <textarea ref={input} rows={1} value={text} maxLength={1000} aria-label={t('ask.question')} placeholder={messages.length ? t('ask.follow_up') : t('ask.field')}
               onChange={(e) => setText(e.target.value)}
@@ -386,7 +419,17 @@ export default function KiChat({ account, tab, aside }) { // aside: something el
               className="shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500"><ArrowUp size={17} /></button>
           </div>
         </form>
-      </section>
+      </>
+    );
+  }
+
+  // the same element in every form, so that it grows and shrinks instead of being replaced
+  return (
+    <>
+      {pointer}
+      <div ref={box} data-ki-chat={shape} role={wide ? 'dialog' : undefined} aria-label={wide ? t('ask.title') : undefined} style={LOOK.style} onClick={LOOK.onClick} className={`${SURFACE} ${LOOK.className}`}>
+        <div key={wide ? 'open' : shape} className={`ki-fade ${wide ? 'flex-1 min-h-0 flex flex-col' : ''}`}>{content}</div>
+      </div>
     </>
   );
 }

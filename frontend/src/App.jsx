@@ -676,7 +676,8 @@ export default function App() {
           onSettings={() => { closeSignals(); setSettingsPage('notify'); go('settings'); }} />}
         <AlertToasts adv={advisor} onOpen={showSignals} />
       </>}
-      {onPc && <KiChat key={lang} account={account} tab={tab} aside={editingBoards || previewing} />}
+      {/* stays mounted through a narrow window and a change of language: the talk and whether it is open stay */}
+      {!window.__depotLocal && <KiChat account={account} tab={tab} aside={editingBoards || previewing} off={!onPc} />}
       <DialogHost />
     </div>
   );

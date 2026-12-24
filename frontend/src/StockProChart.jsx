@@ -934,7 +934,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
 
       {/* Fullscreen Popup Modal on user's computer */}
       {isFullscreen && (
-        <div
+        <div role="dialog" aria-modal="true"
           className="fixed inset-0 z-[60] bg-black/85 backdrop-blur-md flex flex-col items-center justify-center p-2 sm:p-5"
           onClick={() => setIsFullscreen(false)}
         >

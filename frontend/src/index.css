@@ -44,15 +44,19 @@
 }
 @media (prefers-reduced-motion: reduce) { .ki-point { animation: none; } }
 
-/* the window of the questions grows out of its field; three calm dots while the answer is made */
+/* bars rise from the bottom; three calm dots while the answer to a question is made */
 @keyframes kiRise { from { opacity: 0; transform: translateY(14px) scale(.97); } }
 .ki-rise { transform-origin: bottom center; animation: kiRise .22s cubic-bezier(.22, 1, .36, 1); }
+/* the questions: what is inside fades in while the element changes its size; pinned, it has its own strip */
+@keyframes kiFade { from { opacity: 0; } }
+.ki-fade { animation: kiFade .26s ease-out; }
+html[data-ki-side] main { padding-right: max(1.5rem, calc(var(--ki-side) - max(0px, (100% - 1800px) / 2))); }
 .ki-dots i { width: 6px; height: 6px; border-radius: 999px; background: #38bdf8; animation: kiDot 1.4s ease-in-out infinite; }
 .ki-dots i:nth-child(2) { animation-delay: .18s; }
 .ki-dots i:nth-child(3) { animation-delay: .36s; }
 @keyframes kiDot { 0%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) {
-  .ki-rise, .ki-dots i { animation: none; }
+  .ki-rise, .ki-fade, .ki-dots i { animation: none; }
 }
 
 /* the day's banner: a short, quiet celebration for a gain, nothing for a loss */
