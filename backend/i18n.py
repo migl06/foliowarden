@@ -143,7 +143,7 @@ def day(v, f="date", lang=None):
         return clock
     text = m["date_short" if f in ("short", "moment") else "date"]
     text = text.replace("{dd}", f"{v:%d}").replace("{mm}", f"{v:%m}").replace("{yyyy}", f"{v:%Y}")
-    return f"{text}, {clock}" if f in ("full", "moment") and clock else text
+    return m["date_time"].replace("{date}", text).replace("{time}", clock) if f in ("full", "moment") and clock else text
 
 
 def for_model(fields):

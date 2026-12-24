@@ -1,5 +1,5 @@
 {
-  "_meta": {"name":"Deutsch","locale":"de-DE","decimal":",","group":".","percent":"{n} %","euro":"{n} €","date":"{dd}.{mm}.{yyyy}","date_short":"{dd}.{mm}."},
+  "_meta": {"name":"Deutsch","locale":"de-DE","decimal":",","group":".","percent":"{n} %","euro":"{n} €","date":"{dd}.{mm}.{yyyy}","date_short":"{dd}.{mm}.","date_time":"{date}, {time}"},
 
   "live_empty.connect": "Anbinden: ein Adapter für deinen Broker und dann <code>python backend/broker.py setup</code> (siehe README, Abschnitt „Echtgeld-Anbindung“). Danach erscheint hier „Echtgeld-Lauf starten“.",
   "live_empty.badge": "noch keine Bank angebunden",
