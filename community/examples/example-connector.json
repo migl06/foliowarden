@@ -1,0 +1,13 @@
+{
+  "example": true,
+  "id": "example-connector",
+  "name": "EXAMPLE: connector for an invented bank",
+  "description": "This is an example, not a real extension. Copy it, fill in your own values and remove the field \"example\".",
+  "kind": "connector",
+  "repository": "https://example.com/example-connector",
+  "author": "example",
+  "version": "0.1.0",
+  "permissions": { "access": ["broker-login", "read-portfolio"], "hosts": ["bank.example"] },
+  "checksum": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+  "status": "unverified"
+}
