@@ -32,7 +32,6 @@ from trade_history import parse_date
 
 log = logging.getLogger(__name__)
 
-MODEL = ai_models.DASHBOARD
 TIMEOUT_S = 90
 STORE_KEY = "ki_dashboards"   # the old store, only read by dashboards.migrate()
 MAX_CARDS = 24
@@ -856,7 +855,7 @@ Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas andere
 
 def _run_model(prompt):
     exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
-    cmd = [exe, "-p", "--model", MODEL, "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config",
+    cmd = [exe, "-p", "--model", ai_models.chosen("dashboard"), "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config",
            "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system_prompt(), "--json-schema", json.dumps(SCHEMA)]
     if _running.get("cancelled"):
         raise AskError(t("kid.cancelled"))

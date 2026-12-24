@@ -4,6 +4,7 @@ import { Card } from './Views';
 import Notifications from './Notifications';
 import { SurpriseSettings } from './Surprise';
 import AiAccess from './AiAccess';
+import AiModels from './AiModels';
 import AppCard from './AppCard';
 import { saveMarks, useDepotMarks } from './depotKind';
 import { DEPOTS, KINDS, kindOf } from './depots';
@@ -99,7 +100,7 @@ export function SettingsView({ page, onPage, phone }) {
             : open === 'surprise' ? <SurpriseSettings />
             : open === 'depots' ? <DepotKindCard />
             : open === 'language' ? <LanguageCard />
-            : open === 'ai' ? <AiAccess />
+            : open === 'ai' ? <><AiModels /><AiAccess /></>
             : <AppCard Card={Card} />}
         </div>
       </div>

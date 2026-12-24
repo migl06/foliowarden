@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.routing import Route
 
+import ai_models
 import appconfig
 import appinfo
 import browser_store
@@ -599,6 +600,23 @@ def update_app_settings(settings: SettingsUpdate):
         set_setting("bank_user", settings.bank_user)
         set_setting("bank_configured", "true" if settings.bank_user else "false")
     return {"success": True, "message": "Einstellungen gespeichert"}
+
+class ModelChoice(BaseModel):
+    task: str
+    model: str
+
+
+@app.get("/api/ai-models")
+def ai_models_get():
+    return ai_models.view()
+
+
+@app.post("/api/ai-models")
+def ai_models_set(body: ModelChoice):
+    if not ai_models.choose(body.task, body.model):
+        raise HTTPException(status_code=400, detail=t("common.save_failed"))
+    return ai_models.view()
+
 
 # ---------------------------------------------------------------- address, window and browser storage (PC only)
 

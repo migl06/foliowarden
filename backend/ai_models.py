@@ -6,6 +6,30 @@ DASHBOARD = "claude-sonnet-5-6"   # builds dashboards from a wish
 CHAT = "claude-sonnet-5-6"        # answers questions about the own depots
 HELPER_FAMILY = "claude-haiku-"   # reads web pages for another model, never leads a round
 
+# what the user may pick in the settings; the simulation's agent is not among the tasks
+CHOICES = ("claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6")
+TASKS = {"dashboard": DASHBOARD, "chat": CHAT}
+
+
+def chosen(task):
+    """The model set for a task, else its default."""
+    import database
+    model = database.get_setting(f"model_{task}")
+    return model if model in CHOICES else TASKS[task]
+
+
+def choose(task, model):
+    """False if there is no such task or model."""
+    import database
+    if task not in TASKS or model not in CHOICES:
+        return False
+    database.set_setting(f"model_{task}", model)
+    return True
+
+
+def view():
+    return {"choices": [{"id": m, "name": model_label(m)} for m in CHOICES], "tasks": {task: chosen(task) for task in TASKS}}
+
 
 def model_label(model_id):
     """claude-opus-5-5 -> Claude Opus 5.5"""

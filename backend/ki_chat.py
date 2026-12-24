@@ -354,7 +354,7 @@ def _run_model(prompt, token, port):
     exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
     server = {"command": sys.executable, "args": [os.path.join(BACKEND, "kichat_mcp.py")],
               "env": {"KICHAT_URL": f"http://127.0.0.1:{port}/api/ki/chat/tool", "KICHAT_TOKEN": token}}
-    cmd = [exe, "-p", "--model", ai_models.CHAT, "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "",
+    cmd = [exe, "-p", "--model", ai_models.chosen("chat"), "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "",
            "--mcp-config", json.dumps({"mcpServers": {"depot": server}}), "--strict-mcp-config",
            "--allowedTools", "mcp__depot__daten,mcp__depot__ueberblick,mcp__depot__anweisungen",
            "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system_prompt(), "--json-schema", json.dumps(SCHEMA)]
