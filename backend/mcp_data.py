@@ -92,7 +92,8 @@ def _foreign(*tables, amounts):
 
 
 def envelope(amounts, tables, **content):
-    out = {"notice": NOTICE, "untrusted_text_fields": _foreign(*tables, amounts=amounts), "today": date.today().isoformat()}
+    lists = ["only_shown_in_the_app"] if content.get("only_shown_in_the_app") else []
+    out = {"notice": NOTICE, "untrusted_text_fields": _foreign(*tables, amounts=amounts) + lists, "today": date.today().isoformat()}
     out.update({"currency": "EUR"} if amounts else {"amounts": HIDDEN_NOTE})
     return {**out, **{k: v for k, v in content.items() if v is not None}}
 
