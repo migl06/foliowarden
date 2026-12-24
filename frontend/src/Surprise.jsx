@@ -98,13 +98,17 @@ export function Quote({ config, onHide }) {
   const q = list[(dayNumber() + n) % list.length];
   const source = q.quelle.split(', https://')[0];
   return (
-    <div className="group flex items-center justify-center gap-1 text-xs text-slate-500">
-      <button type="button" onClick={() => { step = n + 1; setN(step); }} title={t('surprise.next')} lang={q.sprache} className="min-w-0 px-2 py-1 rounded-lg hover:text-slate-300 text-center">
-        {t('surprise.quoted', { text: q.text })}{source && <span className="text-slate-600"> – {source}</span>}
+    // a fixed height, so that neither loading nor the next saying moves anything
+    <figure className={`group relative h-52 sm:h-44 overflow-hidden ${box}`}>
+      <span aria-hidden="true" className="pointer-events-none absolute left-4 top-1 sm:left-6 font-serif text-7xl leading-none text-sky-400/25 select-none">“</span>
+      <button type="button" onClick={() => { step = n + 1; setN(step); }} title={t('surprise.next')}
+        className="w-full h-full flex flex-col items-center justify-center-safe gap-3 overflow-y-auto px-5 text-center rounded-xl">
+        <blockquote lang={q.sprache} className={`max-w-2xl font-serif text-balance break-words text-slate-200 ${q.text.length > 110 ? 'text-base leading-snug' : 'text-lg sm:text-xl leading-snug'}`}>{q.text}</blockquote>
+        {source && <figcaption className="text-xs text-slate-500">— {source}</figcaption>}
       </button>
       {onHide && <button type="button" onClick={() => onHide(q.text)} title={t('surprise.hide')} aria-label={t('surprise.hide')}
-        className="shrink-0 p-1.5 rounded-lg text-slate-600 hover:text-slate-300 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"><EyeOff size={13} /></button>}
-    </div>
+        className="absolute right-2 top-2 p-2 rounded-lg text-slate-600 hover:text-slate-300 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"><EyeOff size={14} /></button>}
+    </figure>
   );
 }
 
@@ -115,8 +119,9 @@ async function store(current, changes) {
 
 export function DailyQuote() {
   const { data } = useData('/api/surprise');
-  // the line keeps its place while loading, so nothing jumps
-  return <div className="min-h-7 mb-2">{data?.quotes && <Quote config={data} onHide={(t) => store(data, { hidden: [...data.hidden, t] })} />}</div>;
+  if (data && !data.quotes) return null;
+  // the card keeps its place while loading
+  return <div className="mt-4 min-h-52 sm:min-h-44">{data && <Quote config={data} onHide={(t) => store(data, { hidden: [...data.hidden, t] })} />}</div>;
 }
 
 /* ---------------------------------------------------------------- settings */
