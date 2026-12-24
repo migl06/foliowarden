@@ -98,7 +98,7 @@ export function PhoneSyncCard() {
           </div>
         ) : showQr ? (
           <div className="flex flex-col items-center gap-3">
-            <div role="img" aria-label={t('sync.qr_label')} className="w-64 h-64 [&>svg]:w-full [&>svg]:h-full"
+            <div role="img" aria-label={t('sync.qr_label')} className="w-72 h-72 [&>svg]:w-full [&>svg]:h-full"
               dangerouslySetInnerHTML={{ __html: qrSvg }} />
             <p className="text-xs text-slate-400 text-center">
               {t('sync.qr_hint', { time: `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, '0')}` })}
