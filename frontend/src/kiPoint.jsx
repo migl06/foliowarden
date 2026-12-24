@@ -1,6 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-/* "Zeig mir" of the question panel: the place to show is a target {account, tab, sub, key, run, n}. Views that have to open
+/* "Zeig mir" of the questions (KiChat): the place to show is a target {account, tab, sub, key, run, n}. Views that have to open
    something first (a sub view, older rounds) subscribe with useKiTarget; the element itself carries data-ki="<key>". */
 let target = null;
 let count = 0;

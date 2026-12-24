@@ -589,7 +589,7 @@ export default function KiDashboard({ refreshSec }) {
             </CardGroup>
           ) : <div key={`run${i}`}>{grid(list)}</div>))}
           {drag?.kind === 'card' && cards.find((c) => c.id === drag.id)?.group && (
-            <div data-drop="out" className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-30 rounded-xl border border-dashed px-6 py-3 text-sm shadow-2xl ${drag.to && !drag.to.card && !drag.to.group ? 'border-sky-400 bg-sky-950 text-sky-100' : 'border-slate-600 bg-slate-900 text-slate-300'}`}>Hier ablegen: aus der Gruppe nehmen</div>
+            <div data-drop="out" className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[36] rounded-xl border border-dashed px-6 py-3 text-sm shadow-2xl ${drag.to && !drag.to.card && !drag.to.group ? 'border-sky-400 bg-sky-950 text-sky-100' : 'border-slate-600 bg-slate-900 text-slate-300'}`}>Hier ablegen: aus der Gruppe nehmen</div>
           )}
         </div>
       ) : (

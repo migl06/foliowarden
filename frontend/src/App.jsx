@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X, MessageCircleQuestion
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Sparkles, Menu, X
 } from 'lucide-react';
 import { SimStart, SimOverview, SimPositionCards, SimClosedTrades, SimForecasts, AgentView, simModelName } from './Simulation';
 import Dashboard from './Dashboard';
@@ -280,7 +280,6 @@ export default function App() {
   const tab = picked === 'ki' && !onPc ? 'dashboard' : picked;
   const [more, setMore] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
-  const [chatOpen, setChatOpen] = useState(false);
   const [account, setAccountState] = useAccount();
   const isSim = account !== 'real';             // Sim-Depot of the AI agent or the control group without AI
   const book = bookOf(account);
@@ -418,7 +417,7 @@ export default function App() {
     return () => window.removeEventListener('depot:sync', onSync);
   }, [reloadAll]);
 
-  // "Zeig mir" of the question panel: switch to the depot, run and tab; the view itself and the frame follow (kiPoint)
+  // "Zeig mir" of the questions: switch to the depot, run and tab; the view itself and the frame follow (kiPoint)
   const kiTarget = useKiTarget();
   useEffect(() => {
     if (!kiTarget) return;
@@ -522,19 +521,13 @@ export default function App() {
               <div className="text-sm font-semibold tabular-nums">{eur(s.total_value)}</div>
               <div className={`text-xs tabular-nums ${tone(s.day_change_amount)}`}>{signedEur(s.day_change_amount)} · {pct(s.day_change_percent)}</div>
             </div>
-            {onPc && (
-              <button onClick={() => setChatOpen((o) => !o)} title="Fragen stellen" aria-expanded={chatOpen}
-                className={`w-9 h-9 flex items-center justify-center rounded-xl transition ${chatOpen ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:text-slate-100 hover:bg-slate-800/70'}`}>
-                <MessageCircleQuestion size={18} />
-              </button>
-            )}
             {!isSim && <AlertBell adv={advisor} onClick={showSignals} />}
             <RefreshControl seconds={refreshSec} onSeconds={setRefreshSec} busy={refreshing} onRefresh={refreshPrices} />
           </div>
         </div>
       </header>
 
-      <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc && chatOpen ? ' lg:!pr-[25.5rem]' : ''}`}>
+      <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc ? ' !pb-20' : ''}`}>
         {loading ? (
           <div className="py-32 flex justify-center"><Loader2 className="animate-spin text-slate-500" size={28} /></div>
         ) : stock ? (
@@ -591,7 +584,7 @@ export default function App() {
 
       {signalsOpen && <AlertsDrawer adv={advisor} onClose={closeSignals} openStock={(x) => { closeSignals(); setStock(x); }} />}
       <AlertToasts adv={advisor} onOpen={showSignals} />
-      {onPc && <KiChat open={chatOpen} onClose={() => setChatOpen(false)} account={account} tab={tab} />}
+      {onPc && <KiChat account={account} tab={tab} />}
       <DialogHost />
     </div>
   );
