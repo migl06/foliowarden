@@ -1580,7 +1580,7 @@ def sim_agent_run():
 
 # Serve frontend build in production / single-server mode
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 
 DIST_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 
@@ -1595,25 +1595,42 @@ def _built_file(path):
         return None
 
 
-if os.path.exists(DIST_DIR):
-    assets_dir = os.path.join(DIST_DIR, "assets")
-    if os.path.exists(assets_dir):
-        app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+def _to_own_name(request):
+    """A page asked for as localhost or 127.0.0.1 is sent on to the app's own name, or None. Only browsers asking for a page
+    are sent: scripts (smoke test, tools) may not be able to look up such a name."""
+    url = request.url
+    name = appconfig.redirect_host(url.hostname)
+    # "uebernehmen" is the one visit at the old address that stores the saved views (frontend/src/storage.js)
+    if not name or request.method != "GET" or "text/html" not in request.headers.get("accept", "") or "uebernehmen" in request.query_params:
+        return None
+    # views not copied yet would be lost under the new name: first the visit that copies them
+    target = url.include_query_params(uebernehmen=1) if browser_store.pending() else url.replace(hostname=name)
+    return RedirectResponse(str(target), status_code=307, headers={"Cache-Control": "no-store"})
 
-    @app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
-    async def serve_spa(full_path: str):
-        # Allow API routes to be handled by FastAPI
-        # a page in place of these would tell an MCP client that there is a login to be found
-        if full_path.startswith(("api/", ".well-known/")):
-            raise HTTPException(status_code=404, detail="Not Found")
-        file_path = _built_file(full_path)
-        no_cache = {
-            "Cache-Control": "no-cache, no-store, must-revalidate",
-            "Pragma": "no-cache",
-            "Expires": "0",
-        }
-        if file_path:
-            if full_path.endswith(".html"):
-                return FileResponse(file_path, headers=no_cache)
-            return FileResponse(file_path)
-        return FileResponse(os.path.join(DIST_DIR, "index.html"), headers=no_cache)
+
+assets_dir = os.path.join(DIST_DIR, "assets")
+if os.path.exists(assets_dir):
+    app.mount("/assets", StaticFiles(directory=assets_dir), name="assets")
+
+
+@app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
+async def serve_spa(full_path: str, request: Request):
+    # Allow API routes to be handled by FastAPI
+    # a page in place of these would tell an MCP client that there is a login to be found
+    if full_path.startswith(("api/", ".well-known/")):
+        raise HTTPException(status_code=404, detail="Not Found")
+    file_path = _built_file(full_path)
+    no_cache = {
+        "Cache-Control": "no-cache, no-store, must-revalidate",
+        "Pragma": "no-cache",
+        "Expires": "0",
+    }
+    if file_path and not full_path.endswith(".html"):
+        return FileResponse(file_path)
+    moved = _to_own_name(request)
+    if moved:
+        return moved
+    page = file_path or os.path.join(DIST_DIR, "index.html")
+    if not os.path.isfile(page):      # the interface is not built
+        raise HTTPException(status_code=404, detail="Not Found")
+    return FileResponse(page, headers=no_cache)

@@ -84,6 +84,12 @@ def origins(port, dev_port=5173):
     return [f"http://{h}:{port}" for h in allowed_hosts()] + [f"http://{h}:{dev_port}" for h in ALWAYS]
 
 
+def redirect_host(host):
+    """The name a page opened as `host` moves to, or None if it stays where it is."""
+    name = active_host()
+    return name if host in ALWAYS and name not in ALWAYS else None
+
+
 def url(port, host=None):
     return f"http://{host or active_host()}:{port}/"
 

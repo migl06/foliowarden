@@ -1,12 +1,18 @@
 """A copy of what the interface keeps in the browser (localStorage). The browser binds that to one address, so without the
 copy a new name or another browser would start with an empty view. See frontend/src/storage.js."""
 import json
+import os
 import re
 
 import paths
 
 KEY = re.compile(r"(depot\.|depotlive_)[\w.:-]{1,120}")
 MAX_KEYS, MAX_VALUE = 1000, 100_000
+
+
+def pending():
+    """Is there data but no copy yet? Then what the browser has under localhost has not been taken over."""
+    return os.path.exists(paths.db_path()) and not os.path.exists(paths.browser_store_path())
 
 
 def load():

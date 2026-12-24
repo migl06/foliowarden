@@ -132,6 +132,8 @@ def start(tmp, online=False):
     backend = os.path.join(ROOT, "backend")
     subprocess.run([sys.executable, os.path.join(backend, "demo.py"), "--home", data], env=env, check=True, capture_output=True)
     shutil.copytree(os.path.join(ROOT, "tests", "profil"), os.path.join(data, "profil"))
+    with open(os.path.join(data, "app.json"), "w") as f:
+        json.dump({"host": "localhost"}, f)   # the pages stay at 127.0.0.1 instead of moving to the app's own name
     subprocess.run([sys.executable, "-c", SEED, backend], env=env, check=True)
     log = open(os.path.join(tmp, "server.log"), "w")
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(PORT)],

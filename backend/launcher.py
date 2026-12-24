@@ -13,6 +13,7 @@ import urllib.request
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import appconfig  # noqa: E402
+import browser_store  # noqa: E402
 import paths  # noqa: E402
 
 
@@ -38,7 +39,7 @@ def address():
 def handover_pending():
     """Views saved in the browser belong to the address used so far, localhost. Until a copy lies in the data folder, the
     default browser is sent there once: the page stores the copy and moves on to the new address."""
-    return os.path.exists(paths.db_path()) and not os.path.exists(paths.browser_store_path())
+    return browser_store.pending()
 
 
 def command():
