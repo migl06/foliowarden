@@ -75,6 +75,7 @@
   "common.count": "Anzahl",
   "common.estimated": "geschätzt",
   "common.depot": "Depot",
+  "common.sim_depot": "Sim-Depot",
   "common.realized": "Realisiert",
   "common.table": "Tabelle",
   "common.month": "Monat",
@@ -956,6 +957,8 @@
   "sector.Rüstung": "Rüstung",
   "sector.Telekom": "Telekom",
   "sector.Versicherung": "Versicherung",
+  "sector.Basiskonsum": "Basiskonsum",
+  "sector.Gesundheit": "Gesundheit",
   "sector.Zahlungsverkehr": "Zahlungsverkehr",
 
   "country.USA": "USA",
@@ -979,6 +982,7 @@
   "country.Finnland": "Finnland",
   "country.Luxemburg": "Luxemburg",
   "country.Sonstige": "Sonstige",
+  "country.Welt": "Welt",
 
   "region.Nordamerika": "Nordamerika",
   "region.Europa": "Europa",
@@ -1251,6 +1255,7 @@
   "sim.stop_would": "Fällt der Kurs auf {stop} ({stop_pct_from_entry} vom Einstand), verkauft die App automatisch. Verlust dann ca. {stop_result_eur} ({stop_result_pct}).",
   "sim.distance": "Noch {stop_dist_pct} % Abstand.",
   "sim.protect_auto": "Gewinnsicherung (automatisch)",
+  "sim.from_price": "ab {price}",
   "sim.protect_active": "aktiv · Stop {stop}",
   "sim.breakeven_from": "Ab +{take_profit_pct} % springt der Stop auf Einstand.",
   "sim.trailing_active": "Der Stop läuft {trail_pct} % unter dem Höchstkurs mit und steigt nur, wie eine Trailing-Stop-Order beim Broker. Dreht die Aktie, verkauft die App automatisch mit ca. {stop_result_eur} ({stop_result_pct}). Steigt sie weiter, läuft der Gewinn mit.",

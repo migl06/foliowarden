@@ -88,7 +88,7 @@ const FILL = {
   day: (v) => ({ date: v }),
   text: (v) => v,
   word: (v) => known('frozen', v),
-  setups: (v) => v.replace(/„([^“]+)“/g, (_, s) => `“${known('frozen', s)}”`).replaceAll(' oder ', ` ${t('frozen.or')} `),
+  setups: (v) => v.replace(/„([^“]+)“/g, (_, s) => `“${known('setup', known('frozen', s))}”`).replaceAll(' oder ', ` ${t('frozen.or')} `),
 };
 const escape = (s) => s.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
 const compiled = SENTENCES.map(([key, german, holes = {}]) => {
