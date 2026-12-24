@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="widget_small_label">DepotLive compacto</string>
+    <string name="widget_small_label">FolioWarden compacto</string>
     <string name="widget_description">Valor de la cartera, hoy y en total, con sus posiciones</string>
     <string name="widget_small_description">Valor de la cartera, hoy y en total</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
@@ -15,7 +15,7 @@
     <string name="native_capture">Leer</string>
     <string name="native_cancel">Cancelar</string>
     <string name="native_pair_data_missing">Faltan los datos de emparejamiento</string>
-    <string name="native_pc_unreachable">No se puede acceder al PC. ¿Está DepotLive en marcha en el PC? ({error})</string>
+    <string name="native_pc_unreachable">No se puede acceder al PC. ¿Está FolioWarden en marcha en el PC? ({error})</string>
     <string name="native_channel_alerts">Señales para comprar o vender</string>
     <string name="native_channel_alerts_text">Señales importantes del análisis automático de la cartera</string>
     <string name="native_channel_info">Avisos</string>

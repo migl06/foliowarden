@@ -91,7 +91,7 @@ def units(root=paths.ROOT):
     if problem:
         notes.append(f"Ohne {SIM_TIMER} (Timer der täglichen Runde): {problem}")
     else:
-        out[SIM_TIMER] = rulebook.TIMER.format(at=rulebook.engine("round_time")) + "\n"
+        out[SIM_TIMER] = rulebook.TIMER.format(name=appinfo.NAME, at=rulebook.engine("round_time")) + "\n"
     return out, notes
 
 

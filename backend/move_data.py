@@ -19,6 +19,7 @@ import urllib.parse
 from datetime import datetime
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import appinfo
 import dbaccess  # noqa: E402
 import paths  # noqa: E402
 
@@ -77,7 +78,7 @@ def require_idle(root):
         raise MoveError(f"Auf Port {port} läuft noch ein Server. Erst beenden: ./depotlive.sh stop")
     busy = users_of(root)
     if busy:
-        raise MoveError("Diese Programme benutzen DepotLive noch, bitte beenden oder abwarten: " + ", ".join(busy))
+        raise MoveError(f"Diese Programme benutzen {appinfo.NAME} noch, bitte beenden oder abwarten: " + ", ".join(busy))
 
 
 # ---------------------------------------------------------------- what is there
@@ -115,7 +116,7 @@ def databases(folder, files):
     for name, info in files.items():
         path = os.path.join(folder, name)
         if info and info[0] and name.endswith(("-journal", "-wal")):
-            raise MoveError(f"{path}: ein Schreibvorgang wurde nicht beendet. DepotLive einmal starten und wieder beenden.")
+            raise MoveError(f"{path}: ein Schreibvorgang wurde nicht beendet. {appinfo.NAME} einmal starten und wieder beenden.")
         if not info or not _is_database(path):
             continue
         # immutable: reading must not leave lock or journal files behind
@@ -184,7 +185,7 @@ def switch(root, partial, target, renames, note):
             f.write(note)
         now = data_dir_of_a_new_process(root)
         if now != target:
-            raise MoveError(f"Nach dem Umschalten würde DepotLive {now or 'keinen Ordner'} benutzen.")
+            raise MoveError(f"Nach dem Umschalten würde {appinfo.NAME} {now or 'keinen Ordner'} benutzen.")
     except BaseException:
         if any(old == paths.project_data_dir(root) for old, _ in done) and os.path.isfile(paths.project_data_dir(root)):
             os.remove(paths.project_data_dir(root))
@@ -247,7 +248,7 @@ def move(root=paths.ROOT, dry_run=False, say=print):
             raise MoveError("Die Daten haben sich während des Kopierens geändert.")
         require_idle(root)           # a job may have started meanwhile
         old_data = renames[-1][1]
-        switch(root, partial, target, renames, f"Die Daten von DepotLive liegen jetzt in {target}\nDer alte Stand liegt in {old_data}\n")
+        switch(root, partial, target, renames, f"Die Daten von {appinfo.NAME} liegen jetzt in {target}\nDer alte Stand liegt in {old_data}\n")
     except BaseException:
         shutil.rmtree(partial, ignore_errors=True)
         raise

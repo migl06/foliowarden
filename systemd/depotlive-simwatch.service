@@ -1,5 +1,5 @@
 [Unit]
-Description=DepotLive Sim-Depot: Stops und Gewinnsicherung pruefen (ohne KI)
+Description=FolioWarden Sim-Depot: Stops und Gewinnsicherung pruefen (ohne KI)
 
 [Service]
 Type=oneshot

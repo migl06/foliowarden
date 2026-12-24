@@ -7,6 +7,9 @@
 // Values may be typed, so that they are formatted when shown: {n, d, s}, {eur, d, s}, {pct, d, s}, {date, f}, {term: [kind, name]} or another msg().
 // A text missing in the language appears in English, never as its key.
 import { LOCALES } from './locales/index.js';
+import appName from './appname.json' with { type: 'json' };
+
+export const APP = appName.name;   // the visible name; texts say {app}
 
 export const FALLBACK = 'en';
 const CACHE = 'depot.language';   // what this browser showed last, so that the first picture is right (storage.js leaves it here)
@@ -128,6 +131,7 @@ export function t(key, vars) {
     const n = vars?.n;
     text = text[plural(typeof n === 'object' && n ? n.n : n)] ?? text.other;
   }
+  text = text.replaceAll('{app}', APP);
   return vars ? text.replace(/\{(\w+)\}/g, (all, name) => (name in vars ? value(vars[name]) : all)) : text;
 }
 

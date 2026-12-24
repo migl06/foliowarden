@@ -11,10 +11,11 @@ import os
 import re
 import shutil
 
+import appinfo
 import paths
 from i18n import t
 
-DEFAULT_HOST = "foliowarden.localhost"
+DEFAULT_HOST = appinfo.SLUG + ".localhost"
 ALWAYS = ("localhost", "127.0.0.1")
 WINDOWS = ("app", "browser")           # own window without address bar, or the default browser
 APP_BROWSERS = ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "brave-browser",

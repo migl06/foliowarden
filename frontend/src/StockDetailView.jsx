@@ -10,7 +10,7 @@ import { TaxTrackerWidget } from './TaxTracker';
 import { AddToWatchlist } from './Watchlists';
 import { CompanyLogo } from './CompanyLogo';
 import { useLiveRefresh } from './live';
-import { t, date, percent, term } from './i18n';
+import { APP, t, date, percent, term } from './i18n';
 import { Rich } from './lang';
 import { marketText } from './market_texts';
 import { eur, num, signedEur, pct, tone, compactEur, formatEarningsInfo } from './utils';
@@ -96,7 +96,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
         </button>
 
         <div className="flex items-center gap-2 text-xs text-slate-400">
-          <span className="hidden sm:inline">DepotLive</span>
+          <span className="hidden sm:inline">{APP}</span>
           <span className="hidden sm:inline text-slate-600">/</span>
           <span className="text-slate-300 font-medium">{data?.name || stock?.name || key}</span>
           <span className="font-mono text-sky-400 font-semibold">({data?.symbol || stock?.symbol || key})</span>

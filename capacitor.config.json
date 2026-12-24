@@ -1,6 +1,6 @@
 {
   "appId": "com.depotlive.app",
-  "appName": "DepotLive",
+  "appName": "FolioWarden",
   "webDir": "frontend/dist",
   "android": {
     "allowMixedContent": false

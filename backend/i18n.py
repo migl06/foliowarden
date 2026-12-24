@@ -13,6 +13,8 @@ import re
 import time
 from datetime import date, datetime
 
+import appinfo
+
 log = logging.getLogger(__name__)
 FALLBACK = "en"
 _DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "src", "locales")
@@ -191,6 +193,7 @@ def t(key, lang=None, **vars):
     if isinstance(text, dict):
         n = vars.get("n")
         text = text.get(_plural(lang, n.get("n") if isinstance(n, dict) else n)) or text["other"]
+    text = text.replace("{app}", appinfo.NAME)
     return re.sub(r"\{(\w+)\}", lambda m: _value(vars[m[1]], lang) if m[1] in vars else m[0], text) if vars else text
 
 

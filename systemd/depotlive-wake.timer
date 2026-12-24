@@ -1,5 +1,5 @@
 [Unit]
-Description=DepotLive Sim-Depot: stuendlich pruefen, ob und wann der Laptop geweckt werden muss (weckt selbst nicht)
+Description=FolioWarden Sim-Depot: stuendlich pruefen, ob und wann der Laptop geweckt werden muss (weckt selbst nicht)
 
 [Timer]
 OnStartupSec=1min

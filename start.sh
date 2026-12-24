@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DepotLive Startup Script
+# FolioWarden Startup Script
 
 cd "$(dirname "$0")"
 PORT="${DEPOTLIVE_PORT:-8642}"
@@ -16,7 +16,7 @@ else
 fi
 
 echo "=========================================================="
-echo "  🚀 DepotLive Portfolio Tracker (Beispielbank & musterbroker)    "
+echo "  🚀 FolioWarden Portfolio Tracker (Beispielbank & musterbroker)    "
 echo "=========================================================="
 echo "  💻 Lokal (Linux):   http://localhost:${PORT}"
 echo "     oder:            $(python3 -c 'import sys; sys.path.insert(0, "backend"); import appconfig; print(appconfig.url(int(sys.argv[1])))' "$PORT")"

@@ -78,7 +78,7 @@ public class DepotNativePlugin extends Plugin {
 
     @PluginMethod
     public void saveFile(PluginCall call) {
-        String name = call.getString("name", "DepotLive.json");
+        String name = call.getString("name", getContext().getString(R.string.app_name) + ".json");
         String mime = call.getString("mime", "application/json");
         byte[] bytes = call.getString("content", "").getBytes(StandardCharsets.UTF_8);
         io.execute(() -> {
@@ -256,7 +256,7 @@ public class DepotNativePlugin extends Plugin {
     @PluginMethod
     public void notify(PluginCall call) {
         boolean ok = Notifier.show(getContext(), call.getInt("id", (int) (System.currentTimeMillis() % 100000)),
-                call.getString("title", "DepotLive"), call.getString("body", ""), call.getBoolean("important", true));
+                call.getString("title", getContext().getString(R.string.app_name)), call.getString("body", ""), call.getBoolean("important", true));
         JSObject ret = new JSObject();
         ret.put("shown", ok);
         call.resolve(ret);

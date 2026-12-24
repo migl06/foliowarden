@@ -1,5 +1,5 @@
 [Unit]
-Description=DepotLive Sim-Depot: naechstes Wecken fuer die KI-Runde planen, nur wenn eine ansteht
+Description=FolioWarden Sim-Depot: naechstes Wecken fuer die KI-Runde planen, nur wenn eine ansteht
 
 [Service]
 Type=oneshot

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useData } from './cache';
 import { Placeholder } from './Placeholder';
 import { Send, RefreshCw, Loader2 } from 'lucide-react';
-import { t } from './i18n';
+import { APP, t } from './i18n';
 import { Rich } from './lang';
 
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -149,7 +149,7 @@ export default function Notifications({ phone }) {
             <label className={lbl}>{t('notify.topic')}
               <div className="flex gap-1.5">
                 <Field className="w-full min-w-0" placeholder={t('notify.topic_empty')} value={s.ntfy_topic} onSave={(v) => store('ntfy_topic', v)} />
-                <button type="button" onClick={() => store('ntfy_topic', `depotlive-${crypto.getRandomValues(new Uint32Array(2)).join('-')}`)}
+                <button type="button" onClick={() => store('ntfy_topic', `${APP.toLowerCase().replaceAll(' ', '-')}-${crypto.getRandomValues(new Uint32Array(2)).join('-')}`)}
                   className="px-2 rounded-lg border border-slate-700 text-[11px] text-slate-300 hover:bg-slate-800 shrink-0">{t('notify.random')}</button>
               </div>
             </label>

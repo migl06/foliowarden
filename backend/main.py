@@ -97,7 +97,7 @@ class SafeJSONResponse(JSONResponse):
             self.raw_headers.append((b"x-depotlive-sanitized", b"1"))
 
 
-app = FastAPI(title="DepotLive API", description="Live Portfolio Tracker für Beispielbank und musterbroker", default_response_class=SafeJSONResponse)
+app = FastAPI(title=f"{appinfo.NAME} API", description="Live Portfolio Tracker für Beispielbank und musterbroker", default_response_class=SafeJSONResponse)
 
 # The main server only listens on localhost. Only the desktop UI (and the Vite dev server) may call it,
 # so other websites open in the browser cannot read the depot via fetch() or DNS rebinding.
@@ -216,7 +216,7 @@ async def auto_exit_watcher():
         if _TABS_SEEN["empty_since"] is None:
             _TABS_SEEN["empty_since"] = now
         elif now - _TABS_SEEN["empty_since"] >= EXIT_GRACE_S:
-            logging.getLogger(__name__).info("Alle DepotLive-Tabs geschlossen – beende Server.")
+            logging.getLogger(__name__).info("Alle %s-Tabs geschlossen – beende Server.", appinfo.NAME)
             os.kill(os.getpid(), signal.SIGTERM)
             return
 
@@ -1155,7 +1155,7 @@ def download_apk():
     apk_path = os.path.join(os.path.dirname(__file__), "..", "DepotLive.apk")
     if not os.path.exists(apk_path):
         raise HTTPException(status_code=404, detail=t("err.apk"))
-    return FileResponse(apk_path, media_type="application/vnd.android.package-archive", filename="DepotLive.apk")
+    return FileResponse(apk_path, media_type="application/vnd.android.package-archive", filename=f"{appinfo.NAME}.apk")
 
 
 @app.get("/api/portfolio/benchmark")

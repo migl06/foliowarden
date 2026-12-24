@@ -6,7 +6,7 @@ import { merge as mergeRules } from './alertRules';
 import * as N from './notify';
 import * as S from './surprise';
 import * as C from './comparisons';
-import { t, msg, tx } from '../i18n';
+import { APP, t, msg, tx } from '../i18n';
 
 const KEYS = ['positions', 'transactions', 'settings', 'alerts', 'sync_logs', 'seq', 'symmap', 'advisor_last', 'watchlists', 'alert_rules', 'sim_snapshot', 'device_rules'];
 
@@ -212,7 +212,7 @@ export async function autoSync(reason, { busy } = {}) {
 
 export async function saveBackupFile() {
   const data = await exportData();
-  const name = `DepotLive-${t('backup.file')}-${new Date().toISOString().slice(0, 10)}.json`;
+  const name = `${APP}-${t('backup.file')}-${new Date().toISOString().slice(0, 10)}.json`;
   const content = JSON.stringify(data);
   if (isNative) {
     const r = await Native.saveFile({ name, content, mime: 'application/json' });

@@ -1,5 +1,5 @@
 [Unit]
-Description=DepotLive Sim-Depot: taegliche KI-Runde (Claude)
+Description=FolioWarden Sim-Depot: taegliche KI-Runde (Claude)
 
 [Service]
 Type=oneshot

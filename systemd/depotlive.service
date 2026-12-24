@@ -1,5 +1,5 @@
 [Unit]
-Description=DepotLive Portfolio Tracker
+Description=FolioWarden Portfolio Tracker
 After=network-online.target
 
 [Service]

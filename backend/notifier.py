@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import requests
 
+import appinfo
 from database import get_setting
 
 logger = logging.getLogger(__name__)
@@ -26,7 +27,7 @@ def send_desktop(title, message):
     if not shutil.which("notify-send"):
         return False
     try:
-        subprocess.Popen(["notify-send", "-a", "DepotLive", "--", title, message])
+        subprocess.Popen(["notify-send", "-a", appinfo.NAME, "--", title, message])
         return True
     except OSError as e:
         logger.warning(f"desktop notification failed: {e}")

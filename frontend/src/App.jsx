@@ -26,7 +26,7 @@ import { DialogHost } from './dialog';
 import { DayBanner, DailyQuote } from './Surprise';
 import { getJson, load, peek, put, invalidate, reloadAll as reloadCache } from './cache';
 import { prefetchTabs } from './prefetch';
-import { t } from './i18n';
+import { APP, t } from './i18n';
 import { Rich, useLang } from './lang';
 
 const TABS = [
@@ -499,7 +499,7 @@ export default function App() {
   // update browser tab title and dynamic favicon with live day change (refreshed in the chosen interval)
   useEffect(() => {
     const s = portfolio?.summary;
-    const name = { real: 'DepotLive', sim: `DepotLive ${t('title.sim')}`, regel: `DepotLive ${t('title.rule')}`, live: `DepotLive ${t('title.live')}` }[account];
+    const name = { real: APP, sim: `${APP} ${t('title.sim')}`, regel: `${APP} ${t('title.rule')}`, live: `${APP} ${t('title.live')}` }[account];
     if (!s || s.day_change_amount == null) {
       document.title = name;
       updateFavicon(null);
@@ -552,7 +552,7 @@ export default function App() {
         <div className="max-w-[1800px] mx-auto px-4 sm:px-6 h-16 flex items-center gap-2 sm:gap-3">
           <div className="flex items-center gap-2 font-semibold tracking-tight">
             <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[10px]" />
-            <span className="hidden 2xl:inline">DepotLive</span>
+            <span className="hidden 2xl:inline">{APP}</span>
           </div>
           <AccountMenu account={account} onChange={setAccount} model={account === 'sim' || account === 'live' ? simModelName(sim) : account === 'regel' ? t('account.no_ai') : null} live={health?.live?.configured} named={tab === 'dashboard' && !stock} />
           <nav ref={tabsRef} className="group/tabs hidden md:flex gap-0.5 ml-2 min-w-0">

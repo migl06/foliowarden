@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# DepotLive launcher: start/stop the local server (systemd user service) and open it in the browser.
+# FolioWarden launcher: start/stop the local server (systemd user service) and open it in the browser.
 #   depotlive.sh [open|start|stop|restart|status|check|backup|install|uninstall|address|window]
 #   restart: syntax/import check and tests first (a broken change never replaces the running server), backup, restart, smoke test.
 #   check:   tests + data check (+ smoke test against the running server).
@@ -13,7 +13,7 @@ UNIT="depotlive.service"
 ROOT="$(dirname "$(readlink -f "$0")")"
 PY="$ROOT/.venv/bin/python"
 [ -x "$PY" ] || PY=python3           # before the first install
-APP="$(sed -n 's/^NAME = "\(.*\)"$/\1/p' "$ROOT/backend/appinfo.py")"
+APP="$(sed -n 's/^ *"name": "\(.*\)",$/\1/p' "$ROOT/frontend/src/appname.json")"
 
 notify() { command -v notify-send >/dev/null && notify-send -a "$APP" -i "$ROOT/frontend/public/icon.svg" "$APP" "$1"; }
 

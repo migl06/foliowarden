@@ -21,6 +21,7 @@ import re
 import sys
 import types
 
+import appinfo
 import paths
 
 RUN_RULES = {
@@ -271,7 +272,7 @@ def fill(doc):
 # ---------------------------------------------------------------- command line
 
 TIMER = """[Unit]
-Description=DepotLive Sim-Depot: Mo-Fr {at} Uhr
+Description={name} Sim-Depot: Mo-Fr {at} Uhr
 
 [Timer]
 OnCalendar=Mon..Fri {at}
@@ -287,7 +288,7 @@ def _main(argv):
         print(text, file=sys.stderr)
         return 1
     if argv[1:] == ["timer"]:
-        print(TIMER.format(at=engine("round_time")))
+        print(TIMER.format(name=appinfo.NAME, at=engine("round_time")))
     elif argv[1:]:
         sys.exit(__doc__)
     else:

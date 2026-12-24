@@ -1,6 +1,6 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="widget_small_label">DepotLive kompakt</string>
+    <string name="widget_small_label">FolioWarden kompakt</string>
     <string name="widget_description">Depotwert, heute und gesamt – mit deinen Positionen</string>
     <string name="widget_small_description">Depotwert, heute und gesamt</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
@@ -16,7 +16,7 @@
     <string name="native_sign_in">Anmelden</string>
     <string name="native_cancel">Abbrechen</string>
     <string name="native_pair_data_missing">Kopplungsdaten fehlen</string>
-    <string name="native_pc_unreachable">PC nicht erreichbar. Läuft DepotLive am PC? ({error})</string>
+    <string name="native_pc_unreachable">PC nicht erreichbar. Läuft FolioWarden am PC? ({error})</string>
     <string name="native_channel_alerts">Kauf-/Verkaufs-Hinweise</string>
     <string name="native_channel_alerts_text">Wichtige Signale der automatischen Depot-Analyse</string>
     <string name="native_channel_info">Infos</string>
