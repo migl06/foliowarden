@@ -1,0 +1,12 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.migl06/foliowarden",
+  "title": "FolioWarden",
+  "description": "Read-only access to your local FolioWarden portfolio, only the areas you share with each AI.",
+  "version": "0.1.0",
+  "websiteUrl": "https://github.com/migl06/foliowarden/blob/main/docs/ki-zugang.md",
+  "repository": {
+    "url": "https://github.com/migl06/foliowarden",
+    "source": "github"
+  }
+}

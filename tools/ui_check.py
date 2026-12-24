@@ -116,7 +116,7 @@ def post(path, body):
         return r.read()
 
 
-def start(tmp):
+def start(tmp, online=False):
     home, data, stubs = (os.path.join(tmp, x) for x in ("home", "data", "bin"))
     os.makedirs(home)
     os.makedirs(stubs)
@@ -125,9 +125,10 @@ def start(tmp):
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(os.path.join(stubs, name), 0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DEPOTLIVE_", "XDG_"))}
-    env.update(HOME=home, PATH=f"{stubs}:{env['PATH']}", DEPOTLIVE_HOME=data, DEPOTLIVE_PORT=str(PORT),
-               http_proxy="http://127.0.0.1:9", https_proxy="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9",
-               HTTPS_PROXY="http://127.0.0.1:9", no_proxy="127.0.0.1,localhost")
+    env.update(HOME=home, PATH=f"{stubs}:{env['PATH']}", DEPOTLIVE_HOME=data, DEPOTLIVE_PORT=str(PORT))
+    if not online:   # prices of the comparisons are the only thing the demo would ask for
+        env.update(http_proxy="http://127.0.0.1:9", https_proxy="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9",
+                   HTTPS_PROXY="http://127.0.0.1:9", no_proxy="127.0.0.1,localhost")
     backend = os.path.join(ROOT, "backend")
     subprocess.run([sys.executable, os.path.join(backend, "demo.py"), "--home", data], env=env, check=True, capture_output=True)
     shutil.copytree(os.path.join(ROOT, "tests", "profil"), os.path.join(data, "profil"))
