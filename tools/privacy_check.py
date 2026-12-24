@@ -21,13 +21,16 @@ import sys
 
 sys.path.append(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend"))
 import paths  # noqa: E402
+sys.path.append(os.path.dirname(os.path.abspath(__file__)))
+import ai_notes  # noqa: E402
 
 ALLOW = "privacy-ok"
 
 # ---------------------------------------------------------------- general patterns
 
 PLACEHOLDER_USERS = {"alice", "bob", "user", "username", "you", "name", "runner", "example", "me"}
-NOREPLY = re.compile(r"(?i)(^no-?reply@|@users\.noreply\.|@noreply\.)")
+# support@github.com signs the commits of Dependabot
+NOREPLY = re.compile(r"(?i)(^no-?reply@|@users\.noreply\.|@noreply\.|^support@github\.com$)")
 EXAMPLE_DOMAIN = re.compile(r"(?i)(^|\.)(example\.(com|org|net)|example|invalid|test|localhost)$")
 NOT_A_TLD = {"png", "jpg", "jpeg", "svg", "webp", "gif", "js", "mjs", "css", "json", "py", "md", "html", "service", "timer"}
 # length of an IBAN per country
@@ -51,8 +54,6 @@ PHONE = re.compile(
     r")(?!\d)(?![.,]\d)")
 HOME = re.compile(r"(?:/home/|/Users/|\b[A-Za-z]:\\{1,2}Users\\{1,2})([A-Za-z0-9._-]+)")
 HOME_SLUG = re.compile(r"(?<![\w])-home-([A-Za-z0-9_]+)-")          # the same path as Claude Code names its project folders
-AI = r"(?:claude|anthropic|gemini|copilot|codex|openai|chatgpt|cursor|antigravity|devin|aider)"
-AI_NOTE = re.compile(rf"(?i)(?:co-authored-by:.*\b{AI}|generated (?:with|by)\b.*\b{AI}|claude-session:|claude\.ai/code/)")
 DATA_FILE = re.compile(r"(?i)(\.(db|sqlite3?|pdf|apk|jks|keystore|p12|pfx|pem|key|cpuprofile)|(^|/)\.env(\.(?!example)\w+)?)$")
 
 
@@ -203,7 +204,7 @@ def scan(text, private, message=False):
     for no, line in enumerate(lines, 1):
         if ALLOW not in line:
             hits += [(no, kind, "") for kind in general_kinds(line)]
-        if message and AI_NOTE.search(line):
+        if message and ai_notes.has_note(line):
             hits.append((no, "KI-Vermerk", ""))
         hits += [(no, kind, source) for kind, source in private.line_hits(line)]
     if private.lines:

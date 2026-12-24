@@ -19,3 +19,6 @@ pdf_uploads/
 
 # private to this machine, never published
 local/
+
+# personal settings of one clone
+.claude/settings.local.json
