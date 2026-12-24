@@ -1,5 +1,7 @@
 import { Target } from 'lucide-react';
-import { eur, num } from './utils';
+import { eur, num, pct } from './utils';
+import { percent, t } from './i18n';
+import { Rich } from './lang';
 
 const COLORS = {
   t3: { text: 'text-emerald-300', dot: 'bg-emerald-400', border: 'border-emerald-500/40' },
@@ -17,7 +19,8 @@ function outOfTen(parts) {
   return base;
 }
 
-const times = (n) => (n === 0 ? 'selten (weniger als 1 von 10)' : `${n} von 10`);
+const times = (n) => (n === 0 ? t('targets.rare') : t('targets.of_ten', { n }));
+const targetLabel = (x) => (x.key === 't3' ? t('targets.analyst') : x.key === 't2' ? t('targets.second') : t('targets.first'));
 
 function Dots({ counts, colors }) {
   const dots = counts.flatMap((n, i) => Array.from({ length: n }, () => colors[i]));
@@ -28,25 +31,25 @@ function Dots({ counts, colors }) {
   );
 }
 
-function TargetRow({ t }) {
-  const c = COLORS[t.key] || COLORS.t1;
-  const isYear = t.key === 't3';
-  const counts = isYear ? outOfTen([t.probability, 100 - t.probability]) : outOfTen([t.probability, t.p_neither, t.p_stop]);
+function TargetRow({ target }) {
+  const c = COLORS[target.key] || COLORS.t1;
+  const isYear = target.key === 't3';
+  const counts = isYear ? outOfTen([target.probability, 100 - target.probability]) : outOfTen([target.probability, target.p_neither, target.p_stop]);
   const colors = isYear ? [c.dot, 'bg-slate-700'] : [c.dot, 'bg-slate-600', 'bg-rose-400'];
   return (
     <div className={`p-3 rounded-xl bg-slate-900/70 border-l-4 ${c.border} space-y-2`}>
       <div className="flex items-baseline gap-2 flex-wrap">
-        <span className={`text-xs font-semibold ${c.text}`}>{t.label}</span>
-        <span className="text-lg font-bold text-slate-100 tabular-nums">{eur(t.price)}</span>
-        <span className={`text-sm font-semibold tabular-nums ${c.text}`}>{t.percent >= 0 ? '+' : ''}{num(t.percent, 1)} %</span>
-        <span className={`ml-auto text-xl font-bold ${c.text}`}>{counts[0]} von 10</span>
+        <span className={`text-xs font-semibold ${c.text}`}>{targetLabel(target)}</span>
+        <span className="text-lg font-bold text-slate-100 tabular-nums">{eur(target.price)}</span>
+        <span className={`text-sm font-semibold tabular-nums ${c.text}`}>{pct(target.percent, 1)}</span>
+        <span className={`ml-auto text-xl font-bold ${c.text}`}>{t('targets.of_ten', { n: counts[0] })}</span>
       </div>
       <Dots counts={counts} colors={colors} />
       <p className="text-xs text-slate-300 leading-relaxed">
         {isYear
-          ? <>In <strong>{times(counts[0])}</strong> ähnlichen Fällen hat der Kurs <strong>innerhalb eines Jahres</strong> mindestens einmal {eur(t.price)} erreicht (Durchschnitt der Analysten-Kursziele).</>
-          : <>In <strong>{times(counts[0])}</strong> ähnlichen Fällen stieg der Kurs <strong>innerhalb von 4 Wochen</strong> bis {eur(t.price)}.
-            {' '}<span className="text-slate-400">{counts[1]}× passierte in der Zeit nichts davon, {counts[2]}× fiel er vorher auf den Stop.</span></>}
+          ? <Rich k="targets.year" vars={{ times: times(counts[0]), price: eur(target.price) }} />
+          : <><Rich k="targets.weeks" vars={{ times: times(counts[0]), price: eur(target.price) }} />
+            {' '}<span className="text-slate-400">{t('targets.rest', { neither: counts[1], stop: counts[2] })}</span></>}
       </p>
     </div>
   );
@@ -62,32 +65,31 @@ export function TargetLadder({ setup }) {
     <div className="rounded-2xl bg-slate-950/50 border border-slate-800 p-4 space-y-2">
       <div className="flex items-center gap-2">
         <Target size={16} className="text-sky-400" />
-        <h4 className="text-sm font-bold text-slate-100">Kursziele – wie oft wurden sie erreicht?</h4>
+        <h4 className="text-sm font-bold text-slate-100">{t('targets.title')}</h4>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-slate-400">
-        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sky-400" />Ziel erreicht</span>
-        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-600" />nichts davon passiert</span>
-        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-400" />vorher auf den Stop gefallen</span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-sky-400" />{t('targets.hit')}</span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-600" />{t('targets.neither')}</span>
+        <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-400" />{t('targets.stopped')}</span>
       </div>
-      {ts.map((t) => <TargetRow key={t.key} t={t} />)}
+      {ts.map((x) => <TargetRow key={x.key} target={x} />)}
       <div className="flex items-center gap-2 py-1 px-1 text-xs text-slate-400">
         <span className="h-px flex-1 bg-slate-700" />
-        Kurs jetzt <strong className="text-slate-100 tabular-nums">{eur(setup.current_price)}</strong>
+        {t('targets.price_now')} <strong className="text-slate-100 tabular-nums">{eur(setup.current_price)}</strong>
         <span className="h-px flex-1 bg-slate-700" />
       </div>
       <div className={`p-3 rounded-xl bg-slate-900/70 border-l-4 ${COLORS.stop.border}`}>
         <div className="flex items-baseline gap-2 flex-wrap">
-          <span className="text-xs font-semibold text-rose-300">Stop-Loss</span>
+          <span className="text-xs font-semibold text-rose-300">{t('targets.stop_loss')}</span>
           <span className="text-lg font-bold text-slate-100 tabular-nums">{eur(s.price)}</span>
-          <span className="text-sm font-semibold tabular-nums text-rose-300">-{num(s.percent, 1)} %</span>
+          <span className="text-sm font-semibold tabular-nums text-rose-300">-{percent(num(s.percent, 1))}</span>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed mt-1">
-          Deine Notbremse: Fällt der Kurs bis hierhin, verkaufen. Das passierte in <strong>{times(stopCount)}</strong> ähnlichen Fällen, bevor das 1. Kursziel erreicht war.
+          <Rich k="targets.stop_text" vars={{ times: times(stopCount) }} />
         </p>
       </div>
       <p className="text-[11px] text-slate-500 leading-relaxed pt-1">
-        Wie beim Wetterbericht: „8 von 10“ heißt, dass es in 8 von 10 ähnlichen Situationen so kam – nicht, dass es diesmal sicher so kommt.
-        „Ähnlich“ bedeutet: gleiche Abstände zu Ziel und Stop und gleich starke Kursschwankungen. An 10 Jahren echter Kurse geprüft: Die Angaben treffen gut zu.
+        {t('targets.explain')}
       </p>
     </div>
   );
@@ -95,18 +97,18 @@ export function TargetLadder({ setup }) {
 
 /** Compact version for list cards and the overview. */
 export function TargetChips({ setup, withAnalyst = false }) {
-  const ts = (setup?.targets || []).filter((t) => withAnalyst || t.key !== 't3');
+  const ts = (setup?.targets || []).filter((x) => withAnalyst || x.key !== 't3');
   if (!ts.length) return null;
   return (
     <div className={`grid gap-1.5 mt-1 ${ts.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}>
-      {ts.map((t) => {
-        const c = COLORS[t.key] || COLORS.t1;
-        const n = t.probability != null ? outOfTen([t.probability, 100 - t.probability])[0] : null;
+      {ts.map((x) => {
+        const c = COLORS[x.key] || COLORS.t1;
+        const n = x.probability != null ? outOfTen([x.probability, 100 - x.probability])[0] : null;
         return (
-          <div key={t.key} className={`rounded-lg px-2 py-1 bg-slate-900/70 border ${c.border}`}>
-            <div className={`text-[10px] font-semibold ${c.text}`}>{t.label}</div>
-            <div className="text-xs font-bold text-slate-100 tabular-nums">{eur(t.price)} <span className="text-slate-400 font-normal">+{num(t.percent, 1)} %</span></div>
-            {n != null && <div className={`text-[11px] font-bold ${c.text}`}>{n} von 10× erreicht{t.key === 't3' ? ' (1 Jahr)' : ' (4 Wo.)'}</div>}
+          <div key={x.key} className={`rounded-lg px-2 py-1 bg-slate-900/70 border ${c.border}`}>
+            <div className={`text-[10px] font-semibold ${c.text}`}>{targetLabel(x)}</div>
+            <div className="text-xs font-bold text-slate-100 tabular-nums">{eur(x.price)} <span className="text-slate-400 font-normal">+{percent(num(x.percent, 1))}</span></div>
+            {n != null && <div className={`text-[11px] font-bold ${c.text}`}>{t(x.key === 't3' ? 'targets.reached_year' : 'targets.reached_weeks', { n })}</div>}
           </div>
         );
       })}

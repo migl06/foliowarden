@@ -1329,5 +1329,24 @@
   "native.channel_alerts": "Kauf-/Verkaufs-Hinweise",
   "native.channel_alerts_text": "Wichtige Signale der automatischen Depot-Analyse",
   "native.channel_info": "Infos",
-  "native.channel_info_text": "Weniger wichtige Hinweise (Termine, Bewegungen)"
+  "native.channel_info_text": "Weniger wichtige Hinweise (Termine, Bewegungen)",
+
+  "targets.rare": "selten (weniger als 1 von 10)",
+  "targets.of_ten": "{n} von 10",
+  "targets.year": "In <b>{times}</b> ähnlichen Fällen hat der Kurs <b>innerhalb eines Jahres</b> mindestens einmal {price} erreicht (Durchschnitt der Analysten-Kursziele).",
+  "targets.weeks": "In <b>{times}</b> ähnlichen Fällen stieg der Kurs <b>innerhalb von 4 Wochen</b> bis {price}.",
+  "targets.rest": "{neither}× passierte in der Zeit nichts davon, {stop}× fiel er vorher auf den Stop.",
+  "targets.title": "Kursziele – wie oft wurden sie erreicht?",
+  "targets.hit": "Ziel erreicht",
+  "targets.neither": "nichts davon passiert",
+  "targets.stopped": "vorher auf den Stop gefallen",
+  "targets.price_now": "Kurs jetzt",
+  "targets.stop_loss": "Stop-Loss",
+  "targets.stop_text": "Deine Notbremse: Fällt der Kurs bis hierhin, verkaufen. Das passierte in <b>{times}</b> ähnlichen Fällen, bevor das 1. Kursziel erreicht war.",
+  "targets.explain": "Wie beim Wetterbericht: „8 von 10“ heißt, dass es in 8 von 10 ähnlichen Situationen so kam – nicht, dass es diesmal sicher so kommt. „Ähnlich“ bedeutet: gleiche Abstände zu Ziel und Stop und gleich starke Kursschwankungen. An 10 Jahren echter Kurse geprüft: Die Angaben treffen gut zu.",
+  "targets.reached_year": "{n} von 10× erreicht (1 Jahr)",
+  "targets.reached_weeks": "{n} von 10× erreicht (4 Wo.)",
+  "targets.analyst": "Analystenziel",
+  "targets.first": "1. Kursziel",
+  "targets.second": "2. Kursziel"
 }

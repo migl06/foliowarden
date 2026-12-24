@@ -1329,5 +1329,24 @@
   "native.channel_alerts": "Signals to buy or sell",
   "native.channel_alerts_text": "Important signals of the automatic depot analysis",
   "native.channel_info": "Information",
-  "native.channel_info_text": "Less important hints (dates, moves)"
+  "native.channel_info_text": "Less important hints (dates, moves)",
+
+  "targets.rare": "rarely (fewer than 1 in 10)",
+  "targets.of_ten": "{n} in 10",
+  "targets.year": "In <b>{times}</b> similar cases the price reached {price} at least once <b>within a year</b> (average analyst price target).",
+  "targets.weeks": "In <b>{times}</b> similar cases the price rose to {price} <b>within 4 weeks</b>.",
+  "targets.rest": "{neither}× neither happened in that time, {stop}× it fell to the stop first.",
+  "targets.title": "Price targets: how often were they reached?",
+  "targets.hit": "Target reached",
+  "targets.neither": "neither happened",
+  "targets.stopped": "fell to the stop first",
+  "targets.price_now": "Price now",
+  "targets.stop_loss": "Stop-loss",
+  "targets.stop_text": "Your emergency brake: sell if the price falls to here. That happened in <b>{times}</b> similar cases before the 1st price target was reached.",
+  "targets.explain": "Like a weather forecast: “8 in 10” means it turned out that way in 8 of 10 similar situations, not that it is certain this time. “Similar” means the same distance to target and stop and equally strong price swings. Checked against 10 years of real prices: the figures hold up well.",
+  "targets.reached_year": "reached {n} of 10× (1 year)",
+  "targets.reached_weeks": "reached {n} of 10× (4 wks)",
+  "targets.analyst": "Analyst target",
+  "targets.first": "1st price target",
+  "targets.second": "2nd price target"
 }
