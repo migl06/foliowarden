@@ -1,5 +1,5 @@
 """
-KI-Dashboard (only on the PC): the user says in words what they want to see, Claude Sonnet turns that into a proposal for
+KI-Dashboard (only on the PC): the user says in words what they want to see, a model turns that into a proposal for
 the open dashboard: cards made from data, and the app's normal cards by type.
 
 The model never sees a number and never writes one. It gets the catalog below (which data exist, with which fields) and answers with
@@ -24,9 +24,11 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
 import ai_models
+import ai_provider
 import i18n
 import ki_sources
 import market_calendar as mcal
+from ai_provider import AskError
 from i18n import t
 from trade_history import parse_date
 
@@ -41,10 +43,6 @@ with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 GROUP_COLORS = ("sky", "violet", "emerald", "amber", "rose", "teal")
 _busy = threading.Lock()
 _running = {"id": None, "proc": None, "cancelled": False}   # the request that holds _busy
-
-
-class AskError(Exception):
-    """Shown to the user as it is."""
 
 
 # ---------------------------------------------------------------- catalog
@@ -854,6 +852,11 @@ Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas andere
 
 
 def _run_model(prompt):
+    if ai_provider.active():
+        call = _running["proc"] = ai_provider.Cancel()
+        if _running.get("cancelled"):
+            call.kill()
+        return ai_provider.complete("dashboard", system_prompt(), prompt, SCHEMA, TIMEOUT_S, cancel=call)
     exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
     cmd = [exe, "-p", "--model", ai_models.chosen("dashboard"), "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config",
            "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system_prompt(), "--json-schema", json.dumps(SCHEMA)]
@@ -1129,6 +1132,11 @@ def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", requ
     status = "partly" if done and cannot else "done" if done else "impossible" if cannot else "question"
     return {"status": status, "message": message if done or status == "question" else "", "cannot": cannot, "cards": new, "changed": changed, "data": values,
             "groups": created}
+
+
+def test_provider():
+    """Does the chosen model take the real request and keep to its form? The request holds no values, see the top of this file."""
+    ai_provider.complete("dashboard", system_prompt(), "Funktionstest: Zeig den Gewinn nach Branche als Balken.", SCHEMA, TIMEOUT_S)  # i18n-ok
 
 
 def cancel(request):

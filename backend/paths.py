@@ -137,6 +137,11 @@ def mcp_access_path(db):
     return _beside(db, "mcp_access.db")
 
 
+def ai_provider_path(db):
+    """The user's own AI provider with its key, see ai_provider.py."""
+    return _beside(db, "ai_provider.json")
+
+
 def kill_path(db):
     return _beside(db, "KILL_LIVE")
 

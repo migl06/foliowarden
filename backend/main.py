@@ -3,16 +3,18 @@ import sys
 import asyncio
 import json
 import math
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Any, Optional
 from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 from starlette.routing import Route
 
 import ai_models
+import ai_provider
 import appconfig
 import appinfo
 import browser_store
@@ -608,14 +610,56 @@ class ModelChoice(BaseModel):
 
 @app.get("/api/ai-models")
 def ai_models_get():
-    return ai_models.view()
+    return {**ai_models.view(), "provider": ai_provider.view()}
 
 
 @app.post("/api/ai-models")
 def ai_models_set(body: ModelChoice):
     if not ai_models.choose(body.task, body.model):
         raise HTTPException(status_code=400, detail=t("common.save_failed"))
-    return ai_models.view()
+    return ai_models_get()
+
+
+class Provider(BaseModel):
+    active: bool
+    url: str = ""
+    models: dict[str, str] = {}
+    key: Optional[SecretStr] = None     # shows as stars if it ever ends up in a message
+
+
+@app.post("/api/ai-models/provider")
+def ai_provider_set(body: Provider):
+    try:
+        if body.active:
+            ai_provider.save(body.url, body.models, body.key.get_secret_value() if body.key else None)
+        else:
+            ai_provider.use_claude()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return ai_models_get()
+
+
+@app.delete("/api/ai-models/provider/key")
+def ai_provider_forget_key():
+    ai_provider.forget_key()
+    return ai_models_get()
+
+
+@app.post("/api/ai-models/provider/test")
+def ai_provider_test():
+    """Tries both models with the stored settings -> {task: null or what is wrong}. No depot data are sent."""
+    if not ai_provider.active():
+        raise HTTPException(status_code=400, detail=t("provider.save_first"))
+
+    def attempt(check):
+        try:
+            check()
+        except ai_provider.AskError as e:
+            return str(e)
+
+    with ThreadPoolExecutor(2) as pool:
+        runs = {"dashboard": pool.submit(attempt, ki_dashboard.test_provider), "chat": pool.submit(attempt, ki_chat.test_provider)}
+        return {task: run.result() for task, run in runs.items()}
 
 
 # ---------------------------------------------------------------- address, window and browser storage (PC only)

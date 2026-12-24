@@ -1,11 +1,12 @@
 """
-The question panel (only on the PC): the user asks in words, Claude answers in words, from all depots.
+The question panel (only on the PC): the user asks in words, a model answers in words, from all depots.
 
 Unlike the AI dashboard, the model reads values here: it calls read-only tools (kichat_mcp.py, which only forwards to this module)
 and gets rows with an id each. The app computes sums and extremes, shows the rows an answer rests on itself (the model only names
 their ids) and knows where in the app each row is shown. Nothing here can trade or change anything, and it has nothing to do with
 the simulation's agent: other prompt, other tools.
 """
+import asyncio
 import json
 import logging
 import os
@@ -19,8 +20,10 @@ import threading
 from datetime import date
 
 import ai_models
+import ai_provider
 import i18n
 import ki_dashboard as ki
+import kichat_mcp
 from i18n import t
 
 log = logging.getLogger(__name__)
@@ -350,7 +353,14 @@ def _resolve(zeig, depot, rows):
     return {"account": ACCOUNT_OF[depot], "tab": tab, "sub": sub, "key": key, "run": None}
 
 
+def _tools():
+    """The tools of kichat_mcp.py as an OpenAI-style provider wants them described."""
+    return [{"name": f.name, "description": f.description, "parameters": f.input_schema} for f in asyncio.run(kichat_mcp.mcp.list_tools())]
+
+
 def _run_model(prompt, token, port):
+    if ai_provider.active():
+        return ai_provider.complete("chat", system_prompt(), prompt, SCHEMA, TIMEOUT_S, _tools(), lambda name, args: tool(token, name, args))
     exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
     server = {"command": sys.executable, "args": [os.path.join(BACKEND, "kichat_mcp.py")],
               "env": {"KICHAT_URL": f"http://127.0.0.1:{port}/api/ki/chat/tool", "KICHAT_TOKEN": token}}
@@ -377,6 +387,21 @@ def _run_model(prompt, token, port):
         raise ki.AskError(t("ai.limit_until", time=f"{reset:%H:%M}") if reset else t("ai.limit"))
     log.warning("Fragen-Leiste ohne Ergebnis: %s", (res.stderr or res.stdout)[:300])
     raise ki.AskError(t("ai.offline"))
+
+
+def test_provider():
+    """Can the chosen model use tools and keep to the form? With an invented value, no depot data."""
+    number, used = secrets.randbelow(9000) + 1000, []
+
+    def call(name, args):
+        used.append(name)
+        return {"wert": number}
+
+    tools = [{"name": "testwert", "description": "Liefert den Testwert.", "parameters": {"type": "object", "properties": {}}}]  # i18n-ok
+    answer = ai_provider.complete("chat", "Das ist ein Funktionstest.", "Rufe das Werkzeug testwert auf. Schreib seinen Wert als Ziffern ohne Trennzeichen in antwort. "  # i18n-ok
+                                  "belege und zeig bleiben leer, hin ist false.", SCHEMA, 60, tools, call)  # i18n-ok
+    if not used or str(number) not in answer["antwort"]:
+        raise ki.AskError(t("provider.no_tools"))
 
 
 def ask(text, account="real", tab="", earlier=None, port=8642):
