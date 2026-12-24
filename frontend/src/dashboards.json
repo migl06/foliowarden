@@ -20,5 +20,12 @@
       ["position_compare", 2, {"range": "1W"}], ["movers", 1, {"metric": "day"}], ["upcoming", 1]
     ],
     "live": "sim"
+  },
+  "topics": {
+    "Depot": ["kpis", "value_chart", "positions_glance", "positions", "allocation", "movers", "risk", "upcoming", "goal"],
+    "Vergleich": ["compare", "depot_compare", "position_compare"],
+    "Handel": ["latest", "activity", "monthly", "monthly_returns", "stock_pnl", "trade_stats", "costs"],
+    "Dividenden": ["dividends"],
+    "Strategie": ["signals", "holdings_check", "candidates", "model_check", "strategy"]
   }
 }

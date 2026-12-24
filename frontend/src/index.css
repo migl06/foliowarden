@@ -61,3 +61,8 @@
 @keyframes surprise-in { from { opacity: 0; transform: translateY(-6px); } }
 @keyframes surprise-spark { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: .8; } 100% { opacity: 0; transform: translateY(-46px); } }
 @media (prefers-reduced-motion: reduce) { .surprise-win, .surprise-sparks i { animation: none; } }
+
+/* editing a dashboard: the copy under the pointer and the place it came from */
+.drag-ghost { z-index: 60; pointer-events: none; transition: none !important; opacity: .95 !important; box-shadow: 0 24px 60px rgb(0 0 0 / .6); background-color: #0f172a !important; border-color: #38bdf8 !important; border-style: solid !important; }
+.drag-slot { border-style: dashed !important; border-color: rgb(56 189 248 / .7) !important; background: rgb(56 189 248 / .07) !important; box-shadow: none !important; }
+.drag-slot > * { visibility: hidden; }

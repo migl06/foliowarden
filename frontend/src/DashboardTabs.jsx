@@ -35,8 +35,9 @@ function Menu({ label, icon: Icon, items, open, onOpen, className }) {
   );
 }
 
-/** `manage` shows the menus and "+" (the phone only offers them while editing). */
-export default function DashboardTabs({ boards, board, manage, onChoose, onRename, onDuplicate, onShift, onDelete, onNew }) {
+/** `manage` shows the menus and "+" (the phone only offers them while editing). The pencil at the end starts and ends
+    editing. */
+export default function DashboardTabs({ boards, board, manage, editing, onEdit, onChoose, onRename, onDuplicate, onShift, onDelete, onNew }) {
   const [open, setOpen] = useState(null); // id of the dashboard whose menu is open, or 'new'
   const [renaming, setRenaming] = useState(null);
   const at = boards.indexOf(board);
@@ -78,6 +79,8 @@ export default function DashboardTabs({ boards, board, manage, onChoose, onRenam
       })}
       {manage && <Menu label={t('kidash.new_board')} icon={Plus} items={fresh} open={open === 'new'} onOpen={(v) => setOpen(v ? 'new' : null)}
         className={`p-2 rounded-full border text-slate-400 hover:text-slate-200 ${single ? 'border-transparent hover:border-slate-800' : 'border-slate-800 hover:border-slate-600'}`} />}
+      <button type="button" data-edit onClick={onEdit} aria-pressed={editing} title={t('dash.edit')} aria-label={t('dash.edit')}
+        className={`p-2 rounded-full border focus-visible:outline-2 focus-visible:outline-sky-400 ${editing ? 'border-sky-500/50 bg-sky-500/15 text-sky-200' : 'border-transparent text-slate-500 hover:text-slate-200 hover:border-slate-700'}`}><Pencil size={15} /></button>
     </div>
   );
 }

@@ -1,7 +1,10 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { PALETTE, GAIN, LOSS, eur, compactEur, signedEur, pct, num, share, tone } from './utils';
 import { useGrow, EASE } from './anim';
 import { t } from './i18n';
+
+/** Pixels a chart grows beyond its usual height, to fill a card that was made taller. */
+export const ChartRoom = createContext(0);
 
 function useWidth() {
   const ref = useRef(null);
@@ -25,6 +28,8 @@ const niceTicks = (min, max, n = 4) => {
 
 /** Multi-series line/area chart with hover tooltip and 2-point range measurement. series: [{key,label,color,area,dashed}] */
 export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFormat = compactEur, tipFormat = eur, zeroLine = false, rangeMeasure = true, mark = null }) {
+  const room = useContext(ChartRoom);
+  height += room;
   const [ref, width] = useWidth();
   const [hover, setHover] = useState(null);
   const [dateA, setDateA] = useState(null);
@@ -166,6 +171,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
     <div ref={ref} className="relative select-none w-full min-w-0">
       <svg
         ref={growRef}
+        data-room={room}
         width={width}
         height={height}
         onMouseMove={onMove}
@@ -376,6 +382,8 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
 
 /** Vertical bar chart; colorByTone paints negatives red. data: [{label,value}] */
 export function BarChart({ data, height = 220, colorByTone = true, color = PALETTE[0], format = compactEur, tipFormat = eur }) {
+  const room = useContext(ChartRoom);
+  height += room;
   const [ref, width] = useWidth();
   const [grown, growRef] = useGrow();
   const [hover, setHover] = useState(null);
@@ -392,7 +400,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
   const every = Math.max(1, Math.ceil(44 / (iw / data.length))); // narrow charts label only every n-th bar
   return (
     <div ref={ref} className="relative w-full min-w-0">
-      <svg ref={growRef} width={width} height={height}>
+      <svg ref={growRef} data-room={room} width={width} height={height}>
         {ticks.map((t, i) => (
           <g key={i}>
             <line x1={pad.l} x2={width - pad.r} y1={y(t)} y2={y(t)} stroke="#1e293b" />

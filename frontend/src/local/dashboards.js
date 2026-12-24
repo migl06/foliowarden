@@ -8,6 +8,7 @@ import COMPARISONS from '../comparisons.json' with { type: 'json' };
 
 const CLASSIC = COMPARISONS.classic_layout;
 const MAX_DASHBOARDS = 30, MAX_CARDS = 100, MAX_KI = 24, MAX_GROUPS = 50;
+const MAX_HEIGHT = 2000; // pixels a card can be given
 const COLORS = ['sky', 'violet', 'emerald', 'amber', 'rose', 'teal'];
 const SEEN = ['compare', 'order2', 'depot_compare', 'depot_cmp_top', 'glance'];   // one-time changes of the old layout
 
@@ -38,7 +39,8 @@ function cleanCard(raw) {
       height: Number.isFinite(height) ? Math.trunc(height) : 0, ki: raw.ki };
   }
   if (!known(raw.type)) return null;
-  return { ...group, id: raw.id, type: raw.type, span: spanOf(raw.span, raw.type), opts: cleanOpts(raw.opts) };
+  const height = Number.isFinite(raw.height) ? Math.trunc(Math.min(Math.max(raw.height, 0), MAX_HEIGHT)) : 0; // 0: as tall as its content
+  return { ...group, id: raw.id, type: raw.type, span: spanOf(raw.span, raw.type), opts: cleanOpts(raw.opts), ...(height ? { height } : {}) };
 }
 
 function unique(wanted, taken) {

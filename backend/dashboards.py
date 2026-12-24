@@ -20,6 +20,7 @@ from i18n import t
 KEY, BROKEN_KEY = "dashboards", "dashboards_broken"
 DEPOTS = ("real", "sim", "regel", "live")
 MAX_DASHBOARDS, MAX_CARDS, MAX_GROUPS = 30, 100, 50
+MAX_HEIGHT = 2000   # pixels a card can be given
 SEEN = ("compare", "order2", "depot_compare", "depot_cmp_top", "glance")   # one-time changes of the old layout
 _lock = threading.RLock()
 
@@ -94,8 +95,9 @@ def _clean_card(raw, check_ki, stored=()):
     type_ = raw.get("type")
     if not isinstance(type_, str) or type_ not in TYPES:
         return None
+    height = int(min(max(raw["height"], 0), MAX_HEIGHT)) if _number(raw.get("height")) else 0   # 0: as tall as its content
     return {**({"group": group} if group else {}), "id": raw.get("id"), "type": type_,
-            "span": _span(raw.get("span"), type_), "opts": _opts(raw.get("opts"))}
+            "span": _span(raw.get("span"), type_), "opts": _opts(raw.get("opts")), **({"height": height} if height else {})}
 
 
 def _unique(wanted, taken):

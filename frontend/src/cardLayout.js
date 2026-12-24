@@ -80,3 +80,57 @@ export const inOrder = (cards, groups) => segments(cards, groups).flatMap((s) =>
 
 /** Dissolves a group, its cards stay where they are. */
 export const ungroup = (cards, id) => cards.map((c) => (c.group === id ? withGroup(c, null) : c));
+
+/** The order shown while something is dragged over a card or group; `cards` come inOrder. Between neighbors the way of
+    travel counts, not the half under the pointer, so that nothing jumps back and forth. */
+export function dragOrder(cards, kind, id, to) {
+  if (!to.card) return kind === 'group' ? moveGroup(cards, id, to) : moveCard(cards, id, to);
+  const from = cards.findIndex((c) => (kind === 'group' ? c.group === id : c.id === id));
+  const at = cards.findIndex((c) => c.id === to.card);
+  if (from < 0 || at < 0 || from === at) return cards;
+  if (kind === 'group') return moveGroup(cards, id, { card: to.card, after: from < at });
+  return moveCard(cards, id, { card: to.card, after: cards[from].group === cards[at].group ? from < at : to.after });
+}
+
+/** One place forward (by -1) or back (1) with the keyboard, also into and out of groups. */
+export function stepCard(cards, groups, id, by) {
+  const list = inOrder(cards, groups), parts = segments(list, groups);
+  const s = parts.findIndex((p) => p.cards.some((c) => c.id === id));
+  if (s < 0) return cards;
+  const { group, cards: own } = parts[s];
+  const next = own[own.findIndex((c) => c.id === id) + by];
+  if (next) return moveCard(list, id, { card: next.id, after: by > 0 });
+  if (group) return moveCard(list, id, { beside: group.id, after: by > 0 });
+  const other = parts[s + by];
+  if (!other?.group) return cards;
+  const edge = other.cards.at(by > 0 ? 0 : -1);
+  return moveCard(list, id, edge ? { card: edge.id, after: by < 0 } : { group: other.group.id });
+}
+
+/** A whole group past the card or group before or after it. */
+export function stepGroup(cards, groups, id, by) {
+  const list = inOrder(cards, groups), parts = segments(list, groups);
+  const s = parts.findIndex((p) => p.group?.id === id);
+  const other = s < 0 ? null : parts[s + by];
+  const edge = other?.cards.at(by > 0 ? 0 : -1);
+  if (!edge) return cards;
+  return moveGroup(list, id, other.group ? { group: other.group.id, after: by > 0 } : { card: edge.id, after: by > 0 });
+}
+
+// The corner of a card: widths are whole quarters of a wide window (halves of a narrower one), heights come in steps.
+export const STEP_H = 40, MIN_H = 120, MAX_H = 1200;
+
+/** The span for a card pulled to `px` pixels. `unit`: pixels of one column, `per`: columns of a span of 1. A span that
+    looks the same as the current one leaves it as it is. */
+export function snapSpan(px, unit, per, current) {
+  const cols = (s) => Math.min(COLS, Math.round(s * per));
+  const off = (s) => Math.abs(cols(s) * unit - px);
+  const best = [1, 2, 3, 4].reduce((a, b) => (off(b) < off(a) && cols(b) !== cols(a) ? b : a));
+  return cols(best) === cols(current) ? current : best;
+}
+
+/** The height for a card pulled to `px` pixels; 0: as tall as its content, which needs `natural` pixels. */
+export function snapHeight(px, natural = 0) {
+  const to = Math.min(MAX_H, Math.max(MIN_H, Math.round(px / STEP_H) * STEP_H));
+  return to <= natural ? 0 : to;
+}

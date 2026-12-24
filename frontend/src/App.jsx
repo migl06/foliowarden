@@ -394,6 +394,26 @@ export default function App() {
   const boards = depots[account]?.length ? depots[account] : [standardBoard()];
   const unsaved = useRef({});
   const saveTimer = useRef(null);
+  const holding = useRef(null); // depot whose dashboards are being edited: stored when that ends
+  const [editingBoards, setEditingBoards] = useState(false);
+  const saveBoards = useCallback(() => {
+    clearTimeout(saveTimer.current);
+    for (const [name, list] of Object.entries(unsaved.current)) {
+      const body = JSON.stringify({ depot: name, dashboards: list });
+      // keepalive: it also arrives when the page is just being closed (browsers allow that up to 64 KB)
+      fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 60000 }).catch(() => {});
+    }
+    unsaved.current = {};
+  }, []);
+  useEffect(() => { // closing the page stores what is still waiting, also from the middle of editing
+    window.addEventListener('pagehide', saveBoards);
+    return () => window.removeEventListener('pagehide', saveBoards);
+  }, [saveBoards]);
+  const holdBoards = (on) => {
+    saveBoards();
+    holding.current = on ? accountRef.current : null;
+    setEditingBoards(on);
+  };
   const setBoards = (update) => { // bound to the depot it was made for, also when an answer arrives later
     const depot = account, start = standardBoard(), ready = configReady;
     setDepots((all) => {
@@ -401,12 +421,7 @@ export default function App() {
       if (ready) {   // otherwise the server's own version is still on its way
         unsaved.current[depot] = next;
         clearTimeout(saveTimer.current);
-        saveTimer.current = setTimeout(() => {
-          for (const [name, list] of Object.entries(unsaved.current)) {
-            fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ depot: name, dashboards: list }) }).catch(() => {});
-          }
-          unsaved.current = {};
-        }, 600);
+        if (holding.current !== depot) saveTimer.current = setTimeout(saveBoards, 600);
       }
       return { ...all, [depot]: next };
     });
@@ -614,7 +629,7 @@ export default function App() {
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>
-              {tab === 'dashboard' && <Dashboard ctx={ctx} boards={boards} boardId={boardId} onBoard={setBoardId} onChange={setBoards} standard={standardBoard} refreshSec={refreshSec} onPc={onPc} />}
+              {tab === 'dashboard' && <Dashboard ctx={ctx} boards={boards} boardId={boardId} onBoard={setBoardId} onChange={setBoards} standard={standardBoard} refreshSec={refreshSec} onPc={onPc} onEditing={holdBoards} />}
               {tab === 'dashboard' && <DailyQuote />}
               {tab === 'positions' && <div className="space-y-4" data-ki="view:positions"><PositionsView ctx={ctx} />{simRun && <SimPositionCards sim={sim} />}</div>}
               {tab === 'trades' && <div data-ki="view:trades"><TradesView key={account} ctx={ctx} /></div>}
@@ -659,7 +674,7 @@ export default function App() {
           onSettings={() => { closeSignals(); setSettingsPage('notify'); go('settings'); }} />}
         <AlertToasts adv={advisor} onOpen={showSignals} />
       </>}
-      {onPc && <KiChat key={lang} account={account} tab={tab} />}
+      {onPc && <KiChat key={lang} account={account} tab={tab} aside={editingBoards} />}
       <DialogHost />
     </div>
   );

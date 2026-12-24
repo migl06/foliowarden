@@ -176,8 +176,11 @@ def dashboard_tools(page, wide):
         click("main button[aria-expanded]:has(svg.lucide-sparkles)")
         click("main form button:has(svg.lucide-layout-grid)")
         yield "board-blocks"
-    click("main button:has(svg.lucide-sliders-horizontal)")
+    click("[data-edit]")
     yield "board-edit"
+    click("main [role=toolbar] button", 900)   # "+ card"
+    yield "board-pick"
+    page.keyboard.press("Escape")
     menus = page.locator("main button[aria-haspopup=menu]")
     for name, menu in (("board-menu", menus.first), ("board-new", menus.last)):
         menu.click()

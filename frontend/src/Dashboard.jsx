@@ -1,13 +1,18 @@
 // The dashboard tab: the depot's dashboards as tabs, and the cards of the open one. Every change applies to that one only.
-import { useRef, useState } from 'react';
-import { SlidersHorizontal, Check, Group, Plus, RotateCcw, Sparkles, Undo2, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Plus, Sparkles, Undo2 } from 'lucide-react';
 import { WIDGETS, newWidget } from './widgets';
 import { holdStill } from './anim';
 import { useNarrow } from './Fold';
 import { useMedia } from './grid';
-import { COLS, inOrder, moveCard, moveGroup, segments, ungroup, widths } from './cardLayout';
+import { COLS, inOrder, segments, stepCard, stepGroup, ungroup, widths } from './cardLayout';
 import { copyBoard, kiCard, kiFlat, mergeAsked, newId, shownCards } from './dashboards.js';
-import { CardGroup, COLOR_NAMES, GROUP_COLORS, KiCard, WidgetCard, useDrag } from './DashboardGrid';
+import { CardGroup, COLOR_NAMES, GROUP_COLORS, KiCard, WidgetCard, cardTitle, groupName } from './DashboardGrid';
+import CardPicker from './CardPicker';
+import EditBar from './EditBar';
+import PhoneEdit from './PhoneEdit';
+import * as history from './editHistory';
+import { useFlip, useSortDrag } from './sortDrag';
 import DashboardTabs, { boardName } from './DashboardTabs';
 import { kiRequest, useKiValues } from './KiCards';
 import KiWish from './KiWish';
@@ -17,11 +22,13 @@ import { PhoneHome } from './Phone';
 import { t } from './i18n';
 
 const MAX_BOARDS = 30, MAX_KI = 24, MAX_GROUPS = 24;
+const scrolling = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
 const colored = (added, have) => added.map((g, i) => ({ ...g, color: COLOR_NAMES[(have.length + i) % COLOR_NAMES.length] }));
 
-/** `boards` are the depot's dashboards, onChange(list => list) replaces them, `standard` is what the depot starts with. */
-export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, standard, refreshSec, onPc }) {
+/** `boards` are the depot's dashboards, onChange(list => list) replaces them, `standard` is what the depot starts with.
+    onEditing(true) holds the saving back until onEditing(false): when editing ends or the dashboard is left. */
+export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, standard, refreshSec, onPc, onEditing }) {
   const board = boards.find((b) => b.id === boardId) || boards[0];
   const { cards } = board;
   const groups = board.groups || [];
@@ -31,7 +38,11 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
   const [naming, setNaming] = useState(null);    // group whose name is being typed
   const [target, setTarget] = useState(null);    // AI card the next wish is about
   const [fresh, setFresh] = useState([]);        // AI cards just made
-  const [undo, setUndo] = useState([]);          // earlier states of the depot's dashboards, newest last
+  const [past, setPast] = useState(history.noHistory); // earlier states of the depot's dashboards
+  const [said, setSaid] = useState('');          // for screen readers: where a card went
+  const [arrived, setArrived] = useState(null);  // card just added from the picker
+  const root = useRef(null);
+  const snapshot = useFlip(root);
   const earlier = useRef({});                    // wishes made per dashboard
   const latest = useRef(boards);
   latest.current = boards;
@@ -43,19 +54,67 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
   const values = useKiValues(boards, board, onPc, refreshSec);
   const kit = useData(onPc ? '/api/ki/blocks' : '').data;
 
+  // the draft is stored when editing ends, and also when the dashboard is left while editing
+  useEffect(() => {
+    if (!editing) return undefined;
+    onEditing?.(true);
+    return () => onEditing?.(false);
+  }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!arrived) return;
+    const node = root.current?.querySelector(`[data-id="${CSS.escape(arrived)}"]`);
+    node?.scrollIntoView({ behavior: scrolling(), block: 'nearest' });
+    node?.querySelector('[data-grip]')?.focus({ preventScroll: true });
+    setArrived(null);
+  }, [arrived]);
+
   const change = (next, remember = true) => {
     const before = latest.current;
-    if (remember) setUndo((u) => [...u.slice(-29), before]);
+    if (remember) setPast((h) => history.remember(h, before));
     onChange(next);
   };
   const patch = (fn, id = board.id, remember = true) => change((list) => list.map((b) => (b.id === id ? { ...b, ...fn(b) } : b)), remember);
   const setCards = (fn, remember) => patch((b) => ({ cards: fn(b.cards) }), board.id, remember);
   const update = (id, part, remember) => setCards((list) => list.map((c) => (c.id === id ? { ...c, ...part } : c)), remember);
-  const remove = (id) => { if (id === target) setTarget(null); setCards((list) => list.filter((c) => c.id !== id)); };
+  const remove = (id) => {
+    if (id === target) setTarget(null);
+    snapshot();
+    const nodes = [...root.current.querySelectorAll('[data-id] [data-remove]')];
+    const at = nodes.findIndex((n) => n.closest('[data-id]').dataset.id === id);
+    const next = (nodes[at + 1] || nodes[at - 1])?.closest('[data-id]').dataset.id;
+    setCards((list) => list.filter((c) => c.id !== id));
+    if (next) setTimeout(() => root.current?.querySelector(`[data-id="${CSS.escape(next)}"] [data-remove]`)?.focus({ preventScroll: true }));
+  };
+
+  // ---- editing
+  const closeTools = () => { setNaming(null); setPicker(null); setTarget(null); setFresh([]); };
+  const focusPencil = () => setTimeout(() => document.querySelector('[data-edit]')?.focus({ preventScroll: true }));
+  const start = () => {
+    closeTools();
+    setPast((h) => history.begin(h, latest.current));
+    setEditing(true);
+  };
+  const finish = () => {
+    closeTools();
+    setPast((h) => history.done(h, latest.current));
+    setEditing(false);
+    focusPencil();
+  };
+  const cancel = () => {
+    const [before, rest] = history.cancel(past);
+    closeTools();
+    snapshot();
+    if (!history.same(before, latest.current)) change(() => before, false);
+    setPast(rest);
+    setEditing(false);
+    focusPencil();
+  };
   const back = () => {
-    const before = undo[undo.length - 1];
-    setUndo((u) => u.slice(0, -1));
+    const [before, rest] = history.undo(past);
+    if (!before) return;
+    setPast(rest);
     setTarget(null); setFresh([]);
+    snapshot();
     change(() => before, false);
   };
 
@@ -94,34 +153,65 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
   };
   const reset = async () => {
     if (!(await confirmDialog(t('dash.reset_ask'), { confirmLabel: t('common.reset'), danger: true }))) return;
+    snapshot();
     patch(() => ({ cards: standard().cards, groups: undefined }));
-    setEditing(false);
   };
 
   // ---- cards and groups
-  const [drag, grab] = useDrag((kind, id, to) => {
-    const next = (kind === 'card' ? moveCard : moveGroup)(cards, id, to);
-    if (next !== cards && next.some((c, i) => c.id !== cards[i].id || c.group !== cards[i].group)) setCards(() => next);
-  });
+  const [drag, grab] = useSortDrag(inOrder(cards, groups), (next) => {
+    const now = inOrder(cards, groups);
+    if (next.some((c, i) => c.id !== now[i].id || c.group !== now[i].group)) setCards(() => next);
+  }, snapshot);
+  const step = (id, by) => {
+    const next = stepCard(cards, groups, id, by);
+    if (next === cards) return;
+    snapshot();
+    setCards(() => next);
+    const order = inOrder(next, groups);
+    const card = next.find((c) => c.id === id);
+    setSaid(t('dash.moved', { name: cardTitle(card, ctx), x: order.indexOf(card) + 1, n: order.length }));
+  };
+  const moveGroupBy = (id, by) => {
+    const next = stepGroup(cards, groups, id, by);
+    if (next === cards) return;
+    snapshot();
+    setCards(() => next);
+  };
   const addGroup = () => {
     const id = `g${Date.now().toString(36)}`;
     patch((b) => ({ groups: [...(b.groups || []), ...colored([{ id, title: t('kidash.new_group') }], b.groups || [])] }));
     setNaming(id);
-    requestAnimationFrame(() => document.getElementById(`group-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }));
+    requestAnimationFrame(() => document.getElementById(`group-${id}`)?.scrollIntoView({ behavior: scrolling(), block: 'nearest' }));
   };
   const setGroup = (id, part) => patch((b) => ({ groups: (b.groups || []).map((g) => (g.id === id ? { ...g, ...part } : g)) }));
-  const addWidget = (type) => {
-    setCards((list) => [...list, { ...newWidget(type), ...(picker.group ? { group: picker.group } : {}) }]);
+  const dissolve = (id) => {
+    snapshot();
+    patch((b) => ({ groups: (b.groups || []).filter((g) => g.id !== id), cards: ungroup(b.cards, id) }));
+  };
+  const inGroup = (card) => (picker?.group ? { ...card, group: picker.group } : card);
+  const added = (list) => {
+    snapshot();
+    setCards((old) => inOrder([...old, ...list], groups));
+    setFresh(list.map((c) => c.id));
+    setArrived(list[0].id);
     setPicker(null);
   };
+  const addWidget = (type) => added([inGroup(newWidget(type))]);
 
   // ---- AI cards
   const kiCards = cards.filter((c) => c.type === 'ki').map(kiFlat);
-  const addReady = (list) => {
-    const added = list.slice(0, Math.max(0, MAX_KI - kiCards.length)).map((c, i) => kiCard({ ...c, id: `k${Date.now().toString(36)}${i}` }));
-    if (!added.length) return false;
-    setCards((old) => [...old, ...added]);
-    setFresh(added.map((c) => c.id)); setWishing(true);
+  const ready = (list) => list.slice(0, Math.max(0, MAX_KI - kiCards.length)).map((c, i) => kiCard({ ...c, id: `k${Date.now().toString(36)}${i}` }));
+  const addReady = (list) => { // from the field for AI cards
+    const made = ready(list);
+    if (!made.length) return false;
+    setCards((old) => [...old, ...made]);
+    setFresh(made.map((c) => c.id)); setWishing(true);
+    return true;
+  };
+  const addBlocks = (list) => { // from the picker
+    const made = ready(list);
+    if (!made.length) return false;
+    added(made.map(inGroup));
     return true;
   };
   const asked = (res) => {
@@ -143,29 +233,30 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
   });
 
   // ---- what is drawn
-  const shown = shownCards(cards, { known: WIDGETS, editing, sim, bell, ki: onPc });
+  const list = drag?.cards || cards; // while dragging: the order it would have on release
+  const shown = shownCards(list, { known: WIDGETS, editing, sim, bell, ki: onPc });
   const empty = !cards.length && !groups.length;
   const compact = narrow && !editing; // the phone starts without tools
-  const side = (key, id) => (drag?.to?.[key] === id && drag.to.after != null ? (drag.to.after ? 'after' : 'before') : null);
+  const simple = narrow && editing;
 
-  const grid = (list) => {
+  const grid = (row) => {
     // outside of editing no row keeps a hole, whatever cards and widths are chosen
-    const columns = widths(list.map((c) => c.span), per, !editing);
+    const columns = widths(row.map((c) => c.span), per, !editing);
     return (
-      <div className={`grid gap-y-3 -mr-3 ${editing ? 'items-start' : ''}`} style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
-        {list.map((c, i) => {
+      <div className="grid gap-y-3 -mr-3" style={{ gridTemplateColumns: `repeat(${COLS}, minmax(0, 1fr))` }}>
+        {row.map((c, i) => {
           const common = {
-            card: c, column: columns[i], editing, first: i === 0, last: i === list.length - 1, delay: (i % 2) * 90,
-            drag: drag?.kind === 'card' && drag.id === c.id ? drag : null, side: side('card', c.id), onGrab: grab('card', c.id),
-            onMove: (by) => setCards((all) => moveCard(all, c.id, { card: list[i + by].id, after: by > 0 })),
-            onRemove: () => remove(c.id),
+            card: c, column: columns[i], editing, delay: (i % 2) * 90, fresh: fresh.includes(c.id),
+            slot: drag?.kind === 'card' && drag.id === c.id, onGrab: grab('card', c.id),
+            onMove: (by) => step(c.id, by), onRemove: () => remove(c.id),
           };
           return c.type === 'ki' ? (
-            <KiCard key={c.id} {...common} d={values[c.id]} fresh={fresh.includes(c.id)} marked={c.id === target}
+            <KiCard key={c.id} {...common} d={values[c.id]} marked={c.id === target}
               onMark={() => { setTarget(c.id === target ? null : c.id); setWishing(true); }}
-              onSize={({ width, height }) => update(c.id, { span: width, height })} />
+              onSize={({ span, height }) => { snapshot(); update(c.id, { span, height }); }} />
           ) : (
-            <WidgetCard key={c.id} {...common} ctx={ctx} onUpdate={(part) => update(c.id, part, editing)} />
+            <WidgetCard key={c.id} {...common} ctx={ctx} onUpdate={(part) => update(c.id, part, editing)}
+              onSize={({ span, height }) => { snapshot(); update(c.id, { span, height: height || undefined }); }} />
           );
         })}
       </div>
@@ -174,61 +265,51 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
 
   const tabs = (
     <DashboardTabs boards={boards} board={board} manage={!compact} onChoose={choose} onNew={addBoard} onDuplicate={duplicate}
-      onRename={(b, name) => patch(() => ({ name }), b.id)} onShift={shift} onDelete={removeBoard} />
+      onRename={(b, name) => patch(() => ({ name }), b.id)} onShift={shift} onDelete={removeBoard}
+      editing={editing} onEdit={editing ? finish : start} />
+  );
+  const picking = picker && (
+    <CardPicker title={t('dash.add_to', { pickerView: picker.group ? groupName(groups.find((g) => g.id === picker.group) || {}) : boardName(board) })}
+      kit={onPc ? kit : null} bell={bell} sim={sim} have={new Set(cards.map((c) => c.type))}
+      onWidget={addWidget} onBlocks={addBlocks} onClose={() => setPicker(null)} />
   );
 
   if (compact && board === boards[0]) {
     return (
       <div className="space-y-4">
-        {boards.length > 1 && tabs}
+        {tabs}
         <PhoneHome ctx={ctx} widgets={shown.filter((c) => c.type !== 'ki')} onOpts={(id, opts) => update(id, { opts }, false)} />
-        <button onClick={() => setEditing(true)} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm border border-slate-800 text-slate-300"><SlidersHorizontal size={15} />{t('dash.customize_cards')}</button>
+        {picking}
       </div>
     );
   }
 
-  const tool = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm border';
-  const plain = `${tool} border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800`;
+  const tool = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm border border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800';
   const sections = segments(shown, groups).filter((s) => editing || s.cards.length);
 
   return (
-    <div className="space-y-4">
-      {(!compact || boards.length > 1) && (
-        <div className="flex flex-wrap items-start gap-2">
-          {tabs}
-          {!compact && (
-            <div className="ml-auto flex items-center gap-2">
-              {undo.length > 0 && <button onClick={back} title={t('kidash.undo')} aria-label={t('kidash.undo')} className={plain}><Undo2 size={15} className="my-0.5" /></button>}
-              {onPc && !empty && (
-                <button aria-expanded={wishing} onClick={() => { setWishing((w) => !w); setTarget(null); }} className={`${plain} ${wishing ? '!text-sky-300 !border-sky-500/40' : ''}`}><Sparkles size={15} />{t('dash.ai')}</button>
-              )}
-              <button onClick={() => { setEditing((e) => !e); setNaming(null); }}
-                className={editing ? `${tool} bg-emerald-500/15 border-emerald-500/40 text-emerald-300` : plain}>
-                {editing ? <><Check size={15} />{t('common.done')}</> : <><SlidersHorizontal size={15} />{t('dash.customize')}</>}
-              </button>
-            </div>
-          )}
-        </div>
-      )}
+    <div ref={root} className="space-y-4">
+      <div className="flex flex-wrap items-start gap-2">
+        {tabs}
+        {!compact && (
+          <div className="ml-auto flex items-center gap-2">
+            {!editing && past.steps.length > 0 && <button onClick={back} title={t('kidash.undo')} aria-label={t('kidash.undo')} className={tool}><Undo2 size={15} className="my-0.5" /></button>}
+            {onPc && !empty && (
+              <button aria-expanded={wishing} onClick={() => { setWishing((w) => !w); setTarget(null); }} className={`${tool} ${wishing ? '!text-sky-300 !border-sky-500/40' : ''}`}><Sparkles size={15} />{t('dash.ai')}</button>
+            )}
+          </div>
+        )}
+      </div>
 
-      {editing && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-800 bg-slate-900/50 px-4 py-2.5 text-sm">
-          <span className="text-xs text-slate-500 basis-full lg:basis-auto lg:flex-1">{t('dash.customize_hint')}</span>
-          <button onClick={() => setPicker({ group: null })} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500 hover:bg-sky-400 text-slate-950 font-medium"><Plus size={14} />{t('dash.widget')}</button>
-          <button disabled={groups.length >= MAX_GROUPS} onClick={addGroup} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-300 disabled:opacity-30"><Group size={15} />{t('kidash.new_group')}</button>
-          <button onClick={reset} className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-slate-200"><RotateCcw size={14} />{t('dash.default')}</button>
-        </div>
-      )}
+      {sim && !simple && ctx.simPanel}
 
-      {sim && ctx.simPanel}
-
-      {empty && !editing && (
+      {empty && (
         <div className="flex flex-col items-center gap-3 text-center text-sm text-slate-500 py-10 border border-dashed border-slate-800 rounded-2xl">
           {t('dash.empty')}
           <button onClick={() => setPicker({ group: null })} className="flex items-center gap-1.5 px-3 py-2 rounded-xl border border-slate-700 text-slate-300 hover:bg-slate-800"><Plus size={15} />{t('dash.add_widget')}</button>
         </div>
       )}
-      {onPc && (wishing || empty) && (
+      {onPc && (wishing || (empty && !editing)) && (
         <KiWish key={`wish-${board.id}`} cards={kiCards} groups={groups} empty={empty} kit={kit} picked={cards.find((c) => c.id === target)}
           onUnpick={() => setTarget(null)} onAdd={addReady} onDone={asked} onGroup={intoGroup}
           earlier={{ get: () => earlier.current[board.id] || [], add: (wish) => { earlier.current[board.id] = [...(earlier.current[board.id] || []), wish].slice(-4); } }} />
@@ -236,46 +317,32 @@ export default function Dashboard({ ctx, boards, boardId, onBoard, onChange, sta
 
       {!onPc && cards.some((c) => c.type === 'ki') && <p className="text-xs text-slate-500">{t('dash.ki_pc_only')}</p>}
 
-      {sections.length > 0 && (
+      {simple && <PhoneEdit sections={sections.filter((s) => s.cards.length)} ctx={ctx} onStep={step} onUpdate={(id, part) => update(id, part)} onRemove={remove} />}
+
+      {!simple && sections.length > 0 && (
         <div key={board.id} className="space-y-3">
-          {sections.map(({ group, cards: list }, i) => (group ? (
-            <CardGroup key={group.id} group={group} editing={editing} naming={naming === group.id} count={list.length}
+          {sections.map(({ group, cards: row }, i) => (group ? (
+            <CardGroup key={group.id} group={group} editing={editing} naming={naming === group.id} count={row.length}
               color={GROUP_COLORS[group.color] ? group.color : COLOR_NAMES[groups.indexOf(group) % COLOR_NAMES.length]}
-              drag={drag?.kind === 'group' && drag.id === group.id ? drag : null} into={drag?.kind === 'card' && drag.to?.group === group.id}
-              side={drag?.kind === 'group' ? side('group', group.id) : null} onGrab={grab('group', group.id)}
+              slot={drag?.kind === 'group' && drag.id === group.id} onGrab={grab('group', group.id)} onMove={(by) => moveGroupBy(group.id, by)}
               onColor={(color) => setGroup(group.id, { color })} onNaming={() => setNaming(group.id)}
               onRename={(title) => { setNaming(null); if (title && title !== group.title) setGroup(group.id, { title }); }}
-              onAdd={() => setPicker({ group: group.id })}
-              onDissolve={() => patch((b) => ({ groups: (b.groups || []).filter((g) => g.id !== group.id), cards: ungroup(b.cards, group.id) }))}>
-              {list.length ? grid(list) : <p className="rounded-xl border border-dashed border-slate-700 py-8 text-center text-sm text-slate-500">{t('kidash.drag_here')}</p>}
+              onAdd={() => setPicker({ group: group.id })} onDissolve={() => dissolve(group.id)}>
+              {row.length ? grid(row) : <p className="rounded-xl border border-dashed border-slate-700 py-8 text-center text-sm text-slate-500">{t('kidash.drag_here')}</p>}
             </CardGroup>
-          ) : <div key={`run${i}`}>{grid(list)}</div>))}
+          ) : <div key={`run${i}`}>{grid(row)}</div>))}
           {drag?.kind === 'card' && cards.find((c) => c.id === drag.id)?.group && (
-            <div data-drop="out" className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[36] rounded-xl border border-dashed px-6 py-3 text-sm shadow-2xl ${drag.to && !drag.to.card && !drag.to.group ? 'border-sky-400 bg-sky-950 text-sky-100' : 'border-slate-600 bg-slate-900 text-slate-300'}`}>{t('kidash.drop_out')}</div>
+            <div data-drop="out" className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[36] rounded-xl border border-dashed border-slate-600 bg-slate-900 px-6 py-3 text-sm text-slate-300 shadow-2xl whitespace-nowrap">{t('kidash.drop_out')}</div>
           )}
         </div>
       )}
 
-      {compact && (
-        <button onClick={() => setEditing(true)} className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm border border-slate-800 text-slate-300"><SlidersHorizontal size={15} />{t('dash.customize_cards')}</button>
+      <p role="status" className="sr-only">{said}</p>
+      {editing && (
+        <EditBar canUndo={past.steps.length > 0} onUndo={back} onAdd={() => setPicker({ group: null })} groupsFull={groups.length >= MAX_GROUPS}
+          onGroup={narrow ? undefined : addGroup} onReset={reset} onCancel={cancel} onDone={finish} />
       )}
-
-      {picker && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={() => setPicker(null)}>
-          <div className="w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-2xl bg-slate-900 border border-slate-700 p-5" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center mb-4"><h3 className="font-semibold">{t('dash.add_to', { pickerView: boardName(board) })}</h3><button className="ml-auto p-1 hover:bg-slate-800 rounded-lg" title={t('common.close')} onClick={() => setPicker(null)}><X size={18} /></button></div>
-            <div className="grid sm:grid-cols-2 gap-3">
-              {Object.entries(WIDGETS).filter(([type]) => bell || type !== 'signals').map(([type, d]) => (
-                <button key={type} onClick={() => addWidget(type)}
-                  className="text-left p-4 rounded-xl border border-slate-800 hover:border-sky-500/50 hover:bg-slate-800/50 transition">
-                  <div className="font-medium text-sm">{d.title}</div>
-                  <div className="text-xs text-slate-500 mt-1">{d.desc}</div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-      )}
+      {picking}
     </div>
   );
 }

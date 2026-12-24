@@ -196,7 +196,7 @@ const IconButton = ({ label, children, ...props }) => (
 
 const SURFACE = 'fixed z-[35] border border-slate-700 bg-slate-900/95 backdrop-blur-xl shadow-2xl shadow-black/70';   // below the header and its menus
 
-export default function KiChat({ account, tab }) {
+export default function KiChat({ account, tab, aside }) { // aside: something else needs the bottom of the page
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
   const [busy, setBusy] = useState(false);
@@ -299,7 +299,7 @@ export default function KiChat({ account, tab }) {
   const pointer = <KiPointer onMissing={() => { setMissing(true); setShowing(false); }} />;
 
   if (!open) {
-    if (prefs.hidden) {
+    if (prefs.hidden || aside) {
       return (
         <>
           {pointer}
