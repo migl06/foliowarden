@@ -14,7 +14,7 @@ import { compareReturns } from './local/compare';
 import { comparePositions, PERIODS } from './local/positionCompare';
 import { useKiTarget } from './kiPoint';
 import { load, useData, useMany } from './cache';
-import { t, tx, term, preset, date, fmtDate } from './i18n';
+import { t, tx, term, preset, date, fmtDate, getLang } from './i18n';
 import { benchmarkKey, chartItems, chosenLines, hasSim, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
 import { ManageComparisons } from './Comparisons';
 import COMPARISON_DATA from './comparisons.json';
@@ -904,7 +904,7 @@ function TradeStats({ ctx }) {
 
 function StrategyWidget({ ctx }) {
   const maxWeight = useMaxWeight();
-  const r = useMemo(() => analyzeStrategy(ctx.transactions, ctx.tradeHistory?.closed_trades || [], maxWeight), [ctx.transactions, ctx.tradeHistory, maxWeight]);
+  const r = useMemo(() => analyzeStrategy(ctx.transactions, ctx.tradeHistory?.closed_trades || [], maxWeight), [ctx.transactions, ctx.tradeHistory, maxWeight, getLang()]);
   if (!r) return <Empty>{t('strategy.too_few')}</Empty>;
   const dot = { good: 'bg-emerald-400', warn: 'bg-amber-400', info: 'bg-sky-400' };
   return (
