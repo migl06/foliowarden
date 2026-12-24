@@ -98,7 +98,7 @@ export function invalidate(only) {
 // changes to these leave the depot as it is: only their own answers and the dashboard cards that list them are outdated
 const OWN_LISTS = /^\/api\/(watchlists|alert-rules|surprise|comparisons)/;
 // requests that change nothing a view shows
-const HARMLESS = /^\/api\/(heartbeat|app$|ui-storage|ui-config|ki\/(data|ask|dashboards)|tax\/simulate|surprise\/banner|portfolio\/refresh-prices|alerts\/(\d+\/)?(read|read-all|dismiss|test)$)/;
+const HARMLESS = /^\/api\/(heartbeat|app$|mcp|ui-storage|ui-config|ki\/(data|ask|dashboards)|tax\/simulate|surprise\/banner|portfolio\/refresh-prices|alerts\/(\d+\/)?(read|read-all|dismiss|test)$)/;
 
 /** Every successful change sent through fetch outdates the cache; call once, after the phone's local API is installed. */
 export function watchChanges() {

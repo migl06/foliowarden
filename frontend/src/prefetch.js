@@ -22,7 +22,7 @@ function prefetchAll({ account, live, onPc, config, history, positions }, list) 
   const own = [...DEPOT_KEYS, ...(live ? ['/api/sim/account?book=live'] : []), ...books.map((b) => `/api/sim/account/analysis?book=${b}`),
     '/api/portfolio', '/api/portfolio/closed-trades', '/api/transactions', '/api/portfolio/analysis', '/api/portfolio/analytics', '/api/portfolio/stats',
     '/api/alerts/settings', '/api/notifications', '/api/surprise', '/api/watchlists', '/api/alert-rules', '/api/costs/yearly', '/api/tax/yearly', '/api/tax/summary',
-    ...(phone ? ['/api/backup/paired'] : ['/api/sync/device/status', '/api/sim/profile', '/api/app']), ...(onPc ? ['/api/ki/dashboards'] : [])].map((k) => [k]);
+    ...(phone ? ['/api/backup/paired'] : ['/api/sync/device/status', '/api/sim/profile', '/api/app', '/api/mcp']), ...(onPc ? ['/api/ki/dashboards'] : [])].map((k) => [k]);
   inTurn(own).then(() => {
     const first = real && positions[0];
     inTurn([first && taxSimRequest(first, first.shares || 1), ...(onPc ? [kiDataRequest()] : [])]);

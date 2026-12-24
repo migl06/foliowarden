@@ -1,4 +1,5 @@
 import os
+import sys
 import asyncio
 import json
 import math
@@ -9,6 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+from starlette.routing import Route
 
 import appconfig
 import appinfo
@@ -47,6 +49,8 @@ import notifications
 import comparisons
 import ki_chat
 import ki_dashboard
+import mcp_access
+import mcp_share
 import simulation
 import safety
 import device_sync
@@ -977,7 +981,8 @@ def _sim_payload(book, run_id=None):
 ki_dashboard.LOADERS.update(
     portfolio=lambda: get_portfolio(), history=lambda: get_portfolio_history(), stats=lambda: get_portfolio_stats(),
     closed=lambda: calculate_closed_trades(), analytics=lambda: get_portfolio_analytics(), trades=lambda: get_transactions(limit=100000),
-    watchlists=lambda: watchlists.with_quotes(), sim=_sim_payload, benchmark=lambda name: get_benchmark_endpoint(name))
+    watchlists=lambda: watchlists.with_quotes(), sim=_sim_payload, benchmark=lambda name: get_benchmark_endpoint(name),
+    tax=lambda: get_tax_yearly())
 
 
 class KiCards(BaseModel):
@@ -1041,6 +1046,67 @@ def ki_chat_ask(body: KiQuestion):
 def ki_chat_tool(body: KiTool):
     """For kichat_mcp.py while a question runs; the token is only valid that long."""
     return _ki(ki_chat.tool, body.token, body.tool, body.args)
+
+
+# ---------------------------------------------------------------- access for other AIs (MCP), see mcp_share.py
+
+app.router.routes.append(Route(mcp_share.PATH, endpoint=mcp_share.HttpEndpoint(PORT), include_in_schema=False))
+
+
+class McpShare(BaseModel):
+    name: str
+    scopes: list[str]
+    amounts: bool = False
+    expires_on: Optional[str] = None
+
+
+def _mcp_view():
+    """What the page needs: the shares, the log and where an AI program finds the server and the data."""
+    private = [paths.data_dir(), os.path.dirname(os.path.abspath(paths.db_path())), paths.pdf_dir()]
+    private = [p for p in dict.fromkeys(private) if not any(p != q and p.startswith(q + os.sep) for q in private)]
+    return {"scopes": [{"id": k, "label": label, "hint": hint} for k, (label, hint) in mcp_access.SCOPES.items()],
+            "shares": mcp_access.shares(), "calls": mcp_access.calls(),
+            "connect": {"name": mcp_share.SERVER_NAME, "url": f"http://127.0.0.1:{PORT}{mcp_share.PATH}", "command": os.path.abspath(sys.executable),
+                        "args": [os.path.abspath(mcp_share.__file__)], "env": paths.moved_by_env(), "token_env": mcp_share.TOKEN_ENV},
+            "private_folders": private, "hosts": appconfig.allowed_hosts()}
+
+
+def _mcp_save(fn, *args):
+    try:
+        return fn(*args)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/mcp")
+def mcp_shares():
+    return _mcp_view()
+
+
+@app.post("/api/mcp/shares")
+def mcp_share_create(body: McpShare):
+    """The only answer that ever contains the token."""
+    share, token = _mcp_save(mcp_access.create, body.name, body.scopes, body.amounts, body.expires_on)
+    return SafeJSONResponse({"share": share, "token": token, "view": _mcp_view()}, headers={"Cache-Control": "no-store"})
+
+
+@app.post("/api/mcp/shares/{share_id}")
+def mcp_share_update(share_id: str, body: McpShare):
+    if not _mcp_save(mcp_access.update, share_id, body.name, body.scopes, body.amounts, body.expires_on):
+        raise HTTPException(status_code=404, detail="Diesen Zugang gibt es nicht mehr.")
+    return _mcp_view()
+
+
+@app.post("/api/mcp/shares/{share_id}/revoke")
+def mcp_share_revoke(share_id: str):
+    mcp_access.revoke(share_id)
+    return _mcp_view()
+
+
+@app.delete("/api/mcp/shares/{share_id}")
+def mcp_share_remove(share_id: str):
+    mcp_access.remove(share_id)
+    return _mcp_view()
 
 
 @app.get("/api/network-info")
@@ -1509,7 +1575,8 @@ if os.path.exists(DIST_DIR):
     @app.api_route("/{full_path:path}", methods=["GET", "HEAD"])
     async def serve_spa(full_path: str):
         # Allow API routes to be handled by FastAPI
-        if full_path.startswith("api/"):
+        # a page in place of these would tell an MCP client that there is a login to be found
+        if full_path.startswith(("api/", ".well-known/")):
             raise HTTPException(status_code=404, detail="Not Found")
         file_path = os.path.join(DIST_DIR, full_path)
         no_cache = {

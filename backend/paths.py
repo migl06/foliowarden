@@ -42,6 +42,11 @@ def use_home(home):
     os.environ.pop("DEPOTLIVE_DB", None)
 
 
+def moved_by_env():
+    """The variables that put the data elsewhere, for a program that has to find the same data but is started by someone else."""
+    return {k: os.path.abspath(os.path.expanduser(os.environ[k])) for k in ("DEPOTLIVE_HOME", "DEPOTLIVE_DB") if os.environ.get(k)}
+
+
 def pdf_dir(root=ROOT):
     """Uploaded documents and the postbox. Older installations keep them next to data/, not inside."""
     home = data_dir(root)
@@ -125,6 +130,11 @@ def broker_config_path(db):
 
 def broker_orders_path(db):
     return _beside(db, "broker_orders.db")
+
+
+def mcp_access_path(db):
+    """Which AIs may ask for what, and the log of their questions, see mcp_access.py."""
+    return _beside(db, "mcp_access.db")
 
 
 def kill_path(db):
