@@ -6,14 +6,18 @@ import { EarningsBadge } from './Earnings';
 import { useLiveRefresh } from './live';
 import { load as fetchNow, useData } from './cache';
 import { Placeholder } from './Placeholder';
+import { preset, t } from './i18n';
 
 const api = (url, method = 'GET', body) => fetch(url, {
   method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
 }).then(async (r) => {
   const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.detail || `Fehler ${r.status}`);
+  if (!r.ok) throw new Error(d.detail || t('common.error_status', { status: r.status }));
   return d;
 });
+
+const DEFAULT_LIST = 'Meine Watchlist'; // i18n-ok: stored id
+const listName = (w) => preset('watchlist.default_name', w.name);
 
 /** "+ Watchlist" button for the stock detail view. */
 export function AddToWatchlist({ symbol, name }) {
@@ -30,7 +34,7 @@ export function AddToWatchlist({ symbol, name }) {
     const d = await api('/api/watchlists').catch(() => ({ lists: [] }));
     const ls = d.lists || [];
     setLists(ls);
-    if (ls.length <= 1) add(ls[0]?.id || 'Meine Watchlist');
+    if (ls.length <= 1) add(ls[0]?.id || DEFAULT_LIST);
     else setOpen((v) => !v);
   };
 
@@ -38,12 +42,12 @@ export function AddToWatchlist({ symbol, name }) {
   return (
     <div className="relative inline-block mt-1.5">
       <button onClick={click} className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] border ${done ? 'border-emerald-500/40 text-emerald-300' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`}>
-        {done ? <Check size={12} /> : <Star size={12} />}{done ? 'Auf der Watchlist' : 'Zur Watchlist'}
+        {done ? <Check size={12} /> : <Star size={12} />}{done ? t('watchlist.on') : t('watchlist.add')}
       </button>
       {open && (
         <div className="absolute z-10 mt-1 w-48 rounded-xl bg-slate-800 border border-slate-700 shadow-xl py-1">
           {lists.map((w) => (
-            <button key={w.id} onClick={() => add(w.id)} className="block w-full text-left px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700">{w.name}</button>
+            <button key={w.id} onClick={() => add(w.id)} className="block w-full text-left px-3 py-1.5 text-xs text-slate-200 hover:bg-slate-700">{listName(w)}</button>
           ))}
         </div>
       )}
@@ -71,7 +75,7 @@ function StockSearch({ onPick }) {
   return (
     <form className="relative" onSubmit={(e) => { e.preventDefault(); if (res[0]) pick(res[0]); else if (q.trim()) pick({ symbol: q.trim() }); }}>
       <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
-      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Aktie hinzufügen: Name, Ticker oder ISIN"
+      <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('watchlist.search')}
         className="w-full pl-9 pr-9 py-2.5 rounded-xl bg-slate-950 border border-slate-800 text-sm text-slate-100 placeholder:text-slate-500 focus:border-sky-500/50 outline-none" />
       {busy && <Loader2 size={14} className="absolute right-3 top-1/2 -translate-y-1/2 animate-spin text-slate-500" />}
       {res.length > 0 && (
@@ -108,7 +112,7 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
         <button onClick={() => openStock({ symbol: it.symbol, name: it.name })} className="text-left min-w-0">
           <div className="text-sm font-medium text-slate-100 truncate flex items-center gap-1.5">
             {it.name || it.symbol}
-            {it.added_by === 'ki' && <span title="Von der KI hinzugefügt" className="inline-flex items-center gap-0.5 text-[10px] px-1.5 rounded bg-violet-500/15 text-violet-300"><Bot size={10} />KI</span>}
+            {it.added_by === 'ki' && <span title={t('watchlist.by_ai')} className="inline-flex items-center gap-0.5 text-[10px] px-1.5 rounded bg-violet-500/15 text-violet-300"><Bot size={10} />{t('watchlist.ai')}</span>}
           </div>
           <div className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
             <span>{it.symbol}</span>
@@ -121,24 +125,24 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-slate-400">
-        {it.since_added_percent != null && <span>Seit Aufnahme <b className={tone(it.since_added_percent)}>{pct(it.since_added_percent, 1)}</b></span>}
-        {it.target_price ? <span>Ziel {eur(it.target_price)} <b className={tone(it.to_target_percent)}>({pct(it.to_target_percent, 1)})</b></span> : null}
+        {it.since_added_percent != null && <span>{t('watchlist.since_added')}{' '}<b className={tone(it.since_added_percent)}>{pct(it.since_added_percent, 1)}</b></span>}
+        {it.target_price ? <span>{t('watchlist.target', { target_price: eur(it.target_price) })} <b className={tone(it.to_target_percent)}>({pct(it.to_target_percent, 1)})</b></span> : null}
         {it.raw_currency && it.raw_currency !== 'EUR' && it.raw_price != null && <span>{num(it.raw_price)} {it.raw_currency}</span>}
         <span className="ml-auto flex gap-1">
-          <button onClick={() => onAlarm({ symbol: it.symbol, name: it.name, metric: 'price', op: 'above', value: it.target_price || '' })} className="p-1 rounded hover:bg-slate-800" title="Alarm anlegen"><Bell size={13} /></button>
-          <button onClick={() => setEdit((v) => !v)} className="p-1 rounded hover:bg-slate-800" title="Notiz/Kursziel"><Pencil size={13} /></button>
-          <button onClick={del} className="p-1 rounded hover:bg-slate-800 hover:text-rose-300" title="Entfernen"><Trash2 size={13} /></button>
+          <button onClick={() => onAlarm({ symbol: it.symbol, name: it.name, metric: 'price', op: 'above', value: it.target_price || '' })} className="p-1 rounded hover:bg-slate-800" title={t('watchlist.alarm')}><Bell size={13} /></button>
+          <button onClick={() => setEdit((v) => !v)} className="p-1 rounded hover:bg-slate-800" title={t('watchlist.note_title')}><Pencil size={13} /></button>
+          <button onClick={del} className="p-1 rounded hover:bg-slate-800 hover:text-rose-300" title={t('common.remove')}><Trash2 size={13} /></button>
         </span>
       </div>
       {it.note && !edit && <div className="mt-2 text-xs text-slate-300 whitespace-pre-line">{it.note}</div>}
       {edit && (
         <div className="mt-2 space-y-2">
-          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder="Notiz (z. B. Kaufidee, These)"
+          <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={t('watchlist.note_placeholder')}
             className="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none" />
           <div className="flex gap-2">
-            <input value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" placeholder="Kursziel € (optional)"
+            <input value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" placeholder={t('watchlist.target_placeholder')}
               className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none" />
-            <button onClick={save} className="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">Speichern</button>
+            <button onClick={save} className="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">{t('common.save')}</button>
           </div>
         </div>
       )}
@@ -168,18 +172,18 @@ export default function WatchlistView({ openStock, refreshSec }) {
   const togglePrivate = async () => { await api(`/api/watchlists/${cur.id}/update`, 'POST', { private: !cur.private }); load(); };
   const openAlarm = (pre) => { setAlarmPrefill(pre); setView('alarms'); };
   const deleteList = async () => {
-    if (!(await confirmDialog(`Watchlist „${cur.name}“ löschen?`, { confirmLabel: 'Löschen', danger: true }))) return;
+    if (!(await confirmDialog(t('watchlist.delete_question', { name: listName(cur) }), { confirmLabel: t('common.delete'), danger: true }))) return;
     await api(`/api/watchlists/${cur.id}`, 'DELETE'); setActive(null); load();
   };
   const addStock = async (item) => {
-    await api(`/api/watchlists/${encodeURIComponent(cur?.id || 'Meine Watchlist')}/items`, 'POST', { symbol: item.symbol, name: item.name });
+    await api(`/api/watchlists/${encodeURIComponent(cur?.id || DEFAULT_LIST)}/items`, 'POST', { symbol: item.symbol, name: item.name });
     load();
   };
 
   return (
     <div className="max-w-3xl mx-auto space-y-4">
       <div className="flex gap-1 p-1 rounded-xl bg-slate-900 border border-slate-800 w-fit">
-        {[['lists', 'Watchlisten', Eye], ['alarms', 'Alarme', Bell]].map(([k, l, Icon]) => (
+        {[['lists', t('watchlist.lists'), Eye], ['alarms', t('watchlist.alarms'), Bell]].map(([k, l, Icon]) => (
           <button key={k} onClick={() => setView(k)} className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm ${view === k ? 'bg-slate-800 text-white' : 'text-slate-400'}`}><Icon size={14} />{l}</button>
         ))}
       </div>
@@ -188,14 +192,14 @@ export default function WatchlistView({ openStock, refreshSec }) {
         {lists.map((w) => (
           <button key={w.id} onClick={() => setActive(w.id)}
             className={`px-3 py-1.5 rounded-xl text-sm ${cur?.id === w.id ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30' : 'text-slate-400 hover:text-slate-200 border border-transparent'}`}>
-            {w.private && <Lock size={11} className="inline mr-1 text-amber-300" />}{w.name} <span className="text-xs text-slate-500">{w.items.length}</span>
+            {w.private && <Lock size={11} className="inline mr-1 text-amber-300" />}{listName(w)} <span className="text-xs text-slate-500">{w.items.length}</span>
           </button>
         ))}
         {newName == null ? (
-          <button onClick={() => setNewName('')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs text-slate-400 border border-dashed border-slate-700 hover:text-slate-200"><Plus size={13} />Neue Liste</button>
+          <button onClick={() => setNewName('')} className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs text-slate-400 border border-dashed border-slate-700 hover:text-slate-200"><Plus size={13} />{t('watchlist.new_list')}</button>
         ) : (
           <form onSubmit={(e) => { e.preventDefault(); createList(); }} className="flex gap-1">
-            <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder="Name"
+            <input autoFocus value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t('common.name')}
               className="px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none w-36" />
             <button className="p-1.5 rounded-lg bg-sky-500 text-slate-950"><Check size={14} /></button>
             <button type="button" onClick={() => setNewName(null)} className="p-1.5 rounded-lg text-slate-400"><X size={14} /></button>
@@ -204,13 +208,13 @@ export default function WatchlistView({ openStock, refreshSec }) {
       </div>
 
       <StockSearch onPick={addStock} />
-      {error && data && <div className="text-xs text-rose-300">Die Watchlisten konnten nicht neu geladen werden.</div>}
+      {error && data && <div className="text-xs text-rose-300">{t('watchlist.reload_failed')}</div>}
 
       {!data ? (
-        <Placeholder h={240} pending={!error} className="rounded-2xl border border-slate-800">{error ? 'Die Watchlisten konnten nicht geladen werden.' : 'Lade Watchlisten …'}</Placeholder>
+        <Placeholder h={240} pending={!error} className="rounded-2xl border border-slate-800">{error ? t('watchlist.load_failed') : t('watchlist.loading')}</Placeholder>
       ) : !cur || cur.items.length === 0 ? (
         <div className="rounded-2xl border border-slate-800 bg-slate-900/60 p-8 text-center text-sm text-slate-400">
-          Noch keine Aktien auf der Watchlist. Suche oben nach einer Aktie, tippe in einer Aktienansicht auf „Zur Watchlist“, oder lass die KI über den MCP-Server Ideen eintragen.
+          {t('watchlist.empty')}
         </div>
       ) : (
         <div className="space-y-2">
@@ -222,11 +226,11 @@ export default function WatchlistView({ openStock, refreshSec }) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-slate-500 pt-2 whitespace-nowrap">
           {renaming == null ? (
             <>
-              <button onClick={() => setRenaming(cur.name)} className="inline-flex items-center gap-1 hover:text-slate-300"><Pencil size={12} />Umbenennen</button>
-              <button onClick={togglePrivate} title={cur.private ? 'Die KI sieht diese Liste nicht' : 'Die KI darf diese Liste lesen und bearbeiten'} className={`inline-flex items-center gap-1 hover:text-slate-300 ${cur.private ? 'text-amber-300' : ''}`}>
-                {cur.private ? <Lock size={12} /> : <Unlock size={12} />}{cur.private ? 'Privat (KI gesperrt)' : 'KI-Zugriff erlaubt'}
+              <button onClick={() => setRenaming(listName(cur))} className="inline-flex items-center gap-1 hover:text-slate-300"><Pencil size={12} />{t('watchlist.rename')}</button>
+              <button onClick={togglePrivate} title={cur.private ? t('watchlist.ai_blocked_title') : t('watchlist.ai_allowed_title')} className={`inline-flex items-center gap-1 hover:text-slate-300 ${cur.private ? 'text-amber-300' : ''}`}>
+                {cur.private ? <Lock size={12} /> : <Unlock size={12} />}{cur.private ? t('watchlist.private') : t('watchlist.ai_allowed')}
               </button>
-              <button onClick={deleteList} className="inline-flex items-center gap-1 hover:text-rose-300"><Trash2 size={12} />Liste löschen</button>
+              <button onClick={deleteList} className="inline-flex items-center gap-1 hover:text-rose-300"><Trash2 size={12} />{t('watchlist.delete_list')}</button>
             </>
           ) : (
             <form onSubmit={(e) => { e.preventDefault(); renameList(); }} className="flex gap-1">
@@ -234,7 +238,7 @@ export default function WatchlistView({ openStock, refreshSec }) {
               <button className="px-2 rounded-lg bg-sky-500 text-slate-950"><Check size={13} /></button>
             </form>
           )}
-          {refreshSec > 0 && <span className="ml-auto">Kurse alle {refreshSec >= 60 ? `${refreshSec / 60} min` : `${refreshSec} s`}</span>}
+          {refreshSec > 0 && <span className="ml-auto">{t('watchlist.every', { time: refreshSec >= 60 ? `${refreshSec / 60} min` : `${refreshSec} s` })}</span>}
         </div>
       )}
       </>)}
