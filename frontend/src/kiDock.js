@@ -13,3 +13,6 @@ export function keyAction(e, { open, showing, modal }) {
   if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'k') return open && !showing ? 'close' : 'open';
   return e.key === 'Escape' && open ? 'close' : null;
 }
+
+/** The dashboard can only be changed where one is open; the choice itself stays for the way back. */
+export const modeOf = (wanted, board) => (board && wanted === 'edit' ? 'edit' : 'ask');

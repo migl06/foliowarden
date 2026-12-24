@@ -70,3 +70,23 @@ html[data-ki-side] main { padding-right: max(1.5rem, calc(var(--ki-side) - max(0
 .drag-ghost { z-index: 60; pointer-events: none; transition: none !important; opacity: .95 !important; box-shadow: 0 24px 60px rgb(0 0 0 / .6); background-color: #0f172a !important; border-color: #38bdf8 !important; border-style: solid !important; }
 .drag-slot { border-style: dashed !important; border-color: rgb(56 189 248 / .7) !important; background: rgb(56 189 248 / .07) !important; box-shadow: none !important; }
 .drag-slot > * { visibility: hidden; }
+
+/* the KI: one glass surface; a round sign for questions, a square one for changing the dashboard */
+@property --ki-a { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+@keyframes kiTurn { to { --ki-a: 360deg; } }
+.ki-glass { border-color: rgb(255 255 255 / .18); background: linear-gradient(160deg, rgb(51 65 85 / .82), rgb(15 23 42 / .78) 55%, rgb(30 41 59 / .84)); backdrop-filter: blur(22px) saturate(180%); box-shadow: inset 0 1px 0 rgb(255 255 255 / .28), 0 18px 50px rgb(0 0 0 / .6); }
+.ki-ring { flex: none; border-radius: 999px; background: conic-gradient(from var(--ki-a), #38bdf8, #a78bfa, #f472b6, #34d399, #38bdf8); -webkit-mask: radial-gradient(closest-side, transparent 60%, #000 64%); mask: radial-gradient(closest-side, transparent 60%, #000 64%); animation: kiTurn 3.2s linear infinite; }
+.ki-square { flex: none; display: grid; place-items: center; border-radius: 30%; border: 2px solid transparent; color: #fed7aa; background: linear-gradient(#1c1108, #1c1108) padding-box, conic-gradient(from var(--ki-a), #fb923c, #f43f5e, #facc15, #fb923c) border-box; animation: kiTurn 3.2s linear infinite; }
+.ki-knob { position: absolute; top: 3px; bottom: 3px; left: 3px; width: calc(50% - 3px); border-radius: 999px; background: rgb(56 189 248 / .3); box-shadow: inset 0 1px 0 rgb(255 255 255 / .4); transition: left .45s cubic-bezier(.3, 1.4, .4, 1), background-color .3s; }
+.ki-knob-edit { left: 50%; background: rgb(251 146 60 / .32); }
+/* while the dashboard is being changed a light runs around every card */
+[data-ki-live] [data-drop="card"]::after { content: ''; position: absolute; inset: -1px; border-radius: 1rem; padding: 2px; pointer-events: none; background: conic-gradient(from var(--ki-a), transparent 0 55%, #facc15, #fb923c, #f43f5e, transparent 95%); -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); mask-composite: exclude; animation: kiTurn 3s linear infinite; }
+[data-drop="card"]:has(> [data-mark="new"]) { animation: kiBorn .8s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes kiBorn { from { opacity: 0; transform: scale(.6); filter: blur(14px); } }
+.ki-building { animation: kiBorn .6s cubic-bezier(.2, 1.3, .4, 1); background: rgb(251 146 60 / .08); }
+.ki-building i { display: block; height: 12px; margin-top: 12px; border-radius: 6px; background: linear-gradient(90deg, rgb(51 65 85 / .4), rgb(253 186 116 / .65), rgb(51 65 85 / .4)) 0 / 400px 100%; animation: kiShimmer 1.2s linear infinite; }
+@keyframes kiShimmer { to { background-position-x: 400px; } }
+@media (prefers-reduced-motion: reduce) {
+  .ki-ring, .ki-square, .ki-building, .ki-building i, [data-ki-live] [data-drop="card"]::after, [data-drop="card"]:has(> [data-mark="new"]) { animation: none; }
+  .ki-knob { transition: none; }
+}

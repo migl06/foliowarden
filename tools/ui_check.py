@@ -173,8 +173,9 @@ def dashboard_tools(page, wide):
     click("[data-board=ui-ki]", 1500)
     yield "board-ai"
     if wide:
-        click("main button[aria-expanded]:has(svg.lucide-sparkles)")
-        click("main form button:has(svg.lucide-layout-grid)")
+        click("[data-ki-chat] button")
+        click("[data-ki-chat] button[aria-pressed=false]")
+        click("[data-ki-chat] form button:has(svg.lucide-layout-grid)")
         yield "board-blocks"
 
         def proposal(route):   # a proposal of the AI, made up: one card goes, one comes
@@ -183,10 +184,11 @@ def dashboard_tools(page, wide):
             route.fulfill(json={"status": "done", "message": "", "cannot": "", "cards": sent[1:] + [made], "changed": [], "data": {}, "groups": []})
 
         page.route("**/api/ki/ask", proposal)
-        page.locator("main form textarea").fill("Test")
-        click("main form button:has(svg.lucide-send)", 900)
+        page.locator("[data-ki-chat] form textarea").fill("Test")
+        click("[data-ki-chat] form button:has(svg.lucide-send)", 900)
         yield "board-preview"
         click("[data-discard]")
+        click("[data-ki-chat] button[aria-label]:has(svg.lucide-x)")
         page.unroute("**/api/ki/ask")
     click("[data-edit]")
     yield "board-edit"

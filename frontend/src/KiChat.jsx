@@ -1,7 +1,9 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUp, ChevronDown, Crosshair, MessageSquarePlus, PanelRight, PictureInPicture2, RotateCcw, Sparkles, Square, X } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ArrowUp, ChevronDown, Crosshair, MessageSquarePlus, PanelRight, PictureInPicture2, RotateCcw, Square, X } from 'lucide-react';
 import { KiPointer, pointAt } from './kiPoint';
-import { keyAction, shapeOf } from './kiDock';
+import { keyAction, modeOf, shapeOf } from './kiDock';
+import { kiPanel, useKiPanel } from './kiPanel';
+import { AskMark, EditMark } from './KiMark';
 import { EASE } from './anim';
 import { eur, signedEur, pct, num, tone } from './utils';
 import { date, fmtDate, t, term, toDate } from './i18n';
@@ -52,16 +54,16 @@ function summary({ table, row: r }) {
 /* ---------------------------------------------------------------- remembered look */
 
 const PREFS_KEY = 'depot.chat';
-const LIMITS = { w: [380, 1100], h: [320, 2000], pw: [340, 800] };
+const LIMITS = { wc: [380, 1100], h: [320, 2000], pw: [340, 800] };
 const clamp = (v, [lo, hi]) => Math.round(Math.min(hi, Math.max(lo, v)));
 
 function usePrefs() {
   const [prefs, setPrefs] = useState(() => {
-    const d = { pinned: false, hidden: false, w: 640, h: null, pw: 420 };   // h null: as high as the talk, up to a limit
+    const d = { pinned: false, hidden: false, wc: 440, h: null, pw: 420 };   // h null: as high as the talk, up to a limit
     try {
       const s = JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
       for (const k of ['pinned', 'hidden']) if (typeof s[k] === 'boolean') d[k] = s[k];
-      for (const k of ['w', 'h', 'pw']) if (Number.isFinite(s[k])) d[k] = clamp(s[k], LIMITS[k]);
+      for (const k of ['wc', 'h', 'pw']) if (Number.isFinite(s[k])) d[k] = clamp(s[k], LIMITS[k]);
     } catch { /* private mode */ }
     return d;
   });
@@ -131,7 +133,7 @@ function ResizeHandles({ box, pinned, set }) {
     const { clientX: x0, clientY: y0 } = e;
     const move = (ev) => {
       const next = {};
-      if (dirX) next[pinned ? 'pw' : 'w'] = clamp(Math.min(start.width + dirX * (ev.clientX - x0) * (pinned ? 1 : 2), window.innerWidth - 24), LIMITS[pinned ? 'pw' : 'w']);
+      if (dirX) next[pinned ? 'pw' : 'wc'] = clamp(Math.min(start.width + dirX * (ev.clientX - x0) * (pinned ? 1 : 2), window.innerWidth - 24), LIMITS[pinned ? 'pw' : 'wc']);
       if (dirY) next.h = clamp(Math.min(start.height + y0 - ev.clientY, window.innerHeight - 96), LIMITS.h);
       set(next);
     };
@@ -146,7 +148,7 @@ function ResizeHandles({ box, pinned, set }) {
     e.preventDefault();
     const r = box.current.getBoundingClientRect();
     if (pinned) set({ pw: clamp(r.width - dw, LIMITS.pw) });   // the free edge is the left one
-    else set(dw ? { w: clamp(r.width + dw, LIMITS.w) } : { h: clamp(Math.min(r.height + dh, window.innerHeight - 96), LIMITS.h) });
+    else set(dw ? { wc: clamp(r.width + dw, LIMITS.wc) } : { h: clamp(Math.min(r.height + dh, window.innerHeight - 96), LIMITS.h) });
   };
   const edge = 'absolute touch-none';
   return (
@@ -233,7 +235,8 @@ const IconButton = ({ label, children, ...props }) => (
     className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-sky-400 disabled:opacity-30">{children}</button>
 );
 
-const SURFACE = 'fixed z-[35] flex flex-col rounded-3xl border border-slate-700 bg-slate-900/95 backdrop-blur-xl shadow-2xl shadow-black/70';   // below the header and its menus
+const MODE = 'relative flex-1 min-w-0 h-8 flex items-center justify-center gap-2 rounded-full text-[13px] font-semibold focus-visible:outline-2 focus-visible:outline-sky-400';
+const SURFACE = 'fixed z-[35] flex flex-col rounded-3xl border shadow-2xl shadow-black/70 ki-glass';   // below the header and its menus
 
 export default function KiChat({ account, tab, aside, off }) { // aside: something else needs the bottom of the page; off: window too narrow
   const [messages, setMessages] = useState([]);
@@ -244,6 +247,12 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
   const [showing, setShowing] = useState(false);   // the window makes room while "Zeig mir" points at a place
   const [unseen, setUnseen] = useState(false);
   const [prefs, setPrefs] = usePrefs();
+  const [wanted, setWanted] = useState('ask');
+  const panel = useKiPanel();
+  const mode = modeOf(wanted, panel.board);
+  const editing = mode === 'edit';
+  const asked = useRef(panel.request.n);
+  const slot = useCallback((node) => kiPanel.set({ slot: node }), []);
   const box = useRef(null);
   const scroller = useRef(null);
   const input = useRef(null);
@@ -256,12 +265,21 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
   const headerBottom = useHeaderBottom(wide && !off);
   const shape = shapeOf({ open, showing, round: prefs.hidden || aside, pinned: prefs.pinned });
 
-  const show = () => { setOpen(true); setShowing(false); setUnseen(false); };
+  const show = () => {
+    if (!open && panel.news && !unseen) setWanted('edit');   // what waits is on the dashboard
+    setOpen(true); setShowing(false); setUnseen(false);
+  };
   const close = (focusBack = true) => { refocus.current = focusBack; setOpen(false); setShowing(false); setMissing(false); pointAt(null); };
   const reveal = (target) => { setMissing(false); setShowing(true); pointAt(target); };
 
-  useEffect(() => { isWide.current = wide; }, [wide]);
-  useEffect(() => { if (wide) input.current?.focus(); }, [wide, prefs.pinned]);
+  useEffect(() => { isWide.current = wide && !editing; }, [wide, editing]);
+  useEffect(() => { if (wide) input.current?.focus(); }, [wide, prefs.pinned, editing]);
+  useEffect(() => { kiPanel.set({ editing: !off && wide && editing }); }, [off, wide, editing]);
+  useEffect(() => {
+    if (asked.current === panel.request.n) return;
+    asked.current = panel.request.n;
+    setWanted(panel.request.mode); setOpen(true); setShowing(false);
+  }, [panel.request]);
   useEffect(() => { if (!open && refocus.current) { refocus.current = false; dock.current?.focus(); } }, [open]);
 
   useEffect(() => {
@@ -285,14 +303,14 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
     if (!el) return;
     const last = [...el.querySelectorAll('[data-turn]')].pop();
     el.scrollTop = busy || missing || !last ? el.scrollHeight : last.offsetTop - 16;
-  }, [messages, busy, missing, wide, off, prefs.pinned]);
+  }, [messages, busy, missing, wide, off, prefs.pinned, editing]);
 
   useLayoutEffect(() => {
     const el = input.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${Math.min(el.scrollHeight, 160)}px`;
-  }, [text, wide, off, prefs.pinned, prefs.w, prefs.pw]);
+  }, [text, wide, off, prefs.pinned, prefs.wc, prefs.pw, editing]);
 
   useMorph(box, off ? null : `${shape}${aside && open ? ' raised' : ''}`);
   useSideRoom(!off && shape === 'pinned' ? prefs.pw : 0);
@@ -338,15 +356,16 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
   const pointer = <KiPointer onMissing={() => setMissing(true)} />;
   if (off) return pointer;
 
-  const { pinned, w, h, pw } = prefs;
+  const { pinned, wc, h, pw } = prefs;
+  const working = busy || panel.news;
   const lift = aside ? 80 : 16;   // above the bar of editing or of a proposal
   const room = `calc(100vh - ${headerBottom + lift + 12}px)`;   // never over the header
   const centred = 'inset-x-0 mx-auto';
   const LOOK = {
     dot: { className: 'right-4 bottom-4 w-12 h-12 hover:bg-slate-800' },
-    field: { className: `${centred} bottom-4 w-[min(26rem,calc(100vw-2rem))] h-12 hover:border-sky-500/60 cursor-text`, onClick: show },
+    field: { className: `${centred} bottom-4 w-[min(16rem,calc(100vw-2rem))] h-12 hover:border-sky-500/60 cursor-text`, onClick: show },
     show: { className: `${centred} w-[min(32rem,calc(100vw-2rem))] min-h-12 cursor-pointer hover:border-sky-500/60`, style: { bottom: lift }, onClick: show },
-    window: { className: centred, style: { bottom: lift, width: `min(${w}px, calc(100vw - 1.5rem))`, maxHeight: room, ...(messages.length ? (h ? { height: h } : { maxHeight: `min(40rem, ${room})` }) : {}) } },
+    window: { className: centred, style: { bottom: lift, width: `min(${wc}px, calc(100vw - 1.5rem))`, maxHeight: room, ...(!editing && messages.length ? (h ? { height: h } : { maxHeight: `min(40rem, ${room})` }) : {}) } },
     pinned: { className: 'right-3', style: { bottom: aside ? lift : 12, width: `min(${pw}px, calc(100vw - 1.5rem))`, top: headerBottom + 12 } },
   }[shape];
 
@@ -355,17 +374,17 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
     content = (
       <button ref={dock} onClick={show} aria-label={unseen ? t('ask.answer_ready') : t('ask.open')} title={unseen ? t('ask.answer_ready') : t('ask.open')} aria-keyshortcuts="Control+K"
         className="w-full h-full flex items-center justify-center rounded-3xl text-sky-300 focus-visible:outline-2 focus-visible:outline-sky-400">
-        <Sparkles size={18} />
-        {(unseen || busy) && <span aria-hidden className={`absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-sky-400 ${busy ? 'animate-pulse motion-reduce:animate-none' : ''}`} />}
+        <AskMark size={26} />
+        {(unseen || working) && <span aria-hidden className={`absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-sky-400 ${working ? 'animate-pulse motion-reduce:animate-none' : ''}`} />}
       </button>
     );
   } else if (shape === 'field') {
     content = (
       <div className="flex items-center gap-1 p-[5px]">
-        <button ref={dock} aria-keyshortcuts="Control+K" className="min-w-0 flex-1 flex items-center gap-2.5 rounded-full pl-3 pr-1 h-9 text-left focus-visible:outline-2 focus-visible:outline-sky-400 cursor-text">
-          <Sparkles size={16} aria-hidden className="shrink-0 text-sky-300" />
-          <span className={`min-w-0 flex-1 truncate text-sm ${unseen || busy ? 'text-slate-100' : 'text-slate-400'}`}>{busy ? t('ask.reading') : unseen ? t('ask.answer_ready') : text || t('ask.field')}</span>
-          {unseen && !busy && <span aria-hidden className="shrink-0 w-2.5 h-2.5 rounded-full bg-sky-400" />}
+        <button ref={dock} aria-keyshortcuts="Control+K" title={t('ask.open')} className="min-w-0 flex-1 flex items-center gap-2.5 rounded-full pl-1 pr-1 h-9 text-left focus-visible:outline-2 focus-visible:outline-sky-400 cursor-pointer">
+          <AskMark size={28} />
+          <span className="min-w-0 flex-1 truncate text-sm font-semibold text-slate-100">{busy ? t('ask.reading') : unseen ? t('ask.answer_ready') : t('ask.ai')}</span>
+          {(unseen || panel.news) && !busy && <span aria-hidden className="shrink-0 w-2.5 h-2.5 rounded-full bg-sky-400" />}
           <kbd aria-hidden className="shrink-0 rounded-md border border-slate-700 bg-slate-800 px-1.5 py-0.5 text-[11px] font-sans text-slate-400">{t('ask.shortcut')}</kbd>
         </button>
         <IconButton label={t('ask.collapse')} onClick={(e) => { e.stopPropagation(); setPrefs({ hidden: true }); }}><ChevronDown size={16} /></IconButton>
@@ -384,17 +403,22 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
     content = (
       <>
         <ResizeHandles box={box} pinned={pinned} set={setPrefs} />
-        <header className="flex items-center gap-2 pl-5 pr-2 pt-2 pb-1">
-          <Sparkles size={15} aria-hidden className="shrink-0 text-sky-300" />
-          <h2 className="text-sm font-semibold text-slate-100">{t('ask.title')}</h2>
-          <span className="min-w-0 truncate rounded-full bg-slate-800 px-2 py-0.5 text-[11px] text-slate-400">{depotName(account)}</span>
+        <header className="flex items-center gap-1 pl-3 pr-2 pt-2.5">
+          <div role="group" aria-label={t('ask.ai')} className="relative flex min-w-0 flex-1 rounded-full bg-slate-950/60 p-[3px]">
+            <span aria-hidden className={`ki-knob ${editing ? 'ki-knob-edit' : ''}`} />
+            <button type="button" aria-pressed={!editing} onClick={() => setWanted('ask')} className={`${MODE} ${editing ? 'text-slate-400' : 'text-sky-50'}`}><AskMark size={16} /><span className="truncate">{t('ask.title')}</span></button>
+            <button type="button" aria-pressed={editing} disabled={!panel.board} title={panel.board ? undefined : t('ask.edit_only')} onClick={() => setWanted('edit')} className={`${MODE} ${editing ? 'text-orange-50' : 'text-slate-400'} disabled:opacity-40`}><EditMark size={16} /><span className="truncate">{t('ask.mode_edit')}</span></button>
+          </div>
           <div className="ml-auto flex">
-            {!!messages.length && <IconButton label={t('ask.new_talk')} onClick={restart}><MessageSquarePlus size={16} /></IconButton>}
+            {!editing && !!messages.length && <IconButton label={t('ask.new_talk')} onClick={restart}><MessageSquarePlus size={16} /></IconButton>}
             <IconButton label={pinned ? t('ask.float') : t('ask.pin')} onClick={() => setPrefs({ pinned: !pinned })}>{pinned ? <PictureInPicture2 size={16} /> : <PanelRight size={16} />}</IconButton>
             <IconButton label={t('ask.close_esc')} onClick={() => close()}><X size={16} /></IconButton>
           </div>
         </header>
+        <p className="px-4 pt-1.5 text-xs text-slate-400">{editing ? t('ask.edit_note', { name: panel.board.name }) : `${depotName(account)} · ${t('ask.reads_only')}`}</p>
 
+        {editing && <div ref={slot} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3" />}
+        {!editing && <>
         <div ref={scroller} role="log" aria-label={t('ask.talk')} className={`@container relative min-h-0 overflow-y-auto overscroll-contain px-4 ${messages.length || pinned ? 'flex-1 py-4 space-y-6' : 'py-2'}`}>
           {!messages.length && (
             <div className={pinned ? 'h-full flex flex-col justify-end gap-3' : 'space-y-2.5'}>
@@ -419,6 +443,7 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
               className="shrink-0 w-8 h-8 flex items-center justify-center rounded-full bg-sky-500 text-slate-950 hover:bg-sky-400 disabled:bg-slate-800 disabled:text-slate-500"><ArrowUp size={17} /></button>
           </div>
         </form>
+        </>}
       </>
     );
   }
@@ -427,8 +452,8 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
   return (
     <>
       {pointer}
-      <div ref={box} data-ki-chat={shape} role={wide ? 'dialog' : undefined} aria-label={wide ? t('ask.title') : undefined} style={LOOK.style} onClick={LOOK.onClick} className={`${SURFACE} ${LOOK.className}`}>
-        <div key={wide ? 'open' : shape} className={`ki-fade ${wide ? 'flex-1 min-h-0 flex flex-col' : ''}`}>{content}</div>
+      <div ref={box} data-ki-chat={shape} role={wide ? 'dialog' : undefined} aria-label={wide ? t('ask.ai') : undefined} style={LOOK.style} onClick={LOOK.onClick} className={`${SURFACE} ${LOOK.className}`}>
+        <div key={wide ? 'open' : shape} className={`ki-fade ${wide ? 'flex-1 min-h-0 flex flex-col' : shape === 'dot' ? 'h-full' : ''}`}>{content}</div>
       </div>
     </>
   );

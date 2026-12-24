@@ -1,6 +1,6 @@
 // The narrow row of a depot's dashboards: a chip for each, its menu, and "+" for a new one.
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Copy, LayoutGrid, MoreVertical, Pencil, Plus, RotateCcw, Sparkles, Square, Trash2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Copy, LayoutGrid, MoreVertical, Pencil, Plus, MessageSquarePlus, RotateCcw, Square, Trash2 } from 'lucide-react';
 import { known, preset, t } from './i18n';
 
 export const boardName = (b) => known('kid', preset(`view.${b.id}`, b.name)); // preset names stay translated until renamed
@@ -37,7 +37,7 @@ function Menu({ label, icon: Icon, items, open, onOpen, className }) {
 
 /** `manage` shows the menus and "+" (the phone only offers them while editing). The pencil at the end starts and ends
     editing. With onWish (PC) the button beside it opens the field for the AI; `waiting` are the dashboards with a proposal. */
-export default function DashboardTabs({ boards, board, manage, editing, onEdit, wishing, onWish, waiting, previewing, onChoose, onRename, onDuplicate, onShift, onDelete, onNew }) {
+export default function DashboardTabs({ boards, board, manage, editing, onEdit, onWish, waiting, previewing, onChoose, onRename, onDuplicate, onShift, onDelete, onNew }) {
   const [open, setOpen] = useState(null); // id of the dashboard whose menu is open, or 'new'
   const [renaming, setRenaming] = useState(null);
   const at = boards.indexOf(board);
@@ -53,7 +53,7 @@ export default function DashboardTabs({ boards, board, manage, editing, onEdit, 
     { text: t('dash.new_empty'), icon: Square, run: () => onNew('empty') },
     { text: t('dash.new_standard'), icon: RotateCcw, run: () => onNew('standard') },
     { text: t('dash.new_copy'), icon: LayoutGrid, run: () => onNew('copy') },
-    ...(onWish ? [{ text: t('dash.new_wish'), icon: Sparkles, run: () => onNew('wish') }] : []),
+    ...(onWish ? [{ text: t('dash.new_wish'), icon: MessageSquarePlus, run: () => onNew('wish') }] : []),
   ];
   return (
     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
@@ -83,10 +83,6 @@ export default function DashboardTabs({ boards, board, manage, editing, onEdit, 
         className={`p-2 rounded-full border text-slate-400 hover:text-slate-200 ${single ? 'border-transparent hover:border-slate-800' : 'border-slate-800 hover:border-slate-600'}`} />}
       <button type="button" data-edit disabled={previewing} onClick={onEdit} aria-pressed={editing} title={t('dash.edit')} aria-label={t('dash.edit')}
         className={`p-2 rounded-full border disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-sky-400 ${editing ? 'border-sky-500/50 bg-sky-500/15 text-sky-200' : 'border-transparent text-slate-500 hover:text-slate-200 hover:border-slate-700'}`}><Pencil size={15} /></button>
-      {onWish && (
-        <button type="button" data-wish onClick={onWish} aria-expanded={wishing} title={t('dash.ai_wish')} aria-label={t('dash.ai_wish')}
-          className={`p-2 rounded-full border focus-visible:outline-2 focus-visible:outline-sky-400 ${wishing ? 'border-sky-500/50 bg-sky-500/15 text-sky-200' : 'border-transparent text-slate-500 hover:text-sky-300 hover:border-slate-700'}`}><Sparkles size={15} /></button>
-      )}
     </div>
   );
 }
