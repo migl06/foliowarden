@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowUp, ChevronDown, Crosshair, MessageSquarePlus, PanelRight, PictureInPicture2, RotateCcw, Square, X } from 'lucide-react';
 import { KiPointer, pointAt } from './kiPoint';
-import { keyAction, modeOf, shapeOf } from './kiDock';
+import { keyAction, modeOf, shapeOf, windowHeight } from './kiDock';
 import { kiPanel, useKiPanel } from './kiPanel';
 import { AskMark, EditMark } from './KiMark';
 import { EASE } from './anim';
@@ -59,7 +59,7 @@ const clamp = (v, [lo, hi]) => Math.round(Math.min(hi, Math.max(lo, v)));
 
 function usePrefs() {
   const [prefs, setPrefs] = useState(() => {
-    const d = { pinned: false, hidden: false, wc: 440, h: null, pw: 420 };   // h null: as high as the talk, up to a limit
+    const d = { pinned: false, hidden: false, wc: 440, h: null, pw: 420 };   // h null: the standard height
     try {
       const s = JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
       for (const k of ['pinned', 'hidden']) if (typeof s[k] === 'boolean') d[k] = s[k];
@@ -365,7 +365,7 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
     dot: { className: 'right-4 bottom-4 w-12 h-12 hover:bg-slate-800' },
     field: { className: `${centred} bottom-4 w-[min(16rem,calc(100vw-2rem))] h-12 hover:border-sky-500/60 cursor-text`, onClick: show },
     show: { className: `${centred} w-[min(32rem,calc(100vw-2rem))] min-h-12 cursor-pointer hover:border-sky-500/60`, style: { bottom: lift }, onClick: show },
-    window: { className: centred, style: { bottom: lift, width: `min(${wc}px, calc(100vw - 1.5rem))`, maxHeight: room, ...(!editing && messages.length ? (h ? { height: h } : { maxHeight: `min(40rem, ${room})` }) : {}) } },
+    window: { className: centred, style: { bottom: lift, width: `min(${wc}px, calc(100vw - 1.5rem))`, ...windowHeight(h, room) } },
     pinned: { className: 'right-3', style: { bottom: aside ? lift : 12, width: `min(${pw}px, calc(100vw - 1.5rem))`, top: headerBottom + 12 } },
   }[shape];
 
@@ -410,18 +410,18 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
             <button type="button" aria-pressed={editing} disabled={!panel.board} title={panel.board ? undefined : t('ask.edit_only')} onClick={() => setWanted('edit')} className={`${MODE} ${editing ? 'text-orange-50' : 'text-slate-400'} disabled:opacity-40`}><EditMark size={16} /><span className="truncate">{t('ask.mode_edit')}</span></button>
           </div>
           <div className="ml-auto flex">
-            {!editing && !!messages.length && <IconButton label={t('ask.new_talk')} onClick={restart}><MessageSquarePlus size={16} /></IconButton>}
+            {!!messages.length && <span className={editing ? 'invisible' : undefined}><IconButton label={t('ask.new_talk')} onClick={restart}><MessageSquarePlus size={16} /></IconButton></span>}
             <IconButton label={pinned ? t('ask.float') : t('ask.pin')} onClick={() => setPrefs({ pinned: !pinned })}>{pinned ? <PictureInPicture2 size={16} /> : <PanelRight size={16} />}</IconButton>
             <IconButton label={t('ask.close_esc')} onClick={() => close()}><X size={16} /></IconButton>
           </div>
         </header>
-        <p className="px-4 pt-1.5 text-xs text-slate-400">{editing ? t('ask.edit_note', { name: panel.board.name }) : `${depotName(account)} · ${t('ask.reads_only')}`}</p>
+        <p className="truncate px-4 pt-1.5 text-xs text-slate-400">{editing ? t('ask.edit_note', { name: panel.board.name }) : `${depotName(account)} · ${t('ask.reads_only')}`}</p>
 
-        {editing && <div ref={slot} className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3" />}
+        {editing && <div ref={slot} className="min-h-0 flex-1 flex flex-col overflow-y-auto overscroll-contain p-2 [&>:first-child]:mt-auto" />}
         {!editing && <>
-        <div ref={scroller} role="log" aria-label={t('ask.talk')} className={`@container relative min-h-0 overflow-y-auto overscroll-contain px-4 ${messages.length || pinned ? 'flex-1 py-4 space-y-6' : 'py-2'}`}>
+        <div ref={scroller} role="log" aria-label={t('ask.talk')} className={`@container relative min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 ${messages.length || pinned ? 'py-4 space-y-6' : 'py-2'}`}>
           {!messages.length && (
-            <div className={pinned ? 'h-full flex flex-col justify-end gap-3' : 'space-y-2.5'}>
+            <div className="min-h-full flex flex-col justify-end gap-3">
               <p className="text-sm text-slate-400">{t('ask.intro')}</p>
               <div className="flex flex-wrap gap-2">
                 {suggestions(tab, account).map((s) => <button key={s} onClick={() => ask(s)} className="rounded-full border border-slate-700 px-3 py-1.5 text-left text-[13px] text-slate-300 hover:border-sky-500/60 hover:bg-sky-500/10 hover:text-sky-100 transition-colors">{s}</button>)}

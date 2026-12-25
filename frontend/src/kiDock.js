@@ -16,3 +16,6 @@ export function keyAction(e, { open, showing, modal }) {
 
 /** The dashboard can only be changed where one is open; the choice itself stays for the way back. */
 export const modeOf = (wanted, board) => (board && wanted === 'edit' ? 'edit' : 'ask');
+
+/** One height for asking and changing, whatever the content: the switch must not move. `h`: dragged by the user. */
+export const windowHeight = (h, room) => ({ height: h || '34rem', maxHeight: room });
