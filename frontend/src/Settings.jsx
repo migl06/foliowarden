@@ -5,6 +5,7 @@ import Notifications from './Notifications';
 import { SurpriseSettings } from './Surprise';
 import AiAccess from './AiAccess';
 import AiModels from './AiModels';
+import { setAiOn, useAiOn } from './kiPanel';
 import AppCard from './AppCard';
 import { saveMarks, useDepotMarks } from './depotKind';
 import { DEPOTS, KINDS, kindOf } from './depots';
@@ -70,6 +71,22 @@ function DepotKindCard() {
   );
 }
 
+/** Hides the AI of this app; access for other AIs and the simulation have their own settings. */
+function AiSwitchCard() {
+  const on = useAiOn();
+  return (
+    <Card title={t('settings.tab_ai')}>
+      <label className="flex items-start gap-2.5 cursor-pointer">
+        <input type="checkbox" data-ai-switch className="w-4 h-4 mt-0.5 accent-sky-500" checked={on} onChange={(e) => setAiOn(e.target.checked)} />
+        <span>
+          <span className="block text-sm text-slate-200">{t('settings.ai_show')}</span>
+          <span className="block text-[11px] text-slate-500">{t('settings.ai_show_note')}</span>
+        </span>
+      </label>
+    </Card>
+  );
+}
+
 // AI access and the address of the app exist on the PC only
 const PAGES = [
   { id: 'notify', icon: Bell, get label() { return t('settings.tab_notify'); } },
@@ -100,7 +117,7 @@ export function SettingsView({ page, onPage, phone }) {
             : open === 'surprise' ? <SurpriseSettings />
             : open === 'depots' ? <DepotKindCard />
             : open === 'language' ? <LanguageCard />
-            : open === 'ai' ? <><AiModels /><AiAccess /></>
+            : open === 'ai' ? <><AiSwitchCard /><AiModels /><AiAccess /></>
             : <AppCard Card={Card} />}
         </div>
       </div>

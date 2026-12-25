@@ -19,7 +19,7 @@ import { useFlip, useSortDrag } from './sortDrag';
 import DashboardTabs, { boardName } from './DashboardTabs';
 import { kiRequest, useKiValues } from './KiCards';
 import KiWish, { KiStart } from './KiWish';
-import { kiPanel, useKiPanel } from './kiPanel';
+import { kiPanel, useAiOn, useKiPanel } from './kiPanel';
 import { EditMark } from './KiMark';
 import { put, useData } from './cache';
 import { confirmDialog } from './dialog';
@@ -63,7 +63,8 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
   const values = useKiValues(boards, board, onPc, refreshSec);
   const kit = useData(onPc ? '/api/ki/blocks' : '').data;
   const panel = useKiPanel();
-  const canWish = onPc && !narrow;
+  const aiOn = useAiOn();
+  const canWish = onPc && !narrow && aiOn;
   const name = boardName(board);
   const news = wish.busy || !!wish.answer;
 
@@ -161,7 +162,7 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
       : { ...(kind === 'standard' ? standard() : { cards: [] }), id: newId('b'), name };
     change((list) => [...list, made]);
     choose(made.id);
-    if (kind === 'wish') { kiPanel.open('edit'); setFocus((n) => n + 1); }
+    if (kind === 'wish' && canWish) { kiPanel.open('edit'); setFocus((n) => n + 1); }
   };
   const duplicate = (b) => {
     if (boards.length >= MAX_BOARDS) return;
@@ -294,7 +295,7 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
           };
           return c.type === 'ki' ? (
             <KiCard key={c.id} {...common} depot={depot} d={proposal?.data[c.id] || values[c.id]} marked={c.id === target}
-              onMark={() => { setTarget(c.id); openWish(); }}
+              onMark={canWish ? () => { setTarget(c.id); openWish(); } : undefined}
               onSize={({ span, height }) => { snapshot(); update(c.id, { span, height }); }} />
           ) : (
             <WidgetCard key={c.id} {...common} ctx={ctx} onAskAi={canWish ? openWish : undefined} onUpdate={(part) => update(c.id, part, editing)}
