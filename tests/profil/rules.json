@@ -1,0 +1,96 @@
+{
+ "run": {
+  "version": 1,
+  "start_capital_eur": 10000.0,
+  "min_order_eur": 200.0,
+  "max_position_pct": 30.0,
+  "max_sector_pct": 60.0,
+  "stop_min_pct": 5.0,
+  "stop_max_pct": 25.0,
+  "max_volatility_pct": 45.0,
+  "spread_pct": 0.2,
+  "fee_eur": 0.0,
+  "sell_only_in_profit": true,
+  "partial_sells": false,
+  "breakeven_stop_at_pct": 10.0,
+  "trailing_from_pct": 10.0,
+  "trailing_atr_mult": 2.0,
+  "trailing_min_pct": 5.0,
+  "take_profit_review_pct": 7.0,
+  "quick_win_days": 8,
+  "credit_dividends": true
+ },
+ "engine": {
+  "round_time": "17:20",
+  "review_step_pct": 2.0,
+  "stop_gap_pct": 2.0,
+  "stop_near_pct": 3.0,
+  "payoff_win_pct": 12.0,
+  "crash_example_pct": 30.0,
+  "forecast_short_days": 8,
+  "forecast_mid_days": 30,
+  "score_6m": 0.25,
+  "score_3m": 0.4,
+  "score_1m": 0.35,
+  "overbought_rsi": 80.0,
+  "dip_return_pct": -2.0,
+  "dip_rsi": 50.0,
+  "breakout_dist_pct": -2.0,
+  "weak_rank_share": 0.6,
+  "good_setups": [
+   "Rücksetzer im Aufwärtstrend",
+   "Intakter Aufwärtstrend"
+  ]
+ },
+ "control_group": {
+  "hold_top": 3,
+  "keep_top": 4,
+  "swap_top": 2,
+  "rsi_max": 80.0,
+  "target_positions": 2,
+  "max_positions": 3,
+  "stop_pct": 15.0,
+  "earnings_days": 1
+ },
+ "advisor": {
+  "max_weight_pct": 25.0,
+  "dip_rsi": 20.0,
+  "dip_above_sma200_pct": 5.0,
+  "dip_vol_max_pct": 30.0,
+  "dip_edge_pct": 1.0,
+  "buy_rank_min": 60.0,
+  "buy_above_sma200_pct": 2.0,
+  "buy_rsi_min": 30.0,
+  "buy_rsi_max": 75.0,
+  "buy_vol_max_pct": 50.0,
+  "buy_atr_max_pct": 5.0,
+  "buy_earnings_days": 4,
+  "buy_max": 3
+ },
+ "backtest": {
+  "momentum_top_quantile": 0.8,
+  "momentum_low_quantile": 0.2,
+  "trend_break_factor": 0.9,
+  "oversold_rsi": 25.0
+ },
+ "swing_signal": {
+  "crv_min": 2.0,
+  "stop_max_pct": 8.0,
+  "target_per_stop": 1.5,
+  "strong_crv_min": 3.0,
+  "strong_stop_max_pct": 6.0,
+  "weak_crv_max": 1.0,
+  "weak_stop_min_pct": 12.0
+ },
+ "depot_check": {
+  "detail_from_pct": 10.0,
+  "position_pct": 20.0,
+  "top3_pct": 60.0,
+  "sector_pct": 45.0,
+  "country_pct": 80.0
+ },
+ "view": {
+  "near_stop_pct": 3.0,
+  "near_target_pct": 2.0
+ }
+}

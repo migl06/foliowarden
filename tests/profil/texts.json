@@ -1,0 +1,11 @@
+{
+ "prompt_version": 1,
+ "task": "Führe die Beispielrunde durch.",
+ "task_trigger": " Anlass: {trigger}.",
+ "live_preamble": "# Beispiel\n\nDieser Lauf handelt mit echtem Geld (Echtgeld).\n\n",
+ "list_name": "Beispielliste",
+ "mcp_findings": ": invented finding for the tests.",
+ "guide": {
+  "headline": "Beispiel-Regeln für die Tests."
+ }
+}

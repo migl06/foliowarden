@@ -1,0 +1,191 @@
+from datetime import datetime
+from database import get_transactions
+
+def parse_date(date_str):
+    try:
+        if '.' in date_str:
+            parts = date_str.strip().split('.')
+            return datetime(int(parts[2]), int(parts[1]), int(parts[0]))
+        return datetime.fromisoformat(date_str.split('T')[0])
+    except Exception:
+        return datetime.min
+
+def chronological(t):
+    """Sort key for FIFO matching. Bookings carry only the date, so on the same day the buy comes first: a day trade would
+    otherwise be read as a sale of shares nobody owned yet."""
+    typ = str(t.get("type", "")).upper()
+    return (parse_date(t.get("date", "")), 0 if "BUY" in typ or "KAUF" == typ else 1, t.get("id") or 0)
+
+
+def effective_price(t):
+    """Per-share price incl. fees/taxes (Betrag / Stück); falls back to execution price."""
+    shares = float(t.get("shares") or 0.0)
+    total = float(t.get("total_amount") or 0.0)
+    if shares > 0 and total > 0:
+        return total / shares
+    return float(t.get("price") or 0.0)
+
+def open_lot_cost_basis(isin, broker=None):
+    """FIFO: returns (open_shares, avg_cost_per_share) from recorded transactions."""
+    txs = [t for t in get_transactions(broker=broker, limit=5000) if t.get("isin") == isin]
+    txs.sort(key=chronological)
+    lots = []
+    for t in txs:
+        shares = float(t.get("shares") or 0.0)
+        if str(t.get("type", "")).upper() == "BUY":
+            lots.append([shares, effective_price(t)])
+        elif str(t.get("type", "")).upper() == "SELL":
+            rem = shares
+            while rem > 1e-9 and lots:
+                q = min(lots[0][0], rem)
+                lots[0][0] -= q
+                rem -= q
+                if lots[0][0] <= 1e-9:
+                    lots.pop(0)
+    open_shares = sum(l[0] for l in lots)
+    if open_shares <= 0:
+        return 0.0, 0.0
+    return open_shares, sum(l[0] * l[1] for l in lots) / open_shares
+
+def open_lots(positions):
+    """What is still held of each position, by purchase day (FIFO). `unknown` = shares without a recorded purchase."""
+    txs = sorted(get_transactions(limit=10**7), key=chronological)
+    out = []
+    for p in positions:
+        lots = []
+        for t in txs:
+            if t.get("broker") != p.get("broker") or t.get("isin") != p.get("isin"):
+                continue
+            typ = str(t.get("type", "")).upper()
+            shares = float(t.get("shares") or 0.0)
+            if "BUY" in typ or "KAUF" == typ:
+                lots.append([t.get("date", ""), shares])
+            elif "SELL" in typ or "VERKAUF" in typ:
+                _drop_oldest(lots, shares)
+        held = float(p.get("shares") or 0.0)
+        _drop_oldest(lots, sum(s for _, s in lots) - held)  # sold, but the sale was never booked
+        out.append({"broker": p.get("broker"), "isin": p.get("isin"), "name": p.get("name"), "shares": held,
+                    "unknown": round(max(0.0, held - sum(s for _, s in lots)), 4),
+                    "lots": [{"date": d, "shares": round(s, 4)} for d, s in lots]})
+    return out
+
+
+def _drop_oldest(lots, shares):
+    while shares > 1e-4 and lots:
+        taken = min(lots[0][1], shares)
+        lots[0][1] -= taken
+        shares -= taken
+        if lots[0][1] <= 1e-4:
+            lots.pop(0)
+
+
+def calculate_closed_trades(broker=None):
+    txs = get_transactions(broker=broker, limit=1000)
+    
+    # Sort chronologically (oldest first)
+    txs_sorted = sorted(txs, key=chronological)
+    
+    # Group by instrument
+    by_instrument = {}
+    for t in txs_sorted:
+        key = (t.get("broker"), t.get("isin") or t.get("name"))   # FIFO applies per depot
+        if key not in by_instrument:
+            by_instrument[key] = []
+        by_instrument[key].append(t)
+        
+    closed_trades = []
+    total_realized_profit = 0.0
+    
+    for key, inst_txs in by_instrument.items():
+        buy_lots = []
+        for t in inst_txs:
+            tx_type = str(t.get("type", "")).upper()
+            shares = float(t.get("shares") or 0.0)
+            price = effective_price(t)
+            date_str = t.get("date", "")
+            name = t.get("name", key[1])
+            isin = t.get("isin", "")
+            t_broker = t.get("broker", "musterbroker")
+            
+            if "BUY" in tx_type or "KAUF" in tx_type:
+                buy_lots.append({
+                    "date": date_str,
+                    "date_dt": parse_date(date_str),
+                    "shares": shares,
+                    "price": price,
+                    "name": name,
+                    "isin": isin,
+                    "broker": t_broker
+                })
+            elif "SELL" in tx_type or "VERKAUF" in tx_type:
+                rem_sell = shares
+                while rem_sell > 0 and buy_lots:
+                    oldest_buy = buy_lots[0]
+                    matched_qty = min(oldest_buy["shares"], rem_sell)
+                    
+                    buy_cost = matched_qty * oldest_buy["price"]
+                    sell_revenue = matched_qty * price
+                    pnl = sell_revenue - buy_cost
+                    pnl_pct = round((pnl / buy_cost * 100), 2) if buy_cost > 0 else 0.0
+                    
+                    holding_days = max(0, (parse_date(date_str) - oldest_buy["date_dt"]).days)
+                    
+                    closed_trades.append({
+                        "name": name,
+                        "isin": isin,
+                        "broker": t_broker,
+                        "buy_date": oldest_buy["date"],
+                        "sell_date": date_str,
+                        "shares": round(matched_qty, 4),
+                        "buy_price": round(oldest_buy["price"], 2),
+                        "sell_price": round(price, 2),
+                        "cost_basis": round(buy_cost, 2),
+                        "proceeds": round(sell_revenue, 2),
+                        "realized_profit": round(pnl, 2),
+                        "realized_profit_percent": pnl_pct,
+                        "holding_days": holding_days
+                    })
+                    
+                    total_realized_profit += pnl
+                    oldest_buy["shares"] -= matched_qty
+                    rem_sell -= matched_qty
+                    
+                    if oldest_buy["shares"] <= 0.0001:
+                        buy_lots.pop(0)
+                        
+                # If sold shares exceeded logged buys (bought before sync start)
+                if rem_sell > 0:
+                    closed_trades.append({
+                        "name": name,
+                        "isin": isin,
+                        "broker": t_broker,
+                        "buy_date": "Vor Sync-Beginn",
+                        "sell_date": date_str,
+                        "shares": round(rem_sell, 4),
+                        "buy_price": None,
+                        "sell_price": round(price, 2),
+                        "cost_basis": None,
+                        "proceeds": round(rem_sell * price, 2),
+                        "realized_profit": None,
+                        "realized_profit_percent": None,
+                        "holding_days": None
+                    })
+                    
+    # Sort closed trades by sell_date descending
+    closed_trades.sort(key=lambda t: parse_date(t.get("sell_date", "")), reverse=True)
+    
+    winning = [t for t in closed_trades if t.get("realized_profit") is not None and t["realized_profit"] > 0]
+    losing = [t for t in closed_trades if t.get("realized_profit") is not None and t["realized_profit"] < 0]
+    evaluated = len(winning) + len(losing)
+    win_rate = round((len(winning) / evaluated * 100), 1) if evaluated > 0 else 0.0
+    
+    return {
+        "summary": {
+            "total_realized_profit": round(total_realized_profit, 2),
+            "closed_trades_count": len(closed_trades),
+            "winning_trades_count": len(winning),
+            "losing_trades_count": len(losing),
+            "win_rate": win_rate
+        },
+        "closed_trades": closed_trades
+    }

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "depotlive": {
+      "command": "sh",
+      "args": ["-c", "cd \"$CLAUDE_PROJECT_DIR\" 2>/dev/null; exec .venv/bin/python backend/mcp_server.py"]
+    }
+  }
+}

@@ -1,0 +1,224 @@
+// The phone's automatic sync (frontend/src/local/backup.js, background.js) with the storage and the native bridge replaced.
+// Run by tests/test_phone_auto_sync.py, or: node --test tests/js/auto_sync.test.mjs
+import { test, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+const stubs = {
+  './db': `const m = globalThis.store;
+    export const kvGet = async (k, d = null) => (m.has(k) ? structuredClone(m.get(k)) : d);
+    export const kvSet = async (k, v) => { m.set(k, structuredClone(v)); };
+    export const kvDel = async (k) => { m.delete(k); };
+    export const kvUpdate = async (k, d, fn) => { const v = await fn(await kvGet(k, d)); await kvSet(k, v); return v; };
+    export const getPositions = async () => kvGet('positions', []);
+    export const getTransactions = async () => kvGet('transactions', []);
+    export const getSettings = async () => kvGet('settings', {});
+    export const txDateKey = (d) => (d.includes('.') ? d.split('.').reverse().join('-') : d.slice(0, 10));
+    export const setSetting = async (k, v) => kvSet('settings', { ...(await getSettings()), [k]: v });`,
+  './net': `export const isNative = true;
+    export const Native = { notify: async (n) => { globalThis.shown.push(n.title); return { shown: true }; }, requestNotificationPermission: async () => {} };
+    export const realFetch = async () => { throw new Error('no network'); };
+    export const pcSync = async (args) => globalThis.pc(JSON.parse(args.request));`,
+  './market': 'export const liveQuote = async () => null; export const resolveSymbol = async (s) => s; export const updateAllQuotes = async () => [];',
+  './yahoo': '',
+  './quant': 'export const features = () => ({});',
+  './advisor': 'export const run = async () => ({}); export const nextRun = async () => null; export const checkRules = async () => [];',
+  './widget': 'export const refreshWidget = async () => {};',
+  './portfolio': `export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: globalThis.points || [] }); export const pricedShare = () => 1;`,
+};
+registerHooks({
+  resolve(spec, context, next) {
+    if (spec in stubs) return { url: `stub:${spec}`, shortCircuit: true };
+    return next(spec.startsWith('.') && !/\.\w+$/.test(spec) ? `${spec}.js` : spec, context);
+  },
+  load(url, context, next) {
+    if (url.startsWith('stub:')) return { format: 'module', source: stubs[url.slice(5)], shortCircuit: true };
+    return next(url, url.includes('/frontend/') && url.endsWith('.js') ? { ...context, format: 'module' } : context);
+  },
+});
+
+globalThis.store = new Map();
+globalThis.shown = [];
+const local = '../../frontend/src/local';
+const BK = await import(`${local}/backup.js`);
+const BG = await import(`${local}/background.js`);
+
+const pos = (shares) => [{ id: 1, broker: 'Beispielbank', isin: 'XX0000000001', shares, buy_price: 10 }];
+const data = (shares, extra = {}) => ({ app: 'DepotLive', positions: pos(shares), transactions: [], settings: {}, alerts: [], ...extra });
+const full = (shares, stamp, extra) => ({ ok: true, stamp, depot_at: 1000, data: data(shares, extra) });
+const answer = (reply) => { const seen = []; globalThis.pc = (req) => { seen.push(req); if (reply instanceof Error) throw reply; return { body: JSON.stringify(reply) }; }; return seen; };
+const get = (k) => store.get(k);
+
+beforeEach(() => { store.clear(); store.set('pc_link', { id: 'x' }); });
+
+test('imports once, then only asks whether anything changed', async () => {
+  let seen = answer(full(1, 'a'));
+  assert.equal((await BK.autoSync('open')).imported, true);
+  assert.equal(seen[0].have, undefined);
+  seen = answer({ ok: true, unchanged: true, stamp: 'a' });
+  const before = get('pc_sync_state').checked_at;
+  assert.equal((await BK.autoSync('open')).unchanged, true);
+  assert.equal(seen[0].have, 'a');
+  assert.ok(get('pc_sync_state').checked_at >= before);
+  seen = answer(full(1, 'a'));
+  await BK.syncWithPc();   // by hand: always everything
+  assert.equal(seen[0].have, undefined);
+});
+
+test('coming back to the app tries at most every 5 minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
+  const seen = answer({ ok: true, unchanged: true, stamp: 'a' });
+  await BK.autoSync('open');
+  assert.equal(await BK.autoSync('resume'), null);
+  t.mock.timers.tick(BK.RESUME_GAP_MS);
+  assert.ok(await BK.autoSync('resume'));
+  assert.equal(seen.length, 2);
+});
+
+test('switched off, not paired or busy: nothing is sent', async () => {
+  const seen = answer(full(1, 'a'));
+  assert.equal(await BK.autoSync('open', { busy: () => true }), null);
+  await BK.setAuto(false);
+  assert.equal(await BK.autoSync('background'), null);
+  await BK.setAuto(true);
+  store.delete('pc_link');
+  assert.equal(await BK.autoSync('background'), null);
+  assert.equal(seen.length, 0);
+});
+
+test('an unreachable PC is quiet, a refused import is remembered and tried again', async () => {
+  answer(new Error('PC nicht erreichbar'));
+  assert.equal((await BK.autoSync('open')).success, false);
+  assert.equal(get('pc_sync_state'), undefined);
+  store.set('positions', pos(1));
+  answer({ ok: true, stamp: 'b', data: data(1, { positions: [] }) });
+  await BK.autoSync('open');
+  assert.equal(get('pc_sync_state').error.k, 'backup.shrunk');   // a msg(): shown in the app's language
+  assert.equal(get('pc_sync_state').stamp, undefined);
+  assert.equal(get('positions').length, 1);
+});
+
+test('keeps a depot the phone fetched later than the PC, until asked by hand', async () => {
+  store.set('positions', pos(5));
+  store.set('local_depot_at', 2000 * 1000);
+  answer(full(1, 'a', { watchlists: { lists: [], removed: {} }, sim_snapshot: { n: 1 } }));
+  await BK.autoSync('open');
+  assert.equal(get('positions')[0].shares, 5);
+  assert.deepEqual(get('sim_snapshot'), { n: 1 });
+  assert.equal(get('pc_sync_state').kept, true);
+  answer({ ...full(2, 'b'), depot_at: 3000 });   // the PC fetched afterwards
+  await BK.autoSync('open');
+  assert.equal(get('positions')[0].shares, 2);
+  assert.equal(store.has('local_depot_at'), false);
+  store.set('local_depot_at', 9000 * 1000);
+  answer(full(3, 'c'));
+  await BK.syncWithPc();
+  assert.equal(get('positions')[0].shares, 3);
+});
+
+test('a statement read on the phone survives a later broker fetch on the PC that does not know it', async () => {
+  const tx = (extra) => ({ broker: 'Beispielbank', isin: 'XX0000000001', type: 'BUY', shares: 3, price: 5, date: '02.03.2026', order_no: null, ...extra });
+  const mine = tx({ id: 9, created_at: '2026-03-03T10:00:00.000Z' });
+  const older = tx({ id: 1, date: '01.02.2026', created_at: '2026-02-02T10:00:00.000000' });   // came from the PC, deleted there since
+  store.set('positions', pos(5));
+  store.set('transactions', [older, mine]);
+  store.set('pc_sync_state', { stamp: 'z' });
+  answer({ ...full(1, 'a', { transactions: [tx({ id: 2, date: '05.05.2026' })] }), depot_at: 9e9 });
+  await BK.autoSync('open');
+  assert.equal(get('transactions').length, 2);
+  assert.equal(get('pc_sync_state').kept, true);
+  answer({ ...full(2, 'b', { transactions: [tx({ id: 2, date: '2026-03-02' })] }), depot_at: 9e9 });   // now the PC has it, too
+  await BK.autoSync('open');
+  assert.equal(get('transactions').length, 1);
+  assert.equal(get('positions')[0].shares, 2);
+  assert.equal(get('pc_sync_state').kept, false);
+});
+
+test('keeps the phone\'s own settings and alerts and the version to go back to', async () => {
+  store.set('positions', pos(1));
+  store.set('settings', { advisor_last_run: 'then', ui_config: 'old' });
+  store.set('alerts', [{ id: 1, key: 'a', read: 1 }]);
+  store.set('import_prev', 'older');
+  answer(full(1, 'a', { settings: { ui_config: 'new' }, alerts: [{ id: 1, key: 'a', read: 0 }, { id: 2, key: 'b', read: 0 }] }));
+  await BK.autoSync('open');
+  assert.deepEqual(get('settings'), { advisor_last_run: 'then', ui_config: 'new' });
+  assert.deepEqual(get('alerts'), [{ id: 1, key: 'a', read: 1 }, { id: 2, key: 'b', read: 0 }]);
+  assert.equal(get('import_prev'), 'older');   // same depot: nothing to go back to
+  answer(full(2, 'b'));
+  await BK.autoSync('open');
+  assert.equal(get('import_prev').data.positions[0].shares, 1);
+});
+
+test('an automatic sync keeps the prices the phone fetched itself', async () => {
+  const priced = (price, amount, extra) => [{ ...pos(1)[0], current_price: price, day_change_amount: amount, ...extra }];
+  store.set('positions', priced(20, 0.6, { priced_at: Date.now() - 3600e3 }));
+  answer(full(2, 'a', { positions: [{ ...priced(21, 1)[0], shares: 2 }] }));   // the PC's older quote
+  await BK.autoSync('open');
+  const got = get('positions')[0];
+  assert.deepEqual([got.shares, got.current_price, got.day_change_amount], [2, 20, 0.6]);
+  store.set('positions', priced(20, 0.6, { priced_at: Date.now() - 5 * 24 * 3600e3 }));   // not renewed for days
+  answer(full(1, 'b', { positions: priced(21, 1) }));
+  await BK.autoSync('open');
+  assert.equal(get('positions')[0].current_price, 21);
+  store.set('positions', priced(20, 0.6, { priced_at: Date.now() }));
+  answer(full(1, 'c', { positions: priced(21, 1) }));
+  await BK.syncWithPc();   // by hand: exactly what the PC has
+  assert.equal(get('positions')[0].current_price, 21);
+});
+
+test('the background worker also wakes at night while syncing by itself', async () => {
+  const night = new Date(2026, 11, 26, 3, 0);   // a Saturday
+  assert.equal((await BG.nextBackgroundRun(night)).valueOf(), night.getTime() + BG.BG_INTERVAL_MS);
+  await BK.setAuto(false);
+  assert.ok((await BG.nextBackgroundRun(night)) > night.getTime() + 24 * 3600e3);
+});
+
+const N = await import(`${local}/notify.js`);
+
+test('notifications: off on the first start, own alarms kept switched off, the newer choice wins', async () => {
+  store.set('alert_rules', { rules: [{ id: 'r', enabled: true, updated_at: '2026-01-01T00:00:00.000Z' }], removed: {} });
+  store.set('settings', { alerts_enabled: 'true' });
+  await N.migrate();
+  assert.equal(get('alert_rules').rules[0].enabled, false);
+  assert.equal(get('alert_rules').rules[0].updated_at, '2026-01-01T00:00:00.000Z');
+  assert.equal(await N.analysisNeeded(), false);
+  assert.equal(await N.inApp(), false);
+  await N.save({ weight: { on: true } });
+  const mine = get('settings').notify_config;
+  const older = JSON.stringify({ updated_at: '2000-01-01T00:00:00.000Z', kinds: {} });
+  await BK.importData(data(1, { settings: { notify_config: older } }), { auto: true });
+  assert.equal(get('settings').notify_config, mine);
+  const newer = JSON.stringify({ updated_at: '2999-01-01T00:00:00.000Z', kinds: {} });
+  await BK.importData(data(1, { settings: { notify_config: newer } }), { auto: true });
+  assert.equal(get('settings').notify_config, newer);
+});
+
+test('a new round of the AI on the PC is told on the phone, if asked for', async () => {
+  answer(full(1, 'a'));
+  await BK.autoSync('open');
+  await N.save({ ki_done: { on: true, system: true } });
+  const settings = { notify_config: get('settings').notify_config };
+  shown.length = 0;
+  answer(full(1, 'b', { settings, alerts: [{ id: 1, key: 'ki_done:x', type: 'ki_done', active: 1, title: 'fertig', message: '' }] }));
+  await BK.autoSync('open');
+  await BK.autoSync('open');
+  assert.deepEqual(shown, ['fertig']);
+});
+
+test('a banner shown on the phone is told to the PC, and one shown on the PC is not repeated', async () => {
+  const S = await import(`${local}/surprise.js`);
+  const today = new Date().toLocaleDateString('sv-SE');
+  let seen = answer({ ok: true, unchanged: true, stamp: 'a', banner_day: today });
+  assert.equal(await S.claim(), null);
+  assert.equal(await S.bannerDay(), today);
+  await BK.autoSync('open');
+  assert.equal(seen.at(-1).banner_day, today);
+});
+
+test('the automatic sync keeps the newer choice about banner and sayings', async () => {
+  const S = await import(`${local}/surprise.js`);
+  await S.save({ quotes: false });
+  answer(full(1, 'b', { settings: { surprise_config: JSON.stringify({ updated_at: '2000-01-01', quotes: true }) } }));
+  await BK.autoSync('open');
+  assert.equal((await S.config()).quotes, false);
+});

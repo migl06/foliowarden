@@ -1,0 +1,66 @@
+{
+ "stocks": [
+  {
+   "symbol": "AAA",
+   "name": "Alpha AG",
+   "sector": "Tech",
+   "ccy": "EUR"
+  },
+  {
+   "symbol": "BBB",
+   "name": "Beta Inc",
+   "sector": "Tech",
+   "ccy": "USD"
+  },
+  {
+   "symbol": "CCC.DE",
+   "name": "Gamma SE",
+   "sector": "Industrie",
+   "ccy": "EUR"
+  },
+  {
+   "symbol": "DDD.PA",
+   "name": "Delta SA",
+   "sector": "Konsum",
+   "ccy": "EUR"
+  },
+  {
+   "symbol": "EEE.SW",
+   "name": "Epsilon AG",
+   "sector": "Gesundheit",
+   "ccy": "CHF"
+  },
+  {
+   "symbol": "FFF",
+   "name": "Zeta Corp",
+   "sector": "Energie",
+   "ccy": "USD"
+  },
+  {
+   "symbol": "GGG",
+   "name": "Eta Corp",
+   "sector": "Finanzen",
+   "ccy": "USD"
+  },
+  {
+   "symbol": "HHH.DE",
+   "name": "Theta AG",
+   "sector": "Versorger",
+   "ccy": "EUR"
+  }
+ ],
+ "benchmark": {
+  "symbol": "IDX.DE",
+  "name": "Beispiel-ETF Welt",
+  "ccy": "EUR"
+ },
+ "tradegate_isin": {
+  "BBB": "US0000000001",
+  "FFF": "US0000000002",
+  "GGG": "US0000000003"
+ },
+ "europe_isin": {
+  "CCC.DE": "DE0000000001",
+  "HHH.DE": "DE0000000002"
+ }
+}

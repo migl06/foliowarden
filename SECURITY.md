@@ -1,0 +1,64 @@
+# Security policy
+
+## Reporting a vulnerability
+
+**Please do not open a public issue.** Report it privately through
+[GitHub private vulnerability reporting](https://github.com/migl06/foliowarden/security/advisories/new). Only the maintainer
+sees the report. Say what the problem is, how to reproduce it, which commit you used and what impact you expect. Use invented
+data only.
+
+There are no releases yet: only the latest commit on `main` is supported.
+
+## In scope
+
+For example: reading or changing data through the local server from a web page or another device; getting more through MCP
+than a token allows; login data ending up in logs or files; a document or import that writes outside its folder; an AI run that
+gets around the rules or the limits for orders.
+
+## Where data lives
+
+The data folder is `~/.local/share/depotlive` (older set-ups: `data/` in the project; or `DEPOTLIVE_HOME`).
+`python3 backend/paths.py` shows the one in use.
+
+| File or folder | Content | Protection |
+|---|---|---|
+| `depot.db`, `depot-kopie.db`, `backups/` | positions, transactions, settings (among them the Beispielbank user name and the ntfy topic), simulation | not encrypted; new files readable by your user only |
+| `profil/` | your trading rules, stock list, agent instructions | not encrypted |
+| `pdf_uploads/` (old set-ups: beside `data/`) | uploaded statements and postbox documents | not encrypted |
+| `sim_agent/`, `sim_agent_live/` | logs of AI rounds | not encrypted |
+| `device_sync.json` | the secret key of the PC for the phone sync, paired phones | not encrypted |
+| `mcp_access.db` | permissions of AIs and which tool they used when | tokens stored as checksums only |
+| `ai_provider.json` | your own AI provider and its API key, only if set up | not encrypted; readable by your user only, not part of backups made by the app |
+| `broker_live.json`, `broker_orders.db` | set-up and log of real-money orders, only if set up | not encrypted |
+| `tp_*`, `ing_*`, `postbox_debug/` | copies of broker pages for troubleshooting, **only with `DEPOTLIVE_DEBUG_PORTAL=1`**; they contain portfolio data | not encrypted, delete them after use |
+
+The Android app keeps its own copy of the data on the phone. PINs and TANs are not stored.
+
+## What goes out
+
+| To | What for | When |
+|---|---|---|
+| Yahoo Finance, Tradegate | prices and company data of securities | when the app shows or checks them |
+| assets.parqet.com | company logos (symbol or ISIN) | when the interface shows them |
+| TradingView | the embedded price chart | on the chart of a stock |
+| European Central Bank, Eurostat | interest and inflation for comparisons | with such comparisons |
+| Beispielbank, musterbroker | reading your depot | when you sync |
+| iroh relay servers | connecting phone and PC; they cannot read the content, but see that the devices connect | only with a paired phone |
+| ntfy.sh or your ntfy server | notification texts | only if you turn it on |
+| Anthropic, through Claude Code | questions, AI dashboard, agent rounds, with the data they need | only if you use these functions |
+| the AI provider you enter (e.g. OpenRouter) | questions with the data they need, AI dashboard without amounts | instead of Claude Code, only if you set one up |
+| Package sources (PyPI, npm, Playwright, Gradle, Maven) | downloading the parts of the program | when you install or build |
+
+## Known limits
+
+These are by design for now and need no report:
+
+- The database is not encrypted.
+- The app has no login. Its local address answers any program on your computer, and a page served on `localhost:5173` (the
+  development server) may use it too. Do not run other projects there while the app is running.
+- An AI that may read files or run commands on your computer can reach all data, whatever you allowed over MCP.
+- Do not open the port to your network or the internet.
+
+## Secrets in the repository
+
+Every change is searched for keys, tokens and personal data (`tools/privacy_check.py`).

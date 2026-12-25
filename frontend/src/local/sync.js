@@ -4,7 +4,7 @@ import { nextRun } from './advisor';
 import * as db from './db';
 import { resolveSymbol, updateAllQuotes, searchStocks } from './market';
 import { openLotCostBasis } from './portfolio';
-import { syncmusterbroker, cleanName, knownByName } from './brokers/musterbroker';
+import { syncmusterbroker, cleanName } from './brokers/musterbroker';
 import { syncIng } from './brokers/bank';
 import { extractText, parseBrokerDocument } from './pdf';
 import { t, msg, tx } from '../i18n';
@@ -35,11 +35,10 @@ async function savemusterbroker({ positions, transactions, depots, skipped }) {
   // merge the same instrument across sub-depots
   const merged = {};
   for (const p of positions) {
-    const known = knownByName(p.name);
-    const isin = isinByName[p.name.toUpperCase()] || known?.isin || null;
+    const isin = isinByName[p.name.toUpperCase()] || null;
     const key = isin || p.name.toUpperCase();
     const m = merged[key];
-    if (!m) merged[key] = { ...p, isin, known };
+    if (!m) merged[key] = { ...p, isin };
     else {
       const tot = m.shares + p.shares;
       m.buy_price = tot > 0 ? (m.buy_price * m.shares + p.buy_price * p.shares) / tot : m.buy_price;
@@ -52,8 +51,8 @@ async function savemusterbroker({ positions, transactions, depots, skipped }) {
   for (const m of Object.values(merged)) {
     let { isin } = m;
     const prev = existing.find((e) => e.isin === isin);
-    let symbol = prev?.symbol || m.known?.symbol || null;
-    let name = prev?.name || m.known?.name || m.name;
+    let symbol = prev?.symbol || null;
+    let name = prev?.name || m.name;
     if (!isin) {
       const txs = await db.getTransactions(null, 5000);
       const cleanUpper = (m.name || '').toUpperCase().trim();

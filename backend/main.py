@@ -233,7 +233,7 @@ class SettingsUpdate(BaseModel):
 
 def _stock_keys(isin, name):
     """Keys under which a position and its booked transactions recognise the same stock. The portal can list a share under
-    another ISIN and name than its transaction (another share class of the same company), so the app's own
+    another ISIN and name than its transaction (another share class of the same company), so the user's
     alias table counts too."""
     up = str(name or "").strip().upper()
     keys = [isin, "name:" + up]

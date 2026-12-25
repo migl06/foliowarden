@@ -1,0 +1,1506 @@
+{
+"KNOWN_STOCK_DATA": {
+"DE0005190003": {
+"name": "BMW AG",
+"symbols": [
+"BMW",
+"BMW.DE"
+],
+"annual_dividend": 4.4,
+"currency": "EUR",
+"yield_percent": 7.0,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Zyklischer Konsum",
+"country": "Deutschland",
+"next_ex_date": "2026-05-14"
+},
+"DE0005200000": {
+"name": "Beiersdorf AG",
+"symbols": [
+"BEI",
+"BEI.DE"
+],
+"annual_dividend": 1.0,
+"currency": "EUR",
+"yield_percent": 1.3,
+"frequency": "Jährlich",
+"payment_months": [
+4
+],
+"sector": "Konsumgüter",
+"country": "Deutschland",
+"next_ex_date": "2026-04-24"
+},
+"DE0005552004": {
+"name": "DHL Group",
+"symbols": [
+"DHL",
+"DHL.DE"
+],
+"annual_dividend": 1.9,
+"currency": "EUR",
+"yield_percent": 3.2,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Industrie & Produktion",
+"country": "Deutschland",
+"next_ex_date": "2026-05-06"
+},
+"DE0005557508": {
+"name": "Deutsche Telekom",
+"symbols": [
+"DTE",
+"DTE.DE"
+],
+"annual_dividend": 0.77,
+"currency": "EUR",
+"yield_percent": 3.4,
+"frequency": "Jährlich",
+"payment_months": [
+4
+],
+"sector": "Kommunikation & Medien",
+"country": "Deutschland",
+"next_ex_date": "2027-04-10"
+},
+"DE0006048432": {
+"name": "Henkel AG & Co. KGaA",
+"symbols": [
+"HEN3",
+"HEN3.DE"
+],
+"annual_dividend": 2.07,
+"currency": "EUR",
+"yield_percent": 2.4,
+"frequency": "Jährlich",
+"payment_months": [
+4
+],
+"sector": "Konsumgüter",
+"country": "Deutschland",
+"next_ex_date": "2026-04-28"
+},
+"DE0006231004": {
+"name": "Infineon Technologies AG",
+"symbols": [
+"IFX",
+"IFX.DE"
+],
+"annual_dividend": 0.35,
+"currency": "EUR",
+"yield_percent": 0.7,
+"frequency": "Jährlich",
+"payment_months": [
+2
+],
+"sector": "Technologie",
+"country": "Deutschland",
+"next_ex_date": "2026-02-20"
+},
+"DE0007100000": {
+"name": "Mercedes-Benz Group",
+"symbols": [
+"MBG",
+"MBG.DE"
+],
+"annual_dividend": 5.3,
+"currency": "EUR",
+"yield_percent": 8.5,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Zyklischer Konsum",
+"country": "Deutschland",
+"next_ex_date": "2027-05-09"
+},
+"DE0007164600": {
+"name": "SAP SE",
+"symbols": [
+"SAP",
+"SAP.DE"
+],
+"annual_dividend": 2.2,
+"currency": "EUR",
+"yield_percent": 1.2,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Technologie",
+"country": "Deutschland",
+"next_ex_date": "2027-05-16"
+},
+"DE0007236101": {
+"name": "Siemens AG",
+"symbols": [
+"SIE",
+"SIE.DE"
+],
+"annual_dividend": 4.7,
+"currency": "EUR",
+"yield_percent": 2.7,
+"frequency": "Jährlich",
+"payment_months": [
+2
+],
+"sector": "Industrie & Produktion",
+"country": "Deutschland",
+"next_ex_date": "2027-02-12"
+},
+"DE0008404005": {
+"name": "Allianz SE",
+"symbols": [
+"ALV",
+"ALV.DE"
+],
+"annual_dividend": 17.1,
+"currency": "EUR",
+"yield_percent": 4.8,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Finanzen & Banken",
+"country": "Deutschland",
+"next_ex_date": "2027-05-07"
+},
+"DE0008430026": {
+"name": "Münchener Rück / Munich Re",
+"symbols": [
+"MUV2",
+"MUV2.DE"
+],
+"annual_dividend": 15.0,
+"currency": "EUR",
+"yield_percent": 3.5,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Finanzen & Banken",
+"country": "Deutschland",
+"next_ex_date": "2027-05-02"
+},
+"DE000A1DAHH0": {
+"name": "Brenntag SE",
+"symbols": [
+"BNR",
+"BNR.DE"
+],
+"annual_dividend": 1.9,
+"currency": "EUR",
+"yield_percent": 3.5,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Rohstoffe & Chemie",
+"country": "Deutschland",
+"next_ex_date": "2026-05-21"
+},
+"DE000A1EWWW0": {
+"name": "adidas AG",
+"symbols": [
+"ADS",
+"ADS.DE"
+],
+"annual_dividend": 2.8,
+"currency": "EUR",
+"yield_percent": 1.7,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Zyklischer Konsum",
+"country": "Deutschland",
+"next_ex_date": "2026-05-08"
+},
+"DE000A1ML7J1": {
+"name": "Vonovia SE",
+"symbols": [
+"VNA",
+"VNA.DE"
+],
+"annual_dividend": 1.25,
+"currency": "EUR",
+"yield_percent": 7.0,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Immobilien",
+"country": "Deutschland",
+"next_ex_date": "2026-05-22"
+},
+"DE000BASF111": {
+"name": "BASF SE",
+"symbols": [
+"BAS",
+"BAS.DE"
+],
+"annual_dividend": 3.4,
+"currency": "EUR",
+"yield_percent": 7.2,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Rohstoffe & Chemie",
+"country": "Deutschland",
+"next_ex_date": "2027-05-03"
+},
+"DE000CBK1001": {
+"name": "Commerzbank AG",
+"symbols": [
+"CBK",
+"CBK.DE"
+],
+"annual_dividend": 1.1,
+"currency": "EUR",
+"yield_percent": 3.3,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Finanzen & Banken",
+"country": "Deutschland",
+"next_ex_date": "2026-05-21"
+},
+"DE000SYM9999": {
+"name": "Symrise AG",
+"symbols": [
+"SY1",
+"SY1.DE"
+],
+"annual_dividend": 1.25,
+"currency": "EUR",
+"yield_percent": 1.3,
+"frequency": "Jährlich",
+"payment_months": [
+5
+],
+"sector": "Rohstoffe & Chemie",
+"country": "Deutschland",
+"next_ex_date": "2026-05-07"
+},
+"DE000ZAL1111": {
+"name": "Zalando SE",
+"symbols": [
+"ZAL",
+"ZAL.DE"
+],
+"annual_dividend": 0.0,
+"currency": "EUR",
+"yield_percent": 0.0,
+"frequency": "Keine",
+"payment_months": [],
+"sector": "Zyklischer Konsum",
+"country": "Deutschland",
+"next_ex_date": null
+},
+"IE000S9YS762": {
+"name": "Linde plc",
+"symbols": [
+"LIN",
+"LIN.DE"
+],
+"annual_dividend": 5.56,
+"currency": "USD",
+"yield_percent": 1.3,
+"frequency": "Quartalsweise",
+"payment_months": [
+3,
+6,
+9,
+12
+],
+"sector": "Rohstoffe & Chemie",
+"country": "Großbritannien",
+"next_ex_date": "2026-09-03"
+},
+"NL0010273215": {
+"name": "ASML Holding NV",
+"symbols": [
+"ASML",
+"ASML.AS"
+],
+"annual_dividend": 6.4,
+"currency": "EUR",
+"yield_percent": 0.9,
+"frequency": "Quartalsweise",
+"payment_months": [
+2,
+5,
+8,
+11
+],
+"sector": "Technologie",
+"country": "Niederlande",
+"next_ex_date": "2026-10-31"
+},
+"US00724F1012": {
+"name": "Adobe Inc.",
+"symbols": [
+"ADBE",
+"ADB.DE"
+],
+"annual_dividend": 0.0,
+"currency": "USD",
+"yield_percent": 0.0,
+"frequency": "Keine",
+"payment_months": [],
+"sector": "Technologie",
+"country": "USA",
+"next_ex_date": null
+},
+"US02079K3059": {
+"name": "Alphabet Inc. (Class A)",
+"symbols": [
+"GOOGL",
+"ABEA.DE"
+],
+"annual_dividend": 0.8,
+"currency": "USD",
+"yield_percent": 0.5,
+"frequency": "Quartalsweise",
+"payment_months": [
+3,
+6,
+9,
+12
+],
+"sector": "Technologie",
+"country": "USA",
+"next_ex_date": "2026-09-08"
+},
+"US0231351067": {
+"name": "Amazon.com Inc.",
+"symbols": [
+"AMZN",
+"AMZ.DE"
+],
+"annual_dividend": 0.0,
+"currency": "USD",
+"yield_percent": 0.0,
+"frequency": "Keine",
+"payment_months": [],
+"sector": "Zyklischer Konsum",
+"country": "USA",
+"next_ex_date": null
+},
+"US0378331005": {
+"name": "Apple Inc.",
+"symbols": [
+"AAPL",
+"APC.DE"
+],
+"annual_dividend": 1.04,
+"currency": "USD",
+"yield_percent": 0.5,
+"frequency": "Quartalsweise",
+"payment_months": [
+2,
+5,
+8,
+11
+],
+"sector": "Technologie",
+"country": "USA",
+"next_ex_date": "2026-08-08"
+},
+"US1491231015": {
+"name": "Caterpillar Inc.",
+"symbols": [
+"CAT",
+"CAT1.DE"
+],
+"annual_dividend": 6.52,
+"currency": "USD",
+"yield_percent": 1.1,
+"frequency": "Quartalsweise",
+"payment_months": [
+1,
+4,
+7,
+10
+],
+"sector": "Industrie & Produktion",
+"country": "USA",
+"next_ex_date": "2027-01-22"
+},
+"US1667641005": {
+"name": "Chevron Corporation",
+"symbols": [
+"CVX",
+"CHV.DE"
+],
+"annual_dividend": 7.12,
+"currency": "USD",
+"yield_percent": 3.4,
+"frequency": "Quartalsweise",
+"payment_months": [
+2,
+5,
+8,
+11
+],
+"sector": "Energie & Öl",
+"country": "USA",
+"next_ex_date": "2026-11-18"
+},
+"US17275R1023": {
+"name": "Cisco Systems, Inc.",
+"symbols": [
+"CSCO",
+"CIS.DE"
+],
+"annual_dividend": 1.68,
+"currency": "USD",
+"yield_percent": 1.3,
+"frequency": "Quartalsweise",
+"payment_months": [
+1,
+4,
+7,
+10
+],
+"sector": "Technologie",
+"country": "USA",
+"next_ex_date": "2027-01-04"
+},
+"US1729674242": {
+"name": "Citigroup Inc.",
+"symbols": [
+"C",
+"TRVC.DE"
+],
+"annual_dividend": 2.68,
+"currency": "USD",
+"yield_percent": 2.4,
+"frequency": "Quartalsweise",
+"payment_months": [
+2,
+5,
+8,
+11
+],
+"sector": "Finanzen & Banken",
+"country": "USA",
+"next_ex_date": "2026-11-02"
+},
+"US1912161007": {
+"name": "Coca-Cola Co.",
+"symbols": [
+"KO",
+"CCC3.DE"
+],
+"annual_dividend": 1.94,
+"currency": "USD",
+"yield_percent": 3.0,
+"frequency": "Quartalsweise",
+"payment_months": [
+4,
+7,
+10,
+12
+],
+"sector": "Konsumgüter",
+"country": "USA",
+"next_ex_date": "2026-09-14"
+},
+"US1941621039": {
+"name": "Colgate-Palmolive Company",
+"symbols": [
+"CL",
+"CPA.DE"
+],
+"annual_dividend": 2.12,
+"currency": "USD",
+"yield_percent": 2.2,
+"frequency": "Quartalsweise",
+"payment_months": [
+1,
+4,
+7,
+10
+],
+"sector": "Konsumgüter",
+"country": "USA",
+"next_ex_date": "2027-01-21"
+},
+"US22160K1051": {
+"name": "Costco Wholesale Corporation",
+"symbols": [
+"COST"
+],
+"annual_dividend": 4.64,
+"currency": "USD",
+"yield_percent": 0.5,
+"frequency": "Quartalsweise",
+"payment_months": [
+2,
+5,
+8,
+11
+],
+"sector": "Handel & Konsum",
+"country": "USA"
+},
+"US4781601046": {
+"name": "Johnson & Johnson",
+"symbols": [
+"JNJ",
+"JNJ.DE"
+],
+"annual_dividend": 4.96,
+"currency": "USD",
+"yield_percent": 3.1,
+"frequency": "Quartalsweise",
+"payment_months": [
+3,
+6,
+9,
+12
+],
+"sector": "Gesundheitswesen",
+"country": "USA",
+"next_ex_date": "2026-08-25"
+},
+"US5801351017": {
+"name": "McDonald's Corporation",
+"symbols": [
+"MCD",
+"MDO.DE"
+],
+"annual_dividend": 7.72,
+"currency": "USD",
+"yield_percent": 2.7,
+"frequency": "Quartalsweise",
+"payment_months": [
+3,
+6,
+9,
+12
+],
+"sector": "Zyklischer Konsum",
+"country": "USA",
+"next_ex_date": "2026-12-01"
+},
+"US5949181045": {
+"name": "Microsoft Corp.",
+"symbols": [
+"MSFT",
+"MSF.DE"
+],
+"annual_dividend": 3.0,
+"currency": "USD",
+"yield_percent": 0.8,
+"frequency": "Quartalsweise",
+"payment_months": [
+3,
+6,
+9,
+12
+],
+"sector": "Technologie",
+"country": "USA",
+"next_ex_date": "2026-11-19"
+},
+"US67066G1040": {
+"name": "Nvidia Corp.",
+"symbols": [
+"NVDA",
+"NVD.DE"
+],
+"annual_dividend": 0.04,
+"currency": "USD",
+"yield_percent": 0.03,
+"frequency": "Quartalsweise",
+"payment_months": [
+3,
+6,
+9,
+12
+],
+"sector": "Technologie",
+"country": "USA",
+"next_ex_date": "2026-09-11"
+},
+"US68389X1054": {
+"name": "Oracle Corporation",
+"symbols": [
+"ORCL",
+"ORC.DE"
+],
+"annual_dividend": 2.0,
+"currency": "USD",
+"yield_percent": 1.7,
+"frequency": "Quartalsweise",
+"payment_months": [
+1,
+4,
+7,
+10
+],
+"sector": "Technologie",
+"country": "USA",
+"next_ex_date": "2027-01-08"
+},
+"US7134481081": {
+"name": "PepsiCo, Inc.",
+"symbols": [
+"PEP",
+"PEP.DE"
+],
+"annual_dividend": 5.92,
+"currency": "USD",
+"yield_percent": 4.2,
+"frequency": "Quartalsweise",
+"payment_months": [
+3,
+6,
+9,
+12
+],
+"sector": "Konsumgüter",
+"country": "USA",
+"next_ex_date": "2026-12-04"
+},
+"US7427181091": {
+"name": "Procter & Gamble",
+"symbols": [
+"PG",
+"PRG.DE"
+],
+"annual_dividend": 4.03,
+"currency": "USD",
+"yield_percent": 2.4,
+"frequency": "Quartalsweise",
+"payment_months": [
+2,
+5,
+8,
+11
+],
+"sector": "Konsumgüter",
+"country": "USA",
+"next_ex_date": "2026-10-18"
+},
+"US8552441094": {
+"name": "Starbucks Corporation",
+"symbols": [
+"SBUX",
+"SRB.DE"
+],
+"annual_dividend": 2.52,
+"currency": "USD",
+"yield_percent": 2.4,
+"frequency": "Quartalsweise",
+"payment_months": [
+2,
+5,
+8,
+11
+],
+"sector": "Zyklischer Konsum",
+"country": "USA",
+"next_ex_date": "2026-11-13"
+},
+"US88160R1014": {
+"name": "Tesla Inc.",
+"symbols": [
+"TSLA",
+"TL0.DE"
+],
+"annual_dividend": 0.0,
+"currency": "USD",
+"yield_percent": 0.0,
+"frequency": "Keine",
+"payment_months": [],
+"sector": "Zyklischer Konsum",
+"country": "USA",
+"next_ex_date": null
+},
+"US92826C8394": {
+"name": "Visa Inc.",
+"symbols": [
+"V",
+"3V64.DE"
+],
+"annual_dividend": 2.36,
+"currency": "USD",
+"yield_percent": 0.8,
+"frequency": "Quartalsweise",
+"payment_months": [
+3,
+6,
+9,
+12
+],
+"sector": "Finanzen & Banken",
+"country": "USA",
+"next_ex_date": "2026-08-11"
+},
+"US9311421039": {
+"name": "Walmart Inc.",
+"symbols": [
+"WMT",
+"WMT.DE"
+],
+"annual_dividend": 0.99,
+"currency": "USD",
+"yield_percent": 0.8,
+"frequency": "Quartalsweise",
+"payment_months": [
+3,
+5,
+8,
+12
+],
+"sector": "Konsumgüter",
+"country": "USA",
+"next_ex_date": "2026-12-11"
+}
+},
+"ISIN_COUNTRY_MAP": {
+"US": "USA",
+"DE": "Deutschland",
+"IE": "Irland",
+"GB": "Großbritannien",
+"FR": "Frankreich",
+"NL": "Niederlande",
+"CH": "Schweiz",
+"JP": "Japan",
+"CN": "China",
+"CA": "Kanada",
+"AU": "Australien",
+"SE": "Schweden",
+"DK": "Dänemark",
+"ES": "Spanien",
+"IT": "Italien",
+"AT": "Österreich",
+"BE": "Belgien",
+"NO": "Norwegen",
+"FI": "Finnland",
+"LU": "Luxemburg"
+},
+"COUNTRY_MAP": {
+"United States": "USA",
+"United States of America": "USA",
+"Germany": "Deutschland",
+"United Kingdom": "Großbritannien",
+"Great Britain": "Großbritannien",
+"Ireland": "Irland",
+"France": "Frankreich",
+"Netherlands": "Niederlande",
+"Switzerland": "Schweiz",
+"Japan": "Japan",
+"China": "China",
+"Canada": "Kanada",
+"Australia": "Australien",
+"Sweden": "Schweden",
+"Denmark": "Dänemark",
+"Spain": "Spanien",
+"Italy": "Italien",
+"Austria": "Österreich",
+"Belgium": "Belgien",
+"Norway": "Norwegen",
+"Finland": "Finnland",
+"Luxembourg": "Luxemburg"
+},
+"MONTH_NAMES_A": [
+[
+1,
+"Januar",
+"Jan"
+],
+[
+2,
+"Februar",
+"Feb"
+],
+[
+3,
+"März",
+"Mär"
+],
+[
+4,
+"April",
+"Apr"
+],
+[
+5,
+"Mai",
+"Mai"
+],
+[
+6,
+"Juni",
+"Jun"
+],
+[
+7,
+"Juli",
+"Jul"
+],
+[
+8,
+"August",
+"Aug"
+],
+[
+9,
+"September",
+"Sep"
+],
+[
+10,
+"Oktober",
+"Okt"
+],
+[
+11,
+"November",
+"Nov"
+],
+[
+12,
+"Dezember",
+"Dez"
+]
+],
+"SECTOR_MAP": {
+"Technology": "Technologie",
+"Healthcare": "Gesundheitswesen",
+"Financial Services": "Finanzen & Banken",
+"Consumer Cyclical": "Zyklischer Konsum",
+"Consumer Defensive": "Konsumgüter",
+"Industrials": "Industrie & Produktion",
+"Energy": "Energie & Öl",
+"Utilities": "Versorger",
+"Real Estate": "Immobilien",
+"Communication Services": "Kommunikation & Medien",
+"Basic Materials": "Rohstoffe & Chemie"
+},
+"COUNTRY_LOOKUP": {
+"United States": [
+"USA",
+"🇺🇸",
+"Nordamerika"
+],
+"USA": [
+"USA",
+"🇺🇸",
+"Nordamerika"
+],
+"US": [
+"USA",
+"🇺🇸",
+"Nordamerika"
+],
+"Germany": [
+"Deutschland",
+"🇩🇪",
+"Europa"
+],
+"Deutschland": [
+"Deutschland",
+"🇩🇪",
+"Europa"
+],
+"DE": [
+"Deutschland",
+"🇩🇪",
+"Europa"
+],
+"United Kingdom": [
+"Großbritannien",
+"🇬🇧",
+"Europa"
+],
+"Großbritannien": [
+"Großbritannien",
+"🇬🇧",
+"Europa"
+],
+"GB": [
+"Großbritannien",
+"🇬🇧",
+"Europa"
+],
+"Ireland": [
+"Irland",
+"🇮🇪",
+"Europa"
+],
+"Irland": [
+"Irland",
+"🇮🇪",
+"Europa"
+],
+"IE": [
+"Irland",
+"🇮🇪",
+"Europa"
+],
+"France": [
+"Frankreich",
+"🇫🇷",
+"Europa"
+],
+"Frankreich": [
+"Frankreich",
+"🇫🇷",
+"Europa"
+],
+"FR": [
+"Frankreich",
+"🇫🇷",
+"Europa"
+],
+"Switzerland": [
+"Schweiz",
+"🇨🇭",
+"Europa"
+],
+"Schweiz": [
+"Schweiz",
+"🇨🇭",
+"Europa"
+],
+"CH": [
+"Schweiz",
+"🇨🇭",
+"Europa"
+],
+"Netherlands": [
+"Niederlande",
+"🇳🇱",
+"Europa"
+],
+"Niederlande": [
+"Niederlande",
+"🇳🇱",
+"Europa"
+],
+"NL": [
+"Niederlande",
+"🇳🇱",
+"Europa"
+],
+"Japan": [
+"Japan",
+"🇯🇵",
+"Asien-Pazifik"
+],
+"JP": [
+"Japan",
+"🇯🇵",
+"Asien-Pazifik"
+],
+"China": [
+"China",
+"🇨🇳",
+"Schwellenländer"
+],
+"CN": [
+"China",
+"🇨🇳",
+"Schwellenländer"
+],
+"Canada": [
+"Kanada",
+"🇨🇦",
+"Nordamerika"
+],
+"Kanada": [
+"Kanada",
+"🇨🇦",
+"Nordamerika"
+],
+"CA": [
+"Kanada",
+"🇨🇦",
+"Nordamerika"
+],
+"Sweden": [
+"Schweden",
+"🇸🇪",
+"Europa"
+],
+"SE": [
+"Schweden",
+"🇸🇪",
+"Europa"
+],
+"Austria": [
+"Österreich",
+"🇦🇹",
+"Europa"
+],
+"AT": [
+"Österreich",
+"🇦🇹",
+"Europa"
+],
+"Denmark": [
+"Dänemark",
+"🇩🇰",
+"Europa"
+],
+"DK": [
+"Dänemark",
+"🇩🇰",
+"Europa"
+]
+},
+"EXCHANGE_MAP": {
+"GER": "XETRA / Frankfurt",
+"XTER": "XETRA",
+"FRA": "Frankfurt",
+"STU": "Stuttgart",
+"MUN": "München",
+"HAM": "Hamburg",
+"HAN": "Hannover",
+"DUS": "Düsseldorf",
+"BER": "Berlin",
+"NMS": "NASDAQ",
+"NGM": "NASDAQ",
+"NYQ": "NYSE",
+"ASE": "NYSE American",
+"BTS": "BATS",
+"LSE": "London",
+"SWX": "SIX Swiss",
+"EBS": "SIX Swiss",
+"PAR": "Euronext Paris",
+"AMS": "Euronext Amsterdam",
+"BRU": "Euronext Brüssel",
+"MIL": "Mailand",
+"TOR": "Toronto",
+"ASX": "Australien"
+},
+"TYPE_MAP": {
+"EQUITY": "Aktie",
+"ETF": "ETF",
+"MUTUALFUND": "Fonds",
+"INDEX": "Index",
+"CRYPTOCURRENCY": "Krypto",
+"CURRENCY": "Währung"
+},
+"MONTH_NAMES": [
+"Jan",
+"Feb",
+"Mär",
+"Apr",
+"Mai",
+"Jun",
+"Jul",
+"Aug",
+"Sep",
+"Okt",
+"Nov",
+"Dez"
+],
+"MONTH_FULL": [
+"Januar",
+"Februar",
+"März",
+"April",
+"Mai",
+"Juni",
+"Juli",
+"August",
+"September",
+"Oktober",
+"November",
+"Dezember"
+],
+"UNIVERSE": [
+{
+"symbol": "MSFT",
+"name": "Microsoft",
+"sector": "Software"
+},
+{
+"symbol": "AAPL",
+"name": "Apple",
+"sector": "Consumer Tech"
+},
+{
+"symbol": "NVDA",
+"name": "NVIDIA",
+"sector": "Halbleiter"
+},
+{
+"symbol": "AMZN",
+"name": "Amazon",
+"sector": "E-Commerce & Cloud"
+},
+{
+"symbol": "GOOGL",
+"name": "Alphabet",
+"sector": "Internet"
+},
+{
+"symbol": "META",
+"name": "Meta Platforms",
+"sector": "Internet"
+},
+{
+"symbol": "TSLA",
+"name": "Tesla",
+"sector": "Auto"
+},
+{
+"symbol": "AMD",
+"name": "AMD",
+"sector": "Halbleiter"
+},
+{
+"symbol": "NFLX",
+"name": "Netflix",
+"sector": "Medien"
+},
+{
+"symbol": "V",
+"name": "Visa",
+"sector": "Zahlungsverkehr"
+},
+{
+"symbol": "MA",
+"name": "Mastercard",
+"sector": "Zahlungsverkehr"
+},
+{
+"symbol": "JPM",
+"name": "JPMorgan Chase",
+"sector": "Banken"
+},
+{
+"symbol": "COST",
+"name": "Costco",
+"sector": "Handel"
+},
+{
+"symbol": "LLY",
+"name": "Eli Lilly",
+"sector": "Pharma"
+},
+{
+"symbol": "JNJ",
+"name": "Johnson & Johnson",
+"sector": "Pharma"
+},
+{
+"symbol": "PG",
+"name": "Procter & Gamble",
+"sector": "Konsumgüter"
+},
+{
+"symbol": "KO",
+"name": "Coca-Cola",
+"sector": "Konsumgüter"
+},
+{
+"symbol": "XOM",
+"name": "Exxon Mobil",
+"sector": "Energie"
+},
+{
+"symbol": "LIN",
+"name": "Linde",
+"sector": "Chemie"
+},
+{
+"symbol": "INTC",
+"name": "Intel",
+"sector": "Halbleiter"
+},
+{
+"symbol": "BA",
+"name": "Boeing",
+"sector": "Luftfahrt"
+},
+{
+"symbol": "PYPL",
+"name": "PayPal",
+"sector": "Zahlungsverkehr"
+},
+{
+"symbol": "DIS",
+"name": "Walt Disney",
+"sector": "Medien"
+},
+{
+"symbol": "NKE",
+"name": "Nike",
+"sector": "Konsum"
+},
+{
+"symbol": "PFE",
+"name": "Pfizer",
+"sector": "Pharma"
+},
+{
+"symbol": "SAP.DE",
+"name": "SAP",
+"sector": "Software"
+},
+{
+"symbol": "SIE.DE",
+"name": "Siemens",
+"sector": "Industrie"
+},
+{
+"symbol": "ALV.DE",
+"name": "Allianz",
+"sector": "Versicherung"
+},
+{
+"symbol": "RHM.DE",
+"name": "Rheinmetall",
+"sector": "Rüstung"
+},
+{
+"symbol": "AIR.DE",
+"name": "Airbus",
+"sector": "Luftfahrt"
+},
+{
+"symbol": "MUV2.DE",
+"name": "Münchener Rück",
+"sector": "Versicherung"
+},
+{
+"symbol": "DTE.DE",
+"name": "Deutsche Telekom",
+"sector": "Telekom"
+},
+{
+"symbol": "MBG.DE",
+"name": "Mercedes-Benz",
+"sector": "Auto"
+},
+{
+"symbol": "VOW3.DE",
+"name": "Volkswagen",
+"sector": "Auto"
+},
+{
+"symbol": "BAYN.DE",
+"name": "Bayer",
+"sector": "Pharma & Agrar"
+},
+{
+"symbol": "BAS.DE",
+"name": "BASF",
+"sector": "Chemie"
+},
+{
+"symbol": "ASML.AS",
+"name": "ASML",
+"sector": "Halbleiter"
+},
+{
+"symbol": "MC.PA",
+"name": "LVMH",
+"sector": "Luxus"
+},
+{
+"symbol": "NOVO-B.CO",
+"name": "Novo Nordisk",
+"sector": "Pharma"
+}
+],
+"MARKET_PROXY": {
+"symbol": "EUNL.DE",
+"name": "iShares Core MSCI World"
+},
+"BROAD_ETF_HINTS": [
+"ETF",
+"FTSE",
+"MSCI",
+"ALL-WORLD",
+"ALL WORLD",
+"VANG",
+"ISHS",
+"ISHARES",
+"XTR",
+"AMUNDI",
+"MUL-AM",
+"S&P 500",
+"STOXX"
+],
+"BACKTEST_SEED": {
+"generated_at": "2026-10-13T20:15:28",
+"duration_s": 107.2,
+"symbols": [
+"AAPL",
+"AIR.DE",
+"ALV.DE",
+"AMD",
+"AMZN",
+"ASML.AS",
+"BA",
+"BAS.DE",
+"BAYN.DE",
+"COST",
+"DIS",
+"DTE.DE",
+"GOOGL",
+"INTC",
+"JNJ",
+"JPM",
+"KO",
+"LIN",
+"LLY",
+"MA",
+"MBG.DE",
+"MC.PA",
+"META",
+"MSFT",
+"MUV2.DE",
+"NFLX",
+"NKE",
+"NOVO-B.CO",
+"NVDA",
+"PFE",
+"PG",
+"PYPL",
+"RHM.DE",
+"SAP.DE",
+"SIE.DE",
+"TSLA",
+"V",
+"VOW3.DE",
+"XOM"
+],
+"period_from": "2016-10-13",
+"swing_status": {
+"IN_BUY_ZONE": {
+"n": 2451,
+"hit_rate_pct": 32.2,
+"stop_rate_pct": 50.6,
+"avg_return_pct": 0.45,
+"hold_return_pct": 1.93,
+"edge_vs_hold_pct": -1.48,
+"model_p_pct": 31.3
+},
+"NEAR_BUY_ZONE": {
+"n": 9634,
+"hit_rate_pct": 50.8,
+"stop_rate_pct": 34.8,
+"avg_return_pct": 0.33,
+"hold_return_pct": 1.37,
+"edge_vs_hold_pct": -1.04,
+"model_p_pct": 48.5
+},
+"RESISTANCE_ZONE": {
+"n": 2914,
+"hit_rate_pct": 77.9,
+"stop_rate_pct": 10.9,
+"avg_return_pct": 0.07,
+"hold_return_pct": 1.15,
+"edge_vs_hold_pct": -1.07,
+"model_p_pct": 76.1
+},
+"WAIT_FOR_DIP": {
+"n": 3874,
+"hit_rate_pct": 53.9,
+"stop_rate_pct": 18.8,
+"avg_return_pct": 0.49,
+"hold_return_pct": 2.02,
+"edge_vs_hold_pct": -1.53,
+"model_p_pct": 54.2
+},
+"ALL": {
+"n": 18873,
+"hit_rate_pct": 53.2,
+"stop_rate_pct": 29.8,
+"avg_return_pct": 0.34,
+"hold_return_pct": 1.54,
+"edge_vs_hold_pct": -1.21,
+"model_p_pct": 51.7
+}
+},
+"swing_calibration": [
+{
+"bucket": "0–20 %",
+"n": 2317,
+"predicted_pct": 10.4,
+"actual_pct": 11.5,
+"ev_model_pct": 0.1,
+"ev_actual_pct": 1.17
+},
+{
+"bucket": "20–40 %",
+"n": 3306,
+"predicted_pct": 30.8,
+"actual_pct": 30.5,
+"ev_model_pct": 0.02,
+"ev_actual_pct": 0.45
+},
+{
+"bucket": "40–60 %",
+"n": 4558,
+"predicted_pct": 50.9,
+"actual_pct": 52.9,
+"ev_model_pct": -0.1,
+"ev_actual_pct": 0.28
+},
+{
+"bucket": "60–80 %",
+"n": 8429,
+"predicted_pct": 70.7,
+"actual_pct": 72.7,
+"ev_model_pct": -0.2,
+"ev_actual_pct": 0.09
+},
+{
+"bucket": "80–100 %",
+"n": 263,
+"predicted_pct": 81.0,
+"actual_pct": 87.1,
+"ev_model_pct": -0.31,
+"ev_actual_pct": 0.63
+}
+],
+"momentum": {
+"horizon_days": 60,
+"samples": 455,
+"top_third_return_pct": 6.27,
+"universe_return_pct": 4.61,
+"bottom_third_return_pct": 4.41,
+"excess_vs_universe_pct": 1.66,
+"excess_vs_universe_pa_pct": 8.26,
+"top_minus_bottom_pa_pct": 9.22,
+"periods_beating_universe_pct": 61.5
+},
+"trend_break": {
+"horizon_days": 60,
+"events": 1389,
+"after_signal_return_pct": 4.19,
+"normal_return_pct": 4.69,
+"after_signal_worst_dip_pct": -9.17,
+"normal_worst_dip_pct": -8.03,
+"after_signal_vol_pct": 16.88,
+"normal_vol_pct": 16.79
+},
+"rsi_oversold": {
+"horizon_days": 20,
+"events": 2884,
+"after_oversold_return_pct": 2.63,
+"normal_return_pct": 1.64,
+"after_oversold_positive_pct": 64.2,
+"normal_positive_pct": 58.5
+},
+"caveat": "Vergangene Ergebnisse auf einer Auswahl großer Aktien; keine Garantie für die Zukunft. Kosten pauschal 0,25 % pro Trade, Steuern nicht berücksichtigt."
+}
+}
