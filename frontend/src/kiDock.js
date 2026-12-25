@@ -7,6 +7,11 @@ export const shapeOf = ({ open, showing, round, pinned }) => {
   return pinned ? 'pinned' : 'window';
 };
 
+/** The switch in the settings: the AI is shown unless this browser stored that it was turned off. */
+export const AI_OFF = 'depot.aiOff';
+export const readAiOn = (store) => { try { return store.getItem(AI_OFF) !== '1'; } catch { return true; } };
+export const storeAiOn = (store, on) => { try { if (on) store.removeItem(AI_OFF); else store.setItem(AI_OFF, '1'); } catch { /* private mode */ } };
+
 /** 'open', 'close' or null. Strg+K closes the window and opens it from every small form; Escape closes. */
 export function keyAction(e, { open, showing, modal }) {
   if (modal || e.repeat || e.isComposing) return null;

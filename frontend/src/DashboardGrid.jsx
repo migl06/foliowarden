@@ -295,7 +295,7 @@ export function KiCard({ card, depot, column, d, editing, preview, mark, fresh, 
           </div>
           {editing && (
             <div className="flex shrink-0 -mr-1.5 -mt-1">
-              <button type="button" className={`${btn} ${marked ? '!text-sky-300' : ''}`} title={t('kidash.edit_words')} aria-label={`${t('kidash.edit_words')}: ${title}`} onClick={onMark}><MessageSquarePlus size={15} /></button>
+              {onMark && <button type="button" className={`${btn} ${marked ? '!text-sky-300' : ''}`} title={t('kidash.edit_words')} aria-label={`${t('kidash.edit_words')}: ${title}`} onClick={onMark}><MessageSquarePlus size={15} /></button>}
               <CardTools name={title} onRemove={onRemove} />
             </div>
           )}

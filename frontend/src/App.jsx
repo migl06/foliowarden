@@ -7,6 +7,7 @@ import { simModelName } from './simRun';
 import { SimPositionCards, SimClosedTrades, SimForecasts, AgentView } from './Simulation';
 import Dashboard from './Dashboard';
 import KiChat from './KiChat';
+import { useAiOn } from './kiPanel';
 import { useKiTarget } from './kiPoint';
 import { useNarrow } from './Fold';
 import { useAutoReveal, holdStill } from './anim';
@@ -268,6 +269,7 @@ export default function App() {
   const [boardId, setBoardId] = useState(null); // open dashboard of the depot (null: the first)
   const narrow = useNarrow();
   const onPc = !narrow && !window.__depotLocal; // AI cards need the PC and its screen
+  const aiOn = useAiOn();
   const [more, setMore] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState('notify');
@@ -610,7 +612,7 @@ export default function App() {
         </div>
       </header>
 
-      <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc ? ' !pb-20' : ''}`}>
+      <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc && aiOn ? ' !pb-20' : ''}`}>
         {/* keyed: nothing of one depot is carried over into another */}
         <Fragment key={`${lang} ${account}`}>
         {account === 'real' && !loading && !stock && <DayBanner />}
@@ -677,7 +679,7 @@ export default function App() {
         <AlertToasts adv={advisor} onOpen={showSignals} />
       </>}
       {/* stays mounted through a narrow window and a change of language: the talk and whether it is open stay */}
-      {!window.__depotLocal && <KiChat account={account} tab={tab} aside={editingBoards || previewing} off={!onPc} />}
+      {!window.__depotLocal && <KiChat account={account} tab={tab} aside={editingBoards || previewing} off={!onPc || !aiOn} />}
       <DialogHost />
     </div>
   );
