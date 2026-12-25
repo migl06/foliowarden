@@ -52,6 +52,16 @@ export function exchangeTrades(ex, date = new Date()) {
 
 export const isTradingDay = (date = new Date()) => exchangeTrades('TG', date);
 
+/** Weekday holidays of Tradegate from today on (yyyy-mm-dd, German date), for the native widget refresh. */
+export function tradegateHolidays(from = new Date(), days = 366) {
+  const { t } = berlinDay(from), out = [];
+  for (let i = 0; i < days; i++) {
+    const noon = new Date(t + i * D + D / 2), wd = noon.getUTCDay();
+    if (wd !== 0 && wd !== 6 && !exchangeTrades('TG', noon)) out.push(noon.toISOString().slice(0, 10));
+  }
+  return out;
+}
+
 /** Calendar of a position's home market: US and Swiss stocks have their own holidays, everything else the German one. */
 export const homeExchange = (isin) => { const p = String(isin || '').slice(0, 2).toUpperCase(); return p === 'US' ? 'US' : p === 'CH' ? 'CH' : 'TG'; };
 

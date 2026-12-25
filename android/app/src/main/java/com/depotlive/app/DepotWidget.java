@@ -149,6 +149,10 @@ public class DepotWidget extends AppWidgetProvider {
         JSONObject d = new JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("data", "{}"));
         JSONArray hold = d.optJSONArray("holdings");
         if (hold == null || hold.length() == 0) return;
+        // On a holiday Tradegate still answers with the last trading day's change: keep what the app saved
+        JSONArray holidays = d.optJSONArray("holidays");
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date());
+        for (int i = 0; holidays != null && i < holidays.length(); i++) if (today.equals(holidays.optString(i))) return;
         ExecutorService ex = Executors.newFixedThreadPool(4);
         List<Future<double[]>> fs = new ArrayList<>();
         for (int i = 0; i < hold.length(); i++) {
