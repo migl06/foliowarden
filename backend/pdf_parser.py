@@ -120,7 +120,7 @@ def parse_broker_document(text, filename="", broker=None):
         for idx, line in enumerate(lines):
             if isin in line and idx > 0:
                 prev_line = lines[idx - 1].strip()
-                if len(prev_line) > 3 and not any(kw in prev_line.lower() for kw in ["depot", "abrechnung", "iban", "bic", "bank"]):
+                if len(prev_line) > 3 and not any(kw in prev_line.lower() for kw in ["depot", "abrechnung", "iban", "bic"]):
                     name = prev_line
                     break
 

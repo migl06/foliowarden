@@ -1154,7 +1154,7 @@ function CompareWidget({ ctx, opts, onOpts }) {
 
 /* ---------- positions compared with each other (equal weighting) ---------- */
 
-const securityOf = (p) => (p.isin && !p.isin.startsWith('MB_') ? p.isin : p.symbol || p.name);
+const securityOf = (p) => (p.isin && !p.isin.includes('_') ? p.isin : p.symbol || p.name);
 
 /** [key, loader] of the comparison of the positions, for the cache. */
 export function positionRequest(positions, range) {

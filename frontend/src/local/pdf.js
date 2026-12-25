@@ -64,7 +64,7 @@ export function parseBrokerDocument(text, filename = '', chosen = null, plugins 
     const lines = text.split('\n');
     const idx = lines.findIndex((l) => l.includes(isin));
     const prev = idx > 0 ? lines[idx - 1].trim() : '';
-    if (prev.length > 3 && !['depot', 'abrechnung', 'iban', 'bic', 'bank'].some((k) => prev.toLowerCase().includes(k))) name = prev;
+    if (prev.length > 3 && !['depot', 'abrechnung', 'iban', 'bic'].some((k) => prev.toLowerCase().includes(k))) name = prev;
   }
   const dateM = first(text, [
     '(?:Ausführungstag|Schlusstag|Handelstag|Ausführungsdatum|Schlussnoten-Datum|Schlusstag/-zeit)\\s*:?\\s*(\\d{2}\\.\\d{2}\\.\\d{4})',

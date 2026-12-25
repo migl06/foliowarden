@@ -71,7 +71,7 @@ async function positionReturn(p, range) {
 export async function comparePositions(positions, range) {
   const seen = new Map();
   for (const p of positions) { // same security at two brokers: one row
-    const key = p.isin && !p.isin.startsWith('MB_') ? p.isin : p.symbol || p.name;
+    const key = p.isin && !p.isin.includes('_') ? p.isin : p.symbol || p.name;
     const prev = seen.get(key);
     if (prev) prev.value += Number(p.total_value) || 0;
     else seen.set(key, { key, p, name: p.name || p.symbol, value: Number(p.total_value) || 0 });
