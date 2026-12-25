@@ -19,7 +19,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SOURCE = "frontend/src/appname.json"
 FILES = (SOURCE, "frontend/index.html", "frontend/public/manifest.json", "capacitor.config.json",
          "android/app/src/main/res/values*/strings.xml", "depotlive.sh", "start.sh", "systemd/*", "server.json",
-         "*.md", "docs/*.md", "community/**/*", ".github/**/*", "site/**/*")
+         "*.md", "docs/*.md", ".github/**/*", "site/**/*")
 PRIVATE = ("VEROEFFENTLICHUNG.md", "AUFGABEN.md")     # planning notes, they talk about names
 NAME = r"(?=.{2,30}$)[A-Za-z][A-Za-z0-9]*([ -][A-Za-z0-9]+)*"
 SLUG = r"(?=.{2,30}$)[a-z][a-z0-9]*(-[a-z0-9]+)*"

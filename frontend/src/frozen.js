@@ -50,7 +50,7 @@ const SENTENCES = [
   ['r_zone_again', "Hält er die Position, ruft die App ihn erneut, wenn sie {a} Prozentpunkte weiter steigt oder {b} Prozentpunkte unter ihr Hoch fällt (ebenfalls höchstens eine Zusatzrunde pro Tag).", { a: 'num', b: 'num' }], // i18n-ok
   ['r_take', "Gewinnmitnahme: ab +{a} % (nach Spread) ist Verkaufen und Tauschen der Standard – Der KI-Agent muss begründen, wenn er trotzdem hält.", { a: 'num' }], // i18n-ok
   ['r_breakeven', "Ab +{a} % zieht die App den Stop automatisch auf Einstand: aus einem Gewinner wird kein Verlierer.", { a: 'num' }], // i18n-ok
-  ['r_hours', "Handelszeiten (deutsche Zeit, Sommer-/Winterzeit wird automatisch umgerechnet): US-Aktien über Tradegate 8:00–22:00 Uhr (auch vorbörslich, wie gettex), europäische Aktien zu ihren Börsenzeiten. An Börsenfeiertagen wird nicht gehandelt; an US-Feiertagen auch keine US-Aktien über Tradegate. Live-Kurs mit {s} % Spread und {f} € Gebühr (wie musterbroker über gettex).", { s: 'num', f: 'eur' }], // i18n-ok
+  ['r_hours', "Handelszeiten (deutsche Zeit, Sommer-/Winterzeit wird automatisch umgerechnet): US-Aktien über Tradegate 8:00–22:00 Uhr (auch vorbörslich, wie gettex), europäische Aktien zu ihren Börsenzeiten. An Börsenfeiertagen wird nicht gehandelt; an US-Feiertagen auch keine US-Aktien über Tradegate. Live-Kurs mit {s} % Spread und {f} € Gebühr{w}.", { s: 'num', f: 'eur', w: 'note' }], // i18n-ok
   ['r_dividends', "Dividenden schreibt die App zum Ex-Tag brutto gut, wie ein Broker. Am Ex-Tag fällt der Kurs etwa um die Dividende; das ist kein Verlust, kann aber einen engen Stop auslösen. Die Steuer wird nur geschätzt (26,375 % auf realisierte Gewinne und Dividenden)."], // i18n-ok
   ['r_no_dividends', "Dividenden werden nicht gutgeschrieben. Die Steuer wird nur geschätzt (26,375 % auf realisierte Gewinne)."], // i18n-ok
   ['b_sell_zone', "Verkaufen ab +{a} % (Zielzone), wenn die Aktie nicht mehr unter den Top {n} der Rangliste ist, keinen Aufwärtstrend mehr hat oder überkauft ist (RSI über {r}). Sonst halten, die Gewinnsicherung läuft mit.", { a: 'num', n: 'num', r: 'num' }], // i18n-ok
@@ -80,13 +80,14 @@ const SENTENCES = [
   ['a_dividend', "Dividende {a} {c} je Aktie, Ex-Tag {day}: {n} Stück = {b} € brutto, gutgeschrieben zum Ex-Tag", { a: 'num', c: 'text', day: 'day', n: 'num', b: 'eur' }], // i18n-ok
   ['a_broker_stop', "Stop beim Broker ausgelöst: {n} Stück zu {a} €", { n: 'num', a: 'eur' }], // i18n-ok
 ];
-const HOLE = { num: '([+-]?\\d+(?:[.,]\\d+)?)', thousands: '(\\d+(?:\\.\\d{3})*)', eur: '(\\d+(?:\\.\\d+)?)', day: '([\\d.]+\\d)', text: '(.+?)', word: '(.+?)', setups: '(.+?)' };
+const HOLE = { num: '([+-]?\\d+(?:[.,]\\d+)?)', thousands: '(\\d+(?:\\.\\d{3})*)', eur: '(\\d+(?:\\.\\d+)?)', day: '([\\d.]+\\d)', text: '(.+?)', word: '(.+?)', note: '( \\([^)]*\\))?', setups: '(.+?)' };
 const FILL = {
   num: (v) => n(v.replace(',', '.')),
   thousands: (v) => ({ eur: Number(v.replaceAll('.', '')), d: 0 }),
   eur: (v) => ({ eur: Number(v), d: (v.split('.')[1] || '').length }),
   day: (v) => ({ date: v }),
   text: (v) => v,
+  note: (v) => v || '',
   word: (v) => known('frozen', v),
   setups: (v) => v.replace(/„([^“]+)“/g, (_, s) => `“${known('setup', known('frozen', s))}”`).replaceAll(' oder ', ` ${t('frozen.or')} `),
 };

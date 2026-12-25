@@ -12,10 +12,10 @@ def pos(isin, name, shares=1.0, broker="x"):
 class ReplacePositionsTests(TempDb):
     def test_replaces_only_the_given_broker(self):
         database.replace_positions("Beispielbank", [pos("A", "A")])
-        database.replace_positions("musterbroker", [pos("B", "B")])
+        database.replace_positions("Musterbroker", [pos("B", "B")])
         database.replace_positions("Beispielbank", [pos("C", "C"), pos("D", "D")])
         got = {(p["broker"], p["isin"]) for p in database.get_positions()}
-        self.assertEqual(got, {("Beispielbank", "C"), ("Beispielbank", "D"), ("musterbroker", "B")})
+        self.assertEqual(got, {("Beispielbank", "C"), ("Beispielbank", "D"), ("Musterbroker", "B")})
 
     def test_failure_in_the_middle_keeps_the_old_positions(self):
         database.replace_positions("Beispielbank", [pos("A", "A"), pos("B", "B")])

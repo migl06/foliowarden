@@ -1,5 +1,6 @@
 // Start-up tasks for the on-device engine.
-import { scheduleBackground, STATE as BROKERS } from './sync';
+import { scheduleBackground } from './sync';
+import { fetching } from './plugins';
 import { autoSync, syncState } from './backup';
 import { isStale } from './stats';
 import { runBacktest } from './backtest';
@@ -7,13 +8,11 @@ import { getPositions } from './db';
 import { isNative } from './net';
 import { migrate, config, askPermission } from './notify';
 
-const brokerBusy = () => Object.values(BROKERS).some((s) => ['connecting', 'waiting_for_2fa', 'fetching'].includes(s.status));
-
 let shownImport = null;   // newest import the screen has loaded
 
 /** Fetch news from the paired PC; tell the screen if data arrived, also data the background worker imported meanwhile. */
 async function phoneSync(reason) {
-  await autoSync(reason, { busy: brokerBusy });
+  await autoSync(reason, { busy: fetching });
   const at = (await syncState()).imported_at || 0;
   const imported = shownImport != null && at > shownImport;
   shownImport = at;

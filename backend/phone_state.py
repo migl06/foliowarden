@@ -8,13 +8,14 @@ from datetime import datetime
 
 import alert_rules
 import broker
+import plugin_run
 import rulebook
 import simulation
 import watchlists
 from database import get_connection
 
 # settings the phone uses; the rest are caches and bookkeeping of the PC
-SETTINGS = ("mb_last_sync", "bank_last_sync", "sparerpauschbetrag", "ui_config", "dashboards", "ntfy_server", "ntfy_topic",
+SETTINGS = ("broker_last_sync", "sparerpauschbetrag", "ui_config", "dashboards", "ntfy_server", "ntfy_topic",
             "watchlist_extra", "app_url", "notify_config",
             "surprise_config", "surprise_seen", "comparisons_config", "depot_marks")
 
@@ -51,6 +52,6 @@ def stamp():
     state.update(settings={k: v for k, v in settings.items() if k in SETTINGS or k.startswith("alerts_")},
                  watchlists=watchlists.load(), alert_rules=alert_rules.load(), device_rules=rulebook.device_rules(),
                  live=broker.public_status())
-    depot_at = max(_epoch(booked), *(_epoch(settings.get(k), "%d.%m.%Y %H:%M") for k in ("mb_last_sync", "bank_last_sync")))
+    depot_at = max([_epoch(booked)] + [_epoch(when, "%d.%m.%Y %H:%M") for when in plugin_run.last_syncs().values()])
     text = json.dumps(state, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest(), int(depot_at)

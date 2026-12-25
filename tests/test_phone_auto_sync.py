@@ -30,7 +30,7 @@ class PcSide(unittest.TestCase):
         database.set_setting("fx_last_USD", 1.1)   # a cache of the PC, not news for the phone
         self.assertTrue(main._phone_sync({"have": stamp}).get("unchanged"))
 
-        database.set_setting("mb_last_sync", "24.12.2026 12:00")   # a broker fetch
+        database.set_setting("broker_last_sync", '{"Musterbroker": "24.12.2026 12:00"}')   # a broker fetch
         news = main._phone_sync({"have": stamp})
         self.assertIn("data", news)
         self.assertGreater(news["depot_at"], 0)

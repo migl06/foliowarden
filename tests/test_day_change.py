@@ -26,12 +26,12 @@ class DayChangeTests(TempDb):
             self.addCleanup(p.stop)
 
     def position(self, isin, name, shares, buy, price, day_amount, symbol="X"):
-        return {"broker": "musterbroker", "symbol": symbol, "isin": isin, "wkn": "", "name": name, "shares": shares, "buy_price": buy,
+        return {"broker": "Musterbroker", "symbol": symbol, "isin": isin, "wkn": "", "name": name, "shares": shares, "buy_price": buy,
                 "current_price": price, "day_change_percent": round(day_amount / (price - day_amount) * 100, 2),
                 "day_change_amount": day_amount, "currency": "EUR", "next_earnings_date": "2099-01-01"}
 
     def buy(self, isin, name, shares, price, date=TODAY):
-        database.add_transaction({"broker": "musterbroker", "isin": isin, "name": name, "type": "BUY", "shares": shares, "price": price,
+        database.add_transaction({"broker": "Musterbroker", "isin": isin, "name": name, "type": "BUY", "shares": shares, "price": price,
                                   "total_amount": shares * price, "date": date, "order_no": f"{isin}{date}", "source_file": None})
 
     def day(self, positions):

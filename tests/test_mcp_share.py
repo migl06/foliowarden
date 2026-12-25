@@ -31,7 +31,7 @@ POSITION = {"name": "Musterwerk", "isin": "XX0000000001", "symbol": "MUST.DE", "
 SUMMARY = {"total_value": 7287.03, "total_cost": 5667.69, "unrealized_profit": 1619.34, "total_profit_loss_percent": 28.571, "realized_profit": 611.23,
            "all_time_profit": 2230.57, "all_time_return_percent": 34.567, "day_change_amount": 83.57, "day_change_percent": 1.163, "annual_dividends": 191.79,
            "by_broker": {"Beispielbank": {"value": 7287.03, "cost": 5667.69, "profit_loss": 1619.34, "profit_loss_percent": 28.571, "count": 1},
-                         "musterbroker": {"value": 0, "cost": 0, "profit_loss": 0, "profit_loss_percent": 0, "count": 0}}}
+                         "Musterbroker": {"value": 0, "cost": 0, "profit_loss": 0, "profit_loss_percent": 0, "count": 0}}}
 TRADE = {"date": "02.03.2026", "name": EVIL, "isin": "XX0000000001", "type": "BUY", "broker": "Beispielbank", "shares": 137.0, "price": 41.37, "total_amount": 5672.59,
          "fees": 4.93, "taxes": 17.17}
 CLOSED = {"name": "Altwerk", "buy_date": "02.03.2026", "sell_date": "04.05.2026", "cost_basis": 1911.11, "proceeds": 2522.34, "realized_profit": 611.23,

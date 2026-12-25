@@ -54,7 +54,7 @@ Dann <http://localhost:8643> öffnen. Vergleichswerte wie DAX oder MSCI World ko
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m playwright install chromium     # nur für die Anmeldung bei musterbroker
+.venv/bin/python -m playwright install chromium     # nur für Broker-Plugins am PC
 cd frontend && npm ci && npm run build && cd ..
 ./start.sh                                          # http://localhost:8642
 ```
@@ -77,17 +77,13 @@ cd frontend && npm ci && npm run build && cd ..
   Strategie, Regeln und Aktienliste sind nicht enthalten. Ohne vollständiges Profil wird nicht gehandelt. [Mehr](docs/simulation.md)
 - **Sprachen:** Deutsch, Englisch, Französisch und Spanisch (die letzten beiden maschinell übersetzt).
 
-## Unterstützte Broker: Beispielbank, musterbroker, PDF-Abrechnungen
+## Unterstützte Broker: Plugins und PDF-Abrechnungen
 
-Nur lesend: Die Broker-Anbindungen geben keine Orders auf. Sie sind inoffiziell und können brechen, wenn eine Bank ihre Seiten ändert.
+Die App enthält selbst keinen Broker. Unter **Sync → Broker hinzufügen** installierst du das Plugin für deinen, am PC und am
+Handy. Der Shop zeigt, was ein Plugin liest, mit welchen Servern es spricht und ob es jemand geprüft hat. Plugins sind
+inoffiziell und können ausfallen, wenn ein Broker seine Seiten ändert. [So funktionieren Plugins](docs/plugins.md) (Englisch).
 
-| Broker | Gelesen wird | Weg | Wie gut geprüft |
-|---|---|---|---|
-| musterbroker | Positionen, Umsätze, Postbox-Dokumente | Mobilnummer, PIN, SMS-TAN; PC: unsichtbarer Browser, Android: Browser in der App | Anmeldung am PC nur an einem nachgebauten Portal getestet; Ergebnis mit dem Broker vergleichen |
-| Beispielbank | Positionen | PC: FinTS mit Freigabe in der Beispielbank-App; Android: Browser in der App | kein automatischer Test gegen die Beispielbank |
-| PDF-Abrechnungen | Umsätze | Datei hochladen | für Beispielbank geschrieben; Belege von Baader Bank, Trade Republic und comdirect werden erkannt, sind aber ungetestet |
-
-Deiner fehlt? Ein Issue „Broker request“ anlegen, ohne Kontodaten.
+Wertpapierabrechnungen lassen sich auch als PDF einlesen. Vergleiche das Ergebnis mit deinem Broker.
 
 ## Datenschutz und Sicherheit: deine Daten bleiben bei dir
 
@@ -114,8 +110,7 @@ erste Profil gibt es in der App ein Formular. [Felder und Timer](docs/simulation
 
 ### Mit welchen Brokern funktioniert es?
 
-Beispielbank und musterbroker werden direkt gelesen, PDF-Abrechnungen kannst du hochladen. Wie gut jeder Weg geprüft ist, steht in der
-Tabelle [oben](#unterstützte-broker-bank-musterbroker-pdf-abrechnungen).
+Mit jedem, für den es ein [Plugin](#unterstützte-broker-plugins-und-pdf-abrechnungen) gibt. PDF-Abrechnungen kannst du hochladen.
 
 ### Wo liegen meine Daten?
 
@@ -149,7 +144,7 @@ Nichts davon ist gebaut:
 
 - Verschlüsselung der Datenbank und der Geheimnisse, Anmeldung
 - Eigener Server mit HTTPS und KI-Zugang von außerhalb des Rechners
-- Erweiterungen (Broker-Anbindungen, fremde Agenten), Liste in [community/](community/README.md)
+- Weitere Broker-Plugins
 - Freie Wahl des KI-Modells für den Agenten
 - Den PC vom Handy aus steuern
 - Downloads mit Versionen, auch der Android-App
@@ -161,5 +156,4 @@ Fehlerberichte, Ideen und Pull Requests sind willkommen: [CONTRIBUTING.md](CONTR
 
 ## Lizenz
 
-Die App steht unter der [GNU AGPL 3.0 oder neuer](LICENSE), der Baukasten für Erweiterungen in [community/](community/)
-unter der [MIT-Lizenz](community/LICENSE).
+Die App steht unter der [GNU AGPL 3.0 oder neuer](LICENSE).

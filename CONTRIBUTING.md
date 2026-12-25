@@ -59,7 +59,7 @@ from others.
 
 ## Extensions
 
-Listing your own extension: [community/README.md](community/README.md). The interface for extensions is not built yet.
+Adding a broker: [docs/plugins.md](docs/plugins.md).
 
 ## Conduct
 

@@ -6,6 +6,7 @@ from datetime import datetime
 import pypdf
 
 import paths
+import plugins
 from i18n import t
 from database import add_transaction, get_connection
 
@@ -49,32 +50,28 @@ def extract_text_from_pdf(pdf_source):
         if isinstance(pdf_source, str) and hasattr(stream, "close"):
             stream.close()
 
-def parse_broker_document(text, filename=""):
+OTHERS = {"trade republic": "Trade Republic", "scalable": "Scalable Capital", "comdirect": "comdirect", "consorsbank": "Consorsbank",
+          "flatex": "Flatex"}
+
+
+def _broker_of(text_lower):
+    for m in plugins.installed():
+        if any(word in text_lower for word in m.get("statements") or []):
+            return m["name"]
+    return next((name for word, name in OTHERS.items() if word in text_lower), "Depot")  # i18n-ok: stored as the broker
+
+
+def parse_broker_document(text, filename="", broker=None):
     """
     Parses German broker trade confirmations, ETF savings plans, and dividend PDFs.
-    Primary focus: Beispielbank-DiBa Wertpapierabrechnungen & Sparplan-Ausführungen.
-    Also supports: Baader Bank (musterbroker / Scalable), Trade Republic, comdirect.
+    broker: whose statement it is. Without it the words of the installed plugins decide ("statements" in their manifest).
     """
     if not text or not text.strip():
         return []
 
     # 1. Detect Broker
-    broker = "Beispielbank"
     text_lower = text.lower()
-    if "baader bank" in text_lower or "musterbroker" in text_lower:
-        broker = "musterbroker"
-    elif "trade republic" in text_lower:
-        broker = "Trade Republic"
-    elif "scalable" in text_lower:
-        broker = "Scalable Capital"
-    elif "comdirect" in text_lower:
-        broker = "comdirect"
-    elif "consorsbank" in text_lower:
-        broker = "Consorsbank"
-    elif "flatex" in text_lower:
-        broker = "Flatex"
-    elif "bank" in text_lower or "beispielbank" in text_lower or "direkt-depot" in text_lower:
-        broker = "Beispielbank"
+    broker = broker or _broker_of(text_lower)
 
     # 2. Detect Transaction Type
     tx_type = "BUY"
@@ -144,7 +141,7 @@ def parse_broker_document(text, filename=""):
     shares = 0.0
     price = 0.0
 
-    # Specific Beispielbank pattern: "Ausgeführt: 1,23456 Stk. zu 123,45678 EUR"
+    # Specific pattern: "Ausgeführt: 1,23456 Stk. zu 123,45678 EUR"
     exec_match = re.search(r'Ausgeführt:\s*([0-9]+(?:,[0-9]+)?)\s*Stk\.?\s*zu\s*([0-9]+(?:,[0-9]+)?)\s*(?:EUR)?', text, re.IGNORECASE)
     if exec_match:
         shares = parse_german_float(exec_match.group(1))
@@ -246,13 +243,13 @@ def parse_broker_document(text, filename=""):
 
     return [tx_record]
 
-def import_pdf_document(pdf_source, filename=""):
+def import_pdf_document(pdf_source, filename="", broker=None):
     """
     Parses a PDF document, stores the parsed transaction(s) into database,
     and replaces any FinTS placeholder start-lots for the affected ISIN.
     """
     text = extract_text_from_pdf(pdf_source)
-    transactions = parse_broker_document(text, filename=filename)
+    transactions = parse_broker_document(text, filename=filename, broker=broker)
 
     if not transactions:
         return {
@@ -271,7 +268,7 @@ def import_pdf_document(pdf_source, filename=""):
             conn = get_connection()
             conn.execute(
                 "DELETE FROM transactions WHERE broker = ? AND order_no = ? AND isin = ?",
-                (tx["broker"], f"Beispielbank-{tx['isin']}", tx["isin"])
+                (tx["broker"], f"{tx['broker']}-{tx['isin']}", tx["isin"])
             )
             conn.commit()
             conn.close()

@@ -6,7 +6,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Any, Optional
-from fastapi import Body, FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Request
+from fastapi import Body, FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -39,10 +39,7 @@ from analytics import (
     get_portfolio_analytics, get_portfolio_dividends, get_portfolio_structuring,
     calculate_all_time_profit
 )
-from autosync import (
-    SYNC_STATE, run_ing_autosync, confirm_ing_2fa, submit_ing_2fa, cancel_ing_sync,
-    run_musterbroker_autosync, submit_musterbroker_2fa, cancel_musterbroker_sync, KNOWN_SYMBOLS
-)
+from known_stocks import KNOWN_SYMBOLS
 from history import get_portfolio_history, get_portfolio_stats
 from scheduler import background_sync_worker, advisor_worker, next_advisor_run, alert_rules_worker
 import advisor
@@ -67,9 +64,6 @@ import plugins
 import surprise
 import profile_form
 import logging
-
-class CodeSubmit(BaseModel):
-    code: str
 
 PORT = int(os.environ.get("DEPOTLIVE_PORT", "8642"))
 
@@ -104,7 +98,7 @@ class SafeJSONResponse(JSONResponse):
             self.raw_headers.append((b"x-depotlive-sanitized", b"1"))
 
 
-app = FastAPI(title=f"{appinfo.NAME} API", description="Live Portfolio Tracker für Beispielbank und musterbroker", default_response_class=SafeJSONResponse)
+app = FastAPI(title=f"{appinfo.NAME} API", description="Portfolio tracker", default_response_class=SafeJSONResponse)
 
 # The main server only listens on localhost. Only the desktop UI (and the Vite dev server) may call it,
 # so other websites open in the browser cannot read the depot via fetch() or DNS rebinding.
@@ -231,7 +225,6 @@ async def auto_exit_watcher():
 # Pydantic Schemas
 class SettingsUpdate(BaseModel):
     sync_mode: str # "manual", "15m", "1h", "4h"
-    bank_user: Optional[str] = None
 
 def _stock_keys(isin, name):
     """Keys under which a position and its booked transactions recognise the same stock. The portal can list a share under
@@ -272,10 +265,7 @@ def calculate_portfolio_summary(positions, broker=None):
     total_cost = 0.0
     total_day_change_amount = 0.0
     
-    by_broker = {
-        "Beispielbank": {"value": 0.0, "cost": 0.0, "profit_loss": 0.0, "count": 0},
-        "musterbroker": {"value": 0.0, "cost": 0.0, "profit_loss": 0.0, "count": 0}
-    }
+    by_broker = {}
 
     enriched_positions = []
     closed_flags = []  # per position: its home market is closed today
@@ -310,7 +300,7 @@ def calculate_portfolio_summary(positions, broker=None):
         total_cost += pos_cost
         total_day_change_amount += pos_day_change_total
 
-        broker_name = pos.get("broker", "Beispielbank")
+        broker_name = pos.get("broker") or "?"
         if broker_name not in by_broker:
             by_broker[broker_name] = {"value": 0.0, "cost": 0.0, "profit_loss": 0.0, "count": 0}
         
@@ -469,9 +459,9 @@ def list_transactions(broker: Optional[str] = None):
     return get_transactions(broker=broker, limit=500)
 
 @app.post("/api/transactions/upload-pdf")
-async def upload_pdf_transactions(files: list[UploadFile] = File(...)):
+async def upload_pdf_transactions(files: list[UploadFile] = File(...), broker: Optional[str] = Form(None)):
     """
-    Imports historical broker Wertpapierabrechnung PDFs (Beispielbank, musterbroker, etc.)
+    Imports security statements (PDF). broker: whose they are; without it the text of the statement decides.
     """
     upload_dir = paths.ensure_dir(paths.pdf_dir())
     
@@ -488,7 +478,7 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...)):
             with open(save_path, "wb") as f:
                 f.write(content)
             
-            res = import_pdf_document(content, filename=file.filename)
+            res = import_pdf_document(content, filename=file.filename, broker=broker)
             results.append(res)
             if res.get("success"):
                 total_imported += res.get("count", 0)
@@ -499,6 +489,7 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...)):
         "success": total_imported > 0 or any(r.get("success") for r in results),
         "total_files": len(files),
         "imported_count": total_imported,
+        "message": t("pdf.imported", n=total_imported),
         "results": results
     }
 
@@ -509,18 +500,6 @@ def scan_pdf_folder():
 @app.get("/api/portfolio/closed-trades")
 def get_closed_trades(broker: Optional[str] = None):
     return calculate_closed_trades(broker=broker)
-
-# AutoSync Endpoints
-@app.get("/api/sync/status")
-def get_sync_status():
-    return {
-        "state": i18n.fresh(SYNC_STATE),
-        "logs": get_latest_sync_logs(10),
-        "settings": {
-            "sync_mode": get_setting("sync_mode", "manual"),
-            "bank_last_sync": get_setting("bank_last_sync", "Nie")
-        }
-    }
 
 # ---------------------------------------------------------------- plugins: the shop and the fetches (plugins.py, plugin_run.py)
 
@@ -583,87 +562,13 @@ async def plugin_step(token: str, name: str, args: dict = Body(default={})):
     return {"result": await plugin_run.step(token, name, args)}
 
 
-class BrokerTriggerRequest(BaseModel):
-    user: Optional[str] = None
-    pin: Optional[str] = None
-    postbox_from: Optional[str] = None  # dd.mm.yyyy, Startdatum für den Postbox-Download
-    fints_product_id: Optional[str] = None  # optionale FinTS-Produkt-ID (Beispielbank)
-
-@app.post("/api/sync/bank/trigger")
-def trigger_ing_sync(background_tasks: BackgroundTasks, body: Optional[BrokerTriggerRequest] = None):
-    user = (body.user if body and body.user else None) or get_setting("bank_user", "")
-    pin = body.pin if body and body.pin else None
-    if user:
-        set_setting("bank_user", user)
-    product_id = (body.fints_product_id if body and body.fints_product_id else None) or get_setting("fints_product_id", "")
-    if body and body.fints_product_id is not None:
-        set_setting("fints_product_id", body.fints_product_id)
-    # PIN is strictly kept in memory and never persisted
-    background_tasks.add_task(run_ing_autosync, user, pin, product_id)
-    return {"success": True, "message": "Beispielbank Synchronisation gestartet."}
-
-@app.post("/api/sync/bank/confirm-2fa")
-def confirm_ing():
-    success = confirm_ing_2fa()
-    return {"success": success}
-
-@app.post("/api/sync/bank/submit-2fa")
-def submit_ing_code(body: CodeSubmit):
-    success = submit_ing_2fa(body.code)
-    return {"success": success}
-
-@app.post("/api/sync/bank/cancel")
-def cancel_ing():
-    cancel_ing_sync()
-    return {"success": True}
-
-@app.post("/api/sync/musterbroker/trigger")
-def trigger_musterbroker_sync(background_tasks: BackgroundTasks, body: Optional[BrokerTriggerRequest] = None):
-    phone = body.user if body and body.user else None
-    pin = body.pin if body and body.pin else None
-    # Phone number and PIN are strictly kept in memory; drop the number an older version stored
-    set_setting("mb_user", "")
-    postbox_from = (body.postbox_from if body and body.postbox_from else None) or get_setting("mb_postbox_from", "01.01.2020")
-    set_setting("mb_postbox_from", postbox_from)
-    background_tasks.add_task(run_musterbroker_autosync, phone, pin, postbox_from)
-    return {"success": True, "message": "musterbroker Synchronisation gestartet."}
-
-@app.post("/api/sync/musterbroker/trigger-manual")
-def trigger_musterbroker_manual(background_tasks: BackgroundTasks, body: Optional[BrokerTriggerRequest] = None):
-    """Opens a visible browser window on this PC; the user logs in personally, then the sync continues."""
-    postbox_from = (body.postbox_from if body and body.postbox_from else None) or get_setting("mb_postbox_from", "01.01.2020")
-    set_setting("mb_postbox_from", postbox_from)
-    background_tasks.add_task(run_musterbroker_autosync, None, None, postbox_from, True)
-    return {"success": True, "message": t("sync_state.mb_open_window")}
-
-@app.post("/api/sync/musterbroker/submit-2fa")
-def submit_tp_code(body: CodeSubmit):
-    success = submit_musterbroker_2fa(body.code)
-    return {"success": success}
-
-@app.post("/api/sync/musterbroker/cancel")
-def cancel_tp():
-    cancel_musterbroker_sync()
-    return {"success": True}
-
 @app.get("/api/settings")
 def get_app_settings():
-    return {
-        "sync_mode": get_setting("sync_mode", "manual"),
-        "bank_user": get_setting("bank_user", ""),
-        "bank_configured": get_setting("bank_configured", "false"),
-        "bank_last_sync": get_setting("bank_last_sync", "Nie"),
-        "mb_last_sync": get_setting("mb_last_sync", "Nie"),
-        "mb_postbox_from": get_setting("mb_postbox_from", "01.01.2020"),
-        "fints_product_id": get_setting("fints_product_id", "")
-    }
+    return {"sync_mode": get_setting("sync_mode", "manual")}
 
 @app.post("/api/settings")
 def update_app_settings(settings: SettingsUpdate):
     set_setting("sync_mode", settings.sync_mode)
-    if settings.bank_user is not None:
-        set_setting("bank_user", settings.bank_user)
-        set_setting("bank_configured", "true" if settings.bank_user else "false")
     return {"success": True, "message": "Einstellungen gespeichert"}
 
 class ModelChoice(BaseModel):

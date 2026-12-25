@@ -315,7 +315,7 @@ def _find_isin(name, known):
 
 
 def save(manifest, result):
-    from autosync import KNOWN_SYMBOLS
+    from known_stocks import KNOWN_SYMBOLS
     from market_data import fetch_live_quote, update_all_positions_quotes
     from trade_history import open_lot_cost_basis
     broker = manifest["name"]
@@ -355,7 +355,7 @@ def save(manifest, result):
         for r in rows:                   # the broker tells no purchases: one start lot per holding, replaced by a real statement later
             add_transaction({"broker": broker, "isin": r["isin"], "name": r["name"], "type": "BUY", "shares": r["shares"], "price": r["buy_price"],
                              "total_amount": round(r["shares"] * r["buy_price"], 2), "fees": 0.0, "taxes": 0.0, "order_no": f"{broker}-{r['isin']}",
-                             "date": datetime.now().strftime("%Y-%m-%d"), "source_file": f"{broker} Direkt-Depot"})
+                             "date": datetime.now().strftime("%Y-%m-%d"), "source_file": f"{broker} Direkt-Depot"})  # i18n-ok: how it is stored
     update_all_positions_quotes(force=True)
     remember_sync(broker)
     message = msg("plug.done", n=len(rows), name=broker)

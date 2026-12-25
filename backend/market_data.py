@@ -1164,10 +1164,10 @@ def fetch_tradegate_quote(isin):
 
 
 def _quote_isin(pos, tx_isins):
-    """Positions the broker portal lists without ISIN ("MB_...") use the ISIN of their booked transactions."""
+    """Positions the broker portal lists without ISIN ("…_NAME", plugin_run.save) use the ISIN of their booked transactions."""
     import re
     isin = pos.get("isin") or ""
-    if not isin.startswith("MB_"):
+    if "_" not in isin:
         return isin
     norm = lambda n: re.sub(r"[^A-Z0-9]", "", (n or "").upper())
     name = norm(pos.get("name"))

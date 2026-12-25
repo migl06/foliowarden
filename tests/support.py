@@ -35,11 +35,11 @@ class TempDb(unittest.TestCase):
     # --- helpers
     def seed_depot(self, positions=2, transactions=3):
         for i in range(positions):
-            database.save_position({"broker": "musterbroker", "symbol": f"S{i}", "isin": f"ISIN{i}", "wkn": "", "name": f"Aktie {i}",
+            database.save_position({"broker": "Musterbroker", "symbol": f"S{i}", "isin": f"ISIN{i}", "wkn": "", "name": f"Aktie {i}",
                                     "shares": 1.0 + i, "buy_price": 100.0, "current_price": 110.0, "day_change_percent": 0.0,
                                     "day_change_amount": 0.0, "currency": "EUR"})
         for i in range(transactions):
-            database.add_transaction({"broker": "musterbroker", "isin": f"ISIN{i % max(positions, 1)}", "name": "x", "type": "BUY", "shares": 1.0,
+            database.add_transaction({"broker": "Musterbroker", "isin": f"ISIN{i % max(positions, 1)}", "name": "x", "type": "BUY", "shares": 1.0,
                                       "price": 100.0, "total_amount": 100.0, "date": f"0{i + 1}.10.2026", "order_no": f"O{i}", "source_file": None})
 
     def ledger_add(self, entries, book="ki"):

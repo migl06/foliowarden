@@ -127,9 +127,6 @@ def init_db():
     # Default settings
     default_settings = {
         "sync_mode": "manual", # "manual", "15m", "1h", "4h"
-        "bank_user": "",
-        "bank_configured": "false",
-        "musterbroker_configured": "false"
     }
     for k, v in default_settings.items():
         cursor.execute("INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (k, v))

@@ -10,7 +10,7 @@ Die App bringt keine eigene Handelsstrategie mit. Regeln, Aktienliste und die An
 |---|---|
 | `rules.json` | Regeln eines Laufs (`run`), Rechenwerte der Simulation und Uhrzeit der Runde (`engine`), Regeln der Vergleichsgruppe ohne KI (`control_group`). Freiwillig: Schwellen für Hinweise zum echten Depot (`advisor`, `backtest`, `swing_signal`, `depot_check`) und für die Anzeige (`view`) |
 | `universe.json` | erlaubte Aktien, Vergleichs-ETF, ISINs für Kurse von Tradegate |
-| `known_stocks.json` | optional: Namensteil → Symbol, ISIN und Name, damit der Abgleich mit musterbroker Aktien schneller erkennt |
+| `known_stocks.json` | optional: Namensteil → Symbol, ISIN und Name, damit ein Abruf Aktien schneller erkennt |
 | `prompt.md`, `prompts/` | Anweisung an den KI-Agenten, frühere Fassungen |
 | `texts.json` | Auftrag je Runde, Vorspann für den Echtgeld-Lauf, Erklärungen im Reiter „KI-Agent“ (`guide`) |
 
@@ -62,4 +62,4 @@ python backend/broker.py go-live             # erst nach erfolgreichem Trockenla
 python backend/broker.py kill | resume | status | orders | back-to-dry | remove
 ```
 
-**Was noch fehlt (bewusst, weil es von der Bank abhängt):** ein **Adapter** für deinen Broker, `backend/broker_adapters/<name>.py` (Vertrag in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Erst gegen ein Demo- oder Paper-Konto des Brokers testen. Im Projekt wird Beispielbank per FinTS bisher nur zum Lesen der Bestände benutzt. Getestet ist alles mit einem Fake-Adapter (`tests/test_broker.py`, `tests/test_live_agent.py`), nicht mit einer echten Bank und nicht mit einem echten `claude`-Aufruf für den Echtgeld-Lauf.
+**Was noch fehlt (bewusst, weil es von der Bank abhängt):** ein **Adapter** für deinen Broker, `backend/broker_adapters/<name>.py` (Vertrag in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Erst gegen ein Demo- oder Paper-Konto des Brokers testen. Getestet ist alles mit einem Fake-Adapter (`tests/test_broker.py`, `tests/test_live_agent.py`), nicht mit einer echten Bank und nicht mit einem echten `claude`-Aufruf für den Echtgeld-Lauf.

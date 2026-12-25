@@ -105,7 +105,7 @@ def calculate_closed_trades(broker=None):
             date_str = t.get("date", "")
             name = t.get("name", key[1])
             isin = t.get("isin", "")
-            t_broker = t.get("broker", "musterbroker")
+            t_broker = t.get("broker") or "?"
             
             if "BUY" in tx_type or "KAUF" in tx_type:
                 buy_lots.append({

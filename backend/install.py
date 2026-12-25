@@ -342,7 +342,7 @@ def install(args):
             print(f"{label} ging nicht (Meldung oben). Danach noch einmal ausführen.")
             return 1
         if not ok:
-            print(f"{label} ging nicht; ohne ihn geht die Anmeldung bei musterbroker nicht.")
+            print(f"{label} ging nicht; ohne ihn geht die Anmeldung beim Broker am PC nicht.")
 
     backup = os.path.join(paths.install_state_dir(), "backup", datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     for path in unlisted:

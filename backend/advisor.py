@@ -20,6 +20,7 @@ from universe import UNIVERSE, MARKET_PROXY, is_fund
 import backtest
 import i18n
 import notifications
+import plugin_run
 import rulebook
 
 logger = logging.getLogger(__name__)
@@ -370,15 +371,15 @@ def analyse():
 def broker_due(positions, now=None):
     """One hint per broker in the depot whose last fetch is older than the chosen number of days."""
     now, days, out = now or datetime.now(), notifications.value("broker"), []
-    for key, label, name in (("mb_last_sync", "musterbroker", "trader"), ("bank_last_sync", "Beispielbank", "bank")):
-        if not any(name in (p.get("broker") or "").lower() for p in positions):
+    for label, when in plugin_run.last_syncs().items():
+        if not any(p.get("broker") == label for p in positions):
             continue
         try:
-            last = datetime.strptime(get_setting(key, ""), "%d.%m.%Y %H:%M")
+            last = datetime.strptime(when, "%d.%m.%Y %H:%M")
         except ValueError:
             continue
         if now - last >= timedelta(days=days):
-            out.append(dict(key=f"broker:{key}:{last:%Y-%m-%d}", type="broker", action="INFO", severity="medium", symbol=None, name=label,
+            out.append(dict(key=f"broker:{label}:{last:%Y-%m-%d}", type="broker", action="INFO", severity="medium", symbol=None, name=label,
                             title=msg("alert.broker_title", name=label),
                             message=msg("alert.broker_text", day={"date": f"{last:%Y-%m-%d}"}),
                             evidence=msg("alert.broker_reason"), data={"days": (now - last).days}))

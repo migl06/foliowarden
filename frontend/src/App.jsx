@@ -13,6 +13,7 @@ import { useNarrow } from './Fold';
 import { useAutoReveal, holdStill } from './anim';
 import StructureAndDividends from './StructureAndDividends';
 import { PositionsView, TradesView, ResearchView, StockDetailView } from './Views';
+import { useFetchState } from './plugins/run';
 import { SyncView } from './Sync';
 import { SettingsView } from './Settings';
 import { WIDGETS } from './widgets';
@@ -295,8 +296,7 @@ export default function App() {
   const [analytics, setAnalytics] = useState(null);
   const [history, setHistory] = useState([]);
   const [stats, setStats] = useState(null);
-  const [sync, setSync] = useState({ bank: { status: 'idle', message: '' }, musterbroker: { status: 'idle', message: '' } });
-  const [logs, setLogs] = useState([]);
+  const fetchStatus = useFetchState().status;
   const [settings, setSettings] = useState({});
   const [depots, setDepots] = useState(() => {   // depot -> its dashboards
     try { return JSON.parse(localStorage.getItem('depot.dashboards')) || {}; } catch { return {}; }
@@ -305,7 +305,6 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [stock, setStock] = useState(null);
-  const prevStatus = useRef('idle');
   const advisor = useAdvisor();
   const [refreshSec, setRefreshSec] = useRefreshSetting();
 
@@ -355,8 +354,7 @@ export default function App() {
 
   const loadSync = useCallback(async () => {
     try {
-      const [s, st] = await Promise.all([getJson('/api/sync/status'), getJson('/api/settings')]);
-      setSync(s.state); setLogs(s.logs || []); setSettings(st);
+      setSettings(await getJson('/api/settings'));
     } catch { /* offline */ }
   }, []);
 
@@ -382,12 +380,8 @@ export default function App() {
     reloadAll();
   }, [lang, reloadAll]);
 
-  // reload data when a sync just finished
-  useEffect(() => {
-    const cur = sync.musterbroker.status + sync.bank.status;
-    if (prevStatus.current.includes('fetching') && !cur.includes('fetching') && cur.includes('success')) { invalidate(); loadData(); }
-    prevStatus.current = cur;
-  }, [sync, loadData]);
+  // reload data when a fetch just finished
+  useEffect(() => { if (fetchStatus === 'done') loadData(); }, [fetchStatus, loadData]);
 
   // The dashboards of the depot. Changes go to the server (phone and PC share them) once typing pauses; only what the
   // user changed is sent. localStorage holds them for the first frame.
@@ -579,7 +573,7 @@ export default function App() {
   const moreTabs = tabs.filter((t) => !barIds.includes(t.id));
   const go = (id) => { goal.current = null; setStock(null); setMore(false); setTab(id); window.scrollTo(0, 0); };
   const s = ctx.summary;
-  const syncing = ['connecting', 'waiting_for_2fa', 'fetching'].some((x) => sync.musterbroker.status === x || sync.bank.status === x);
+  const syncing = fetchStatus === 'busy';
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24 md:pb-10">
@@ -645,7 +639,7 @@ export default function App() {
             </>}
             {tab === 'watchlist' && <div data-ki="view:watchlist"><WatchlistView openStock={setStock} refreshSec={refreshSec} /></div>}
             {tab === 'research' && <ResearchView ctx={ctx} />}
-            {tab === 'sync' && !isSim && <SyncView sync={sync} settings={settings} setSettings={setSettings} logs={logs} reloadAll={reloadAll} />}
+            {tab === 'sync' && !isSim && <SyncView settings={settings} setSettings={setSettings} reloadAll={reloadAll} />}
           </>
         )}
         </Fragment>

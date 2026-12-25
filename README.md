@@ -54,7 +54,7 @@ Then open <http://localhost:8643>. Comparison values such as DAX or MSCI World s
 ```bash
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
-.venv/bin/python -m playwright install chromium     # only for the musterbroker login
+.venv/bin/python -m playwright install chromium     # only for broker plugins on the PC
 cd frontend && npm ci && npm run build && cd ..
 ./start.sh                                          # http://localhost:8642
 ```
@@ -78,17 +78,13 @@ with your PC ([how](HANDY-SYNC.md), German).
   [Details](docs/simulation.md) (German).
 - **Languages:** English, German, French and Spanish (the last two translated automatically).
 
-## Supported brokers: Beispielbank, musterbroker, PDF statements
+## Supported brokers: plugins and PDF statements
 
-Read only: the broker connections place no orders. They are unofficial and can break when a bank changes its pages.
+The app contains no broker itself. Under **Sync → Add a broker** you install the plugin for yours, on the PC and on the phone.
+The shop shows what a plugin reads, which servers it talks to and whether somebody checked it. Plugins are unofficial and can
+break when a broker changes its pages. [How plugins work and how to write one](docs/plugins.md).
 
-| Broker | What it reads | How | How well tested |
-|---|---|---|---|
-| musterbroker | positions, transactions, postbox documents | mobile number, PIN and SMS code; PC: hidden browser, Android: in-app browser | PC login tested against a replica of the portal only; compare the result with your broker |
-| Beispielbank (Germany) | positions | PC: FinTS with approval in the Beispielbank app; Android: in-app browser | no automatic test against Beispielbank |
-| PDF statements | transactions | upload the file | written for Beispielbank statements; documents of Baader Bank, Trade Republic and comdirect are recognised but untested |
-
-Missing yours? Open a "Broker request" issue, without account data.
+Security statements can also be read as PDF. The text is recognised by German wording; compare the result with your broker.
 
 ## Privacy and security: your data stays on your computer
 
@@ -115,8 +111,7 @@ The app offers a form for the first profile. [Fields and timer](docs/simulation.
 
 ### Which brokers does it work with?
 
-Beispielbank (Germany) and musterbroker are read directly, and PDF statements can be uploaded. See the table
-[above](#supported-brokers-bank-musterbroker-pdf-statements) for how well each way is tested.
+Every broker with a [plugin](#supported-brokers-plugins-and-pdf-statements), and PDF statements can be uploaded.
 
 ### Where is my data?
 
@@ -150,7 +145,7 @@ None of this is built yet:
 
 - Encryption of the database and of secrets, login
 - Own server with HTTPS, and AI access from outside your computer
-- Extensions (broker connectors, third-party agents), listed in [community/](community/README.md)
+- More broker plugins
 - Free choice of the AI model for the agent
 - Controlling the PC from the phone
 - Downloads of releases, including the Android app
@@ -162,5 +157,4 @@ Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING
 
 ## License
 
-The app is licensed under the [GNU AGPL 3.0 or later](LICENSE). The extension kit in [community/](community/) is
-licensed under the [MIT license](community/LICENSE).
+The app is licensed under the [GNU AGPL 3.0 or later](LICENSE).

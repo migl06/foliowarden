@@ -318,11 +318,11 @@ class Language(unittest.TestCase):
 
     def test_kept_texts_change_with_the_language(self):
         i18n.save("de")
-        kept = {"a": [i18n.msg("sync_state.bank_done", n=2)], "b": "plain"}
-        self.assertEqual(kept["a"][0], "2 Positionen von Beispielbank erfolgreich synchronisiert.")
+        kept = {"a": [i18n.msg("plug.done", n=2, name="Musterbroker")], "b": "plain"}
+        self.assertEqual(kept["a"][0], "2 Positionen von Musterbroker geladen.")
         i18n.save("en")
-        self.assertEqual(i18n.fresh(kept), {"a": ["2 positions synced from Beispielbank."], "b": "plain"})
-        self.assertEqual(i18n.tx(json.loads(json.dumps(i18n.as_data(kept["a"][0])))), "2 positions synced from Beispielbank.")
+        self.assertEqual(i18n.fresh(kept), {"a": ["2 positions loaded from Musterbroker."], "b": "plain"})
+        self.assertEqual(i18n.tx(json.loads(json.dumps(i18n.as_data(kept["a"][0])))), "2 positions loaded from Musterbroker.")
 
     def test_missing_text_is_english_never_a_key(self):
         with mock.patch.dict(i18n.LOCALES["de"]):

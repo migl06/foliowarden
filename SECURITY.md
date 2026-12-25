@@ -22,7 +22,7 @@ The data folder is `~/.local/share/depotlive` (older set-ups: `data/` in the pro
 
 | File or folder | Content | Protection |
 |---|---|---|
-| `depot.db`, `depot-kopie.db`, `backups/` | positions, transactions, settings (among them the Beispielbank user name and the ntfy topic), simulation | not encrypted; new files readable by your user only |
+| `depot.db`, `depot-kopie.db`, `backups/` | positions, transactions, settings (among them the ntfy topic), simulation | not encrypted; new files readable by your user only |
 | `profil/` | your trading rules, stock list, agent instructions | not encrypted |
 | `pdf_uploads/` (old set-ups: beside `data/`) | uploaded statements and postbox documents | not encrypted |
 | `sim_agent/`, `sim_agent_live/` | logs of AI rounds | not encrypted |
@@ -42,7 +42,8 @@ The Android app keeps its own copy of the data on the phone. PINs and TANs are n
 | assets.parqet.com | company logos (symbol or ISIN) | when the interface shows them |
 | TradingView | the embedded price chart | on the chart of a stock |
 | European Central Bank, Eurostat | interest and inflation for comparisons | with such comparisons |
-| Beispielbank, musterbroker | reading your depot | when you sync |
+| GitHub | the list of plugins and the plugin files | when you open the shop or install a plugin |
+| the servers a plugin names in the shop | reading your depot | when you fetch with that plugin |
 | iroh relay servers | connecting phone and PC; they cannot read the content, but see that the devices connect | only with a paired phone |
 | ntfy.sh or your ntfy server | notification texts | only if you turn it on |
 | Anthropic, through Claude Code | questions, AI dashboard, agent rounds, with the data they need | only if you use these functions |

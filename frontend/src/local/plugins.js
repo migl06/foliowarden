@@ -87,6 +87,7 @@ export async function remove(id) {
 /* ---------------------------------------------------------------- a fetch */
 
 let session = null;                  // { token, manifest, pressed, closed, listeners }
+export const fetching = () => !!session;
 
 export function allowed(url, hosts) {
   let u;
@@ -131,10 +132,10 @@ const STEPS = {
   },
   load: ({ url }) => Native.brokerLoad({ url: check(url) }).then(() => null),
   eval: ({ script }) => evaluate(script),
-  fill: ({ selector, value }) => evaluate(`(() => { const i = document.querySelector(${q(selector)}); if (!i) return false; i.value = ${q(String(value))};
+  fill: ({ selector, value }) => evaluate(/* i18n-ok: a script */ `(() => { const i = document.querySelector(${q(selector)}); if (!i) return false; i.value = ${q(String(value))};
     i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`),
-  click: ({ selector }) => evaluate(`(() => { const e = document.querySelector(${q(selector)}); if (!e) return false; e.click(); return true; })()`),
-  find: ({ selector }) => evaluate(`(() => { const l = document.querySelectorAll(${q(selector)}); return { count: l.length, visible: !!l[0] && l[0].offsetParent !== null, text: l[0] ? l[0].textContent.trim() : '' }; })()`),
+  click: ({ selector }) => evaluate(`(() => { const e = document.querySelector(${q(selector)}); if (!e) return false; e.click(); return true; })()`),  // i18n-ok: a script
+  find: ({ selector }) => evaluate(`(() => { const l = document.querySelectorAll(${q(selector)}); return { count: l.length, visible: !!l[0] && l[0].offsetParent !== null, text: l[0] ? l[0].textContent.trim() : '' }; })()`),  // i18n-ok: a script
   async pressed() {
     if (session.closed) throw new Error(t('sync_state.window_closed'));
     const was = session.pressed;
@@ -195,7 +196,7 @@ export function checked(manifest, result) {
     const booked = (result.transactions || []).slice(0, 20000).map((x) => {
       if (!ISIN.test(x.isin) || !['BUY', 'SELL', 'DIVIDEND'].includes(x.type)) throw new Error('booking');
       return { broker, isin: x.isin, name: String(x.name ?? '').slice(0, 200), type: x.type, shares: num(x.shares), price: num(x.price), total_amount: num(x.total_amount),
-        fees: num(x.fees, -1e12), taxes: num(x.taxes, -1e12), date: day(x.date), order_no: x.order_no ? String(x.order_no).slice(0, 80) : null, source_file: `${broker} ${String(x.source || 'Plugin').slice(0, 60)}` };
+        fees: num(x.fees, -1e12), taxes: num(x.taxes, -1e12), date: day(x.date), order_no: x.order_no ? String(x.order_no).slice(0, 80) : null, source_file: `${broker} ${String(x.source || 'Plugin').slice(0, 60)}` };  // i18n-ok: how it is stored
     });
     return { positions: positions.filter((p) => p.shares > 0), booked: booked.filter((x) => x.shares > 0) };
   } catch { throw new Error(t('plug.bad_result', { name: broker })); }
@@ -237,7 +238,7 @@ export async function save(manifest, result) {
   if (!(manifest.provides || []).includes('transactions')) {
     // the broker tells no purchases: one start lot per holding, replaced by a real statement later
     for (const r of rows) await db.addTransaction({ broker, isin: r.isin, name: r.name, type: 'BUY', shares: r.shares, price: r.buy_price, total_amount: round(r.shares * r.buy_price, 2),
-      order_no: `${broker}-${r.isin}`, date: new Date().toISOString().slice(0, 10), source_file: `${broker} Direkt-Depot` });
+      order_no: `${broker}-${r.isin}`, date: new Date().toISOString().slice(0, 10), source_file: `${broker} Direkt-Depot` });  // i18n-ok: how it is stored
   }
   await updateAllQuotes().catch(() => {});
   const now = new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ''); // i18n-ok: how it is stored, on the PC too

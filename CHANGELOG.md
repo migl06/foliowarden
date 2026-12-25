@@ -5,7 +5,7 @@
 First public state.
 
 - Portfolio tracking with positions, transactions, history, dividends, taxes, watchlists and alarms
-- Reading from Beispielbank and musterbroker, import of PDF statements
+- Plugin shop for brokers on PC and phone, import of PDF statements
 - Adjustable dashboard and a changeable list of comparisons
 - Android app with widget that syncs with the PC on its own, end-to-end encrypted
 - Read-only AI access over MCP with a token, areas and expiry per AI

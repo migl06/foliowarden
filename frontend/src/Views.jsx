@@ -249,17 +249,15 @@ export function PositionsView({ ctx }) {
 
 /* ---------------- Trades & transactions ---------------- */
 // the cards of "Handel › Überblick"; beside the comparison stands the trading record, and no row keeps a hole
-const BANK_DEPOT = 'Beispielbank Direkt-Depot'; // i18n-ok: product name
 const OVERVIEW = ['depot_compare', 'trade_stats', 'compare', 'position_compare', 'strategy', 'monthly', 'stock_pnl', 'costs', 'activity'];
 const overviewWidths = (cards) => fillRows(cards.map((type) => (WIDGETS[type].span === 4 ? 2 : 1)), 2);
 
 export function TradesView({ ctx }) {
   const list = useComparisons();
   // without a simulation the comparison of the depots would only repeat the one with other investments
-  const cards = !list || list.classic || hasSim(list) ? OVERVIEW : OVERVIEW.filter((tx) => t !== 'depot_compare');
+  const cards = !list || list.classic || hasSim(list) ? OVERVIEW : OVERVIEW.filter((id) => id !== 'depot_compare');
   const OVERVIEW_WIDTHS = overviewWidths(cards);
-  // users from before the list of comparisons keep both choices, everyone else sees the brokers they booked with
-  const brokers = [...new Set([...(list?.classic ? ['Beispielbank', 'musterbroker'] : []), ...ctx.transactions.map((tx) => tx.broker).filter(Boolean)])];
+  const brokers = [...new Set(ctx.transactions.map((tx) => tx.broker).filter(Boolean))];
   const narrow = useNarrow();
   const [tab, setTab] = useState('overview');
   const [q, setQ] = useState('');
@@ -320,8 +318,8 @@ export function TradesView({ ctx }) {
     return textMatch && brokerMatch;
   };
 
-  const txs = ctx.transactions.filter((tx) => matches(t) && (type === 'ALL' || tx.type === type));
-  const trades = (ctx.tradeHistory.closed_trades || []).filter((tx) => matches(t));
+  const txs = ctx.transactions.filter((tx) => matches(tx) && (type === 'ALL' || tx.type === type));
+  const trades = (ctx.tradeHistory.closed_trades || []).filter(matches);
   const sm = ctx.tradeHistory.summary || {};
 
   const topKpis = tab === 'monthly' ? [
@@ -358,7 +356,7 @@ export function TradesView({ ctx }) {
           <>
             {!sim && <select className={inputCls} value={brokerFilter} onChange={(e) => setBrokerFilter(e.target.value)}>
               <option value="ALL">{t('views.all_depots')}</option>
-              {brokers.map((b) => <option key={b} value={b}>{b === 'Beispielbank' ? BANK_DEPOT : b}</option>)}
+              {brokers.map((b) => <option key={b} value={b}>{b}</option>)}
             </select>}
             <div className="relative"><Search size={14} className="absolute left-3 top-3 text-slate-500" /><input className={`${inputCls} pl-9`} placeholder={t('views.search')} value={q} onChange={(e) => setQ(e.target.value)} /></div>
             {tab === 'tx' && (
@@ -558,7 +556,7 @@ export function TradesView({ ctx }) {
                     <td className="text-left py-2.5 px-2 tabular-nums text-slate-400">{tradeDate(tx.date)}</td>
                     <td className="text-left">
                       <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded mr-1.5 ${tx.type === 'BUY' ? 'bg-sky-500/15 text-sky-300' : 'bg-violet-500/15 text-violet-300'}`}>{t(tx.type === 'BUY' ? 'views.buy_letter' : 'views.sell_letter')}</span>
-                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded mr-2 ${tx.broker === 'Beispielbank' ? 'bg-orange-500/20 text-orange-300 border border-orange-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700'}`}>{brokerName(tx.broker) || t('common.depot')}</span>
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded mr-2 bg-slate-800 text-slate-400 border border-slate-700">{brokerName(tx.broker) || t('common.depot')}</span>
                       <span className="font-medium">{tx.name}</span>
                     </td>
                     <td className="tabular-nums">{num(tx.shares, tx.shares % 1 ? 3 : 0)}</td><td className="tabular-nums">{eur(tx.price)}</td>
@@ -576,7 +574,7 @@ export function TradesView({ ctx }) {
                 {trades.map((tx, i) => (
                   <tr key={i} data-ki={`closed:${isoDay(tx.sell_date)}:${tx.name}`} className="text-right">
                     <td className="text-left py-2.5 px-2">
-                      <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded mr-2 ${tx.broker === 'Beispielbank' ? 'bg-orange-500/20 text-orange-300 border border-orange-500/30' : 'bg-slate-800 text-slate-400 border border-slate-700'}`}>{brokerName(tx.broker) || t('common.depot')}</span>
+                      <span className="text-[10px] font-medium px-1.5 py-0.5 rounded mr-2 bg-slate-800 text-slate-400 border border-slate-700">{brokerName(tx.broker) || t('common.depot')}</span>
                       <span className="font-medium">{tx.name}</span>
                     </td>
                     <td className="tabular-nums text-slate-400">{tradeDate(tx.buy_date)}<div className="text-xs">{eur(tx.buy_price)}</div></td>
@@ -588,12 +586,7 @@ export function TradesView({ ctx }) {
                 {!trades.length && (
                   <tr>
                     <td colSpan={6} className="py-10 text-center text-slate-500">
-                      {brokerFilter === 'Beispielbank' ? (
-                        <div>
-                          <div className="text-slate-400 font-medium">{t('views.no_ing_sales')}</div>
-                          <div className="text-xs text-slate-500 mt-1">{t('views.bank_hint')}</div>
-                        </div>
-                      ) : t('views.no_closed')}
+                      {t('views.no_closed')}
                     </td>
                   </tr>
                 )}

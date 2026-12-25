@@ -1,4 +1,5 @@
 """Notifications: nothing until switched on, per kind and way. Nothing leaves the machine here, the two ways out are replaced."""
+import json
 import unittest
 from datetime import datetime
 from unittest import mock
@@ -95,8 +96,8 @@ class Notifications(support.TempDb):
 
     def test_broker_fetch_due_after_the_chosen_days(self):
         notifications.save({"broker": {"on": True, "value": 7}})
-        database.set_setting("mb_last_sync", "10.12.2026 09:00")
-        positions, now = [{"broker": "musterbroker"}], datetime(2026, 12, 17, 10)
+        database.set_setting("broker_last_sync", json.dumps({"Musterbroker": "10.12.2026 09:00"}))
+        positions, now = [{"broker": "Musterbroker"}], datetime(2026, 12, 17, 10)
         self.assertEqual([s["type"] for s in advisor.broker_due(positions, now)], ["broker"])
         self.assertEqual(advisor.broker_due(positions, datetime(2026, 12, 16, 10)), [])
         self.assertEqual(advisor.broker_due([{"broker": "Beispielbank"}], now), [])   # never fetched

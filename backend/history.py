@@ -125,7 +125,7 @@ def _comparable(t, splits):
     """The booking in today's shares: Yahoo adjusts all past prices for later splits, so older share counts have to follow
     (1 share before a 4:1 split counts as 4). The money paid stays the same."""
     t = dict(t)
-    if t.get("source_file") == "Beispielbank Direkt-Depot" and float(t.get("price") or 0) > 0 and float(t.get("total_amount") or 0) > 0:
+    if str(t.get("source_file") or "").endswith("Direkt-Depot") and float(t.get("price") or 0) > 0 and float(t.get("total_amount") or 0) > 0:  # i18n-ok: how it is stored
         t["shares"] = float(t["total_amount"]) / float(t["price"])   # older syncs updated the amount, but not the count
     day = parse_date(t["date"]).strftime("%Y-%m-%d")
     for ex_date, ratio in splits or []:
@@ -136,13 +136,17 @@ def _comparable(t, splits):
 
 def _baseline_transactions(txs, positions):
     """
-    Brokers that deliver holdings but no transactions (Beispielbank via FinTS) would appear out of nowhere on the
+    Brokers that deliver holdings but no transactions would appear out of nowhere on the
     last day and fake a profit. Instead their tracking starts on the day they were first seen: a synthetic
     BUY at the market value of that day, so only growth from then on counts.
-    Holdings from brokers with real transactions (e.g. musterbroker) or holdings that match recorded
+    Holdings from brokers with real transactions or holdings that match recorded
     transactions must never receive synthetic transactions.
     """
-    own = [t for t in txs if t.get("broker") == "Beispielbank"]   # the same stock bought at another broker says nothing about Beispielbank's shares
+    booked = {t.get("broker") for t in txs}
+    lots = {t.get("broker") for t in txs if t.get("order_no") == f"{t.get('broker')}-{t.get('isin')}"}   # start lots (plugin_run.save)
+    only_holdings = {p.get("broker") for p in positions if p.get("broker") in lots or p.get("broker") not in booked}
+    own = [t for t in txs if t.get("broker") in only_holdings]   # the same stock bought at another broker says nothing about these shares
+    held = {p["isin"] for p in positions if p.get("broker") in only_holdings}
     tx_isins = {t["isin"] for t in own if t.get("isin")}
     tx_names = {(t.get("name") or "").upper().strip() for t in own if t.get("name")}
     try:
@@ -154,14 +158,14 @@ def _baseline_transactions(txs, positions):
 
     # Clean up stale/invalid baseline entries that now exist in real transactions or are invalid
     for k in list(base.keys()):
-        if k in tx_isins or k.startswith("MB_") or any(k in name for name in tx_names):
+        if k in tx_isins or ("_" in k and k not in held) or any(k in name for name in tx_names):
             del base[k]
             changed = True
 
     synthetic = []
     for p in positions:
-        # Only brokers that lack a transaction feed (Beispielbank via FinTS) use synthetic baselines
-        if p.get("broker") != "Beispielbank":
+        # Only brokers that lack a transaction feed use synthetic baselines
+        if p.get("broker") not in only_holdings:
             continue
         if p["isin"] in tx_isins:
             continue

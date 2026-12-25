@@ -117,7 +117,7 @@ def rules_text(r):
         "8:00–22:00 Uhr (auch vorbörslich, wie gettex), europäische Aktien zu ihren Börsenzeiten. An Börsenfeiertagen "
         "wird nicht gehandelt; an US-Feiertagen auch keine US-Aktien über Tradegate. Live-Kurs mit "
         f"{spread} % Spread und "
-        f"{r['fee_eur']:.0f} € Gebühr (wie musterbroker über gettex).",
+        f"{r['fee_eur']:.0f} € Gebühr{rulebook.text('fee_note', '')}.",
         "Dividenden schreibt die App zum Ex-Tag brutto gut, wie ein Broker. Am Ex-Tag fällt der Kurs etwa um die Dividende; "
         "das ist kein Verlust, kann aber einen engen Stop auslösen. Die Steuer wird nur geschätzt (26,375 % auf realisierte "
         "Gewinne und Dividenden)." if r.get("credit_dividends") else

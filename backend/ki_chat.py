@@ -35,7 +35,7 @@ BACKEND = os.path.dirname(os.path.abspath(__file__))
 _busy = threading.Lock()
 _sessions = {}   # token -> Session, only while a question is being answered
 
-DEPOTS = {"echtgeld": "Echtgeld-Depot (Beispielbank, musterbroker)", "ki": "Sim-Depot des KI-Agenten (Spielgeld)",
+DEPOTS = {"echtgeld": "Echtgeld-Depot", "ki": "Sim-Depot des KI-Agenten (Spielgeld)",
           "regel": "Regel-Depot, der Algorithmus ohne KI (Spielgeld)", "live": "Echtgeld-Lauf des KI-Agenten"}
 # the account picker of the app -> depot here
 ACCOUNTS = {"real": "echtgeld", "sim": "ki", "regel": "regel", "live": "live"}

@@ -342,7 +342,7 @@ def _score_rows(rows):
 
 # ---------------------------------------------------------------- server
 
-INSTRUCTIONS = f"""DepotLive: the user's real depot (German broker accounts Beispielbank and musterbroker, values in EUR) plus
+INSTRUCTIONS = f"""DepotLive: the user's real depot (German broker accounts{rulebook.text('mcp_brokers')}, values in EUR) plus
 market data, fundamentals and the app's own backtest. All tools are read-only, except the sim_* tools: they
 trade the paper-trading simulation ("Sim-Depot", play money) that the AI manages under fixed rules. Never
 confuse the Sim-Depot with the real depot.
@@ -585,10 +585,10 @@ def trading_behaviour() -> dict:
     })
 
 
-@mcp.tool()
+@mcp.tool(description="The user's latest buy/sell/dividend transactions (newest first). broker: "
+                      + rulebook.text("mcp_broker_names", "'' or the name of a broker") + ".")
 @_quiet
 def transactions(limit: int = 50, broker: str = "") -> dict:
-    """The user's latest buy/sell/dividend transactions (newest first). broker: '', 'Beispielbank' or 'musterbroker'."""
     return {"transactions": _clean(database.get_transactions(broker=broker or None, limit=max(1, min(limit, 500))))}
 
 

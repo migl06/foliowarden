@@ -129,13 +129,15 @@ async function earningsDate(symbol) {
 /** One hint per broker in the depot whose last fetch is older than the chosen number of days. */
 export function brokerDue(positions, settings, days, now = new Date()) {
   const out = [];
-  for (const [key, label, name] of [['mb_last_sync', 'musterbroker', 'trader'], ['bank_last_sync', 'Beispielbank', 'bank']]) {
-    if (!positions.some((p) => (p.broker || '').toLowerCase().includes(name))) continue;
-    const m = /^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d)/.exec(settings[key] || '');
+  let last = {};
+  try { last = JSON.parse(settings.broker_last_sync || '{}') || {}; } catch { /* none */ }
+  for (const [label, when] of Object.entries(last)) {
+    if (!positions.some((p) => p.broker === label)) continue;
+    const m = /^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d)/.exec(when || '');
     if (!m) continue;
     const age = now - new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5]);
     if (age < days * 864e5) continue;
-    out.push({ key: `broker:${key}:${m[3]}-${m[2]}-${m[1]}`, type: 'broker', action: 'INFO', severity: 'medium', symbol: null, name: label,
+    out.push({ key: `broker:${label}:${m[3]}-${m[2]}-${m[1]}`, type: 'broker', action: 'INFO', severity: 'medium', symbol: null, name: label,
       title: msg('alert.broker_title', { name: label }), message: msg('alert.broker_text', { day: { date: `${m[3]}-${m[2]}-${m[1]}` } }),
       evidence: msg('alert.broker_reason'), data: { days: Math.floor(age / 864e5) } });
   }

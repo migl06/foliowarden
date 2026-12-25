@@ -25,13 +25,13 @@ SEED = 7
 
 # symbol, name, broker, sector, country, price at the start, drift over the year, daily swing, yearly dividend per share
 STOCKS = [
-    ("NORD", "Nordlicht Energie (Demo)", "musterbroker", "Energie", "Deutschland", 48.0, 0.26, 0.014, 1.60),
-    ("KUPF", "Kupferfeld Maschinenbau (Demo)", "musterbroker", "Industrie", "Frankreich", 112.0, 0.19, 0.016, 2.80),
-    ("BLAU", "Blauwal Software (Demo)", "musterbroker", "Technologie", "Niederlande", 205.0, 0.34, 0.021, 0.0),
+    ("NORD", "Nordlicht Energie (Demo)", "Musterbroker", "Energie", "Deutschland", 48.0, 0.26, 0.014, 1.60),
+    ("KUPF", "Kupferfeld Maschinenbau (Demo)", "Musterbroker", "Industrie", "Frankreich", 112.0, 0.19, 0.016, 2.80),
+    ("BLAU", "Blauwal Software (Demo)", "Musterbroker", "Technologie", "Niederlande", 205.0, 0.34, 0.021, 0.0),
     ("MORG", "Morgentau Lebensmittel (Demo)", "Beispielbank", "Basiskonsum", "Schweiz", 64.0, 0.07, 0.009, 1.90),
     ("SILB", "Silberbach Medizintechnik (Demo)", "Beispielbank", "Gesundheit", "Deutschland", 87.0, 0.15, 0.013, 1.10),
-    ("TANN", "Tannenhof Logistik (Demo)", "musterbroker", "Industrie", "Deutschland", 33.0, -0.12, 0.017, 0.70),
-    ("SONN", "Sonnendeck Reisen (Demo)", "musterbroker", "Konsum", "Frankreich", 26.0, -0.05, 0.022, 0.0),
+    ("TANN", "Tannenhof Logistik (Demo)", "Musterbroker", "Industrie", "Deutschland", 33.0, -0.12, 0.017, 0.70),
+    ("SONN", "Sonnendeck Reisen (Demo)", "Musterbroker", "Konsum", "Frankreich", 26.0, -0.05, 0.022, 0.0),
     ("WELT", "Demo Welt Aktien ETF", "Beispielbank", "ETF / Sonstige", "Welt", 92.0, 0.11, 0.007, 0.0),
 ]
 # day, symbol, BUY or SELL, amount in EUR (BUY) or share of the holding (SELL)
@@ -155,7 +155,7 @@ def bookings(stocks):
         day = next(d for d in s["closes"] if d >= day)      # a savings plan day on a weekend moves to Monday
         price = s["closes"][day]
         shares, cost = held.get(s["symbol"], (0, 0.0))
-        fees = 0.99 if s["broker"] == "musterbroker" else 4.90
+        fees = 0.99 if s["broker"] == "Musterbroker" else 4.90
         taxes = 0.0
         if kind == "BUY":
             qty = max(1, int(size / price))
@@ -200,8 +200,6 @@ def create(home):
         database.add_transaction(t)
     for p in positions:
         database.save_position(p)
-    for key, value in (("musterbroker_last_sync", "Beispieldaten"), ("bank_last_sync", "Beispieldaten")):
-        database.set_setting(key, value)
     wl = watchlists.create("Beobachten (Demo)")
     for s in content["stocks"]:
         if s["symbol"].removesuffix(SUFFIX) in WATCH:

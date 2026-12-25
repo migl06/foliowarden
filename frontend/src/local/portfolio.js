@@ -65,7 +65,7 @@ export async function closedTrades(broker = null) {
     const lots = [], instrument = key.slice(key.indexOf('|') + 1);
     for (const t of list) {
       const type = String(t.type).toUpperCase(), sh = Number(t.shares) || 0, price = effectivePrice(t);
-      const base = { name: t.name || instrument, isin: t.isin || '', broker: t.broker || 'musterbroker' };
+      const base = { name: t.name || instrument, isin: t.isin || '', broker: t.broker || '?' };
       if (type.includes('BUY') || type.includes('KAUF')) lots.push({ ...base, date: t.date, dt: parseDate(t.date), shares: sh, price });
       else if (type.includes('SELL') || type.includes('VERKAUF')) {
         let rem = sh;
@@ -216,7 +216,7 @@ export async function portfolioSummary(broker = null) {
     const type = String(t.type || '').toUpperCase();
     if (!(type.includes('BUY') || type.includes('KAUF')) || !t.date || dayKey(t.date) !== todayKey) continue;
     const sh = Number(t.shares) || 0;
-    // placeholder ISINs (MB_…) of musterbroker positions differ from the transaction's ISIN, so also key by name and alias
+    // placeholder ISINs (…_NAME) differ from the transaction's ISIN, so also key by name and alias
     for (const k of stockKeys(t.isin, t.name)) {
       const b = (boughtToday[k] ??= { shares: 0, amount: 0 });
       b.shares += sh; b.amount += sh * effectivePrice(t);
@@ -224,7 +224,7 @@ export async function portfolioSummary(broker = null) {
   }
   let tv = 0, tc = 0, tday = 0;
   const closedFlags = []; // per position: its home market is closed today
-  const byBroker = { Beispielbank: { value: 0, cost: 0, profit_loss: 0, count: 0 }, 'musterbroker': { value: 0, cost: 0, profit_loss: 0, count: 0 } };
+  const byBroker = {};
   const enriched = positions.map((p) => {
     const sh = Number(p.shares) || 0, bp = Number(p.buy_price) || 0, cp = Number(p.current_price || bp);
     const closed = positionMarketClosed(p.isin); // nothing trades today: no day change
@@ -235,7 +235,7 @@ export async function portfolioSummary(broker = null) {
     const newPrice = nNew >= sh ? bp : bt && bt.shares > 0 ? bt.amount / bt.shares : cp;
     const dayTot = nNew > 0 ? r2((sh - nNew) * amt + nNew * (cp - newPrice)) : r2(sh * amt);
     tv += value; tc += cost; tday += dayTot;
-    const b = (byBroker[p.broker || 'Beispielbank'] ??= { value: 0, cost: 0, profit_loss: 0, count: 0 });
+    const b = (byBroker[p.broker || '?'] ??= { value: 0, cost: 0, profit_loss: 0, count: 0 });
     b.value += value; b.cost += cost; b.profit_loss += pl; b.count++;
     return { ...p, earnings_date: p.next_earnings_date || p.earnings_date || null, total_cost: cost, total_value: value, profit_loss_amount: pl, profit_loss_percent: bp > 0 ? r2(((cp - bp) / bp) * 100) : 0, day_change_total: dayTot,
       ...(nNew > 0 && value - dayTot > 0 ? { day_change_percent: r2((dayTot / (value - dayTot)) * 100) } : {}) };
@@ -371,7 +371,11 @@ export async function portfolioAnalysis() {
 /* ---------------------------------------------------------------- history */
 
 async function baselineTransactions(txs, positions) {
-  const own = txs.filter((t) => t.broker === 'Beispielbank'); // the same stock bought at another broker says nothing about Beispielbank's shares
+  const booked = new Set(txs.map((t) => t.broker));
+  const lots = new Set(txs.filter((t) => t.order_no === `${t.broker}-${t.isin}`).map((t) => t.broker));   // start lots (plugins.js)
+  const onlyHoldings = (b) => lots.has(b) || !booked.has(b);      // a broker that tells no purchases
+  const own = txs.filter((t) => onlyHoldings(t.broker)); // the same stock bought at another broker says nothing about these shares
+  const held = new Set(positions.filter((p) => onlyHoldings(p.broker)).map((p) => p.isin));
   const txIsins = new Set(own.map((t) => t.isin).filter(Boolean));
   const txNames = new Set(own.map((t) => (t.name || '').toUpperCase().trim()).filter(Boolean));
   let base = {};
@@ -380,7 +384,7 @@ async function baselineTransactions(txs, positions) {
   let changed = false;
 
   for (const k of Object.keys(base)) {
-    if (txIsins.has(k) || k.startsWith('MB_') || [...txNames].some((n) => n.includes(k))) {
+    if (txIsins.has(k) || (k.includes('_') && !held.has(k)) || [...txNames].some((n) => n.includes(k))) {
       delete base[k];
       changed = true;
     }
@@ -388,7 +392,7 @@ async function baselineTransactions(txs, positions) {
 
   const out = [];
   for (const p of positions) {
-    if (p.broker !== 'Beispielbank') continue;
+    if (!onlyHoldings(p.broker)) continue;
     if (txIsins.has(p.isin)) continue;
     if (p.name && txNames.has(p.name.toUpperCase().trim())) continue;
     const price = Number(p.current_price || p.buy_price) || 0;
@@ -431,7 +435,7 @@ async function fillRecentCloses(sym, closes, eur) {
 /** The booking in today's shares: Yahoo adjusts all past prices for later splits, so older share counts have to follow. */
 function comparable(t, splits = []) {
   let shares = Number(t.shares) || 0, price = Number(t.price) || 0;
-  if (t.source_file === 'Beispielbank Direkt-Depot' && price > 0 && t.total_amount > 0) shares = t.total_amount / price; // older syncs updated the amount, but not the count
+  if (/Direkt-Depot$/.test(t.source_file || '') && price > 0 && t.total_amount > 0) shares = t.total_amount / price; // older syncs updated the amount, but not the count
   for (const s of splits) if (s.date > dayKey(t.date)) { shares *= s.ratio; price /= s.ratio; }
   return { ...t, shares, price };
 }

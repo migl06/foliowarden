@@ -66,7 +66,7 @@ foliowarden/
 │   ├── dbaccess.py      # Einziger Zugang zur Datenbankdatei (Vorarbeit für die Verschlüsselung)
 │   ├── market_data.py   # Live-Kursabfrage (Yahoo Finance / XETRA in EUR)
 │   ├── history.py       # Depotverlauf & Handelsstatistik
-│   ├── autosync.py      # 2FA-Autosync Engine & Folder-Scanner
+│   ├── plugins.py       # Plugin-Shop: Liste, Installation, Prüfsumme; plugin_run.py führt die Schritte eines Abrufs aus
 │   ├── rulebook.py      # Liest und prüft das private Handelsprofil (Regeln, Aktienliste, Anweisung)
 │   ├── profile_form.py  # Formular für das erste Profil eines neuen Nutzers
 │   ├── demo.py          # Erfundenes Depot zum Ausprobieren
@@ -83,7 +83,6 @@ foliowarden/
 │   ├── src/             # React 19 Frontend mit Tailwind CSS & Lucide Icons
 │   ├── dist/            # Produktionsfertiges Web-Bundle
 │   └── public/          # PWA Manifest & App-Icons
-├── community/           # Liste der Erweiterungen (Entwurf)
 ├── example_profile/     # Neutrale Anweisung für den KI-Agenten eines neuen Profils
 ├── tools/               # Suche nach privaten Daten (privacy_check.py), Schutz gegen KI-Vermerke (ai_notes.py)
 ├── .githooks/           # Dieselbe Suche vor jedem Commit

@@ -39,11 +39,15 @@ const first = (text, patterns, flags = 'i') => {
   return null;
 };
 
-export function parseBrokerDocument(text, filename = '') {
+const OTHERS = { 'trade republic': 'Trade Republic', scalable: 'Scalable Capital', comdirect: 'comdirect', consorsbank: 'Consorsbank', flatex: 'Flatex' };  // i18n-ok: names
+const brokerOf = (low, plugins) => plugins.find((m) => (m.statements || []).some((word) => low.includes(word)))?.name
+  || Object.entries(OTHERS).find(([word]) => low.includes(word))?.[1] || 'Depot';  // i18n-ok: stored as the broker
+
+/** chosen: whose statement it is. Without it the words in the manifests of the installed plugins decide. */
+export function parseBrokerDocument(text, filename = '', chosen = null, plugins = []) {
   if (!text?.trim()) return [];
   const low = text.toLowerCase();
-  const broker = low.includes('baader bank') || low.includes('musterbroker') ? 'musterbroker' : low.includes('trade republic') ? 'Trade Republic'
-    : low.includes('scalable') ? 'Scalable Capital' : low.includes('comdirect') ? 'comdirect' : low.includes('consorsbank') ? 'Consorsbank' : low.includes('flatex') ? 'Flatex' : 'Beispielbank';
+  const broker = chosen || brokerOf(low, plugins);
   let type = 'BUY';
   if (['ertragsgutschrift', 'dividendengutschrift', 'ausschüttung', 'dividende'].some((k) => low.includes(k))) type = 'DIVIDEND';
   else if (['wertpapierverkauf', 'verkauf', 'sale'].some((k) => low.includes(k))) type = 'SELL';

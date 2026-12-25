@@ -11,8 +11,8 @@ POS = {"symbol": "TST", "isin": "X1", "name": "Test", "buy_price": 10.0}
 class TwoBrokers(TempDb):
     def test_the_same_stock_at_two_brokers_is_two_positions(self):
         database.replace_positions("Beispielbank", [{**POS, "shares": 5}])
-        database.replace_positions("musterbroker", [{**POS, "shares": 3}])
-        self.assertEqual({p["broker"]: p["shares"] for p in database.get_positions()}, {"Beispielbank": 5.0, "musterbroker": 3.0})
+        database.replace_positions("Musterbroker", [{**POS, "shares": 3}])
+        self.assertEqual({p["broker"]: p["shares"] for p in database.get_positions()}, {"Beispielbank": 5.0, "Musterbroker": 3.0})
         database.update_position_prices([("X1", 12.0, 1.0, 0.1)])
         self.assertEqual([p["current_price"] for p in database.get_positions()], [12.0, 12.0])
 

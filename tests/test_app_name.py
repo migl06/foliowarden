@@ -20,7 +20,7 @@ import rename_app  # noqa: E402
 CODE = ("backend", "frontend/src", "android/app/src/main/java", "android/app/src/main/res/layout", "android/app/src/main/AndroidManifest.xml")
 # the former name as a technical identifier; anywhere else it would be a text that the rename missed
 OLD = "DepotLive"
-TECHNICAL = {"backend/autosync.py", "backend/device_sync.py", "backend/main.py", "backend/mcp_server.py", "backend/sim_agent.py",
+TECHNICAL = {"backend/plugin_run.py", "backend/device_sync.py", "backend/main.py", "backend/mcp_server.py", "backend/sim_agent.py",
              "backend/smoke.py", "frontend/src/local/backup.js"}
 
 

@@ -13,7 +13,7 @@ function AskDialog({ form, name }) {
   const box = useRef(null);
   useEffect(() => { box.current.showModal(); }, []);
   const send = (e) => { e.preventDefault(); form.answer(Object.fromEntries(new FormData(e.target))); };
-  const auto = { tel: 'tel', password: 'current-password', code: 'one-time-code', text: 'username' };
+  const auto = { tel: 'tel', password: 'current-password', code: 'one-time-code', text: 'username' };  // i18n-ok: values of autocomplete
   return (
     <dialog ref={box} onCancel={(e) => { e.preventDefault(); cancelFetch(); }} aria-label={form.title || name}
       className="ki-rise m-auto mb-0 sm:mb-auto w-full sm:w-[25rem] max-w-full rounded-t-3xl sm:rounded-3xl border border-slate-700 bg-slate-900 text-slate-100 shadow-2xl shadow-black/60 backdrop:bg-slate-950/80">

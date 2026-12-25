@@ -52,7 +52,7 @@ export async function resolveSymbol(query) {
 export async function positionSymbol(p) {
   const s = (p.symbol || '').trim();
   if (s && !isIsin(s) && !s.startsWith('^')) return s;
-  // placeholder ISINs ("MB_…") from the broker portal cannot be searched, so resolve by name instead
+  // placeholder ISINs ("…_NAME", plugins.js) from the broker portal cannot be searched, so resolve by name instead
   return resolveSymbol(p.isin && !p.isin.startsWith('MB_') ? p.isin : p.name || s);
 }
 
@@ -98,7 +98,7 @@ export async function tradegateQuote(isin) {
 // The broker portal sometimes lists a position without ISIN ("MB_…"); the booked transactions carry the real one.
 const normName = (n) => (n || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
 function isinFromTransactions(p, txs) {
-  if (!p.isin?.startsWith('MB_')) return p.isin;
+  if (!p.isin?.includes('_')) return p.isin;
   const n = normName(p.name);
   const t = n && txs.find((x) => isIsin(x.isin) && (normName(x.name).includes(n) || n.includes(normName(x.name))));
   return t ? t.isin : p.isin;

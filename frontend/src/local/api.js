@@ -91,16 +91,6 @@ on('POST', '/api/positions/clear-all', READ_ONLY);
 on('GET', '/api/transactions', ({ q }) => db.getTransactions(q.get('broker'), 500));
 on('POST', '/api/transactions/upload-pdf', ({ b }) => SYNC.importPdfFiles(b));
 
-/* broker sync */
-on('GET', '/api/sync/status', async () => ({ state: Object.fromEntries(Object.entries(SYNC.STATE).map(([k, s]) => [k, { ...s, message: tx(s.message) }])), logs: await db.getLatestSyncLogs(10), settings: { sync_mode: 'manual', bank_last_sync: await db.getSetting('bank_last_sync', 'Nie') } }));
-on('POST', '/api/sync/musterbroker/trigger', ({ b }) => SYNC.startmusterbroker(b));
-on('POST', '/api/sync/musterbroker/submit-2fa', () => ({ success: true }));
-on('POST', '/api/sync/musterbroker/cancel', () => SYNC.cancel('musterbroker'));
-on('POST', '/api/sync/bank/trigger', ({ b }) => SYNC.startBank(b));
-on('POST', '/api/sync/bank/confirm-2fa', () => ({ success: true }));
-on('POST', '/api/sync/bank/submit-2fa', () => ({ success: true }));
-on('POST', '/api/sync/bank/cancel', () => SYNC.cancel('bank'));
-
 /* plugins */
 on('GET', '/api/plugins', () => PL.installed());
 on('GET', '/api/plugins/shop', () => PL.shop());
@@ -113,18 +103,8 @@ on('POST', '/api/plugins/run/([\\w-]+)/finish', ({ m, b }) => PL.finish(m[1], b)
 on('POST', '/api/plugins/run/([\\w-]+)/end', ({ m }) => PL.end(m[1], true));
 
 /* settings & ui */
-on('GET', '/api/settings', async () => {
-  const s = await db.getSettings();
-  return { sync_mode: 'manual', bank_user: s.bank_user || '', bank_configured: s.bank_configured || 'false', bank_last_sync: s.bank_last_sync || 'Nie',
-    mb_user: s.mb_user || '', mb_last_sync: s.mb_last_sync || 'Nie', mb_postbox_from: s.mb_postbox_from || '01.01.2020', fints_product_id: '', local_mode: true };
-});
-on('POST', '/api/settings', async ({ b }) => {
-  const patch = {};
-  if (b.bank_user != null) { patch.bank_user = b.bank_user; patch.bank_configured = b.bank_user ? 'true' : 'false'; }
-  if (b.mb_user != null) patch.mb_user = b.mb_user;
-  await db.setSettings(patch);
-  return { success: true, message: t('common.settings_saved') };
-});
+on('GET', '/api/settings', () => ({ sync_mode: 'manual', local_mode: true }));
+on('POST', '/api/settings', () => ({ success: true, message: t('common.settings_saved') }));
 on('GET', '/api/depot-marks', () => DM.view());
 on('POST', '/api/depot-marks', ({ b }) => DM.save(b.marks));
 on('GET', '/api/comparisons', () => C.view());

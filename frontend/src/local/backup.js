@@ -54,7 +54,7 @@ async function keepPhoneState(data, keepDepot) {
   }
   if (keepDepot) {
     for (const k of ['positions', 'transactions', 'sync_logs', 'seq']) delete out[k];
-    for (const k of ['mb_last_sync', 'bank_last_sync']) if (settings[k]) out.settings[k] = settings[k];
+    if (settings.broker_last_sync) out.settings.broker_last_sync = settings.broker_last_sync;
   }
   return out;
 }
@@ -136,6 +136,8 @@ const locked = (fn) => {
   return next;
 };
 
+const lastSyncs = (settings) => { try { return JSON.parse(settings.broker_last_sync || '{}') || {}; } catch { return {}; } };
+
 /** Did the phone fetch from a broker (or read a statement) after the PC last did? Then its depot is the newer one. */
 async function phoneDepotIsNewer(pcDepotAt, firstSync) {
   const pc = (Number(pcDepotAt) || 0) * 1000;
@@ -143,7 +145,7 @@ async function phoneDepotIsNewer(pcDepotAt, firstSync) {
   if (!firstSync || !pc) return false;
   // fetched on the phone before this app version remembered it
   const s = (await kvGet('settings', {})) || {};
-  return [s.mb_last_sync, s.bank_last_sync].some((v) => {
+  return Object.values(lastSyncs(s)).some((v) => {
     const m = /^(\d\d)\.(\d\d)\.(\d{4}) (\d\d):(\d\d)/.exec(v || '');
     return !!m && new Date(+m[3], m[2] - 1, +m[1], +m[4], +m[5]).getTime() > pc + 60e3;
   });
@@ -153,8 +155,8 @@ async function phoneDepotIsNewer(pcDepotAt, firstSync) {
 export async function onlyOnPhone(theirs) {
   const same = (a, b) => a.broker === b.broker && a.isin === b.isin && ((a.order_no && a.order_no === b.order_no)
     || (a.type === b.type && txDateKey(a.date) === txDateKey(b.date) && Math.abs(a.shares - b.shares) < 1e-4));
-  // the phone writes its own times in UTC (with Z), the PC's bookings come without; "Beispielbank-…" are start lots made up from the holdings
-  return ((await kvGet('transactions', [])) || []).filter((t) => /Z$/.test(t.created_at || '') && !/^Beispielbank-/.test(t.order_no || '')
+  // the phone writes its own times in UTC (with Z), the PC's bookings come without; an order number of broker and ISIN is a start lot made up from the holdings
+  return ((await kvGet('transactions', [])) || []).filter((t) => /Z$/.test(t.created_at || '') && t.order_no !== `${t.broker}-${t.isin}`
     && !theirs.some((p) => same(t, p)));
 }
 

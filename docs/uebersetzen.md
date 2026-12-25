@@ -64,7 +64,7 @@ Werte dürfen einen Typ haben und werden dann erst beim Anzeigen geschrieben: `{
 - Alles, was die Sim-KI liest oder schreibt, und das Protokoll: `simulation.py`, `sim_agent.py`, `sim_bot.py`, `sim_watch.py`, `sim_wake.py`, `rulebook.py`,
   `market_calendar.py`, `universe.py`, `mcp_server.py`. Dort ändert sich kein Zeichen. Auch Texte aus `alert_rules.describe()` und die Auftragsfehler in
   `broker.py` landen bei einer KI. Für Menschen übersetzt erst die Anzeige: `frozen()` in der Oberfläche (ganze Sätze mit Lücken stehen in `SENTENCES` in `frozen.js`), `_round_text` in `notifications.py`.
-- **Kennungen:** Branchen („Sonstige“), Länder, Regionen, Quellen („Beispielbank Direkt-Depot“), Typen („Kauf“ in Buchungen), „Nie“ als letzter Abruf und Datumsangaben
+- **Kennungen:** Branchen („Sonstige“), Länder, Regionen, Quellen („… Direkt-Depot“), Typen („Kauf“ in Buchungen), „Nie“ als letzter Abruf und Datumsangaben
   wie `05.11.2026 14:30`. Sie stehen in der Datenbank, im Abgleich zwischen PC und Handy und in Vergleichen im Code. Übersetzt wird nur, was erscheint.
 - Suchmuster für deutsche Abrechnungen und Broker-Seiten, Texte in `sync_logs`, Ausgaben im Terminal (`install.py`, `move_data.py`).
 

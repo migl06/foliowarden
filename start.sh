@@ -16,7 +16,7 @@ else
 fi
 
 echo "=========================================================="
-echo "  🚀 FolioWarden Portfolio Tracker (Beispielbank & musterbroker)    "
+echo "  🚀 FolioWarden Portfolio Tracker                          "
 echo "=========================================================="
 echo "  💻 Lokal (Linux):   http://localhost:${PORT}"
 echo "     oder:            $(python3 -c 'import sys; sys.path.insert(0, "backend"); import appconfig; print(appconfig.url(int(sys.argv[1])))' "$PORT")"

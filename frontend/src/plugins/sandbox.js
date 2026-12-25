@@ -5,7 +5,7 @@
 const POLICY = "default-src 'none'; script-src 'unsafe-inline' blob:; worker-src blob:";
 
 // the frame only passes messages on; the plugin never runs in it, because a frame could navigate
-const FRAME = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${POLICY}"><script>
+const FRAME = /* i18n-ok */ `<!doctype html><meta http-equiv="Content-Security-Policy" content="${POLICY}"><script>
 addEventListener('message', (e) => {
   const port = e.ports[0];
   const worker = new Worker(URL.createObjectURL(new Blob([e.data], { type: 'text/javascript' })));
@@ -46,7 +46,7 @@ function boot() {
     if (data.start) {
       Object.assign(fw, data.start);
       try {
-        if (typeof plugin?.fetch !== 'function') throw new Error('definePlugin({ fetch }) is missing');
+        if (typeof plugin?.fetch !== 'function') throw new Error('definePlugin({ fetch }) is missing');  // i18n-ok: for authors
         self.postMessage({ done: (await plugin.fetch(fw)) || {} });
       } catch (e) { self.postMessage({ failed: String(e?.message || e) }); }
       return;
@@ -73,7 +73,7 @@ export function runPlugin(code, { lang, platform }, steps, signal) {
       if (data.failed) return end(reject, new Error(data.failed));
       const answer = { id: data.id };
       try {
-        if (!Object.hasOwn(steps, data.step)) throw new Error(`unknown step ${data.step}`);
+        if (!Object.hasOwn(steps, data.step)) throw new Error(`unknown step ${data.step}`);  // i18n-ok: for authors
         answer.value = await steps[data.step](...(data.args || []));
       } catch (e) { answer.error = e?.message || String(e); }
       if (!signal?.aborted) port.postMessage(answer);
