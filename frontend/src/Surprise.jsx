@@ -1,8 +1,9 @@
-// Small surprises: the day's banner about the last completed trading day and a saying about money.
+// Small surprises: the banner about today or the last completed trading day and a saying about money.
 import { useEffect, useState } from 'react';
-import { X, PartyPopper, CloudRain, EyeOff, Trash2, Play } from 'lucide-react';
+import { X, EyeOff, Trash2, Play } from 'lucide-react';
 import { Celebration } from './Celebration';
 import { EVENTS } from './surpriseEvents';
+import { Medal, Spark } from './SurpriseCard';
 import library from './sprueche.json';
 import { sayingsFor, isHidden } from './sayings';
 import { useData, put } from './cache';
@@ -17,6 +18,8 @@ const localDay = () => new Date().toLocaleDateString('sv-SE');
 
 let shown = null;   // the banner of this window until it is closed
 let asked = '';     // day on which this window has asked
+let askedAt = 0;
+const AGAIN = 5 * 60e3; // what happens today is looked for while the app is open
 let moment = false; // its full-screen scene is still to be seen
 let request = null;
 
@@ -42,47 +45,61 @@ function words(b) {
     drawdown: () => t('surprise.drawdown'),
     streak: () => t(`surprise.streak_${b.tone}`, { days: b.days }),
     best_month: () => t('surprise.best_month'),
+    turnaround: () => t(`surprise.turnaround_${b.tone}`),
+    swing: () => t('surprise.swing', { days: b.days }),
   }[b.kind]();
-  const onDay = t('surprise.on_a_day', { day: dayName(b.date), change: signedEur(b.change) });
+  const today = t('surprise.today');
+  const onDay = b.live ? t('surprise.today_text', { change: signedEur(b.change) }) : t('surprise.on_a_day', { change: signedEur(b.change) });
+  const total = t('surprise.gain_total', { profit: signedEur(b.profit) });
   const amount = b.amount === undefined ? '' : signedEur(b.amount);
   const text = {
-    high: () => `${onDay} ${t('surprise.gain_total', { profit: signedEur(b.profit) })}`,
-    mark: () => `${onDay} ${t('surprise.gain_total', { profit: signedEur(b.profit) })}`,
+    mark: () => onDay,
     run: () => t('surprise.run_text', { amount, days: b.days, day: shortDay(b.date) }),
-    rebound: () => t('surprise.rebound_text', { day: dayName(b.date), change: signedEur(b.change), days: b.days, amount }),
+    rebound: () => t('surprise.rebound_text', { day: b.live ? today : dayName(b.date), change: signedEur(b.change), days: b.days, amount }),
     recovered: () => `${t('surprise.recovered_text', { days: b.days })} ${onDay}`,
     drawdown: () => t('surprise.drawdown_text', { amount, day: shortDay(b.date) }),
     streak: () => t('surprise.streak_text', { amount, day: shortDay(b.date) }),
     best_month: () => t('surprise.best_month_text', { month, amount }),
-  }[b.kind]?.() ?? onDay;
+    turnaround: () => t('surprise.turnaround_text', { amount, change: signedEur(b.change) }),
+    swing: () => t('surprise.swing_text', { amount: eur(b.amount) }),
+  }[b.kind]?.() ?? total;
   // the figure in the middle of the full-screen scene
-  const figure = { high: b.change, mark: b.profit, recovered: b.profit, rebound: b.change }[b.kind] ?? b.amount ?? b.change;
-  return { title, text, figure };
+  const figure = { high: b.change, mark: b.profit, recovered: b.profit, rebound: b.change, turnaround: b.change, swing: b.change }[b.kind] ?? b.amount ?? b.change;
+  const eyebrow = b.live || b.date === localDay() ? today : dayName(b.date);
+  return { title, text, figure, eyebrow };
 }
 
 function Show({ banner, onDone }) {
-  const { title, text, figure } = words(banner);
-  return <Celebration occasion={banner} title={title} text={text} amount={figure} format={signedEur} onDone={onDone} />;
+  const { title, text, figure, eyebrow } = words(banner);
+  return <Celebration occasion={banner} eyebrow={eyebrow} title={title} text={text} amount={figure} format={signedEur} onDone={onDone} />;
 }
 
 export function Banner({ banner, onClose }) {
   const win = banner.tone === 'win';
-  const Icon = win ? PartyPopper : CloudRain;
-  const { title, text } = words(banner);
+  const { title, text, figure, eyebrow } = words(banner);
   return (
-    <div role="status" className={`flex items-start gap-3 rounded-2xl border px-4 py-3 ${win ? 'surprise-win border-emerald-500/40 bg-emerald-500/10' : 'border-slate-700 bg-slate-900/70'}`}>
-      <Icon size={20} className={`mt-0.5 shrink-0 ${win ? 'text-emerald-300' : 'text-slate-500'}`} />
-      <div className="min-w-0 mr-auto">
-        <div className={`text-sm font-semibold ${win ? 'text-emerald-100' : 'text-slate-300'}`}>{title}</div>
-        <div className={`text-sm tabular-nums ${win ? 'text-emerald-200/80' : 'text-slate-400'}`}>{text}</div>
-        {banner.more?.length > 0 && <div className="mt-1 text-xs text-slate-400">{t('surprise.also', { titles: banner.more.map((o) => words(o).title).join(' · ') })}</div>}
+    <div role="status" className={`surprise-win relative overflow-hidden rounded-2xl border bg-slate-900/70 p-4 ${win ? 'border-emerald-500/30' : 'border-rose-500/25'}`}>
+      <div className="flex items-start gap-3">
+        <Medal occasion={banner} />
+        <div className="min-w-0 mr-auto">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{eyebrow}</div>
+          <div className="text-sm font-semibold text-slate-100">{title}</div>
+        </div>
+        <div className={`text-lg font-bold tabular-nums whitespace-nowrap ${win ? 'text-emerald-300' : 'text-rose-300'}`}>{signedEur(figure)}</div>
+        {onClose && <button type="button" onClick={onClose} aria-label={t('common.close')} className="shrink-0 -mr-2 -mt-1.5 p-2 rounded-lg text-slate-500 hover:text-slate-100 hover:bg-slate-800/70"><X size={16} /></button>}
       </div>
-      {onClose && <button type="button" onClick={onClose} aria-label={t('common.close')} className="shrink-0 -mr-1.5 -mt-0.5 p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70"><X size={16} /></button>}
+      <div className="mt-2 flex items-end gap-4">
+        <div className="min-w-0 flex-1 text-[13px] text-slate-400">
+          {text}
+          {banner.more?.length > 0 && <div className="mt-1.5 flex flex-wrap gap-1.5">{banner.more.map((o) => <span key={o.kind} className="rounded-full border border-slate-700 px-2 py-0.5 text-[11px] text-slate-300">{words(o).title}</span>)}</div>}
+        </div>
+        <Spark values={banner.spark} tone={banner.tone} className="h-9 w-24 sm:w-40 shrink-0" />
+      </div>
     </div>
   );
 }
 
-/** Asks once a day for the banner; only mounted while the real depot is shown. */
+/** Asks for something to show; only mounted while the real depot is on screen. */
 export function DayBanner() {
   const [banner, setBanner] = useState(shown);
   const [, redraw] = useState(0);
@@ -92,16 +109,21 @@ export function DayBanner() {
       if (document.visibilityState !== 'visible') return;
       if (asked !== localDay()) {
         asked = localDay();
+        askedAt = 0;
         shown = null;
         setBanner(null);
+      }
+      if (Date.now() - askedAt >= AGAIN) {
+        askedAt = Date.now();
         request = post('/api/surprise/banner').then((r) => (r.ok ? r.json() : null))
-          .then((d) => { shown = d?.banner || null; moment = !!shown; }).catch(() => { asked = ''; });
+          .then((d) => { if (d?.banner) { shown = d.banner; moment = true; } }).catch(() => { askedAt = 0; });
       }
       request.then(() => alive && setBanner(shown)); // also after a switch of tabs or accounts while under way
     };
     ask();
+    const timer = setInterval(ask, 30e3);
     document.addEventListener('visibilitychange', ask); // the app stays open over night
-    return () => { alive = false; document.removeEventListener('visibilitychange', ask); };
+    return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', ask); };
   }, []);
   if (!banner) return null;
   return (
@@ -172,11 +194,13 @@ const example = (event) => {
   const d = new Date();
   do d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6);
   const sign = tone === 'win' ? 1 : -1;
-  const days = { run: 5, streak: 7, rebound: 3, recovered: 34 }[kind];
-  const amount = { run: 412.3, streak: 268.9, rebound: -187.4, drawdown: -640.2, best_month: 918.75 }[kind];
+  const days = { run: 5, streak: 7, rebound: 3, recovered: 34, swing: 21 }[kind];
+  const amount = { run: 412.3, streak: 268.9, rebound: -187.4, drawdown: -640.2, best_month: 918.75, turnaround: -96.4, swing: 357.8 }[kind];
   return {
     tone, kind, days, mark: 5000, date: d.toLocaleDateString('sv-SE'), change: sign * (kind === 'rebound' ? 231.6 : 123.45), profit: 5034.56,
-    amount: amount === undefined ? undefined : kind === 'run' || kind === 'streak' ? sign * amount : amount,
+    amount: amount === undefined ? undefined : ['run', 'streak', 'turnaround'].includes(kind) ? sign * amount : amount,
+    live: kind === 'turnaround' || kind === 'swing',
+    spark: [3, 5, 4, 8, 7, 11, 9, 6, 8, 13, 12, 15, 14, 19, 17, 24].map((v) => 5034.56 - 123 + (sign > 0 ? v : 27 - v) * 6),
   };
 };
 const eventName = (event) => t(`surprise.ev_${event.replace('.', '_')}`);

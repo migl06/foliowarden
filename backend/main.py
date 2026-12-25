@@ -866,14 +866,14 @@ def _phone_sync(request: dict) -> dict:
             store.save(merged)
     notifications.merge(request.get("notify_config"))
     comparisons.merge(request.get("comparisons_config"))
-    surprise.merge(request.get("surprise_config"), request.get("banner_day"))
+    surprise.merge(request.get("surprise_config"), request.get("banner_day"), request.get("seen"))
     depot_marks.merge(request.get("depot_marks"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
-        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day()}
+        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen()}
     data = json.loads(SafeJSONResponse(backup_export()).body)   # same clean-up (NaN, ...) as the HTTP answers
     log_sync("Handy-Sync", "success", "Erfolgreich mit Smartphone synchronisiert")
-    return {"data": data, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day()}
+    return {"data": data, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen()}
 
 
 @app.post("/api/sync/device/pair")

@@ -281,8 +281,8 @@ function rain(heavy) {
 const SCENES = { fireworks, confetti, coins, rocket, rebound, plunge, flames, storm: () => rain(true), rain: () => rain(false) };
 const BY_EVENT = {
   'win.record': 'fireworks', 'win.recovered': 'rebound', 'win.mark': 'coins', 'win.high': 'fireworks', 'win.run': 'rocket', 'win.rebound': 'rebound',
-  'win.streak': 'flames', 'win.best_month': 'coins', 'win.month': 'confetti', 'win.week': 'confetti',
-  'loss.record': 'storm', 'loss.run': 'plunge', 'loss.drawdown': 'plunge', 'loss.streak': 'storm', 'loss.month': 'rain', 'loss.week': 'rain',
+  'win.streak': 'flames', 'win.best_month': 'coins', 'win.month': 'confetti', 'win.week': 'confetti', 'win.turnaround': 'rebound', 'win.swing': 'confetti',
+  'loss.record': 'storm', 'loss.run': 'plunge', 'loss.drawdown': 'plunge', 'loss.streak': 'storm', 'loss.month': 'rain', 'loss.week': 'rain', 'loss.turnaround': 'plunge', 'loss.swing': 'storm',
 };
 
 export const sceneFor = (b) => SCENES[BY_EVENT[`${b.tone}.${b.kind}`] || (b.tone === 'win' ? 'confetti' : 'rain')]();

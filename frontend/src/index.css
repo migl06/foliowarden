@@ -69,7 +69,11 @@ html[data-ki-side] main { padding-right: max(1.5rem, calc(var(--ki-side) - max(0
 .celebrate-card { animation: celebrate-card .7s cubic-bezier(.2, 1.5, .4, 1) .15s both; }
 @keyframes celebrate-in { from { opacity: 0; } }
 @keyframes celebrate-card { from { opacity: 0; transform: scale(.5) translateY(30px); } }
-@media (prefers-reduced-motion: reduce) { .surprise-win, .celebrate, .celebrate-card { animation: none; } }
+.medal-big { animation: medal-glow 2s ease-in-out infinite; }
+@keyframes medal-glow { 50% { box-shadow: 0 0 0 10px rgb(255 255 255 / .04), 0 0 40px rgb(255 255 255 / .14); } }
+.celebrate .spark { animation: spark-draw 1.6s cubic-bezier(.22, 1, .36, 1) .3s both; }
+@keyframes spark-draw { from { clip-path: inset(-20% 100% -20% 0); } to { clip-path: inset(-20% -5% -20% 0); } }
+@media (prefers-reduced-motion: reduce) { .surprise-win, .celebrate, .celebrate-card, .medal-big, .celebrate .spark { animation: none; } }
 
 /* editing a dashboard: the copy under the pointer and the place it came from */
 .drag-ghost { z-index: 60; pointer-events: none; transition: none !important; opacity: .95 !important; box-shadow: 0 24px 60px rgb(0 0 0 / .6); background-color: #0f172a !important; border-color: #38bdf8 !important; border-style: solid !important; }

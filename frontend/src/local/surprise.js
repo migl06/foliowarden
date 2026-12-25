@@ -1,6 +1,6 @@
-// The day's banner and its settings on the phone (port of backend/surprise.py - keep both in sync).
+// The banner of the day and of today, and its settings on the phone (port of backend/surprise.py - keep both in sync).
 import { getSettings, setSetting } from './db';
-import { portfolioHistory, pricedShare } from './portfolio';
+import { portfolioHistory, portfolioIntraday, pricedShare } from './portfolio';
 import { isTradingDay } from './tradingCalendar';
 import { autoSync } from './backup';
 import { EVENTS } from '../surpriseEvents';
@@ -9,6 +9,7 @@ const SWITCHES = ['win', 'loss', 'quotes'];
 const MIN_DAYS = 20, MIN_MONTH = 5, MIN_WEEK = 3, MIN_PRICED = 0.9;
 const PC_WAIT_MS = 5000;
 const RUN = 5, LONG_AGO = 20, DIP = 4, MAX_MORE = 2;
+const KEEP_SEEN = 60, MIN_RANGES = 10, SPARK = 30;
 const STREAKS = [5, 7, 10, 15, 20, 25, 30, 40, 50];
 
 const clean = (raw) => ({
@@ -35,8 +36,20 @@ export async function save(changes) {
 }
 
 export const bannerDay = async () => (await getSettings()).surprise_banner_day || '';
-export async function seen(day) {
+const list = (text) => { try { const d = JSON.parse(text || '[]'); return Array.isArray(d) ? d.map(String) : []; } catch { return []; } };
+const join = (a, b) => [...new Set([...a, ...b.map((k) => String(k).slice(0, 40))])].sort().slice(-KEEP_SEEN);
+export const joinSeen = (a, b) => JSON.stringify(join(list(a), list(b)));
+export const seenKeys = async () => list((await getSettings()).surprise_seen);
+const keyOf = (o) => `${o.date}:${o.tone}.${o.kind}`;
+async function remember(keys) {
+  const old = await seenKeys();
+  const next = join(old, keys);
+  if (next.join() !== [...old].sort().join()) await setSetting('surprise_seen', JSON.stringify(next));
+}
+
+export async function seen(day, keys) {
   if (day && day > (await bannerDay())) await setSetting('surprise_banner_day', day);
+  if (Array.isArray(keys)) await remember(keys);
 }
 
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -72,12 +85,16 @@ function streakOf(rows, sign) {
   return n;
 }
 
+const median = (values) => {
+  const s = [...values].sort((a, b) => a - b);
+  return (s[(s.length - 1) >> 1] + s[s.length >> 1]) / 2;
+};
+
 function comeback(rows) {
   const days = streakOf(rows.slice(0, -1), -1);
   const amount = sumOf(rows.slice(-1 - days, -1));
   if (days < 2 || rows[rows.length - 1].change < -amount) return null;
-  const sizes = rows.slice(-1 - LONG_AGO, -1).map((r) => Math.abs(r.change)).sort((a, b) => a - b);
-  const usual = (sizes[(sizes.length - 1) >> 1] + sizes[sizes.length >> 1]) / 2;
+  const usual = median(rows.slice(-1 - LONG_AGO, -1).map((r) => Math.abs(r.change)));
   return -amount > DIP * usual ? { days, amount } : null;
 }
 
@@ -155,19 +172,95 @@ export function pick(found, cfg) {
   return on.length ? { ...on[0], more: on.slice(1, 1 + MAX_MORE) } : null;
 }
 
+export function dayRanges(intraday, today) {
+  const days = new Map();
+  for (const p of intraday) {
+    const key = p.date.slice(0, 10);
+    if (!days.has(key)) days.set(key, []);
+    days.get(key).push(p.profit);
+  }
+  const ranges = [];
+  let now = [], before = null;
+  for (const key of [...days.keys()].sort()) {
+    const values = days.get(key);
+    if (before !== null) {
+      if (key === today) now = values;
+      else if (key < today) ranges.push(cents(Math.max(before, ...values) - Math.min(before, ...values)));
+    }
+    before = values[values.length - 1];
+  }
+  return { series: now, ranges };
+}
+
+export function todayOccasions(points, series, ranges, today) {
+  const rows = tradingDays(points, today);
+  const prior = rows[rows.length - 1];
+  if (!trading(today) || !prior || prior.day !== lastCompleted(today) || series.length < 2) return [];
+  const base = prior.profit, now = series[series.length - 1];
+  const change = cents(now - base);
+  if (!change) return [];
+  const sign = change > 0 ? 1 : -1;
+  const long = rows.length >= MIN_DAYS;
+  const low = cents(Math.min(base, ...series) - base), high = cents(Math.max(base, ...series) - base);
+  const head = { tone: sign > 0 ? 'win' : 'loss', date: today, change, profit: cents(now), live: true };
+  const found = [];
+  const add = (kind, more) => found.push({ ...head, kind, ...more });
+  if (long && rows.every((r) => sign * change > sign * r.change)) add('record');
+  if (sign > 0 && long) {
+    const top = Math.max(0, ...rows.map((r) => r.profit));
+    let below = 0;
+    for (let i = 0; i < rows.length; i++) if (rows[rows.length - 1 - i].profit >= top) { below = i; break; }
+    if (top > 0 && now > top && below >= LONG_AGO) add('recovered', { days: below });
+    const mark = MARKS.filter((m) => top < m && m <= now).pop();
+    if (mark) add('mark', { mark });
+    else if (now > top && found[found.length - 1]?.kind !== 'recovered') add('high');
+  }
+  if (sign > 0) {
+    const back = comeback([...rows, { day: today, change, profit: now }]);
+    if (back) add('rebound', back);
+  }
+  if (rows.length >= MIN_WEEK + 2) {
+    const usual = median(rows.slice(-LONG_AGO).map((r) => Math.abs(r.change)));
+    const far = sign > 0 ? low : high;
+    if (usual > 0 && -sign * far >= usual && sign * (change - far) >= 2 * usual) add('turnaround', { amount: far });
+  }
+  const swing = cents(high - low);
+  if (ranges.length >= MIN_RANGES && swing > Math.max(...ranges)) add('swing', { amount: swing, days: ranges.length });
+  return found;
+}
+
+async function show(points, found, cfg) {
+  const picked = pick(found, cfg);
+  if (!picked) return null;
+  await remember([picked, ...picked.more].map(keyOf));
+  const spark = points.filter((p) => p.date < picked.date).slice(-SPARK).map((p) => cents(p.profit));
+  autoSync('claimed').catch(() => {}); // so that the PC knows
+  return { ...picked, spark: [...spark, picked.profit] };
+}
+
 const localDay = () => new Date().toLocaleDateString('sv-SE');
 
 export async function claim() {
   const today = localDay();
-  // the PC may have shown today's banner already: ask it first, without waiting long for one that is away
+  // the PC may have shown it already: ask it first, without waiting long for one that is away
   if ((await bannerDay()) < today) await Promise.race([autoSync('open'), new Promise((r) => setTimeout(r, PC_WAIT_MS))]);
   const cfg = await config();
-  if ((await bannerDay()) >= today || !(cfg.win || cfg.loss)) return null;
+  if (!(cfg.win || cfg.loss)) {
+    await seen(today);
+    return null;
+  }
   const { points } = await portfolioHistory();
-  if (!points.length || pricedShare(lastCompleted(today)) < MIN_PRICED) return null;
-  const found = pick(occasions(points, today), cfg);
-  if ((await bannerDay()) >= today) return null;
-  await seen(today);
-  autoSync('claimed').catch(() => {}); // so that the PC knows
-  return found;
+  if (!points.length) return null;
+  if ((await bannerDay()) < today && pricedShare(lastCompleted(today)) >= MIN_PRICED) {
+    await seen(today);
+    const known = new Set(await seenKeys());
+    const found = await show(points, occasions(points, today).filter((o) => !known.has(keyOf(o))), cfg);
+    if (found) return found;
+    autoSync('claimed').catch(() => {});
+  }
+  if (!trading(today)) return null;
+  const { series, ranges } = dayRanges((await portfolioIntraday('1M')).points, today);
+  const found = todayOccasions(points, series, ranges, today);
+  const known = new Set(await seenKeys());
+  return show(points, found.filter((o) => !known.has(keyOf(o))), cfg);
 }

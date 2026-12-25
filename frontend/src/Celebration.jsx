@@ -2,11 +2,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { LENGTH, sceneFor } from './scenes';
+import { Medal, Spark } from './SurpriseCard';
+import { t } from './i18n';
 
 const still = () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 const FADE = 0.8;
 
-export function Celebration({ occasion, title, text, amount, format, onDone }) {
+export function Celebration({ occasion, eyebrow, title, text, amount, format, onDone }) {
   const canvas = useRef(null);
   const done = useRef(onDone);
   const [leaving, setLeaving] = useState(false);
@@ -55,10 +57,14 @@ export function Celebration({ occasion, title, text, amount, format, onDone }) {
     <div role="dialog" aria-label={title} onClick={onDone} className={`celebrate fixed inset-0 z-[90] cursor-pointer select-none ${win ? 'celebrate-win' : 'celebrate-loss'} ${leaving ? 'celebrate-out' : ''}`}>
       <canvas ref={canvas} aria-hidden="true" className="absolute inset-0 h-full w-full" />
       <div className="relative flex h-full items-center justify-center p-6">
-        <div className="celebrate-card max-w-md rounded-3xl border border-white/15 bg-slate-950/75 px-7 py-6 text-center shadow-2xl">
-          <div className={`text-lg font-semibold ${win ? 'text-emerald-100' : 'text-slate-200'}`}>{title}</div>
-          <div className={`my-2 text-4xl sm:text-5xl font-bold tabular-nums ${win ? 'text-emerald-300' : 'text-rose-300'}`}>{format(shown)}</div>
-          <div className="text-sm text-slate-400">{text}</div>
+        <div className="celebrate-card flex w-full max-w-sm flex-col items-center rounded-3xl border border-white/10 bg-slate-900/90 px-6 pb-5 pt-7 text-center shadow-2xl">
+          <Medal occasion={occasion} big />
+          <div className="mt-4 text-[11px] font-semibold uppercase tracking-[.18em] text-slate-400">{eyebrow}</div>
+          <div className="mt-1 text-xl font-semibold text-balance text-slate-50">{title}</div>
+          <div className={`mt-3 text-4xl sm:text-5xl font-bold tracking-tight tabular-nums ${win ? 'text-emerald-300' : 'text-rose-300'}`}>{format(shown)}</div>
+          <Spark values={occasion.spark} tone={occasion.tone} className="mt-4 h-16 w-full" />
+          <div className="mt-3 text-sm leading-relaxed text-slate-400">{text}</div>
+          <button type="button" className="mt-5 w-full rounded-xl bg-white/10 py-2.5 text-sm font-semibold text-slate-100 hover:bg-white/15">{t('surprise.ok')}</button>
         </div>
       </div>
     </div>,

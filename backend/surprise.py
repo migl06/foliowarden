@@ -1,9 +1,10 @@
-"""Small surprises: the banner about the last completed trading day and the settings of banner and sayings
+"""Small surprises: the banner about today while it happens or about the last completed trading day and the settings of banner and sayings
 (port: frontend/src/local/surprise.js - keep both in sync; the sayings are in frontend/src/sprueche.json).
 
 The day's gain is the change of the profit (value minus net deposits), so deposits and withdrawals never count.
 settings: surprise_config = {"updated_at", "win", "loss", "quotes", "own": [{"text", "sprache"}], "hidden": [text], "off": [event]},
-surprise_banner_day = last day the one banner of a day was used up, on whichever device."""
+surprise_banner_day = last day the look back at the day before was used up, on whichever device,
+surprise_seen = ["<date>:<tone>.<kind>"] of what has been shown, so that nothing comes twice."""
 import json
 import threading
 from datetime import date, timedelta
@@ -16,6 +17,10 @@ from watchlists import now_iso
 
 KEY = "surprise_config"
 DAY_KEY = "surprise_banner_day"
+SEEN_KEY = "surprise_seen"
+KEEP_SEEN = 60
+MIN_RANGES = 10      # earlier days with intraday prices before a swing is called the biggest
+SPARK = 30           # days in the little curve of a banner
 SWITCHES = ("win", "loss", "quotes")
 MIN_DAYS = 20        # fewer trading days: nothing is called the best "ever"
 MIN_MONTH = 5        # trading days of a month or week before its best day is worth telling
@@ -27,7 +32,8 @@ DIP = 4              # a comeback is only one after a loss of this many usual da
 MAX_MORE = 2         # further occasions of the same day shown below the first
 # what can be switched off one by one, as "<tone>.<kind>"; the order is the one of the settings
 EVENTS = ("win.record", "win.recovered", "win.mark", "win.high", "win.run", "win.rebound", "win.streak", "win.best_month",
-          "win.month", "win.week", "loss.record", "loss.run", "loss.drawdown", "loss.streak", "loss.month", "loss.week")
+          "win.month", "win.week", "win.turnaround", "win.swing", "loss.record", "loss.run", "loss.drawdown", "loss.streak", "loss.month", "loss.week",
+          "loss.turnaround", "loss.swing")
 MIN_PRICED = 0.9     # share of the value that must rest on real closes (offline the history uses booking prices)
 _lock = threading.Lock()
 
@@ -69,12 +75,33 @@ def banner_day():
     return get_setting(DAY_KEY, "")
 
 
-def merge(theirs, their_day):
+def seen():
+    try:
+        data = json.loads(get_setting(SEEN_KEY, "") or "[]")
+        return [str(k) for k in data] if isinstance(data, list) else []
+    except ValueError:
+        return []
+
+
+def _key(o):
+    return f'{o["date"]}:{o["tone"]}.{o["kind"]}'
+
+
+def _remember(keys):
+    old = seen()
+    new = sorted(set(old) | {str(k)[:40] for k in keys})[-KEEP_SEEN:]
+    if new != sorted(old):
+        set_setting(SEEN_KEY, json.dumps(new))
+
+
+def merge(theirs, their_day, their_seen=None):
     """From a paired phone: the newer settings win, and a banner it has shown counts here too."""
     if isinstance(theirs, dict) and (theirs.get("updated_at") or "") > (_stored().get("updated_at") or ""):
         set_setting(KEY, json.dumps({"updated_at": theirs["updated_at"], **_clean(theirs)}))
     if isinstance(their_day, str) and len(their_day) == 10 and their_day > banner_day():
         set_setting(DAY_KEY, their_day)
+    if isinstance(their_seen, list):
+        _remember(their_seen[-KEEP_SEEN:])
 
 
 def last_completed(today):
@@ -208,19 +235,108 @@ def pick(found, cfg):
     return {**on[0], "more": on[1:1 + MAX_MORE]} if on else None
 
 
+def day_ranges(intraday, today):
+    """(profits of today, [swing of each earlier day]) from intraday points; a day starts at the close before it."""
+    days = {}
+    for p in intraday:
+        days.setdefault(p["date"][:10], []).append(p["profit"])
+    ranges, now, before = [], [], None
+    for key in sorted(days):
+        values = days[key]
+        if before is not None:
+            span = [before, *values]
+            if key == today.isoformat():
+                now = values
+            elif key < today.isoformat():
+                ranges.append(round(max(span) - min(span), 2))
+        before = values[-1]
+    return now, ranges
+
+
+def today_occasions(points, series, ranges, today):
+    """What is happening today, the biggest first. series: today's profit so far, the last one now."""
+    rows = trading_days(points, today)
+    if not is_trading_day(today) or not rows or rows[-1][0] != last_completed(today) or len(series) < 2:
+        return []
+    base, now = rows[-1][2], series[-1]
+    change = round(now - base, 2)
+    if not change:
+        return []
+    sign = 1 if change > 0 else -1
+    long = len(rows) >= MIN_DAYS
+    low, high = round(min(base, *series) - base, 2), round(max(base, *series) - base, 2)
+    head = {"tone": "win" if sign > 0 else "loss", "date": today.isoformat(), "change": change, "profit": round(now, 2), "live": True}
+    found = []
+
+    def add(kind, **more):
+        found.append({**head, "kind": kind, **more})
+
+    if long and all(sign * change > sign * c for _, c, _ in rows):
+        add("record")
+    if sign > 0 and long:
+        top = max(0, max(p for _, _, p in rows))
+        below = next((i for i, r in enumerate(reversed(rows)) if r[2] >= top), 0)
+        if top > 0 and now > top and below >= LONG_AGO:
+            add("recovered", days=below)
+        mark = _mark(top, now)
+        if mark:
+            add("mark", mark=mark)
+        elif now > top and not (found and found[-1]["kind"] == "recovered"):
+            add("high")
+    if sign > 0:
+        comeback = _comeback([*rows, (today, change, now)])
+        if comeback:
+            add("rebound", days=comeback[0], amount=comeback[1])
+    if len(rows) >= MIN_WEEK + 2:
+        usual = median(abs(c) for _, c, _ in rows[-LONG_AGO:])
+        far = low if sign > 0 else high    # how far it had gone the other way
+        if usual > 0 and -sign * far >= usual and sign * (change - far) >= 2 * usual:
+            add("turnaround", amount=far)
+    swing = round(high - low, 2)
+    if len(ranges) >= MIN_RANGES and swing > max(ranges):
+        add("swing", amount=swing, days=len(ranges))
+    return found
+
+
+def _spark(points, o):
+    """The last days of the profit up to the day of the occasion."""
+    values = [round(p["profit"], 2) for p in points if p["date"] < o["date"]][-SPARK:]
+    return [*values, o["profit"]]
+
+
+def _show(points, found, cfg):
+    picked = pick(found, cfg)
+    if picked:
+        _remember(_key(o) for o in [picked, *picked["more"]])
+        picked["spark"] = _spark(points, picked)
+    return picked
+
+
 def claim(today=None):
-    """The banner for this opening of the app. At most one call a day gets one, whichever window or device asks first."""
+    """What to show now, or None: once a day the look back at the last trading day, and what happens today as soon as
+    it does. Nothing comes twice, whichever window or device asks first."""
     today = today or date.today()
     cfg = config()
-    if banner_day() >= today.isoformat() or not (cfg["win"] or cfg["loss"]):
+    if not (cfg["win"] or cfg["loss"]):
+        if banner_day() < today.isoformat():
+            set_setting(DAY_KEY, today.isoformat())
         return None
     points = history.get_portfolio_history().get("points") or []
-    # no depot yet or no prices (offline): the day stays open for a later try
-    if not points or history.priced_share(last_completed(today).isoformat()) < MIN_PRICED:
+    if not points:
         return None
-    found = pick(occasions(points, today), cfg)
+    # without prices (offline) the day stays open for a later try
+    if banner_day() < today.isoformat() and history.priced_share(last_completed(today).isoformat()) >= MIN_PRICED:
+        with _lock:
+            if banner_day() < today.isoformat():
+                set_setting(DAY_KEY, today.isoformat())
+                shown = set(seen())
+                found = _show(points, [o for o in occasions(points, today) if _key(o) not in shown], cfg)
+                if found:
+                    return found
+    if not is_trading_day(today):
+        return None
+    series, ranges = day_ranges(history.get_portfolio_intraday("1M").get("points") or [], today)
+    found = today_occasions(points, series, ranges, today)
     with _lock:
-        if banner_day() >= today.isoformat():
-            return None
-        set_setting(DAY_KEY, today.isoformat())
-    return found
+        shown = set(seen())
+        return _show(points, [o for o in found if _key(o) not in shown], cfg)
