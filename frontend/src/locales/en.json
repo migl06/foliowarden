@@ -330,6 +330,8 @@
   "surprise.hidden_n": "Hidden ({length})",
   "surprise.show_again": "Show again",
   "surprise.by_own": "Your own saying",
+  "surprise.translated": "translated",
+  "surprise.wikiquote": "Some of the built-in sayings come from Wikiquote (CC BY-SA 4.0); translations are our own.",
 
   "ai.copy": "Copy {label}",
   "ai.expired": "expired",

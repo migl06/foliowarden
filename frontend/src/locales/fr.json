@@ -330,6 +330,8 @@
   "surprise.hidden_n": "Masquées ({length})",
   "surprise.show_again": "Réafficher",
   "surprise.by_own": "Votre dicton",
+  "surprise.translated": "traduit",
+  "surprise.wikiquote": "Certaines citations fournies viennent de Wikiquote (CC BY-SA 4.0) ; les traductions sont les nôtres.",
 
   "ai.copy": "Copier {label}",
   "ai.expired": "expiré",
