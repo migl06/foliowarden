@@ -2,11 +2,12 @@
 (port: frontend/src/local/surprise.js - keep both in sync; the sayings are in frontend/src/sprueche.json).
 
 The day's gain is the change of the profit (value minus net deposits), so deposits and withdrawals never count.
-settings: surprise_config = {"updated_at", "win", "loss", "quotes", "own": [{"text", "sprache"}], "hidden": [text]},
+settings: surprise_config = {"updated_at", "win", "loss", "quotes", "own": [{"text", "sprache"}], "hidden": [text], "off": [event]},
 surprise_banner_day = last day the one banner of a day was used up, on whichever device."""
 import json
 import threading
 from datetime import date, timedelta
+from statistics import median
 
 import history
 from database import get_setting, set_setting
@@ -19,6 +20,14 @@ SWITCHES = ("win", "loss", "quotes")
 MIN_DAYS = 20        # fewer trading days: nothing is called the best "ever"
 MIN_MONTH = 5        # trading days of a month or week before its best day is worth telling
 MIN_WEEK = 3
+RUN = 5              # trading days of "in a short time"
+STREAKS = (5, 7, 10, 15, 20, 25, 30, 40, 50)
+LONG_AGO = 20        # trading days below the old high before getting back to it is its own story
+DIP = 4              # a comeback is only one after a loss of this many usual daily changes
+MAX_MORE = 2         # further occasions of the same day shown below the first
+# what can be switched off one by one, as "<tone>.<kind>"; the order is the one of the settings
+EVENTS = ("win.record", "win.recovered", "win.mark", "win.high", "win.run", "win.rebound", "win.streak", "win.best_month",
+          "win.month", "win.week", "loss.record", "loss.run", "loss.drawdown", "loss.streak", "loss.month", "loss.week")
 MIN_PRICED = 0.9     # share of the value that must rest on real closes (offline the history uses booking prices)
 _lock = threading.Lock()
 
@@ -30,6 +39,7 @@ def _clean(raw):
            for q in raw.get("own") or [] if isinstance(q, dict)]
     out["own"] = list({q["text"]: q for q in own if q["text"]}.values())[:300]
     out["hidden"] = list(dict.fromkeys(str(t) for t in raw.get("hidden") or []))[:1000]
+    out["off"] = [e for e in EVENTS if e in (raw.get("off") or [])]
     return out
 
 
@@ -91,35 +101,111 @@ def _mark(before, now):
     return max((m for m in marks if before < m <= now), default=None)
 
 
-def occasion(points, today):
-    """The biggest thing to say about the last completed trading day, or None. A tie is no record."""
+def _streak(rows, sign):
+    n = 0
+    while n < len(rows) and sign * rows[-1 - n][1] > 0:
+        n += 1
+    return n
+
+
+def _comeback(rows):
+    """(days, loss) of the run of losing days that the last day made up completely, else None."""
+    days = _streak(rows[:-1], -1)
+    loss = round(sum(c for _, c, _ in rows[-1 - days:-1]), 2)
+    usual = median(abs(c) for _, c, _ in rows[-1 - LONG_AGO:-1]) if days >= 2 else 0
+    if days < 2 or rows[-1][1] < -loss or -loss <= DIP * usual:
+        return None
+    return days, loss
+
+
+def _best_month(rows):
+    """Sum of the month that ended with the last day, if no full month before it was as good."""
+    day = rows[-1][0]
+    after = day + timedelta(days=1)
+    while not is_trading_day(after):
+        after += timedelta(days=1)
+    if after.month == day.month:
+        return None
+    sums = {}
+    for d, c, _ in rows:
+        sums[d.year, d.month] = sums.get((d.year, d.month), 0.0) + c
+    months = [round(v, 2) for v in sums.values()][1:]   # the first month of a history is rarely a full one
+    if len(months) < 3 or months[-1] <= 0 or months[-1] <= max(months[:-1]):
+        return None
+    return months[-1]
+
+
+def occasions(points, today):
+    """Everything there is to say about the last completed trading day, the biggest first. A tie is no record."""
     rows = trading_days(points, today)
     if not rows or rows[-1][0] != last_completed(today):
-        return None
+        return []
     day, change, profit = rows[-1]
     if not change:
-        return None
+        return []
     sign = 1 if change > 0 else -1
+    tone = "win" if sign > 0 else "loss"
     long = len(rows) >= MIN_DAYS
+    base = {"tone": tone, "date": day.isoformat(), "change": change, "profit": round(profit, 2)}
+    found = []
+
+    def add(kind, **more):
+        found.append({**base, "kind": kind, **more})
 
     def best(days, at_least):
         return len(days) >= at_least and all(sign * change > sign * c for _, c, _ in days[:-1])
 
-    out = {"tone": "win" if sign > 0 else "loss", "date": day.isoformat(), "change": change, "profit": round(profit, 2)}
-    if long and best(rows, MIN_DAYS):
-        return {**out, "kind": "record"}
-    if long and sign > 0:
+    record = long and best(rows, MIN_DAYS)
+    if record:
+        add("record")
+    if sign > 0 and long:
         high = max(p for _, _, p in rows[:-1])
-        mark = _mark(max(high, 0), profit)
+        top = max(high, 0)
+        below = next((i for i, r in enumerate(reversed(rows[:-1])) if r[2] >= top), 0)
+        if top > 0 and profit > top and below >= LONG_AGO:
+            add("recovered", days=below)
+        mark = _mark(top, profit)
         if mark:
-            return {**out, "kind": "mark", "mark": mark}
-        if profit > max(high, 0):
-            return {**out, "kind": "high"}
-    if best([r for r in rows if (r[0].year, r[0].month) == (day.year, day.month)], MIN_MONTH):
-        return {**out, "kind": "month"}
-    if best([r for r in rows if r[0].isocalendar()[:2] == day.isocalendar()[:2]], MIN_WEEK):
-        return {**out, "kind": "week"}
-    return None
+            add("mark", mark=mark)
+        elif profit > top and not (found and found[-1]["kind"] == "recovered"):
+            add("high")
+    if long:
+        runs = [round(rows[i][2] - (rows[i - RUN][2] if i >= RUN else 0.0), 2) for i in range(RUN - 1, len(rows))]
+        if sign * runs[-1] > 0 and all(sign * runs[-1] > sign * r for r in runs[:-1]):
+            add("run", amount=runs[-1], days=RUN)
+    if sign > 0:
+        comeback = _comeback(rows)
+        if comeback:
+            add("rebound", days=comeback[0], amount=comeback[1])
+    elif long:
+        high, worst, older, before = 0.0, 0.0, 0.0, 0.0
+        for _, _, p in rows[:-1]:
+            high = max(high, p)
+            before, older = round(high - p, 2), worst
+            worst = max(worst, before)
+        drop = round(high - profit, 2)
+        # only when the old record falls, not on every further day below it
+        if drop > worst and before <= older and high > 0:
+            add("drawdown", amount=-drop)
+    streak = _streak(rows, sign)
+    if streak in STREAKS:
+        add("streak", days=streak, amount=round(sum(c for _, c, _ in rows[-streak:]), 2))
+    if sign > 0:
+        month = _best_month(rows)
+        if month is not None:
+            add("best_month", amount=month)
+    if not record:
+        if best([r for r in rows if (r[0].year, r[0].month) == (day.year, day.month)], MIN_MONTH):
+            add("month")
+        elif best([r for r in rows if r[0].isocalendar()[:2] == day.isocalendar()[:2]], MIN_WEEK):
+            add("week")
+    return found
+
+
+def pick(found, cfg):
+    """The first occasion that is switched on, with up to two further ones below `more`; None if all are off."""
+    on = [o for o in found if cfg[o["tone"]] and f'{o["tone"]}.{o["kind"]}' not in cfg["off"]]
+    return {**on[0], "more": on[1:1 + MAX_MORE]} if on else None
 
 
 def claim(today=None):
@@ -132,9 +218,9 @@ def claim(today=None):
     # no depot yet or no prices (offline): the day stays open for a later try
     if not points or history.priced_share(last_completed(today).isoformat()) < MIN_PRICED:
         return None
-    found = occasion(points, today)
+    found = pick(occasions(points, today), cfg)
     with _lock:
         if banner_day() >= today.isoformat():
             return None
         set_setting(DAY_KEY, today.isoformat())
-    return found if found and cfg[found["tone"]] else None
+    return found

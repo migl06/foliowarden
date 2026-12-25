@@ -3,16 +3,20 @@ import { getSettings, setSetting } from './db';
 import { portfolioHistory, pricedShare } from './portfolio';
 import { isTradingDay } from './tradingCalendar';
 import { autoSync } from './backup';
+import { EVENTS } from '../surpriseEvents';
 
 const SWITCHES = ['win', 'loss', 'quotes'];
 const MIN_DAYS = 20, MIN_MONTH = 5, MIN_WEEK = 3, MIN_PRICED = 0.9;
 const PC_WAIT_MS = 5000;
+const RUN = 5, LONG_AGO = 20, DIP = 4, MAX_MORE = 2;
+const STREAKS = [5, 7, 10, 15, 20, 25, 30, 40, 50];
 
 const clean = (raw) => ({
   ...Object.fromEntries(SWITCHES.map((k) => [k, raw?.[k] !== false])),
   own: [...new Map((raw?.own || []).map((q) => [String(q?.text || '').trim().slice(0, 200), q?.sprache === 'en' ? 'en' : 'de'])
     .filter(([text]) => text)).entries()].map(([text, sprache]) => ({ text, sprache })).slice(0, 300),
   hidden: [...new Set((raw?.hidden || []).map(String))].slice(0, 1000),
+  off: EVENTS.filter((e) => (raw?.off || []).includes(e)),
 });
 
 async function stored() {
@@ -59,25 +63,96 @@ export function tradingDays(points, today) {
 const MARKS = [3, 4, 5, 6, 7, 8, 9].flatMap((n) => [1, 2, 5].map((m) => m * 10 ** n));
 const mondayOf = (day) => { const t = Date.parse(day); return iso(new Date(t - ((new Date(t).getUTCDay() + 6) % 7) * 864e5)); };
 
-export function occasion(points, today) {
+const cents = (v) => Math.round(v * 100) / 100;
+const sumOf = (rows) => cents(rows.reduce((s, r) => s + r.change, 0));
+
+function streakOf(rows, sign) {
+  let n = 0;
+  while (n < rows.length && sign * rows[rows.length - 1 - n].change > 0) n += 1;
+  return n;
+}
+
+function comeback(rows) {
+  const days = streakOf(rows.slice(0, -1), -1);
+  const amount = sumOf(rows.slice(-1 - days, -1));
+  if (days < 2 || rows[rows.length - 1].change < -amount) return null;
+  const sizes = rows.slice(-1 - LONG_AGO, -1).map((r) => Math.abs(r.change)).sort((a, b) => a - b);
+  const usual = (sizes[(sizes.length - 1) >> 1] + sizes[sizes.length >> 1]) / 2;
+  return -amount > DIP * usual ? { days, amount } : null;
+}
+
+function bestMonth(rows) {
+  const { day } = rows[rows.length - 1];
+  let after = new Date(`${day}T12:00:00Z`);
+  do after = new Date(after.getTime() + 864e5); while (!trading(iso(after)));
+  if (iso(after).slice(0, 7) === day.slice(0, 7)) return null;
+  const sums = new Map();
+  for (const r of rows) sums.set(r.day.slice(0, 7), (sums.get(r.day.slice(0, 7)) || 0) + r.change);
+  const months = [...sums.values()].map(cents).slice(1); // the first month of a history is rarely a full one
+  const last = months[months.length - 1];
+  return months.length >= 3 && last > 0 && last > Math.max(...months.slice(0, -1)) ? last : null;
+}
+
+export function occasions(points, today) {
   const rows = tradingDays(points, today);
-  const last = rows[rows.length - 1];
-  if (!last || last.day !== lastCompleted(today) || !last.change) return null;
-  const { day, change, profit } = last;
+  const end = rows[rows.length - 1];
+  if (!end || end.day !== lastCompleted(today) || !end.change) return [];
+  const { day, change, profit } = end;
   const sign = change > 0 ? 1 : -1;
   const long = rows.length >= MIN_DAYS;
+  const base = { tone: sign > 0 ? 'win' : 'loss', date: day, change, profit: cents(profit) };
+  const found = [];
+  const add = (kind, more) => found.push({ ...base, kind, ...more });
   const best = (days, atLeast) => days.length >= atLeast && days.slice(0, -1).every((r) => sign * change > sign * r.change);
-  const out = { tone: sign > 0 ? 'win' : 'loss', date: day, change, profit };
-  if (long && best(rows, MIN_DAYS)) return { ...out, kind: 'record' };
-  if (long && sign > 0) {
-    const high = Math.max(0, ...rows.slice(0, -1).map((r) => r.profit));
-    const mark = MARKS.filter((m) => high < m && m <= profit).pop();
-    if (mark) return { ...out, kind: 'mark', mark };
-    if (profit > high) return { ...out, kind: 'high' };
+  const record = long && best(rows, MIN_DAYS);
+  if (record) add('record');
+  if (sign > 0) {
+    if (long) {
+      const earlier = rows.slice(0, -1);
+      const top = Math.max(0, ...earlier.map((r) => r.profit));
+      let below = 0;
+      for (let i = 0; i < earlier.length; i++) if (earlier[earlier.length - 1 - i].profit >= top) { below = i; break; }
+      if (top > 0 && profit > top && below >= LONG_AGO) add('recovered', { days: below });
+      const mark = MARKS.filter((m) => top < m && m <= profit).pop();
+      if (mark) add('mark', { mark });
+      else if (profit > top && found[found.length - 1]?.kind !== 'recovered') add('high');
+    }
   }
-  if (best(rows.filter((r) => r.day.slice(0, 7) === day.slice(0, 7)), MIN_MONTH)) return { ...out, kind: 'month' };
-  if (best(rows.filter((r) => mondayOf(r.day) === mondayOf(day)), MIN_WEEK)) return { ...out, kind: 'week' };
-  return null;
+  if (long) {
+    const runs = rows.slice(RUN - 1).map((r, i) => cents(r.profit - (i ? rows[i - 1].profit : 0)));
+    const run = runs[runs.length - 1];
+    if (sign * run > 0 && runs.slice(0, -1).every((r) => sign * run > sign * r)) add('run', { amount: run, days: RUN });
+  }
+  if (sign > 0) {
+    const back = comeback(rows);
+    if (back) add('rebound', back);
+  } else if (long) {
+    let high = 0, worst = 0, older = 0, before = 0;
+    for (const r of rows.slice(0, -1)) {
+      high = Math.max(high, r.profit);
+      before = cents(high - r.profit);
+      older = worst;
+      worst = Math.max(worst, before);
+    }
+    const drop = cents(high - profit);
+    if (drop > worst && before <= older && high > 0) add('drawdown', { amount: -drop });
+  }
+  const streak = streakOf(rows, sign);
+  if (STREAKS.includes(streak)) add('streak', { days: streak, amount: sumOf(rows.slice(-streak)) });
+  if (sign > 0) {
+    const month = bestMonth(rows);
+    if (month !== null) add('best_month', { amount: month });
+  }
+  if (!record) {
+    if (best(rows.filter((r) => r.day.slice(0, 7) === day.slice(0, 7)), MIN_MONTH)) add('month');
+    else if (best(rows.filter((r) => mondayOf(r.day) === mondayOf(day)), MIN_WEEK)) add('week');
+  }
+  return found;
+}
+
+export function pick(found, cfg) {
+  const on = found.filter((o) => cfg[o.tone] && !cfg.off.includes(`${o.tone}.${o.kind}`));
+  return on.length ? { ...on[0], more: on.slice(1, 1 + MAX_MORE) } : null;
 }
 
 const localDay = () => new Date().toLocaleDateString('sv-SE');
@@ -90,9 +165,9 @@ export async function claim() {
   if ((await bannerDay()) >= today || !(cfg.win || cfg.loss)) return null;
   const { points } = await portfolioHistory();
   if (!points.length || pricedShare(lastCompleted(today)) < MIN_PRICED) return null;
-  const found = occasion(points, today);
+  const found = pick(occasions(points, today), cfg);
   if ((await bannerDay()) >= today) return null;
   await seen(today);
   autoSync('claimed').catch(() => {}); // so that the PC knows
-  return found && cfg[found.tone] ? found : null;
+  return found;
 }

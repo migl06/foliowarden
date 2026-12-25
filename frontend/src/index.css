@@ -59,12 +59,17 @@ html[data-ki-side] main { padding-right: max(1.5rem, calc(var(--ki-side) - max(0
   .ki-rise, .ki-fade, .ki-dots i { animation: none; }
 }
 
-/* the day's banner: a short, quiet celebration for a gain, nothing for a loss */
+/* the day's occasion: the banner on the page and the full-screen moment over it */
 .surprise-win { animation: surprise-in .5s ease-out; }
-.surprise-sparks i { position: absolute; bottom: 0; width: 5px; height: 5px; border-radius: 9999px; background: #6ee7b7; opacity: 0; pointer-events: none; animation: surprise-spark 1.4s ease-out 2; }
 @keyframes surprise-in { from { opacity: 0; transform: translateY(-6px); } }
-@keyframes surprise-spark { 0% { opacity: 0; transform: translateY(0); } 30% { opacity: .8; } 100% { opacity: 0; transform: translateY(-46px); } }
-@media (prefers-reduced-motion: reduce) { .surprise-win, .surprise-sparks i { animation: none; } }
+.celebrate { animation: celebrate-in .4s ease-out; transition: opacity .8s ease-in; }
+.celebrate-win { background: radial-gradient(circle at 50% 50%, rgb(6 78 59 / .72), rgb(2 6 23 / .86) 70%); }
+.celebrate-loss { background: radial-gradient(circle at 50% 50%, rgb(30 41 59 / .8), rgb(2 6 23 / .92) 70%); }
+.celebrate-out { opacity: 0; pointer-events: none; }
+.celebrate-card { animation: celebrate-card .7s cubic-bezier(.2, 1.5, .4, 1) .15s both; }
+@keyframes celebrate-in { from { opacity: 0; } }
+@keyframes celebrate-card { from { opacity: 0; transform: scale(.5) translateY(30px); } }
+@media (prefers-reduced-motion: reduce) { .surprise-win, .celebrate, .celebrate-card { animation: none; } }
 
 /* editing a dashboard: the copy under the pointer and the place it came from */
 .drag-ghost { z-index: 60; pointer-events: none; transition: none !important; opacity: .95 !important; box-shadow: 0 24px 60px rgb(0 0 0 / .6); background-color: #0f172a !important; border-color: #38bdf8 !important; border-style: solid !important; }

@@ -1,6 +1,8 @@
 // Small surprises: the day's banner about the last completed trading day and a saying about money.
 import { useEffect, useState } from 'react';
-import { X, PartyPopper, CloudRain, EyeOff, Trash2 } from 'lucide-react';
+import { X, PartyPopper, CloudRain, EyeOff, Trash2, Play } from 'lucide-react';
+import { Celebration } from './Celebration';
+import { EVENTS } from './surpriseEvents';
 import library from './sprueche.json';
 import { useData, put } from './cache';
 import { Placeholder } from './Placeholder';
@@ -14,10 +16,13 @@ const localDay = () => new Date().toLocaleDateString('sv-SE');
 
 let shown = null;   // the banner of this window until it is closed
 let asked = '';     // day on which this window has asked
+let moment = false; // its full-screen scene is still to be seen
 let request = null;
 
 const dayName = (iso) => fmtDate(new Date(`${iso}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'long' });
 const monday = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
+
+const shortDay = (iso) => fmtDate(new Date(`${iso}T12:00:00`), { day: 'numeric', month: 'long' });
 
 function words(b) {
   const day = new Date(`${b.date}T12:00:00`);
@@ -25,14 +30,38 @@ function words(b) {
   const month = fmtDate(day, { month: 'long' });
   const week = monday(day) === monday(new Date()) ? 'this_week' : 'week';
   const title = {
-    record: win ? t('surprise.record_win') : t('surprise.record_loss'),
-    mark: t('surprise.mark', { mark: eur(b.mark, 0) }),
-    high: t('surprise.high'),
-    month: t(`surprise.day_${b.tone}_month`, { month }),
-    week: t(`surprise.day_${b.tone}_${week}`),
-  }[b.kind];
-  const gain = b.kind === 'high' || b.kind === 'mark' ? ` ${t('surprise.gain_total', { profit: signedEur(b.profit) })}` : '';
-  return { title, text: t('surprise.on_a_day', { day: dayName(b.date), change: signedEur(b.change) }) + gain };
+    record: () => (win ? t('surprise.record_win') : t('surprise.record_loss')),
+    mark: () => t('surprise.mark', { mark: eur(b.mark, 0) }),
+    high: () => t('surprise.high'),
+    month: () => t(`surprise.day_${b.tone}_month`, { month }),
+    week: () => t(`surprise.day_${b.tone}_${week}`),
+    run: () => t(`surprise.run_${b.tone}`, { days: b.days }),
+    rebound: () => t('surprise.rebound'),
+    recovered: () => t('surprise.recovered'),
+    drawdown: () => t('surprise.drawdown'),
+    streak: () => t(`surprise.streak_${b.tone}`, { days: b.days }),
+    best_month: () => t('surprise.best_month'),
+  }[b.kind]();
+  const onDay = t('surprise.on_a_day', { day: dayName(b.date), change: signedEur(b.change) });
+  const amount = b.amount === undefined ? '' : signedEur(b.amount);
+  const text = {
+    high: () => `${onDay} ${t('surprise.gain_total', { profit: signedEur(b.profit) })}`,
+    mark: () => `${onDay} ${t('surprise.gain_total', { profit: signedEur(b.profit) })}`,
+    run: () => t('surprise.run_text', { amount, days: b.days, day: shortDay(b.date) }),
+    rebound: () => t('surprise.rebound_text', { day: dayName(b.date), change: signedEur(b.change), days: b.days, amount }),
+    recovered: () => `${t('surprise.recovered_text', { days: b.days })} ${onDay}`,
+    drawdown: () => t('surprise.drawdown_text', { amount, day: shortDay(b.date) }),
+    streak: () => t('surprise.streak_text', { amount, day: shortDay(b.date) }),
+    best_month: () => t('surprise.best_month_text', { month, amount }),
+  }[b.kind]?.() ?? onDay;
+  // the figure in the middle of the full-screen scene
+  const figure = { high: b.change, mark: b.profit, recovered: b.profit, rebound: b.change }[b.kind] ?? b.amount ?? b.change;
+  return { title, text, figure };
+}
+
+function Show({ banner, onDone }) {
+  const { title, text, figure } = words(banner);
+  return <Celebration occasion={banner} title={title} text={text} amount={figure} format={signedEur} onDone={onDone} />;
 }
 
 export function Banner({ banner, onClose }) {
@@ -40,14 +69,14 @@ export function Banner({ banner, onClose }) {
   const Icon = win ? PartyPopper : CloudRain;
   const { title, text } = words(banner);
   return (
-    <div role="status" className={`relative overflow-hidden flex items-start gap-3 rounded-2xl border px-4 py-3 ${win ? 'surprise-win border-emerald-500/40 bg-emerald-500/10' : 'border-slate-700 bg-slate-900/70'}`}>
-      {win && <span className="surprise-sparks" aria-hidden="true">{[8, 22, 37, 55, 71, 88].map((x, i) => <i key={x} style={{ left: `${x}%`, animationDelay: `${i * 0.12}s` }} />)}</span>}
+    <div role="status" className={`flex items-start gap-3 rounded-2xl border px-4 py-3 ${win ? 'surprise-win border-emerald-500/40 bg-emerald-500/10' : 'border-slate-700 bg-slate-900/70'}`}>
       <Icon size={20} className={`mt-0.5 shrink-0 ${win ? 'text-emerald-300' : 'text-slate-500'}`} />
       <div className="min-w-0 mr-auto">
         <div className={`text-sm font-semibold ${win ? 'text-emerald-100' : 'text-slate-300'}`}>{title}</div>
         <div className={`text-sm tabular-nums ${win ? 'text-emerald-200/80' : 'text-slate-400'}`}>{text}</div>
+        {banner.more?.length > 0 && <div className="mt-1 text-xs text-slate-400">{t('surprise.also', { titles: banner.more.map((o) => words(o).title).join(' · ') })}</div>}
       </div>
-      {onClose && <button type="button" onClick={onClose} aria-label={t('common.close')} className="relative shrink-0 -mr-1.5 -mt-0.5 p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70"><X size={16} /></button>}
+      {onClose && <button type="button" onClick={onClose} aria-label={t('common.close')} className="shrink-0 -mr-1.5 -mt-0.5 p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800/70"><X size={16} /></button>}
     </div>
   );
 }
@@ -55,6 +84,7 @@ export function Banner({ banner, onClose }) {
 /** Asks once a day for the banner; only mounted while the real depot is shown. */
 export function DayBanner() {
   const [banner, setBanner] = useState(shown);
+  const [, redraw] = useState(0);
   useEffect(() => {
     let alive = true;
     const ask = () => {
@@ -64,7 +94,7 @@ export function DayBanner() {
         shown = null;
         setBanner(null);
         request = post('/api/surprise/banner').then((r) => (r.ok ? r.json() : null))
-          .then((d) => { shown = d?.banner || null; }).catch(() => { asked = ''; });
+          .then((d) => { shown = d?.banner || null; moment = !!shown; }).catch(() => { asked = ''; });
       }
       request.then(() => alive && setBanner(shown)); // also after a switch of tabs or accounts while under way
     };
@@ -73,7 +103,12 @@ export function DayBanner() {
     return () => { alive = false; document.removeEventListener('visibilitychange', ask); };
   }, []);
   if (!banner) return null;
-  return <div className="mb-4"><Banner banner={banner} onClose={() => { shown = null; setBanner(null); }} /></div>;
+  return (
+    <div className="mb-4">
+      <Banner banner={banner} onClose={() => { shown = null; setBanner(null); }} />
+      {moment && <Show banner={banner} onDone={() => { moment = false; redraw((n) => n + 1); }} />}
+    </div>
+  );
 }
 
 /* ---------------------------------------------------------------- sayings */
@@ -132,16 +167,25 @@ const heading = 'text-[13px] font-semibold uppercase tracking-wider text-slate-4
 const button = 'px-3 py-2 rounded-xl text-sm border border-slate-700 text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 const inp = 'bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-100';
 const SWITCHES = ['win', 'loss', 'quotes'];   // texts: surprise.<key> and surprise.<key>_desc
-const example = (tone) => {
+// invented figures for trying an event out
+const example = (event) => {
+  const [tone, kind] = event.split('.');
   const d = new Date();
   do d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6);
-  return { tone, kind: tone === 'win' ? 'record' : 'month', date: d.toLocaleDateString('sv-SE'), change: tone === 'win' ? 123.45 : -67.89, profit: 1234.56 };
+  const sign = tone === 'win' ? 1 : -1;
+  const days = { run: 5, streak: 7, rebound: 3, recovered: 34 }[kind];
+  const amount = { run: 412.3, streak: 268.9, rebound: -187.4, drawdown: -640.2, best_month: 918.75 }[kind];
+  return {
+    tone, kind, days, mark: 5000, date: d.toLocaleDateString('sv-SE'), change: sign * (kind === 'rebound' ? 231.6 : 123.45), profit: 5034.56,
+    amount: amount === undefined ? undefined : kind === 'run' || kind === 'streak' ? sign * amount : amount,
+  };
 };
+const eventName = (event) => t(`surprise.ev_${event.replace('.', '_')}`);
 
 export function SurpriseSettings() {
   const { data, error } = useData('/api/surprise');
   const [text, setText] = useState('');
-  const [preview, setPreview] = useState(false);
+  const [playing, setPlaying] = useState(null);
   if (!data) return <Placeholder h={300} pending={!error} className={box}>{error ? t('common.settings_failed') : t('common.settings_loading')}</Placeholder>;
   const add = (e) => {
     e.preventDefault();
@@ -168,25 +212,34 @@ export function SurpriseSettings() {
         <h3 className={heading}>{t('surprise.title')}</h3>
         <div className="divide-y divide-slate-800">
           {SWITCHES.map((key) => (
-            <label key={key} className="py-3 flex items-start gap-3 cursor-pointer">
-              <span className="mr-auto min-w-0">
-                <span className="block text-sm text-slate-200">{t(`surprise.${key}`)}</span>
-                <span className="block text-[11px] text-slate-500 leading-relaxed">{t(`surprise.${key}_desc`)}</span>
-              </span>
-              <input type="checkbox" role="switch" className="mt-1 w-4 h-4 shrink-0 accent-sky-500" checked={data[key]} onChange={(e) => store(data, { [key]: e.target.checked })} />
-            </label>
+            <div key={key} className="py-3">
+              <label className="flex items-start gap-3 cursor-pointer">
+                <span className="mr-auto min-w-0">
+                  <span className="block text-sm text-slate-200">{t(`surprise.${key}`)}</span>
+                  <span className="block text-[11px] text-slate-500 leading-relaxed">{t(`surprise.${key}_desc`)}</span>
+                </span>
+                <input type="checkbox" role="switch" className="mt-1 w-4 h-4 shrink-0 accent-sky-500" checked={data[key]} onChange={(e) => store(data, { [key]: e.target.checked })} />
+              </label>
+              {key !== 'quotes' && (
+                <ul className="mt-2 grid gap-x-6 sm:grid-cols-2">
+                  {EVENTS.filter((event) => event.startsWith(`${key}.`)).map((event) => (
+                    <li key={event} className="flex items-center gap-2">
+                      <label className={`mr-auto flex min-w-0 items-center gap-2 py-1.5 text-[13px] cursor-pointer ${data[key] ? 'text-slate-300' : 'text-slate-600'}`}>
+                        <input type="checkbox" className="w-3.5 h-3.5 shrink-0 accent-sky-500" disabled={!data[key]} checked={!data.off?.includes(event)}
+                          onChange={(e) => store(data, { off: e.target.checked ? data.off.filter((x) => x !== event) : [...(data.off || []), event] })} />
+                        {eventName(event)}
+                      </label>
+                      <button type="button" onClick={() => setPlaying(event)} title={t('surprise.preview')} aria-label={`${t('surprise.preview')}: ${eventName(event)}`}
+                        className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:text-slate-100 hover:bg-slate-800"><Play size={13} /></button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           ))}
         </div>
-        <p className="text-[11px] text-slate-500 mb-3">{t('surprise.note')}</p>
-        <button type="button" className={button} aria-expanded={preview} onClick={() => setPreview((p) => !p)}>{preview ? t('surprise.preview_close') : t('surprise.preview')}</button>
-        {preview && (
-          <div className="mt-3 space-y-2">
-            <p className="text-[11px] text-slate-500">{t('surprise.preview_note')}</p>
-            <Banner banner={example('win')} />
-            <Banner banner={example('loss')} />
-            <Quote config={data} />
-          </div>
-        )}
+        <p className="text-[11px] text-slate-500">{t('surprise.note')} {t('surprise.preview_note')}</p>
+        {playing && <Show key={playing} banner={example(playing)} onDone={() => setPlaying(null)} />}
       </section>
       <section className={`${box} space-y-3`}>
         <h3 className={heading}>{t('surprise.own')}</h3>
