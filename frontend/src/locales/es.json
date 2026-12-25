@@ -360,6 +360,8 @@
   "surprise.ev_loss_month": "Peor día del mes",
   "surprise.ev_loss_week": "Peor día de la semana",
   "surprise.by_own": "Frase propia",
+  "surprise.translated": "traducido",
+  "surprise.wikiquote": "Algunas de las frases incluidas proceden de Wikiquote (CC BY-SA 4.0); las traducciones son propias.",
 
   "ai.copy": "Copiar {label}",
   "ai.expired": "caducado",

@@ -360,6 +360,8 @@
   "surprise.ev_loss_month": "Weakest day of the month",
   "surprise.ev_loss_week": "Weakest day of the week",
   "surprise.by_own": "Your own saying",
+  "surprise.translated": "translated",
+  "surprise.wikiquote": "Some of the built-in sayings come from Wikiquote (CC BY-SA 4.0); translations are our own.",
 
   "ai.copy": "Copy {label}",
   "ai.expired": "expired",

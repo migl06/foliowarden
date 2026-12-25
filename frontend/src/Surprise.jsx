@@ -4,6 +4,7 @@ import { X, PartyPopper, CloudRain, EyeOff, Trash2, Play } from 'lucide-react';
 import { Celebration } from './Celebration';
 import { EVENTS } from './surpriseEvents';
 import library from './sprueche.json';
+import { sayingsFor, isHidden } from './sayings';
 import { useData, put } from './cache';
 import { Placeholder } from './Placeholder';
 import { eur, signedEur } from './utils';
@@ -121,9 +122,7 @@ const dayNumber = () => Math.floor((Date.now() - new Date().getTimezoneOffset() 
 
 function pool(cfg) {
   const own = cfg.own.map((q) => ({ ...q, quelle: '' }));
-  // German readers get both languages of the library; everyone else the English part
-  const known = getLang() === 'de' ? library : library.filter((q) => q.sprache === 'en');
-  return [...known, ...own].filter((q) => !cfg.hidden.includes(q.text)).sort((a, b) => hash(a.text) - hash(b.text));
+  return [...sayingsFor(library, getLang()), ...own].filter((q) => !isHidden(q, cfg.hidden)).sort((a, b) => hash(a.text) - hash(b.text));
 }
 
 export function Quote({ config, onHide }) {
@@ -140,7 +139,7 @@ export function Quote({ config, onHide }) {
       <button type="button" onClick={() => { step = n + 1; setN(step); }} title={t('surprise.next')}
         className="w-full h-full flex flex-col items-center justify-center-safe gap-3 overflow-y-auto px-5 text-center rounded-xl">
         <blockquote lang={q.sprache} className={`max-w-2xl font-serif text-balance break-words text-slate-200 ${q.text.length > 110 ? 'text-base leading-snug' : 'text-lg sm:text-xl leading-snug'}`}>{q.text}</blockquote>
-        <figcaption className="text-xs text-slate-500">— {source}</figcaption>
+        <figcaption className="text-xs text-slate-500">— {source}{q.original ? ` (${t('surprise.translated')})` : ''}</figcaption>
       </button>
       {onHide && <button type="button" onClick={() => onHide(q.text)} title={t('surprise.hide')} aria-label={t('surprise.hide')}
         className="absolute right-2 top-2 p-2 rounded-lg text-slate-600 hover:text-slate-300 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100"><EyeOff size={14} /></button>}
@@ -243,6 +242,7 @@ export function SurpriseSettings() {
       </section>
       <section className={`${box} space-y-3`}>
         <h3 className={heading}>{t('surprise.own')}</h3>
+        <p className="text-[11px] text-slate-500 leading-relaxed">{t('surprise.wikiquote')}</p>
         <form onSubmit={add} className="flex gap-2">
           <input className={`${inp} flex-1 min-w-0`} value={text} maxLength={200} onChange={(e) => setText(e.target.value)} placeholder={t('surprise.yours')} aria-label={t('surprise.own_one')} />
           <button type="submit" className={button} disabled={!text.trim()}>{t('common.add')}</button>

@@ -360,6 +360,8 @@
   "surprise.ev_loss_month": "Schwächster Tag im Monat",
   "surprise.ev_loss_week": "Schwächster Tag der Woche",
   "surprise.by_own": "Eigener Spruch",
+  "surprise.translated": "übersetzt",
+  "surprise.wikiquote": "Die mitgelieferten Sprüche stammen teils aus Wikiquote (CC BY-SA 4.0) und sind teils selbst übersetzt.",
 
   "ai.copy": "{label} kopieren",
   "ai.expired": "abgelaufen",
