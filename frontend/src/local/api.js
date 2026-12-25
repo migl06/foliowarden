@@ -164,6 +164,7 @@ on('POST', '/api/backtest/run', () => { if (BT.STATE.running) return { started: 
 /* tax & costs (computed from the stored transactions) */
 on('GET', '/api/tax/summary', () => TX.taxSummary());
 on('GET', '/api/tax/yearly', () => TX.taxYearly());
+on('GET', '/api/tax/lots', () => TX.openLots());
 on('POST', '/api/tax/simulate', async ({ b }) => { try { return await TX.taxSimulate(b); } catch (e) { return fail(404, e.message); } });
 on('POST', '/api/tax/settings', ({ b }) => TX.setAllowance(b.sparerpauschbetrag));
 on('GET', '/api/costs/yearly', () => TX.costsYearly());

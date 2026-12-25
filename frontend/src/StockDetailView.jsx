@@ -7,6 +7,7 @@ import {
 import { StockProChart } from './StockProChart';
 import { TargetChips, TargetLadder } from './Targets';
 import { TaxTrackerWidget } from './TaxTracker';
+import { HoldingPeriod } from './HoldingPeriod';
 import { AddToWatchlist } from './Watchlists';
 import { CompanyLogo } from './CompanyLogo';
 import { useLiveRefresh } from './live';
@@ -855,7 +856,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
       {/* Tab: Tax Simulator */}
       {data && modalTab === 'tax' && own && (
         <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 shadow-xl">
-          <TaxTrackerWidget positions={[own]} />
+          <div className="space-y-6"><HoldingPeriod isin={own.isin} broker={own.broker} /><TaxTrackerWidget positions={[own]} /></div>
         </div>
       )}
     </div>

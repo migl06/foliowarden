@@ -57,6 +57,35 @@ export async function taxYearly() {
   return { years: out, rate_percent: RATE * 100 };
 }
 
+// Same as open_lots in backend/trade_history.py.
+export async function openLots() {
+  const txs = (await db.getTransactions(null, 1e7)).sort((a, b) => parseDate(a.date) - parseDate(b.date) || isSale(a) - isSale(b) || a.id - b.id);
+  const positions = (await db.getPositions()).map((p) => {
+    const lots = [];
+    for (const x of txs) {
+      if (x.broker !== p.broker || x.isin !== p.isin) continue;
+      const type = String(x.type).toUpperCase();
+      if (type.includes('BUY') || type === 'KAUF') lots.push({ date: x.date, shares: Number(x.shares) || 0 });
+      else if (isSale(x)) dropOldest(lots, Number(x.shares) || 0);
+    }
+    const held = Number(p.shares) || 0, booked = () => lots.reduce((s, l) => s + l.shares, 0);
+    dropOldest(lots, booked() - held); // sold, but the sale was never booked
+    const r4 = (v) => Math.round(v * 1e4) / 1e4;
+    return { broker: p.broker, isin: p.isin, name: p.name, shares: held, unknown: r4(Math.max(0, held - booked())), lots: lots.map((l) => ({ date: l.date, shares: r4(l.shares) })) };
+  });
+  return { positions };
+}
+
+const isSale = (x) => (/SELL|VERKAUF/.test(String(x.type).toUpperCase()) ? 1 : 0);
+
+function dropOldest(lots, shares) {
+  while (shares > 1e-4 && lots.length) {
+    const taken = Math.min(lots[0].shares, shares);
+    lots[0].shares -= taken; shares -= taken;
+    if (lots[0].shares <= 1e-4) lots.shift();
+  }
+}
+
 export async function taxSimulate({ isin, broker, shares, price }) {
   const pos = (await db.getPositions()).find((p) => p.isin === isin && (!broker || p.broker === broker));
   if (!pos) throw new Error(t('err.position'));

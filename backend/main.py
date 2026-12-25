@@ -1309,6 +1309,13 @@ def get_costs_yearly():
                      "fees": t.get("fees") or 0, "taxes": t.get("taxes") or 0} for t in top]}
 
 
+@app.get("/api/tax/lots")
+def get_tax_lots():
+    """The purchases behind each position, for holdings that are tax-free after a holding period."""
+    from trade_history import open_lots
+    return {"positions": open_lots(get_positions())}
+
+
 @app.get("/api/tax/yearly")
 def get_tax_yearly():
     """Per year: realized gains/losses per broker, netted overall (Verlustverrechnung), allowance, carryforward, est. tax."""
