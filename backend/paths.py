@@ -86,6 +86,11 @@ def install_state_dir():
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "depotlive-install")
 
 
+def plugins_dir():
+    """Installed plugins, one folder each, see plugins.py."""
+    return os.path.join(data_dir(), "plugins")
+
+
 def agent_log_dir():
     return os.path.join(data_dir(), "sim_agent")
 

@@ -6,7 +6,7 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Any, Optional
-from fastapi import FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Request
+from fastapi import Body, FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse
@@ -62,6 +62,8 @@ import simulation
 import safety
 import device_sync
 import phone_state
+import plugin_run
+import plugins
 import surprise
 import profile_form
 import logging
@@ -519,6 +521,67 @@ def get_sync_status():
             "bank_last_sync": get_setting("bank_last_sync", "Nie")
         }
     }
+
+# ---------------------------------------------------------------- plugins: the shop and the fetches (plugins.py, plugin_run.py)
+
+@app.exception_handler(plugins.PluginError)
+async def _plugin_error(request: Request, e: plugins.PluginError):
+    return SafeJSONResponse({"detail": str(e)}, status_code=400)
+
+
+@app.get("/api/plugins")
+def list_plugins():
+    """What is installed, with the last fetch. Works without a network."""
+    last = plugin_run.last_syncs()
+    return {"installed": [{**m, "last_sync": last.get(m["name"])} for m in plugins.installed()]}
+
+
+@app.get("/api/plugins/shop")
+def plugin_shop():
+    return {"configured": bool(plugins.local_source() or plugins.repository()), "plugins": plugins.catalogue()}
+
+
+@app.post("/api/plugins/{plugin_id}/install")
+def install_plugin(plugin_id: str):
+    return plugins.install(plugin_id)
+
+
+@app.post("/api/plugins/{plugin_id}/remove")
+def remove_plugin(plugin_id: str):
+    plugins.remove(plugin_id)
+    return {"success": True}
+
+
+@app.get("/api/plugins/{plugin_id}/code")
+def plugin_code(plugin_id: str):
+    return {"code": plugins.code(plugin_id)}
+
+
+class PluginResult(BaseModel):
+    positions: list[dict] = []
+    transactions: list[dict] = []
+
+
+@app.post("/api/plugins/{plugin_id}/start")
+async def start_plugin(plugin_id: str):
+    return await plugin_run.start(plugin_id)
+
+
+@app.post("/api/plugins/run/{token}/finish")
+async def finish_plugin(token: str, body: PluginResult):
+    return {"message": await plugin_run.finish(token, body.model_dump())}
+
+
+@app.post("/api/plugins/run/{token}/end")
+async def end_plugin(token: str):
+    await plugin_run.end(token, failed=True)
+    return {"success": True}
+
+
+@app.post("/api/plugins/run/{token}/step/{name}")
+async def plugin_step(token: str, name: str, args: dict = Body(default={})):
+    return {"result": await plugin_run.step(token, name, args)}
+
 
 class BrokerTriggerRequest(BaseModel):
     user: Optional[str] = None

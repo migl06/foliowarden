@@ -25,11 +25,24 @@ public class BrokerActivity extends Activity {
     volatile String lastUrl = "";
     volatile boolean pageLoading = false;
 
+    private java.util.List<String> hosts = new java.util.ArrayList<>();
+
+    /** Only https to a host the plugin named in its manifest, or below it. */
+    boolean allowed(String url) {
+        if (url == null || url.equals("about:blank")) return true;
+        android.net.Uri u = android.net.Uri.parse(url);
+        String host = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.ROOT);
+        if (!"https".equals(u.getScheme()) || (u.getPort() != -1 && u.getPort() != 443) || u.getUserInfo() != null) return false;
+        for (String h : hosts) if (host.equals(h) || host.endsWith("." + h)) return true;
+        return false;
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         current = this;
+        if (getIntent().getStringArrayListExtra("hosts") != null) hosts = getIntent().getStringArrayListExtra("hosts");
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#020617"));
@@ -62,12 +75,19 @@ public class BrokerActivity extends Activity {
         s.setSupportMultipleWindows(false);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
-            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) { pageLoading = true; lastUrl = url; }
+            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
+                return r.isForMainFrame() && !allowed(r.getUrl().toString());
+            }
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) {
+                if (!allowed(url)) { v.stopLoading(); v.loadUrl("about:blank"); return; }   // a form can lead away without being asked above
+                pageLoading = true; lastUrl = url;
+            }
             @Override public void onPageFinished(WebView v, String url) { pageLoading = false; lastUrl = url; }
         });
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
-        web.loadUrl(getIntent().getStringExtra("url"));
+        String first = getIntent().getStringExtra("url");
+        if (allowed(first)) web.loadUrl(first); else finish();
     }
 
     void setStatus(String text) { runOnUiThread(() -> status.setText(text)); }

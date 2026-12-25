@@ -7,6 +7,7 @@ import * as BT from './backtest';
 import { getStats } from './stats';
 import { realFetch } from './net';
 import * as SYNC from './sync';
+import * as PL from './plugins';
 import * as BK from './backup';
 import * as WL from './watchlists';
 import * as AR from './alertRules';
@@ -99,6 +100,17 @@ on('POST', '/api/sync/bank/trigger', ({ b }) => SYNC.startBank(b));
 on('POST', '/api/sync/bank/confirm-2fa', () => ({ success: true }));
 on('POST', '/api/sync/bank/submit-2fa', () => ({ success: true }));
 on('POST', '/api/sync/bank/cancel', () => SYNC.cancel('bank'));
+
+/* plugins */
+on('GET', '/api/plugins', () => PL.installed());
+on('GET', '/api/plugins/shop', () => PL.shop());
+on('GET', '/api/plugins/([a-z0-9-]+)/code', ({ m }) => PL.code(m[1]));
+on('POST', '/api/plugins/([a-z0-9-]+)/install', ({ m }) => PL.install(m[1]));
+on('POST', '/api/plugins/([a-z0-9-]+)/remove', ({ m }) => PL.remove(m[1]));
+on('POST', '/api/plugins/([a-z0-9-]+)/start', ({ m }) => PL.start(m[1]));
+on('POST', '/api/plugins/run/([\\w-]+)/step/(\\w+)', ({ m, b }) => PL.step(m[1], m[2], b));
+on('POST', '/api/plugins/run/([\\w-]+)/finish', ({ m, b }) => PL.finish(m[1], b));
+on('POST', '/api/plugins/run/([\\w-]+)/end', ({ m }) => PL.end(m[1], true));
 
 /* settings & ui */
 on('GET', '/api/settings', async () => {

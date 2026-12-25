@@ -141,6 +141,10 @@ public class DepotNativePlugin extends Plugin {
         i.putExtra("url", call.getString("url"));
         i.putExtra("title", call.getString("title", Texts.get(getContext(), "sign_in", R.string.native_sign_in)));
         i.putExtra("capture", call.getBoolean("capture", false));
+        java.util.ArrayList<String> hosts = new java.util.ArrayList<>();
+        com.getcapacitor.JSArray named = call.getArray("hosts", new com.getcapacitor.JSArray());
+        for (int n = 0; n < named.length(); n++) hosts.add(named.optString(n));
+        i.putStringArrayListExtra("hosts", hosts);
         getActivity().startActivity(i);
         call.resolve();
     }
@@ -163,6 +167,7 @@ public class DepotNativePlugin extends Plugin {
         String script = call.getString("script", "null");
         a.runOnUiThread(() -> {
             if (a.web == null) { call.reject("closed"); return; }
+            if (!a.allowed(a.web.getUrl())) { call.reject("host"); return; }
             a.web.evaluateJavascript(script, v -> {
                 JSObject ret = new JSObject();
                 ret.put("json", v);
@@ -176,6 +181,7 @@ public class DepotNativePlugin extends Plugin {
         BrokerActivity a = BrokerActivity.current;
         if (a == null) { call.reject("closed"); return; }
         String url = call.getString("url");
+        if (!a.allowed(url)) { call.reject("host"); return; }
         a.runOnUiThread(() -> { a.pageLoading = true; a.web.loadUrl(url); call.resolve(); });
     }
 
