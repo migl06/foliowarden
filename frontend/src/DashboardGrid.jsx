@@ -94,8 +94,8 @@ function ResizeCorner({ span, height, body, frame, onFrame, onDone }) {
     <button type="button" data-nodrag title={t('kidash.resize')} aria-label={t('kidash.resize_keys')} onPointerDown={down} onPointerMove={move} onPointerUp={end(true)} onPointerCancel={end(false)} onKeyDown={key}
       onDoubleClick={() => onDone({ span, height: 0 })}
       style={{ cursor: CURSOR, ...(frame && { right: 'auto', bottom: 'auto', left: frame.left + frame.w - 33, top: frame.h - 33 }) }}
-      className={`absolute z-10 bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 touch-none rounded-br-2xl focus-visible:outline-2 focus-visible:outline-sky-400 ${frame ? 'text-white' : 'text-sky-300/70 hover:text-white focus-visible:text-white transition-colors'}`}>
-      <svg width="14" height="14" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden="true"><path d="M12.5 2v2.5a8 8 0 0 1-8 8H2" /></svg>
+      className={`absolute z-10 bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 touch-none rounded-br-2xl focus-visible:outline-2 focus-visible:outline-sky-400 ${frame ? 'text-white' : 'text-sky-400 hover:text-white focus-visible:text-white transition-colors'}`}>
+      <svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M12.5 2v2.5a8 8 0 0 1-8 8H2" /></svg>
     </button>
   );
 }
@@ -124,7 +124,7 @@ const MARKS = { // i18n-ok
 const Mark = ({ mark }) => (mark ? <span data-mark={mark} className={`absolute -top-2.5 right-3 z-10 px-2 py-0.5 rounded-full text-[11px] font-semibold ${MARKS[mark].badge}`}>{t(MARKS[mark].key)}</span> : null);
 
 const btn = 'p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-sky-400';
-const edited = 'border-slate-700 cursor-grab active:cursor-grabbing select-none';
+const edited = 'border-dashed !border-sky-400/70 cursor-grab active:cursor-grabbing select-none';
 
 /** The keyboard's way to move: arrows on the focused grip. */
 export function Grip({ name, onMove, className = '' }) {
@@ -136,7 +136,7 @@ export function Grip({ name, onMove, className = '' }) {
   };
   return (
     <button type="button" data-grip onKeyDown={key} title={t('dash.move', { name })} aria-label={t('dash.move', { name })}
-      className={`shrink-0 touch-none cursor-[inherit] -ml-1.5 p-0.5 rounded-md text-slate-500 hover:text-slate-200 focus-visible:outline-2 focus-visible:outline-sky-400 ${className}`}><GripVertical size={16} /></button>
+      className={`shrink-0 touch-none cursor-[inherit] -ml-1.5 p-0.5 rounded-md text-sky-400 bg-sky-500/15 hover:text-sky-200 focus-visible:outline-2 focus-visible:outline-sky-400 ${className}`}><GripVertical size={16} /></button>
   );
 }
 
@@ -247,7 +247,7 @@ export function KiCard({ card, depot, column, d, editing, preview, mark, fresh, 
   return (
     <Reveal as="section" delay={delay} data-drop="card" data-flip={card.id} data-id={card.id} onPointerDown={editing ? onGrab : undefined}
       style={{ gridColumn: `span ${column}`, minHeight: card.height || undefined }}
-      className={`relative flex flex-col min-w-0 mr-3 rounded-2xl border bg-slate-900/60 ${slot ? 'drag-slot' : ''} ${frame ? 'z-30 select-none' : ''} ${marked ? 'border-sky-500/70' : fresh ? 'border-emerald-500/50' : editing ? edited : 'border-slate-800'} ${MARKS[mark]?.frame || ''}`}>
+      className={`relative flex flex-col min-w-0 mr-3 rounded-2xl border bg-slate-900/60 ${slot ? 'drag-slot' : ''} ${frame ? 'z-30 select-none' : ''} ${marked ? 'border-sky-400 ring-2 ring-sky-400/60' : fresh ? 'border-emerald-500/50' : editing ? edited : 'border-slate-800'} ${MARKS[mark]?.frame || ''}`}>
       <Mark mark={mark} />
       <div className={`@container flex flex-col p-4 ${fixed ? 'absolute inset-0' : 'flex-1'} ${MARKS[mark]?.faded || ''}`}>
         <header className={`flex items-start gap-2 mb-3 ${editing ? 'touch-none' : ''}`}>

@@ -57,6 +57,8 @@ export default function DashboardTabs({ boards, board, manage, editing, onEdit, 
   ];
   return (
     <div className="flex flex-wrap items-center gap-1.5 min-w-0">
+      <button type="button" data-edit disabled={previewing} onClick={onEdit} aria-pressed={editing} title={t('dash.edit')} aria-label={t('dash.edit')}
+        className={`p-2 rounded-full border disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-sky-400 ${editing ? 'border-sky-500/50 bg-sky-500/15 text-sky-200' : 'border-transparent text-slate-500 hover:text-slate-200 hover:border-slate-700'}`}><Pencil size={15} /></button>
       {boards.map((b) => {
         const active = b === board;
         if (renaming === b.id) {
@@ -81,8 +83,6 @@ export default function DashboardTabs({ boards, board, manage, editing, onEdit, 
       })}
       {manage && <Menu label={t('kidash.new_board')} icon={Plus} items={fresh} open={open === 'new'} onOpen={(v) => setOpen(v ? 'new' : null)}
         className={`p-2 rounded-full border text-slate-400 hover:text-slate-200 ${single ? 'border-transparent hover:border-slate-800' : 'border-slate-800 hover:border-slate-600'}`} />}
-      <button type="button" data-edit disabled={previewing} onClick={onEdit} aria-pressed={editing} title={t('dash.edit')} aria-label={t('dash.edit')}
-        className={`p-2 rounded-full border disabled:opacity-30 focus-visible:outline-2 focus-visible:outline-sky-400 ${editing ? 'border-sky-500/50 bg-sky-500/15 text-sky-200' : 'border-transparent text-slate-500 hover:text-slate-200 hover:border-slate-700'}`}><Pencil size={15} /></button>
     </div>
   );
 }
