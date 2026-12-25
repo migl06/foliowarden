@@ -104,7 +104,7 @@ export async function savePosition(pos) {
 
 export const updatePositionPrices = (isin, current_price, day_change_percent, day_change_amount) =>
   kvUpdate('positions', [], (list) => list.map((p) => (p.isin === isin
-    ? { ...p, current_price, day_change_percent, day_change_amount, updated_at: new Date().toISOString() } : p)));
+    ? { ...p, current_price, day_change_percent, day_change_amount, updated_at: new Date().toISOString(), priced_at: Date.now() } : p)));
 
 export const deletePosition = (id) => kvUpdate('positions', [], (list) => list.filter((p) => p.id !== Number(id)));
 

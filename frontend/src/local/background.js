@@ -35,7 +35,8 @@ export async function runBackgroundJob() {
   try { await startLanguage(); } catch (e) { log(`language: ${e?.message || e}`); }
   try { await migrate(); } catch (e) { log(`notification settings: ${e?.message || e}`); }
   // first, so that analysis, alarms and widget see the new data
-  try { const r = await autoSync('background'); if (r) log(`pc sync ${r.imported ? 'imported' : r.success ? 'unchanged' : 'failed'}`); } catch (e) { log(`pc sync failed: ${e?.message || e}`); }
+  let imported = false;
+  try { const r = await autoSync('background'); imported = !!r?.imported; if (r) log(`pc sync ${r.imported ? 'imported' : r.success ? 'unchanged' : 'failed'}`); } catch (e) { log(`pc sync failed: ${e?.message || e}`); }
   let analyse = false;
   try {
     const due = await nextRun(now);
@@ -44,7 +45,7 @@ export async function runBackgroundJob() {
       log('analysis start');
       const r = await run('scheduled');
       log(`analysis done ${JSON.stringify(r.run)}`);
-    } else if (marketOpen(now)) {
+    } else if (marketOpen(now) || imported) {   // an import may bring positions whose price is old
       const q = await updateAllQuotes();
       log(`quotes ${q.length}`);
     }

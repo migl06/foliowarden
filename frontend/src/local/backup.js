@@ -58,6 +58,18 @@ async function keepPhoneState(data, keepDepot) {
   return out;
 }
 
+/** The phone fetches its own quotes: an automatic sync must not put the PC's older price and day change over them (the
+ * widget would jump between the two). Prices the phone has not renewed for a long weekend give way to the PC's. */
+const PHONE_PRICE_MS = 4 * 24 * 3600e3;
+function keepPhonePrices(theirs, mine) {
+  return theirs.map((p) => {
+    const m = mine.find((x) => x.broker === p.broker && x.isin === p.isin);
+    if (!m || !(Date.now() - m.priced_at < PHONE_PRICE_MS)) return p;
+    const { current_price, day_change_percent, day_change_amount, priced_at } = m;
+    return { ...p, current_price, day_change_percent, day_change_amount, priced_at };
+  });
+}
+
 const importedText = (data) => t('backup.imported', { positions: (data.positions || []).length, transactions: (data.transactions || []).length });
 
 export async function importData(data, { auto = false, keepDepot = false } = {}) {
@@ -79,6 +91,7 @@ export async function importData(data, { auto = false, keepDepot = false } = {})
     for (const k of ['positions', 'transactions', 'settings', 'sync_logs', 'seq']) prev[k] = await kvGet(k, null);
     await kvSet(PREV_KEY, { saved_at: new Date().toISOString(), data: prev });
   }
+  if (auto && data.positions) data = { ...data, positions: keepPhonePrices(data.positions, have.positions) };
   const seq = { ...((keepDepot ? await kvGet('seq', {}) : data.seq) || {}) };
   for (const k of KEYS) {
     if (data[k] == null) continue;
