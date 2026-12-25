@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowUp, ChevronDown, Crosshair, MessageSquarePlus, PanelRight, PictureInPicture2, RotateCcw, Square, X } from 'lucide-react';
+import { ArrowUp, ChevronDown, Crosshair, MessageSquarePlus, PanelRight, PanelBottom, RotateCcw, Square, X } from 'lucide-react';
 import { KiPointer, pointAt } from './kiPoint';
 import { keyAction, modeOf, shapeOf, windowHeight } from './kiDock';
 import { kiPanel, useKiPanel } from './kiPanel';
@@ -59,7 +59,7 @@ const clamp = (v, [lo, hi]) => Math.round(Math.min(hi, Math.max(lo, v)));
 
 function usePrefs() {
   const [prefs, setPrefs] = useState(() => {
-    const d = { pinned: false, hidden: false, wc: 440, h: null, pw: 420 };   // h null: the standard height
+    const d = { pinned: false, hidden: false, wc: 440, h: null, pw: 420 };   // h null: not dragged
     try {
       const s = JSON.parse(localStorage.getItem(PREFS_KEY)) || {};
       for (const k of ['pinned', 'hidden']) if (typeof s[k] === 'boolean') d[k] = s[k];
@@ -365,7 +365,7 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
     dot: { className: 'right-4 bottom-4 w-12 h-12 hover:bg-slate-800' },
     field: { className: `${centred} bottom-4 w-[min(16rem,calc(100vw-2rem))] h-12 hover:border-sky-500/60 cursor-text`, onClick: show },
     show: { className: `${centred} w-[min(32rem,calc(100vw-2rem))] min-h-12 cursor-pointer hover:border-sky-500/60`, style: { bottom: lift }, onClick: show },
-    window: { className: centred, style: { bottom: lift, width: `min(${wc}px, calc(100vw - 1.5rem))`, ...windowHeight(h, room) } },
+    window: { className: centred, style: { bottom: lift, width: `min(${wc}px, calc(100vw - 1.5rem))`, ...windowHeight(h, messages.length > 0, room) } },
     pinned: { className: 'right-3', style: { bottom: aside ? lift : 12, width: `min(${pw}px, calc(100vw - 1.5rem))`, top: headerBottom + 12 } },
   }[shape];
 
@@ -411,7 +411,7 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
           </div>
           <div className="ml-auto flex">
             {!!messages.length && <span className={editing ? 'invisible' : undefined}><IconButton label={t('ask.new_talk')} onClick={restart}><MessageSquarePlus size={16} /></IconButton></span>}
-            <IconButton label={pinned ? t('ask.float') : t('ask.pin')} onClick={() => setPrefs({ pinned: !pinned })}>{pinned ? <PictureInPicture2 size={16} /> : <PanelRight size={16} />}</IconButton>
+            <IconButton label={pinned ? t('ask.float') : t('ask.pin')} onClick={() => setPrefs({ pinned: !pinned })}>{pinned ? <PanelBottom size={16} /> : <PanelRight size={16} />}</IconButton>
             <IconButton label={t('ask.close_esc')} onClick={() => close()}><X size={16} /></IconButton>
           </div>
         </header>

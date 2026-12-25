@@ -17,5 +17,9 @@ export function keyAction(e, { open, showing, modal }) {
 /** The dashboard can only be changed where one is open; the choice itself stays for the way back. */
 export const modeOf = (wanted, board) => (board && wanted === 'edit' ? 'edit' : 'ask');
 
-/** One height for asking and changing, whatever the content: the switch must not move. `h`: dragged by the user. */
-export const windowHeight = (h, room) => ({ height: h || '34rem', maxHeight: room });
+/** The floating window is small and as high for asking as for changing, so that the switch does not move. It grows with a
+    conversation, and for more than fits (the building blocks). `h`: dragged by the user. */
+export const windowHeight = (h, talk, room) => {
+  if (h) return { height: h, maxHeight: room };
+  return { height: talk ? '34rem' : 'auto', minHeight: `min(20rem, ${room})`, maxHeight: `min(34rem, ${room})` };
+};
