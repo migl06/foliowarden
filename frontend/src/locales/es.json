@@ -330,6 +330,8 @@
   "surprise.hidden_n": "Ocultas ({length})",
   "surprise.show_again": "Volver a mostrar",
   "surprise.by_own": "Frase propia",
+  "surprise.translated": "traducido",
+  "surprise.wikiquote": "Algunas de las frases incluidas proceden de Wikiquote (CC BY-SA 4.0); las traducciones son propias.",
 
   "ai.copy": "Copiar {label}",
   "ai.expired": "caducado",
