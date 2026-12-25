@@ -17,7 +17,7 @@ import { KindTag, useDepotMarks } from './depotKind';
 import { useKiTarget } from './kiPoint';
 import { load, useData, useMany } from './cache';
 import { t, tx, term, preset, date, fmtDate, getLang } from './i18n';
-import { benchmarkKey, chartItems, chosenLines, drawable, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
+import { benchmarkKey, chosenLines, drawable, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
 import { ManageComparisons } from './Comparisons';
 import { current, offered } from './cardChoices';
 import { Placeholder } from './Placeholder';
@@ -25,7 +25,9 @@ import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
 /** [value, text key] pairs as options of a card. */
 const choices = (pairs) => pairs.map(([v, key]) => ({ v, get l() { return t(key); } }));
-const RANGES = ['1M', '3M', '6M', 'YTD', '1Y', 'MAX', 'CUSTOM'].map((v) => [v, `period.${v}`]);
+
+const DAYS_BACK = { '1D': 1, '1W': 7, '2W': 14 };
+const MONTHS_BACK = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12, '2Y': 24, '3Y': 36, '5Y': 60 };
 
 export const sliceRange = (points, opts) => {
   const range = opts.range;
@@ -38,8 +40,8 @@ export const sliceRange = (points, opts) => {
   const last = new Date(points[points.length - 1].date);
   const from = new Date(last);
   if (range === 'YTD') from.setMonth(0, 1);
-  else if (range === '1D' || range === '1W') from.setDate(from.getDate() - (range === '1D' ? 1 : 7));
-  else from.setMonth(from.getMonth() - { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 }[range]);
+  else if (DAYS_BACK[range]) from.setDate(from.getDate() - DAYS_BACK[range]);
+  else from.setMonth(from.getMonth() - MONTHS_BACK[range]);
   return points.filter((p) => new Date(p.date) >= from);
 };
 
@@ -70,6 +72,12 @@ export function kpiItems(ctx) {
   const day = { id: 'day', label: t('earn.today'), value: signedEur(s.day_change_amount), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount };
   const open = { id: 'open', label: t('kpi.open'), value: signedEur(s.total_profit_loss), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss };
   const short = ctx.sim?.predictions?.short;
+  const trades = ctx.tradeHistory?.summary;
+  const more = [
+    { id: 'count', label: t('kpi.positions'), value: num(ctx.positions?.length || 0, 0), std: false },
+    { id: 'fees', label: t('costs.fees'), value: ctx.stats ? eur(ctx.stats.fees_total, 0) : '–', std: false },
+    { id: 'taxes', label: t('costs.taxes'), value: ctx.stats ? eur(ctx.stats.taxes_total, 0) : '–', std: false },
+  ];
   return sim ? [
     { id: 'value', label: t('kpi.depot_value'), value: eur(s.total_value), sub: grey(t('kpi.start', { start_capital: eur(s.start_capital, 0) })) },
     day,
@@ -79,6 +87,7 @@ export function kpiItems(ctx) {
     { id: 'cash', label: t('kpi.cash'), value: eur(s.cash), sub: grey(t('kpi.of_depot', { x: num(s.total_value ? (s.cash / s.total_value) * 100 : 0) })) },
     { id: 'hits', label: t('kpi.hit_rate'), value: ctx.sim?.summary?.win_rate == null ? '–' : share(ctx.sim.summary.win_rate),
       sub: grey(t('kpi.stop_outs', { n: ctx.sim?.summary?.stop_outs ?? 0 }) + (short?.evaluated ? ` · ${t('kpi.forecasts', { hits: short.hits, evaluated: short.evaluated })}` : '')) },
+    ...more,
   ] : [
     { id: 'value', label: t('kpi.depot_value'), value: eur(s.total_value), sub: grey(t('kpi.cost', { total_cost: eur(s.total_cost, 0) })) },
     day,
@@ -88,15 +97,19 @@ export function kpiItems(ctx) {
     open,
     { id: 'sold', label: t('kpi.sold'), value: signedEur(s.realized_profit), sub: grey(t('kpi.sales', { n: ctx.stats?.sell_count ?? 0 })), t: s.realized_profit },
     { id: 'dividends', label: t('kpi.dividends'), value: eur(s.annual_dividends, 0), sub: grey(t('common.estimated')) },
+    { id: 'hits', label: t('kpi.hit_rate'), value: trades?.win_rate == null ? '–' : share(trades.win_rate), std: false },
+    ...more,
   ];
 }
 
+const MAX_FIGURES = 8;
+
 function Kpis({ ctx, opts }) {
   const all = kpiItems(ctx);
-  const ids = offered(all.map((i) => i.id), opts.figures);
+  const ids = offered(all.map((i) => i.id), opts.figures, MAX_FIGURES, all.filter((i) => i.std !== false).map((i) => i.id));
   const items = all.filter((i) => ids.includes(i.id));
   return (
-    <div className={`grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : 'grid-cols-2 md:grid-cols-4 xl:grid-cols-7'}`}>
+    <div className={`grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : `grid-cols-2 md:grid-cols-4 ${items.length > 7 ? 'xl:grid-cols-8' : 'xl:grid-cols-7'}`}`}>
       {items.map((it) => (
         <div key={it.id}>
           <div className="text-xs uppercase tracking-wide text-slate-500">{it.label}</div>
@@ -108,7 +121,10 @@ function Kpis({ ctx, opts }) {
   );
 }
 
-const RANGE_BTNS = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y', 'MAX', 'CUSTOM'];
+const RANGE_BTNS = ['1D', '1W', '2W', '1M', '3M', '6M', 'YTD', '1Y', '2Y', '3Y', '5Y', 'MAX', 'CUSTOM'];
+const STANDARD_RANGES = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y', 'MAX', 'CUSTOM'];
+const MAX_RANGES = 9;
+const offeredRanges = (chosen) => offered(RANGE_BTNS, chosen, MAX_RANGES, STANDARD_RANGES);
 const MODE_BTNS = [['gain', 'common.gain_eur'], ['twr', 'common.return_pct'], ['value', 'kpi.depot_value'], ['open', 'widget.mode_open']];
 const STANDARD_MODES = ['gain', 'twr', 'value'];
 const MAX_LINES = 6; // more buttons than this crowd the card
@@ -163,11 +179,11 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   const kiTarget = useKiTarget();
   const [markDay, setMarkDay] = useState(null);
   useEffect(() => { setMarkDay(kiTarget?.key.startsWith('day:') ? kiTarget.key.slice(4) : null); }, [kiTarget?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const ranges = offered(RANGE_BTNS, saved.ranges);
+  const ranges = offeredRanges(saved.ranges);
   const modeIds = offered(MODE_BTNS.map(([v]) => v), saved.modes, MODE_BTNS.length, STANDARD_MODES);
   const opts = useMemo(() => ({
     ...saved,
-    range: markDay ? 'MAX' : current(saved.range, offered(RANGE_BTNS, saved.ranges), saved.ranges),
+    range: markDay ? 'MAX' : current(saved.range, offeredRanges(saved.ranges), saved.ranges),
     mode: current(saved.mode, offered(MODE_BTNS.map(([v]) => v), saved.modes, MODE_BTNS.length, STANDARD_MODES), saved.modes),
   }), [saved, markDay]);
   const set = (patch) => { if (patch.range) setMarkDay(null); onOpts?.({ ...saved, ...patch }); };
@@ -1044,7 +1060,10 @@ function Goal({ ctx, opts }) {
 
 /* ---------- comparison with other investments ---------- */
 
-const CMP_RANGES = [['3M', 'range_btn.3M'], ['6M', 'range_btn.6M'], ['YTD', 'range_btn.YTD'], ['1Y', 'period.1Y'], ['MAX', 'period.start']];
+const CMP_RANGES = [['1M', 'range_btn.1M'], ['3M', 'range_btn.3M'], ['6M', 'range_btn.6M'], ['YTD', 'range_btn.YTD'], ['1Y', 'period.1Y'],
+  ['2Y', 'range_btn.2Y'], ['3Y', 'range_btn.3Y'], ['5Y', 'range_btn.5Y'], ['MAX', 'period.start']];
+const CMP_STANDARD = ['3M', '6M', 'YTD', '1Y', 'MAX'];
+const MAX_CMP = 7;
 
 /** What the own depot made in the range, from its history; null if there is too little of it. */
 function ownWindow(history, range) {
@@ -1074,7 +1093,7 @@ export function compareRequest(history, range, list) {
 function CompareWidget({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range); // the phone view renders this card without onOpts
   const set = (patch) => { if (patch.range) setLocalRange(patch.range); if (onOpts) onOpts({ ...opts, ...patch }); };
-  const ids = offered(CMP_RANGES.map(([v]) => v), opts.ranges);
+  const ids = offered(CMP_RANGES.map(([v]) => v), opts.ranges, MAX_CMP, CMP_STANDARD);
   const wanted = current(onOpts ? opts.range : localRange, ids, opts.ranges);
   const range = CMP_RANGES.some(([v]) => v === wanted) ? wanted : 'MAX';
   const own = useMemo(() => ownWindow(ctx.history, range), [ctx.history, range]);
@@ -1144,9 +1163,12 @@ export function positionRequest(positions, range) {
   return [`pos:${r}:${positions.map((p) => `${securityOf(p)}@${p.broker}`).join(',')}`, () => comparePositions(positions, r)];
 }
 
+const POS_STANDARD = ['1D', '1W', '2W', '1M', '3M', '6M', 'YTD', '1Y'];
+const MAX_POS = 8;
+
 function PositionCompareWidget({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range);
-  const ids = offered(PERIODS.map((x) => x.v), opts.ranges);
+  const ids = offered(PERIODS.map((x) => x.v), opts.ranges, MAX_POS, POS_STANDARD);
   const wanted = current(onOpts ? opts.range : localRange, ids, opts.ranges);
   const range = PERIODS.some((x) => x.v === wanted) ? wanted : '1W';
   const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
@@ -1201,7 +1223,9 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
 
 /* ---------- real money vs. AI agent vs. rule depot ---------- */
 
-const DEPOT_RANGES = ['1W', '2W', '1M', '3M', 'SIM'].map((v) => [v, `period.${v}`]);   // short ones for the phone: period_short.<v>
+const DEPOT_STANDARD = ['1W', '2W', '1M', '3M', 'SIM'];
+const MAX_DEPOT = 5; // one row on the phone
+const DEPOT_RANGES = ['1W', '2W', '1M', '3M', '6M', '1Y', 'SIM'].map((v) => [v, `period.${v}`]);   // short ones for the phone: period_short.<v>
 
 /** One card for all comparisons: against the AI agent, the rules and the index, or against other investments. */
 function DepotCompareWidget({ ctx, opts, onOpts }) {
@@ -1233,7 +1257,7 @@ const NO_POINTS = [];
 function DepotsCompared({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range);
   const cur = onOpts ? opts.range : localRange;
-  const ids = offered(DEPOT_RANGES.map(([v]) => v), opts.ranges);
+  const ids = offered(DEPOT_RANGES.map(([v]) => v), opts.ranges, MAX_DEPOT, DEPOT_STANDARD);
   const wanted = current(cur, ids, opts.ranges);
   const range = DEPOT_RANGES.some(([v]) => v === wanted) ? wanted : 'SIM';
   const buttons = DEPOT_RANGES.filter(([v]) => ids.includes(v));
@@ -1392,27 +1416,29 @@ function DepotsCompared({ ctx, opts, onOpts }) {
 
 const sel = (key, label, options) => ({ key, get label() { return t(label); }, type: 'select', options });   // label: text key
 
+const standardOf = (items, standard) => items.map((x) => ({ v: x.v, l: x.l, std: standard.includes(x.v) }));
+
 /** A setting that chooses what the card offers, see cardChoices.js. `items` give { v, l, std }, std: false = not offered at first. */
 const multi = (key, label, items, more) => ({ key, type: 'multi', get label() { return t(label); }, items, ...more });
 
 export const WIDGETS = {
   kpis: { get title() { return t('widget.kpis'); }, get desc() { return t('widget.kpis_desc'); }, icon: Wallet, span: 4, Comp: Kpis, bare: true,
-    options: [sel('layout', 'widget.look', [{ v: 'compact', get l() { return t('widget.compact'); } }, { v: 'large', get l() { return t('widget.large'); } }]), multi('figures', 'widget.figures', (ctx) => kpiItems(ctx).map((i) => ({ v: i.id, l: i.label })))], defaults: { layout: 'compact' } },
+    options: [sel('layout', 'widget.look', [{ v: 'compact', get l() { return t('widget.compact'); } }, { v: 'large', get l() { return t('widget.large'); } }]), multi('figures', 'widget.figures', (ctx) => kpiItems(ctx).map((i) => ({ v: i.id, l: i.label, std: i.std })), { max: MAX_FIGURES })], defaults: { layout: 'compact' } },
   value_chart: { get title() { return t('widget.value_chart'); }, get desc() { return t('widget.value_chart_desc'); }, icon: LineIcon, span: 4, Comp: ValueChart,
     options: [multi('lines', 'chart.benchmark', (ctx, list) => getAvailableBenchmarks(ctx, list).map((b) => ({ v: b.id, l: b.label, std: b.std })), { max: MAX_LINES, comparisons: true }),
-      multi('ranges', 'widget.periods', () => RANGE_BTNS.map((v) => ({ v, l: t(`range_btn.${v}`) })), { active: 'range' }),
+      multi('ranges', 'widget.periods', () => RANGE_BTNS.map((v) => ({ v, l: t(`range_btn.${v}`), std: STANDARD_RANGES.includes(v) })), { max: MAX_RANGES, active: 'range' }),
       multi('modes', 'widget.views', () => MODE_BTNS.map(([v, key]) => ({ v, l: t(key), std: STANDARD_MODES.includes(v) })), { active: 'mode' }),
       { key: 'showCost', get label() { return t('widget.show_cost'); }, type: 'toggle' }],
     defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '' } },
   compare: { get title() { return t('widget.compare'); }, get desc() { return t('widget.compare_desc'); }, icon: Scale, span: 4, Comp: CompareWidget,
-    options: [multi('ranges', 'widget.periods', () => choices(CMP_RANGES), { active: 'range' })], defaults: { range: 'MAX' } },
+    options: [multi('ranges', 'widget.periods', () => standardOf(choices(CMP_RANGES), CMP_STANDARD), { max: MAX_CMP, active: 'range' })], defaults: { range: 'MAX' } },
   depot_compare: { get title() { return t('phone.compare'); }, get desc() { return t('widget.depot_compare_desc'); }, icon: Scale, span: 1, Comp: DepotCompareWidget,
-    options: [multi('ranges', 'widget.periods', () => choices(DEPOT_RANGES), { active: 'range' })], defaults: { range: 'SIM', view: 'depots' } },
+    options: [multi('ranges', 'widget.periods', () => standardOf(choices(DEPOT_RANGES), DEPOT_STANDARD), { max: MAX_DEPOT, active: 'range' })], defaults: { range: 'SIM', view: 'depots' } },
   positions_glance: { get title() { return t('widget.positions_glance'); }, get desc() { return t('widget.positions_glance_desc'); }, icon: Table2, span: 2, Comp: PositionsGlance, options: [], defaults: {} },
   upcoming: { get title() { return t('widget.upcoming'); }, get desc() { return t('widget.upcoming_desc'); }, icon: CalendarDays, span: 1, Comp: Upcoming, options: [], defaults: {} },
   latest: { get title() { return t('widget.latest'); }, get simTitle() { return t('widget.latest_round'); }, get liveTitle() { return t('widget.latest_round'); }, get desc() { return t('widget.latest_desc'); }, icon: History, span: 1, Comp: LatestWidget, options: [], defaults: {} },
   position_compare: { get title() { return t('widget.position_compare'); }, get desc() { return t('widget.position_compare_desc'); }, icon: Scale, span: 4, Comp: PositionCompareWidget,
-    options: [multi('ranges', 'widget.periods', () => choices(PERIODS.map(({ v }) => [v, `period.${v}`])), { active: 'range' })], defaults: { range: '1W' } },
+    options: [multi('ranges', 'widget.periods', () => standardOf(choices(PERIODS.map(({ v }) => [v, `period.${v}`])), POS_STANDARD), { max: MAX_POS, active: 'range' })], defaults: { range: '1W' } },
   allocation: { get title() { return t('widget.allocation'); }, get desc() { return t('widget.allocation_desc'); }, icon: PieChart, span: 2, Comp: Allocation,
     options: [sel('groupBy', 'widget.group_by', [{ v: 'position', get l() { return t('common.position'); } }, { v: 'sector', get l() { return t('common.sector'); } }, { v: 'country', get l() { return t('common.country'); } }, { v: 'broker', get l() { return t('common.broker'); } }]), sel('style', 'widget.chart', [{ v: 'donut', get l() { return t('widget.donut'); } }, { v: 'bars', get l() { return t('widget.bars'); } }])],
     defaults: { groupBy: 'position', style: 'donut' } },

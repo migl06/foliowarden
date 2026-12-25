@@ -3,7 +3,7 @@
 import { history } from './yahoo';
 import { positionSymbol } from './market';
 
-export const PERIODS = ['1D', '1W', '2W', '1M', '3M', '6M', 'YTD', '1Y'].map((v) => ({ v }));   // texts: period.<v>
+export const PERIODS = ['1D', '1W', '2W', '1M', '3M', '6M', 'YTD', '1Y', '2Y', '3Y', '5Y'].map((v) => ({ v }));   // texts: period.<v>
 
 const DAY = 864e5;
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -15,7 +15,8 @@ function startOf(range, last) {
   if (range === '1D') return null; // previous trading day, handled by the caller
   if (range === '1W') return iso(new Date(d - 7 * DAY));
   if (range === '2W') return iso(new Date(d - 14 * DAY));
-  if (range === '1Y') { d.setUTCFullYear(d.getUTCFullYear() - 1); return iso(d); }
+  const years = { '1Y': 1, '2Y': 2, '3Y': 3, '5Y': 5 }[range];
+  if (years) { d.setUTCFullYear(d.getUTCFullYear() - years); return iso(d); }
   d.setUTCMonth(d.getUTCMonth() - { '1M': 1, '3M': 3, '6M': 6 }[range]);
   return iso(d);
 }

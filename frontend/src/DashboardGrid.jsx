@@ -1,7 +1,7 @@
 // The one grid of a dashboard: normal and AI cards side by side, also in groups. Only while editing are they dragged
 // (anywhere, with a finger at the header), moved with the keyboard at their grip, and pulled bigger at the corner.
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { GripVertical, MessageSquarePlus, Pencil, Plus, Settings, Ungroup, X } from 'lucide-react';
+import { GripVertical, MessageSquarePlus, Pencil, Plus, Settings, Ungroup, X, MoveDiagonal2 } from 'lucide-react';
 import { CardBody } from './KiCards';
 import { ManageComparisons } from './Comparisons';
 import { useComparisons } from './comparisonList';
@@ -97,8 +97,8 @@ function ResizeCorner({ span, height, body, frame, onFrame, onDone }) {
     <button type="button" data-nodrag title={t('kidash.resize')} aria-label={t('kidash.resize_keys')} onPointerDown={down} onPointerMove={move} onPointerUp={end(true)} onPointerCancel={end(false)} onKeyDown={key}
       onDoubleClick={() => onDone({ span, height: 0 })}
       style={{ cursor: CURSOR, ...(frame && { right: 'auto', bottom: 'auto', left: frame.left + frame.w - 33, top: frame.h - 33 }) }}
-      className={`absolute z-10 bottom-0 right-0 w-8 h-8 flex items-end justify-end p-1.5 touch-none rounded-br-2xl focus-visible:outline-2 focus-visible:outline-sky-400 ${frame ? 'text-white' : 'text-sky-400 hover:text-white focus-visible:text-white transition-colors'}`}>
-      <svg width="18" height="18" viewBox="0 0 14 14" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" aria-hidden="true"><path d="M12.5 2v2.5a8 8 0 0 1-8 8H2" /></svg>
+      className={`absolute z-10 bottom-0 right-0 w-8 h-8 flex items-center justify-center touch-none rounded-tl-xl rounded-br-2xl text-slate-950 focus-visible:outline-2 focus-visible:outline-white ${frame ? 'bg-white' : 'bg-amber-400 hover:bg-amber-300 edit-nudge'}`}>
+      <MoveDiagonal2 size={18} strokeWidth={2.75} aria-hidden />
     </button>
   );
 }
@@ -204,7 +204,9 @@ function OptionsEditor({ def, ctx, opts, onChange }) {
 export function CardTools({ name, gear, open, onGear, onRemove }) {
   return (
     <>
-      {gear && <button type="button" title={t('common.settings')} aria-label={`${t('common.settings')}: ${name}`} aria-expanded={open} onClick={onGear} className={`${btn} ${open ? '!text-sky-300 bg-slate-800' : ''}`}><Settings size={15} /></button>}
+      {gear && <button type="button" title={t('common.settings')} aria-label={`${t('common.settings')}: ${name}`} aria-expanded={open} onClick={onGear}
+        className={`flex items-center gap-1.5 mr-1 px-2 py-1.5 rounded-lg text-xs font-medium focus-visible:outline-2 focus-visible:outline-violet-300 ${open ? 'bg-violet-400 text-slate-950' : 'bg-violet-500/25 text-violet-100 ring-1 ring-violet-400/70 hover:bg-violet-500/45 edit-nudge'}`}>
+        <Settings size={15} /><span className="hidden @[18rem]:inline">{t('widget.adjust')}</span></button>}
       <button type="button" data-remove title={t('common.remove')} aria-label={`${t('common.remove')}: ${name}`} onClick={onRemove} className={`${btn} hover:!text-rose-300 hover:!bg-rose-500/15`}><X size={16} /></button>
     </>
   );

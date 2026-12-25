@@ -40,8 +40,8 @@ export function commonStart(series) {
 
 function rangeStart(lastDate, range) {
   const d = new Date(`${lastDate}T00:00:00Z`);
-  if (range === '3M') d.setUTCMonth(d.getUTCMonth() - 3);
-  else if (range === '1M') d.setUTCMonth(d.getUTCMonth() - 1);
+  const months = { '1M': 1, '3M': 3, '6M': 6, '1Y': 12 }[range];
+  if (months) d.setUTCMonth(d.getUTCMonth() - months);
   else d.setUTCDate(d.getUTCDate() - (range === '2W' ? 14 : 7));
   return d.toISOString().slice(0, 10);
 }

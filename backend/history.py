@@ -571,7 +571,7 @@ def get_benchmark_history(benchmark_id="sp500", range_mode=None, start_date=None
                     "close": round(float(c), 2),
                 })
         else:
-            start_str = "2024-01-01"
+            start_str = "2015-01-01"
             if start_date:
                 if hasattr(start_date, "strftime"):
                     start_str = start_date.strftime("%Y-%m-%d")

@@ -39,6 +39,9 @@
 /* "Zeig mir" of the questions: a pulsing frame around the place */
 [data-ki] { scroll-margin-top: 5rem; }   /* keep the start of it below the header */
 .ki-point { border: 2px solid #38bdf8; box-shadow: 0 0 0 4px rgb(56 189 248 / .18), 0 0 24px rgb(56 189 248 / .45); animation: kiPulse 1s ease-in-out infinite; }
+/* settings and resize corner of a card pulse a few times when editing begins */
+@keyframes editNudge { 0% { box-shadow: 0 0 0 0 rgb(255 255 255 / .55); } 100% { box-shadow: 0 0 0 9px rgb(255 255 255 / 0); } }
+@media (prefers-reduced-motion: no-preference) { .edit-nudge { animation: editNudge 1.1s ease-out 3; } }
 @keyframes kiPulse {
   50% { box-shadow: 0 0 0 9px rgb(56 189 248 / .07), 0 0 34px rgb(56 189 248 / .65); }
 }
