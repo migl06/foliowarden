@@ -415,7 +415,7 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
             <IconButton label={t('ask.close_esc')} onClick={() => close()}><X size={16} /></IconButton>
           </div>
         </header>
-        <p className="truncate px-4 pt-1.5 text-xs text-slate-400">{editing ? t('ask.edit_note', { name: panel.board.name }) : `${depotName(account)} · ${t('ask.reads_only')}`}</p>
+        <p className="px-4 pt-1.5 text-xs text-slate-400">{editing ? t('ask.edit_note', { name: panel.board.name }) : t('ask.reads_only', { depot: depotName(account) })}</p>
 
         {editing && <div ref={slot} className="min-h-0 flex-1 flex flex-col overflow-y-auto overscroll-contain p-2 [&>:first-child]:mt-auto" />}
         {!editing && <>
