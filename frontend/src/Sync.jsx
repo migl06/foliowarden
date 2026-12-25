@@ -339,6 +339,7 @@ sync.bank.challenge_type === 'CODE_INPUT' ? (
       <PhoneSyncCard />
 
       <Card title={t('sync.prices')}>
+        <p className="text-xs text-slate-400 mb-3">{t('sync.prices_note')}</p>
         <div className="flex flex-wrap gap-2">
           {[['manual', t('sync.mode_manual')], ['15m', t('sync.mode_15m')], ['1h', t('sync.mode_1h')], ['4h', t('sync.mode_4h')]].map(([k, l]) => (
             <button key={k} onClick={() => saveMode(k)} className={`px-3 py-1.5 rounded-lg text-sm border ${settings.sync_mode === k ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'border-slate-700 text-slate-400 hover:bg-slate-800'}`}>{l}</button>
