@@ -297,7 +297,7 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
               onMark={() => { setTarget(c.id); openWish(); }}
               onSize={({ span, height }) => { snapshot(); update(c.id, { span, height }); }} />
           ) : (
-            <WidgetCard key={c.id} {...common} ctx={ctx} onUpdate={(part) => update(c.id, part, editing)}
+            <WidgetCard key={c.id} {...common} ctx={ctx} onAskAi={canWish ? openWish : undefined} onUpdate={(part) => update(c.id, part, editing)}
               onSize={({ span, height }) => { snapshot(); update(c.id, { span, height: height || undefined }); }} />
           );
         })}
@@ -363,7 +363,7 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
         </div>
       )}
 
-      {simple && <PhoneEdit sections={sections.filter((s) => s.cards.length)} ctx={ctx} onStep={step} onUpdate={(id, part) => update(id, part)} onRemove={remove} />}
+      {simple && <PhoneEdit sections={sections.filter((s) => s.cards.length)} ctx={ctx} fresh={fresh} onStep={step} onUpdate={(id, part) => update(id, part)} onRemove={remove} />}
 
       {!simple && sections.length > 0 && (
         <div key={board.id} className="space-y-3">

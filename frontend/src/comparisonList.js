@@ -6,6 +6,8 @@ import { preset } from './i18n';
 export const COMPARISONS = '/api/comparisons';
 export const useComparisons = () => useData(COMPARISONS).data;
 export const shownItems = (list) => (list?.items || []).filter((i) => !i.hidden);
+const LINE_SOURCES = ['price', 'rate', 'ecb_deposit']; // sources the value chart can draw
+export const drawable = (i) => LINE_SOURCES.includes(i.source.type);
 export const chartItems = (list) => shownItems(list).filter((i) => i.chart);
 export const hasSim = (list) => !!(list?.books?.ki || list?.books?.regel);
 

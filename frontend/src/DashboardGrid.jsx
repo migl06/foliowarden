@@ -3,6 +3,9 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { GripVertical, MessageSquarePlus, Pencil, Plus, Settings, Ungroup, X } from 'lucide-react';
 import { CardBody } from './KiCards';
+import { ManageComparisons } from './Comparisons';
+import { useComparisons } from './comparisonList';
+import { current, offered, toggled } from './cardChoices';
 import { WIDGETS } from './widgets';
 import { Reveal } from './anim';
 import { ChartRoom } from './charts';
@@ -140,10 +143,39 @@ export function Grip({ name, onMove, className = '' }) {
   );
 }
 
-function OptionsEditor({ def, opts, onChange }) {
+/** The buttons of one 'multi' setting: which entries the card offers. */
+function Offer({ option, ctx, opts, onChange }) {
+  const list = useComparisons();
+  const items = option.items(ctx, list);
+  const all = items.map((x) => x.v);
+  const max = Math.min(option.max || all.length, all.length);
+  const shown = offered(all, opts[option.key], max, items.filter((x) => x.std !== false).map((x) => x.v));
+  const pick = (v) => {
+    const next = toggled(all, shown, v, max);
+    const active = option.active;
+    onChange({ ...opts, [option.key]: next, ...(active ? { [active]: current(opts[active], next, next) } : {}) });
+  };
+  return (
+    <div className="sm:col-span-2 text-xs text-slate-400">
+      <div className="mb-1">{option.label}{max < all.length && <span className="ml-1.5 text-slate-600 tabular-nums">{shown.length}/{max}</span>}</div>
+      <div className="flex flex-wrap items-center gap-1">
+        {items.map(({ v, l }) => {
+          const on = shown.includes(v);
+          return (
+            <button key={v} type="button" aria-pressed={on} disabled={!on && shown.length >= max} onClick={() => pick(v)}
+              className={`rounded-lg px-2.5 py-1 border disabled:opacity-35 ${on ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>{l}</button>
+          );
+        })}
+        {option.comparisons && <ManageComparisons />}
+      </div>
+    </div>
+  );
+}
+
+function OptionsEditor({ def, ctx, opts, onChange }) {
   return (
     <div className="grid sm:grid-cols-2 gap-3">
-      {def.options.map((o) => (
+      {def.options.map((o) => (o.type === 'multi' ? <Offer key={o.key} option={o} ctx={ctx} opts={opts} onChange={onChange} /> : (
         <label key={o.key} className="text-xs text-slate-400 flex flex-col gap-1">
           {o.label}
           {o.type === 'select' && (
@@ -163,7 +195,7 @@ function OptionsEditor({ def, opts, onChange }) {
             </button>
           )}
         </label>
-      ))}
+      )))}
     </div>
   );
 }
@@ -178,17 +210,22 @@ export function CardTools({ name, gear, open, onGear, onRemove }) {
   );
 }
 
-export function WidgetOptions({ card, onUpdate }) {
+export function WidgetOptions({ card, ctx, onUpdate, onAskAi }) {
+  const def = WIDGETS[card.type];
   return (
     <div data-nodrag className="mb-4 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-auto">
-      <OptionsEditor def={WIDGETS[card.type]} opts={card.opts} onChange={(opts) => onUpdate({ opts })} />
+      <OptionsEditor def={def} ctx={ctx} opts={card.opts} onChange={(opts) => onUpdate({ opts })} />
+      {onAskAi && def.options.some((o) => o.type === 'multi') && (
+        <p className="mt-3 text-xs text-slate-500">{t('widget.ai_hint')}{' '}
+          <button type="button" onClick={onAskAi} className="text-orange-300 hover:text-orange-200 underline underline-offset-2">{t('widget.ai_ask')}</button></p>
+      )}
     </div>
   );
 }
 
-export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, slot, delay, onGrab, onUpdate, onMove, onSize, onRemove }) {
+export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, slot, delay, onGrab, onUpdate, onMove, onSize, onRemove, onAskAi }) {
   const def = WIDGETS[card.type];
-  const [showOpts, setShowOpts] = useState(false);
+  const [showOpts, setShowOpts] = useState(() => !!fresh && def.options.length > 0); // a new card starts with its settings
   const [frame, setFrame] = useState(null);
   const [room, setRoom] = useState(0);
   const body = useRef(null);
@@ -220,7 +257,7 @@ export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, s
           </div>
         )}
       </header>
-      {editing && showOpts && <WidgetOptions card={card} onUpdate={onUpdate} />}
+      {editing && showOpts && <WidgetOptions card={card} ctx={ctx} onUpdate={onUpdate} onAskAi={onAskAi} />}
       {/* while editing a pull anywhere moves the card, nothing in it reacts */}
       <div ref={body} inert={editing || preview} className={MARKS[mark]?.faded}>
         {card.type === 'signals' && !ctx.advisor?.data?.bell

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Eye, EyeOff, LineChart, Plus, Trash2, X } from 'lucide-react';
-import { COMPARISONS, itemHint, itemName, useComparisons } from './comparisonList';
+import { COMPARISONS, drawable, itemHint, itemName, useComparisons } from './comparisonList';
 import { put } from './cache';
 import { history } from './local/yahoo';
 import DATA from './comparisons.json';
@@ -10,7 +10,6 @@ import { t, percent } from './i18n';
 const NEW_COLORS = ['#38bdf8', '#a3e635', '#fbbf24', '#c084fc', '#2dd4bf', '#f472b6', '#fb923c', '#818cf8'];
 const INPUT = 'bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100';
 const ICON = 'p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30';
-const LINES = ['price', 'rate', 'ecb_deposit']; // sources the value chart can draw
 
 async function store(items) {
   const res = await fetch(COMPARISONS, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ items }) });
@@ -58,7 +57,7 @@ function Manager({ items, onClose }) {
   const add = (item) => {
     if (items.some((i) => i.id === item.id)) return setError(t('cmp.already', { name: item.name }));
     // what is added by hand is offered in the chart, as far as a line can be drawn for it
-    save([...items, { color: NEW_COLORS[items.length % NEW_COLORS.length], ...item, chart: LINES.includes(item.source.type) }]);
+    save([...items, { color: NEW_COLORS[items.length % NEW_COLORS.length], ...item, chart: drawable(item) }]);
   };
   const addSearched = async ({ symbol, name }) => {
     setError('');
@@ -93,7 +92,7 @@ function Manager({ items, onClose }) {
                 onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
               <button type="button" title={t('common.up')} className={ICON} disabled={n === 0} onClick={() => move(n, n - 1)}><ArrowUp size={14} /></button>
               <button type="button" title={t('common.down')} className={ICON} disabled={n === items.length - 1} onClick={() => move(n, n + 1)}><ArrowDown size={14} /></button>
-              {LINES.includes(i.source.type)
+              {drawable(i)
                 ? <button type="button" title={i.chart ? t('cmp.chart_off') : t('cmp.chart_on')} aria-pressed={i.chart} className={`${ICON} ${i.chart ? 'text-sky-300' : 'text-slate-500'}`} onClick={() => change(i.id, { chart: !i.chart })}><LineChart size={14} /></button>
                 : <span className="w-[26px]" />}
               <button type="button" title={i.hidden ? t('common.show') : t('common.hide')} className={ICON} onClick={() => change(i.id, { hidden: !i.hidden })}>{i.hidden ? <EyeOff size={14} /> : <Eye size={14} />}</button>

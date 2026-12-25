@@ -17,8 +17,9 @@ import { KindTag, useDepotMarks } from './depotKind';
 import { useKiTarget } from './kiPoint';
 import { load, useData, useMany } from './cache';
 import { t, tx, term, preset, date, fmtDate, getLang } from './i18n';
-import { benchmarkKey, chartItems, chosenLines, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
+import { benchmarkKey, chartItems, chosenLines, drawable, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
 import { ManageComparisons } from './Comparisons';
+import { current, offered } from './cardChoices';
 import { Placeholder } from './Placeholder';
 import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
@@ -91,7 +92,9 @@ export function kpiItems(ctx) {
 }
 
 function Kpis({ ctx, opts }) {
-  const items = kpiItems(ctx);
+  const all = kpiItems(ctx);
+  const ids = offered(all.map((i) => i.id), opts.figures);
+  const items = all.filter((i) => ids.includes(i.id));
   return (
     <div className={`grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : 'grid-cols-2 md:grid-cols-4 xl:grid-cols-7'}`}>
       {items.map((it) => (
@@ -106,7 +109,9 @@ function Kpis({ ctx, opts }) {
 }
 
 const RANGE_BTNS = ['1D', '1W', '1M', '3M', '6M', 'YTD', '1Y', 'MAX', 'CUSTOM'];
-const MODE_BTNS = [['gain', 'common.gain_eur'], ['twr', 'common.return_pct'], ['value', 'kpi.depot_value']];
+const MODE_BTNS = [['gain', 'common.gain_eur'], ['twr', 'common.return_pct'], ['value', 'kpi.depot_value'], ['open', 'widget.mode_open']];
+const STANDARD_MODES = ['gain', 'twr', 'value'];
+const MAX_LINES = 6; // more buttons than this crowd the card
 
 const INTRADAY_RANGES = ['1D', '1W', '1M'];
 
@@ -138,8 +143,8 @@ function getAvailableBenchmarks(ctx, list) {
   const depots = (ctx.account === 'real' ? ['sim_ki', 'sim_regel'] : [own === 'sim_ki' ? 'sim_regel' : 'sim_ki', 'real'])
     .filter((id) => list.classic || !DEPOT_LINES[id].book || list.books?.[DEPOT_LINES[id].book]);
   return [
-    ...chartItems(list).map((i) => ({ id: i.id, label: itemName(i), color: i.color, hint: itemHint(i), request: (range) => lineRequest(i, range) })),
-    ...depots.map((id) => ({ id, label: t(`line.${id}_long`), color: DEPOT_LINES[id].color, request: (range) => [benchmarkKey(id, range)] })),
+    ...shownItems(list).filter(drawable).map((i) => ({ id: i.id, std: i.chart, label: itemName(i), color: i.color, hint: itemHint(i), request: (range) => lineRequest(i, range) })),
+    ...depots.map((id) => ({ id, std: true, label: t(`line.${id}_long`), color: DEPOT_LINES[id].color, request: (range) => [benchmarkKey(id, range)] })),
   ];
 }
 
@@ -158,14 +163,24 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   const kiTarget = useKiTarget();
   const [markDay, setMarkDay] = useState(null);
   useEffect(() => { setMarkDay(kiTarget?.key.startsWith('day:') ? kiTarget.key.slice(4) : null); }, [kiTarget?.n]); // eslint-disable-line react-hooks/exhaustive-deps
-  const opts = useMemo(() => (markDay ? { ...saved, range: 'MAX' } : saved), [saved, markDay]);
+  const ranges = offered(RANGE_BTNS, saved.ranges);
+  const modeIds = offered(MODE_BTNS.map(([v]) => v), saved.modes, MODE_BTNS.length, STANDARD_MODES);
+  const opts = useMemo(() => ({
+    ...saved,
+    range: markDay ? 'MAX' : current(saved.range, offered(RANGE_BTNS, saved.ranges), saved.ranges),
+    mode: current(saved.mode, offered(MODE_BTNS.map(([v]) => v), saved.modes, MODE_BTNS.length, STANDARD_MODES), saved.modes),
+  }), [saved, markDay]);
   const set = (patch) => { if (patch.range) setMarkDay(null); onOpts?.({ ...saved, ...patch }); };
   const intraday = useIntradayHistory(ctx.account === 'sim' ? null : opts.range, ctx.summary?.total_value);
   const isIntraday = INTRADAY_RANGES.includes(opts.range);
   const useIntraday = isIntraday && !!intraday?.length;
 
   const list = useComparisons();
-  const availableBenchmarks = useMemo(() => getAvailableBenchmarks(ctx, list), [ctx.account, ctx.book, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const candidates = useMemo(() => getAvailableBenchmarks(ctx, list), [ctx.account, ctx.book, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const availableBenchmarks = useMemo(() => {
+    const ids = offered(candidates.map((b) => b.id), saved.lines, MAX_LINES, candidates.filter((b) => b.std).map((b) => b.id));
+    return candidates.filter((b) => ids.includes(b.id));
+  }, [candidates, saved.lines]);
   const bmLookup = useMemo(() => ({
     ...depotLines(), ...Object.fromEntries((list?.items || []).map((i) => [i.id, { label: itemName(i), color: i.color }])),
   }), [list]);
@@ -363,8 +378,8 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-2">
-        <div className="flex gap-1 flex-wrap">{MODE_BTNS.map(([v, l]) => <button key={v} className={chip(opts.mode === v)} onClick={() => set({ mode: v })}>{t(l)}</button>)}</div>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{RANGE_BTNS.map((v) => <button key={v} className={chip(opts.range === v)} onClick={() => set({ range: v })}>{t(`range_btn.${v}`)}</button>)}</div>
+        <div className="flex gap-1 flex-wrap">{MODE_BTNS.filter(([v]) => modeIds.includes(v)).map(([v, l]) => <button key={v} className={chip(opts.mode === v)} onClick={() => set({ mode: v })}>{t(l)}</button>)}</div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{ranges.map((v) => <button key={v} className={chip(opts.range === v)} onClick={() => set({ range: v })}>{t(`range_btn.${v}`)}</button>)}</div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
         <span className="text-slate-500 text-[11px] font-semibold mr-1">{t('chart.benchmark')}</span>
@@ -398,7 +413,6 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
             {t('common.reset')}
           </button>
         )}
-        <ManageComparisons />
       </div>
       {opts.range === 'CUSTOM' && (
         <div className="flex flex-wrap items-center gap-2 mb-3 text-xs text-slate-400">
@@ -519,6 +533,11 @@ function Movers({ ctx, opts }) {
   );
 }
 
+const MONTH_TABS = [['twr', 'common.return_pct'], ['gain', 'common.gain_eur'], ['realized', 'common.realized'], ['bought', 'costs.BUY'],
+  ['sold', 'costs.SELL'], ['taxes', 'costs.taxes'], ['fees', 'costs.fees'], ['table', 'common.table']];
+const STANDARD_TABS = ['twr', 'gain', 'realized', 'bought', 'sold', 'table'];
+const MAX_TABS = 6;
+
 function MonthlyBars({ ctx, opts, onOpts }) {
   const [activeTab, setActiveTab] = useState(opts.metric || 'twr');
   const months = useMemo(() => calcMonthlyPerformance(ctx.history, ctx.stats?.months), [ctx.history, ctx.stats?.months]);
@@ -530,7 +549,9 @@ function MonthlyBars({ ctx, opts, onOpts }) {
     if (m !== 'table' && onOpts) onOpts({ ...opts, metric: m });
   };
 
-  const metric = activeTab === 'table' ? (opts.metric || 'twr') : activeTab;
+  const tabIds = offered(MONTH_TABS.map(([v]) => v), opts.tabs, MAX_TABS, STANDARD_TABS);
+  const tab = current(activeTab, tabIds, opts.tabs);
+  const metric = tab === 'table' ? current(opts.metric || 'twr', tabIds, opts.tabs) : tab;
   const isTwr = metric === 'twr';
   const isGain = metric === 'gain';
   const isRealized = metric === 'realized';
@@ -549,21 +570,14 @@ function MonthlyBars({ ctx, opts, onOpts }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-1 mb-3">
-        {[
-          ['twr', t('common.return_pct')],
-          ['gain', t('common.gain_eur')],
-          ['realized', t('common.realized')],
-          ['bought', t('costs.BUY')],
-          ['sold', t('costs.SELL')],
-          ['table', t('common.table')],
-        ].map(([v, l]) => (
-          <button key={v} type="button" className={chip(activeTab === v)} onClick={() => setMetric(v)}>
-            {l}
+        {MONTH_TABS.filter(([v]) => tabIds.includes(v)).map(([v, key]) => (
+          <button key={v} type="button" className={chip(tab === v)} onClick={() => setMetric(v)}>
+            {t(key)}
           </button>
         ))}
       </div>
 
-      {activeTab === 'table' ? (
+      {tab === 'table' ? (
         <div className="overflow-x-auto -mx-2 max-h-72 overflow-y-auto">
           <table className="w-full text-xs">
             <thead className="text-[10px] text-slate-500 uppercase tracking-wide border-b border-slate-800">
@@ -601,6 +615,9 @@ function MonthlyBars({ ctx, opts, onOpts }) {
   );
 }
 
+const MONTH_COLUMNS = [['return', 'common.return'], ['gain', 'monthly.gain_short'], ['realized', 'common.realized'], ['end_value', 'monthly.end_value'],
+  ['bought', 'costs.BUY'], ['sold', 'costs.SELL'], ['days', 'common.days']];
+
 function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
   const [metric, setMetric] = useState(opts.metric || 'twr');
   const months = useMemo(() => calcMonthlyPerformance(ctx.history, ctx.stats?.months), [ctx.history, ctx.stats?.months]);
@@ -619,6 +636,8 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
   }));
 
   const isTwr = metric === 'twr';
+  const columns = offered(MONTH_COLUMNS.map(([v]) => v), opts.columns);
+  const has = (v) => columns.includes(v);
 
   return (
     <div className="space-y-4">
@@ -681,26 +700,26 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
           <thead className="text-[10px] text-slate-500 uppercase tracking-wide border-b border-slate-800">
             <tr>
               <th className="py-2 px-2 text-left">{t('common.month')}</th>
-              <th className="py-2 px-2 text-right">{t('common.return')}</th>
-              <th className="py-2 px-2 text-right">{t('monthly.gain_short')}</th>
-              <th className="py-2 px-2 text-right">{t('common.realized')}</th>
-              <th className="py-2 px-2 text-right">{t('monthly.end_value')}</th>
-              <th className="py-2 px-2 text-right">{t('costs.BUY')}</th>
-              <th className="py-2 px-2 text-right">{t('costs.SELL')}</th>
-              <th className="py-2 px-2 text-right">{t('common.days')}</th>
+              {has('return') && <th className="py-2 px-2 text-right">{t('common.return')}</th>}
+              {has('gain') && <th className="py-2 px-2 text-right">{t('monthly.gain_short')}</th>}
+              {has('realized') && <th className="py-2 px-2 text-right">{t('common.realized')}</th>}
+              {has('end_value') && <th className="py-2 px-2 text-right">{t('monthly.end_value')}</th>}
+              {has('bought') && <th className="py-2 px-2 text-right">{t('costs.BUY')}</th>}
+              {has('sold') && <th className="py-2 px-2 text-right">{t('costs.SELL')}</th>}
+              {has('days') && <th className="py-2 px-2 text-right">{t('common.days')}</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-800/60">
             {months.map((m) => (
               <tr key={m.month} className="hover:bg-slate-800/40">
                 <td className="py-2.5 px-2 font-medium text-slate-200">{m.fullLabel || m.label}</td>
-                <td className={`py-2.5 px-2 text-right tabular-nums font-bold ${tone(m.twr)}`}>{pct(m.twr)}</td>
-                <td className={`py-2.5 px-2 text-right tabular-nums font-semibold ${tone(m.gain)}`}>{signedEur(m.gain)}</td>
-                <td className={`py-2.5 px-2 text-right tabular-nums ${tone(m.realized)}`}>{signedEur(m.realized)}</td>
-                <td className="py-2.5 px-2 text-right tabular-nums font-medium text-slate-100">{eur(m.endValue)}</td>
-                <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{eur(m.bought, 0)}</td>
-                <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{eur(m.sold, 0)}</td>
-                <td className="py-2.5 px-2 text-right tabular-nums text-slate-500">{m.days}</td>
+                {has('return') && <td className={`py-2.5 px-2 text-right tabular-nums font-bold ${tone(m.twr)}`}>{pct(m.twr)}</td>}
+                {has('gain') && <td className={`py-2.5 px-2 text-right tabular-nums font-semibold ${tone(m.gain)}`}>{signedEur(m.gain)}</td>}
+                {has('realized') && <td className={`py-2.5 px-2 text-right tabular-nums ${tone(m.realized)}`}>{signedEur(m.realized)}</td>}
+                {has('end_value') && <td className="py-2.5 px-2 text-right tabular-nums font-medium text-slate-100">{eur(m.endValue)}</td>}
+                {has('bought') && <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{eur(m.bought, 0)}</td>}
+                {has('sold') && <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{eur(m.sold, 0)}</td>}
+                {has('days') && <td className="py-2.5 px-2 text-right tabular-nums text-slate-500">{m.days}</td>}
               </tr>
             ))}
           </tbody>
@@ -709,6 +728,9 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
     </div>
   );
 }
+
+const POSITION_COLUMNS = [['shares', 'common.shares'], ['price', 'common.price'], ['day', 'earn.today'], ['value', 'common.value'],
+  ['profit', 'widget.col_profit'], ['weight', 'common.weight']];
 
 function PositionsTable({ ctx, opts }) {
   const [sort, setSort] = useState({ key: opts.sort, dir: -1 });
@@ -719,11 +741,13 @@ function PositionsTable({ ctx, opts }) {
     </th>
   );
   if (!rows.length) return <Empty>{t('common.no_positions')}</Empty>;
+  const columns = offered(POSITION_COLUMNS.map(([v]) => v), opts.columns);
+  const has = (v) => columns.includes(v);
   return (
     <div className="overflow-x-auto -mx-2">
       <table className="w-full text-sm">
         <thead className="text-xs text-slate-500 uppercase tracking-wide">
-          <tr>{th('name', t('common.position'), false)}{th('shares', t('common.shares'))}{th('current_price', t('common.price'))}{th('day_change_percent', t('earn.today'))}{th('total_value', t('common.value'))}{th('profit_loss_amount', 'G/V')}{th('weight', t('common.weight'))}</tr>
+          <tr>{th('name', t('common.position'), false)}{has('shares') && th('shares', t('common.shares'))}{has('price') && th('current_price', t('common.price'))}{has('day') && th('day_change_percent', t('earn.today'))}{has('value') && th('total_value', t('common.value'))}{has('profit') && th('profit_loss_amount', t('widget.col_profit'))}{has('weight') && th('weight', t('common.weight'))}</tr>
         </thead>
         <tbody className="divide-y divide-slate-800/70">
           {rows.map((p) => (
@@ -745,12 +769,12 @@ function PositionsTable({ ctx, opts }) {
                 </div>
                 <div className="text-xs text-slate-500">{p.broker}</div>
               </td>
-              <td className="text-right tabular-nums">{num(p.shares, p.shares % 1 ? 3 : 0)}</td>
-              <td className="text-right tabular-nums">{eur(p.current_price)}</td>
-              <td className={`text-right tabular-nums ${tone(p.day_change_percent)}`}>{pct(p.day_change_percent)}</td>
-              <td className="text-right tabular-nums font-medium">{eur(p.total_value)}</td>
-              <td className={`text-right tabular-nums ${tone(p.profit_loss_amount)}`}>{signedEur(p.profit_loss_amount)}<div className="text-xs">{pct(p.profit_loss_percent)}</div></td>
-              <td className="text-right tabular-nums pr-2 text-slate-400">{share(p.weight)}</td>
+              {has('shares') && <td className="text-right tabular-nums">{num(p.shares, p.shares % 1 ? 3 : 0)}</td>}
+              {has('price') && <td className="text-right tabular-nums">{eur(p.current_price)}</td>}
+              {has('day') && <td className={`text-right tabular-nums ${tone(p.day_change_percent)}`}>{pct(p.day_change_percent)}</td>}
+              {has('value') && <td className="text-right tabular-nums font-medium">{eur(p.total_value)}</td>}
+              {has('profit') && <td className={`text-right tabular-nums ${tone(p.profit_loss_amount)}`}>{signedEur(p.profit_loss_amount)}<div className="text-xs">{pct(p.profit_loss_percent)}</div></td>}
+              {has('weight') && <td className="text-right tabular-nums pr-2 text-slate-400">{share(p.weight)}</td>}
             </tr>
           ))}
         </tbody>
@@ -1050,7 +1074,9 @@ export function compareRequest(history, range, list) {
 function CompareWidget({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range); // the phone view renders this card without onOpts
   const set = (patch) => { if (patch.range) setLocalRange(patch.range); if (onOpts) onOpts({ ...opts, ...patch }); };
-  const range = CMP_RANGES.some(([v]) => v === (onOpts ? opts.range : localRange)) ? (onOpts ? opts.range : localRange) : 'MAX';
+  const ids = offered(CMP_RANGES.map(([v]) => v), opts.ranges);
+  const wanted = current(onOpts ? opts.range : localRange, ids, opts.ranges);
+  const range = CMP_RANGES.some(([v]) => v === wanted) ? wanted : 'MAX';
   const own = useMemo(() => ownWindow(ctx.history, range), [ctx.history, range]);
   const list = useComparisons();
   const request = compareRequest(ctx.history, range, list);
@@ -1075,7 +1101,7 @@ function CompareWidget({ ctx, opts, onOpts }) {
             sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100)}</span> {t('compare.on_capital', { capital: eur(own.capital, 0) })} · </>}{t('kpi.no_deposits')} · {date(own.from)} – {date(own.to)}</span>} />
           <Stat label={t('compare.rank')} value={rows ? t('compare.rank_of', { rank, length: all.length }) : '–'} sub={<span className="text-slate-500">{rows ? t('compare.beaten', { n: beaten }) : t('compare.calculating')}</span>} />
         </div>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{t(l)}</button>)}<ManageComparisons /></div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.filter(([v]) => ids.includes(v)).map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{t(l)}</button>)}<ManageComparisons /></div>
       </div>
       {!rows && !failed && <Placeholder h={384}>{t('compare.loading')}</Placeholder>}
       {failed && <Placeholder h={384} pending={false}>{t('compare.failed')}</Placeholder>}
@@ -1120,7 +1146,9 @@ export function positionRequest(positions, range) {
 
 function PositionCompareWidget({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range);
-  const range = PERIODS.some((x) => x.v === (onOpts ? opts.range : localRange)) ? (onOpts ? opts.range : localRange) : '1W';
+  const ids = offered(PERIODS.map((x) => x.v), opts.ranges);
+  const wanted = current(onOpts ? opts.range : localRange, ids, opts.ranges);
+  const range = PERIODS.some((x) => x.v === wanted) ? wanted : '1W';
   const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
   const request = positionRequest(ctx.positions, range);
   const { data: rows, error } = useData(request?.[0], request?.[1]);
@@ -1142,7 +1170,7 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
           <Stat label={t('poscmp.average')} value={<span className={tone(avg)}>{avg != null ? pct(avg) : '–'}</span>} sub={<span className="text-slate-500">{period || (failed ? t('poscmp.no_prices') : t('compare.calculating'))}</span>} />
           {(!rows ? ctx.positions.length > 1 : ok.length > 1) && <Stat label={t('poscmp.best_worst')} value={best ? <><span className={tone(best.ret)}>{pct(best.ret)}</span> <span className="text-slate-600">/</span> <span className={tone(worst.ret)}>{pct(worst.ret)}</span></> : '–'} sub={<span className="text-slate-500 truncate">{best ? best.name : '\u00a0'}</span>} />}
         </div>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{PERIODS.map(({ v }) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(`period.${v}`)}</button>)}</div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{ids.map((v) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(`period.${v}`)}</button>)}</div>
       </div>
       {!rows && !failed && <Placeholder h={height}>{t('poscmp.loading')}</Placeholder>}
       {failed && <Placeholder h={height} pending={false}>{t('poscmp.failed')}</Placeholder>}
@@ -1205,7 +1233,10 @@ const NO_POINTS = [];
 function DepotsCompared({ ctx, opts, onOpts }) {
   const [localRange, setLocalRange] = useState(opts.range);
   const cur = onOpts ? opts.range : localRange;
-  const range = DEPOT_RANGES.some(([v]) => v === cur) ? cur : 'SIM';
+  const ids = offered(DEPOT_RANGES.map(([v]) => v), opts.ranges);
+  const wanted = current(cur, ids, opts.ranges);
+  const range = DEPOT_RANGES.some(([v]) => v === wanted) ? wanted : 'SIM';
+  const buttons = DEPOT_RANGES.filter(([v]) => ids.includes(v));
   const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
   const list = useComparisons();
   const marks = useDepotMarks();
@@ -1253,7 +1284,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
     return (
       <div>
         <p className="text-xs text-slate-500">{series?.from ? t('depots.return_from', { date: date(series.from) }) : t('common.return')}</p>
-        <div className="flex gap-1 my-2 -mx-1">{DEPOT_RANGES.map(([v]) => <button key={v} aria-pressed={range === v} className={`${chip(range === v)} flex-1 py-2 !px-1 whitespace-nowrap`} onClick={() => set(v)}>{t(`period_short.${v}`)}</button>)}</div>
+        <div className="flex gap-1 my-2 -mx-1">{buttons.map(([v]) => <button key={v} aria-pressed={range === v} className={`${chip(range === v)} flex-1 py-2 !px-1 whitespace-nowrap`} onClick={() => set(v)}>{t(`period_short.${v}`)}</button>)}</div>
         {!series && <Placeholder h={170}>{t('depots.loading')}</Placeholder>}
         {series?.empty && <Empty>{t('compare.too_little')}</Empty>}
         <ul className="space-y-2.5">
@@ -1275,7 +1306,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
         <p className="text-xs text-slate-500">{t('depots.return_note')}{series?.from ? ` · ${t('depots.from', { date: date(series.from) })}` : ''}</p>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{DEPOT_RANGES.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(l)}</button>)}</div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{buttons.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(l)}</button>)}</div>
       </div>
       {!series && <Placeholder h={467}>{t('depots.loading')}</Placeholder>}
       {series?.empty && <Empty>{t('compare.too_little')}</Empty>}
@@ -1361,32 +1392,38 @@ function DepotsCompared({ ctx, opts, onOpts }) {
 
 const sel = (key, label, options) => ({ key, get label() { return t(label); }, type: 'select', options });   // label: text key
 
+/** A setting that chooses what the card offers, see cardChoices.js. `items` give { v, l, std }, std: false = not offered at first. */
+const multi = (key, label, items, more) => ({ key, type: 'multi', get label() { return t(label); }, items, ...more });
+
 export const WIDGETS = {
   kpis: { get title() { return t('widget.kpis'); }, get desc() { return t('widget.kpis_desc'); }, icon: Wallet, span: 4, Comp: Kpis, bare: true,
-    options: [sel('layout', 'widget.look', [{ v: 'compact', get l() { return t('widget.compact'); } }, { v: 'large', get l() { return t('widget.large'); } }])], defaults: { layout: 'compact' } },
+    options: [sel('layout', 'widget.look', [{ v: 'compact', get l() { return t('widget.compact'); } }, { v: 'large', get l() { return t('widget.large'); } }]), multi('figures', 'widget.figures', (ctx) => kpiItems(ctx).map((i) => ({ v: i.id, l: i.label })))], defaults: { layout: 'compact' } },
   value_chart: { get title() { return t('widget.value_chart'); }, get desc() { return t('widget.value_chart_desc'); }, icon: LineIcon, span: 4, Comp: ValueChart,
-    options: [sel('range', 'common.period', choices(RANGES)), sel('mode', 'widget.display', [{ v: 'gain', get l() { return t('widget.mode_gain'); } }, { v: 'twr', get l() { return t('widget.mode_twr'); } }, { v: 'value', get l() { return t('kpi.depot_value'); } }, { v: 'open', get l() { return t('widget.mode_open'); } }]), { key: 'showCost', get label() { return t('widget.show_cost'); }, type: 'toggle' }],
+    options: [multi('lines', 'chart.benchmark', (ctx, list) => getAvailableBenchmarks(ctx, list).map((b) => ({ v: b.id, l: b.label, std: b.std })), { max: MAX_LINES, comparisons: true }),
+      multi('ranges', 'widget.periods', () => RANGE_BTNS.map((v) => ({ v, l: t(`range_btn.${v}`) })), { active: 'range' }),
+      multi('modes', 'widget.views', () => MODE_BTNS.map(([v, key]) => ({ v, l: t(key), std: STANDARD_MODES.includes(v) })), { active: 'mode' }),
+      { key: 'showCost', get label() { return t('widget.show_cost'); }, type: 'toggle' }],
     defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '' } },
   compare: { get title() { return t('widget.compare'); }, get desc() { return t('widget.compare_desc'); }, icon: Scale, span: 4, Comp: CompareWidget,
-    options: [sel('range', 'common.period', choices(CMP_RANGES))], defaults: { range: 'MAX' } },
+    options: [multi('ranges', 'widget.periods', () => choices(CMP_RANGES), { active: 'range' })], defaults: { range: 'MAX' } },
   depot_compare: { get title() { return t('phone.compare'); }, get desc() { return t('widget.depot_compare_desc'); }, icon: Scale, span: 1, Comp: DepotCompareWidget,
-    options: [sel('range', 'common.period', choices(DEPOT_RANGES))], defaults: { range: 'SIM', view: 'depots' } },
+    options: [multi('ranges', 'widget.periods', () => choices(DEPOT_RANGES), { active: 'range' })], defaults: { range: 'SIM', view: 'depots' } },
   positions_glance: { get title() { return t('widget.positions_glance'); }, get desc() { return t('widget.positions_glance_desc'); }, icon: Table2, span: 2, Comp: PositionsGlance, options: [], defaults: {} },
   upcoming: { get title() { return t('widget.upcoming'); }, get desc() { return t('widget.upcoming_desc'); }, icon: CalendarDays, span: 1, Comp: Upcoming, options: [], defaults: {} },
   latest: { get title() { return t('widget.latest'); }, get simTitle() { return t('widget.latest_round'); }, get liveTitle() { return t('widget.latest_round'); }, get desc() { return t('widget.latest_desc'); }, icon: History, span: 1, Comp: LatestWidget, options: [], defaults: {} },
   position_compare: { get title() { return t('widget.position_compare'); }, get desc() { return t('widget.position_compare_desc'); }, icon: Scale, span: 4, Comp: PositionCompareWidget,
-    options: [sel('range', 'common.period', choices(PERIODS.map(({ v }) => [v, `period.${v}`])))], defaults: { range: '1W' } },
+    options: [multi('ranges', 'widget.periods', () => choices(PERIODS.map(({ v }) => [v, `period.${v}`])), { active: 'range' })], defaults: { range: '1W' } },
   allocation: { get title() { return t('widget.allocation'); }, get desc() { return t('widget.allocation_desc'); }, icon: PieChart, span: 2, Comp: Allocation,
     options: [sel('groupBy', 'widget.group_by', [{ v: 'position', get l() { return t('common.position'); } }, { v: 'sector', get l() { return t('common.sector'); } }, { v: 'country', get l() { return t('common.country'); } }, { v: 'broker', get l() { return t('common.broker'); } }]), sel('style', 'widget.chart', [{ v: 'donut', get l() { return t('widget.donut'); } }, { v: 'bars', get l() { return t('widget.bars'); } }])],
     defaults: { groupBy: 'position', style: 'donut' } },
   movers: { get title() { return t('widget.movers'); }, get desc() { return t('widget.movers_desc'); }, icon: Flame, span: 2, Comp: Movers,
     options: [sel('metric', 'widget.sorting', [{ v: 'day', get l() { return t('earn.today'); } }, { v: 'total', get l() { return t('widget.since_buy'); } }])], defaults: { metric: 'day' } },
   monthly: { get title() { return t('widget.monthly'); }, get desc() { return t('widget.monthly_desc'); }, icon: CalendarDays, span: 2, Comp: MonthlyBars,
-    options: [sel('metric', 'widget.default_metric', [{ v: 'twr', get l() { return t('widget.return_in_pct'); } }, { v: 'gain', get l() { return t('widget.month_gain_eur'); } }, { v: 'realized', get l() { return t('widget.realized_gain'); } }, { v: 'bought', get l() { return t('costs.BUY'); } }, { v: 'sold', get l() { return t('costs.SELL'); } }, { v: 'taxes', get l() { return t('costs.taxes'); } }, { v: 'fees', get l() { return t('costs.fees'); } }])], defaults: { metric: 'twr' } },
+    options: [multi('tabs', 'widget.views', () => choices(MONTH_TABS).map((x) => ({ v: x.v, l: x.l, std: STANDARD_TABS.includes(x.v) })), { max: MAX_TABS, active: 'metric' })], defaults: { metric: 'twr' } },
   monthly_returns: { get title() { return t('widget.monthly_returns'); }, get desc() { return t('widget.monthly_returns_desc'); }, icon: CalendarDays, span: 4, Comp: MonthlyReturnsWidget,
-    options: [sel('metric', 'widget.default_metric', [{ v: 'twr', get l() { return t('widget.return_in_pct'); } }, { v: 'gain', get l() { return t('widget.gain_in_eur'); } }])], defaults: { metric: 'twr' } },
+    options: [multi('columns', 'widget.columns', () => choices(MONTH_COLUMNS))], defaults: { metric: 'twr' } },
   positions: { get title() { return t('tab.positions'); }, get desc() { return t('widget.positions_desc'); }, icon: Table2, span: 4, Comp: PositionsTable,
-    options: [sel('sort', 'widget.default_sort', [{ v: 'total_value', get l() { return t('common.value'); } }, { v: 'profit_loss_percent', get l() { return t('common.return'); } }, { v: 'day_change_percent', get l() { return t('earn.today'); } }, { v: 'earnings_date', get l() { return t('widget.earnings_short'); } }, { v: 'name', get l() { return t('common.name'); } }])], defaults: { sort: 'total_value' } },
+    options: [sel('sort', 'widget.default_sort', [{ v: 'total_value', get l() { return t('common.value'); } }, { v: 'profit_loss_percent', get l() { return t('common.return'); } }, { v: 'day_change_percent', get l() { return t('earn.today'); } }, { v: 'earnings_date', get l() { return t('widget.earnings_short'); } }, { v: 'name', get l() { return t('common.name'); } }]), multi('columns', 'widget.columns', () => choices(POSITION_COLUMNS))], defaults: { sort: 'total_value' } },
   stock_pnl: { get title() { return t('widget.stock_pnl'); }, get desc() { return t('widget.stock_pnl_desc'); }, icon: Trophy, span: 2, Comp: StockPnl, options: [], defaults: {} },
   trade_stats: { get title() { return t('widget.trade_stats'); }, get desc() { return t('widget.trade_stats_desc'); }, icon: Gauge, span: 2, Comp: TradeStats, options: [], defaults: {} },
   costs: { get title() { return t('widget.costs'); }, get desc() { return t('widget.costs_desc'); }, icon: Receipt, span: 2, Comp: Costs, options: [], defaults: {} },

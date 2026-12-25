@@ -1,5 +1,5 @@
 // The small screen's simple way to edit a dashboard: the cards as a list, to be ordered, removed and added.
-import { Fragment, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
 import { ChevronDown, ChevronUp } from 'lucide-react';
 import { WIDGETS } from './widgets';
 import { CardTools, GROUP_COLORS, WidgetOptions, cardTitle, groupName } from './DashboardGrid';
@@ -8,8 +8,9 @@ import { t } from './i18n';
 const btn = 'p-2 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800 disabled:opacity-25';
 
 /** `sections` are those of cardLayout.segments. */
-export default function PhoneEdit({ sections, ctx, onStep, onUpdate, onRemove }) {
+export default function PhoneEdit({ sections, ctx, fresh, onStep, onUpdate, onRemove }) {
   const [open, setOpen] = useState(null); // card whose settings are shown
+  useEffect(() => { if (fresh?.length === 1) setOpen(fresh[0]); }, [fresh]);
   const cards = sections.flatMap((s) => s.cards);
   return (
     <div className="space-y-2">
@@ -31,7 +32,7 @@ export default function PhoneEdit({ sections, ctx, onStep, onUpdate, onRemove })
                   <span className="min-w-0 flex-1 truncate pl-1 text-sm">{name}</span>
                   <CardTools name={name} gear={gear} open={open === c.id} onGear={() => setOpen(open === c.id ? null : c.id)} onRemove={() => onRemove(c.id)} />
                 </div>
-                {gear && open === c.id && <div className="px-2"><WidgetOptions card={c} onUpdate={(part) => onUpdate(c.id, part)} /></div>}
+                {gear && open === c.id && <div className="px-2"><WidgetOptions card={c} ctx={ctx} onUpdate={(part) => onUpdate(c.id, part)} /></div>}
               </div>
             );
           })}
