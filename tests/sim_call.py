@@ -31,7 +31,7 @@ import paths
 import sim_agent
 import sim_bot
 import simulation
-from tests import REAL_DB, ROOT, USES_REAL_PROFILE, with_real_profile
+from tests import REAL_DB, REAL_PROFILE, ROOT, USES_REAL_PROFILE, with_real_profile
 from tests.test_broker import LiveTest
 
 HASHES = os.path.join(ROOT, "tests", "sim_call_hashes.json")
@@ -51,12 +51,22 @@ NIGHT = NOW.replace(hour=23)                                       # every excha
 WEEKEND = NOW.replace(day=5)
 
 
-REFERENCE_ROOT = os.environ.get("DEPOTLIVE_REFERENCE_ROOT", ROOT)      # read here, the rounds run with another environment
+def _noted_root():
+    """A checkout that moved keeps the old folder name in `reference_root` of the profile."""
+    try:
+        with open(os.path.join(REAL_PROFILE, "reference_root"), encoding="utf-8") as f:
+            return f.read().strip()
+    except FileNotFoundError:
+        return ""
+
+
+# read here, the rounds run with another environment
+REFERENCE_ROOT = os.environ.get("DEPOTLIVE_REFERENCE_ROOT") or _noted_root() or ROOT
 
 
 def pinned_project(args):
     """The deny rule for Claude's notes names the project folder, which differs per checkout. DEPOTLIVE_REFERENCE_ROOT names the
-    folder the reference was recorded in; without it this checkout counts as that one."""
+    folder the reference was recorded in (or `reference_root` in the profile); without both this checkout counts as that one."""
     i = args.index("--settings") + 1
     own, pinned = (f"projects/{sim_agent.claude_project_name(p)}/memory/" for p in (ROOT, REFERENCE_ROOT))
     return args[:i] + [args[i].replace(own, pinned)] + args[i + 1:]
@@ -151,7 +161,9 @@ class Capture(LiveTest):
 
         # a small known environment: what the caller happens to have set must not hide what the round adds or drops
         base = {"PATH": os.environ.get("PATH", ""), "HOME": self._dir, "TESTWERT": "bleibt"}
+        home = paths.data_dir()      # holds the profile; the faked HOME must not lead elsewhere
         with mock.patch.dict(os.environ, base, clear=True), mock.patch.object(sim_agent, "LOG_DIR", logs), \
+             mock.patch.object(paths, "default_dir", lambda: home), \
              mock.patch.object(simulation, "any_market_open", lambda *a: True), mock.patch.object(sim_bot, "run_round", return_value=[]), \
              mock.patch.object(sim_agent, "_alert_failure"), mock.patch.object(subprocess, "run", run):
             for name, kw in ROUNDS.items():
