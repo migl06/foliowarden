@@ -1772,6 +1772,7 @@
   "native.total": "GESAMT",
   "native.position": "POSITION",
   "native.open_app": "App öffnen",
+  "native.locked": "Gesperrt",
   "native.capture": "Einlesen",
   "native.cancel": "Abbrechen",
   "native.pair_data_missing": "Kopplungsdaten fehlen",
@@ -3099,5 +3100,16 @@
   "lock.honest": "Die Sperre schützt vor Leuten an deinem offenen Rechner. Sie schützt nicht vor Programmen, die unter deinem Benutzer laufen, und nicht vor jemandem, der hier ein Terminal bedient.",
   "lock.goes_on": "Ohne Passwort laufen weiter: KI-Runden, Stops, der Abgleich mit dem Handy, der KI-Zugang für andere KIs und Benachrichtigungen. Die nennen dann keine Beträge.",
   "lock.code_missing": "Du hast keinen bestätigten Wiederherstellungscode. Vergisst du das Passwort, hilft nur dieser Befehl im Terminal:",
-  "lock.code_there": "Vergisst du das Passwort, setzt du es mit deinem Wiederherstellungscode neu."
+  "lock.code_there": "Vergisst du das Passwort, setzt du es mit deinem Wiederherstellungscode neu.",
+  "lock.phone_key_lost": "Android hat den Schlüssel für deine Daten nicht mehr. Deshalb lässt sich auch das Passwort nicht prüfen. Starte zuerst das Handy neu. Hilft das nicht, wähle „Passwort vergessen?“.",
+  "lock.use_password": "Passwort eingeben",
+  "lock.biometric": "Mit Fingerabdruck oder Gesicht entsperren",
+  "lock.biometric_note": "Damit öffnet jeder die App, dessen Finger oder Gesicht auf diesem Handy eingerichtet ist. Das Passwort gilt weiterhin.",
+  "lock.biometric_failed": "Android hat dich nicht erkannt.",
+  "lock.phone_forgot": "Das Passwort lässt sich nicht zurücksetzen. Du kannst nur alle Daten von {app} auf diesem Handy löschen und das Handy neu koppeln.",
+  "lock.phone_forgot_confirm": "Das löscht auf diesem Handy alles von {app}: Depot, Buchungen, Einstellungen, Plugins, Alarme und die Kopplung. Die Daten am PC bleiben. Was nur auf dem Handy war, ist endgültig weg. Danach schließt sich die App. Öffne sie wieder und kopple neu: am PC „Sync → Handy koppeln“, am Handy den QR-Code scannen.",
+  "lock.phone_forgotten": "Merk dir das Passwort gut. Vergisst du es, hilft nur: alle Daten auf diesem Handy löschen und neu koppeln.",
+  "lock.phone_after_note": "Es zählt deine Bedienung, nicht das automatische Aktualisieren. Die Zeit läuft auch, wenn {app} im Hintergrund oder der Bildschirm aus ist. Ein Abruf beim Broker hält die App bis zu 10 Minuten offen.",
+  "lock.phone_honest": "Die Sperre schützt vor Leuten, die dein entsperrtes Handy in der Hand haben. Passwort und Einstellung gelten nur auf diesem Handy.",
+  "lock.phone_goes_on": "Ohne Passwort laufen weiter: der Abgleich mit dem PC, Alarme und Benachrichtigungen. Die nennen dann keine Beträge, und das Widget zeigt „Gesperrt“. Bildschirmfotos und die Vorschau in den zuletzt benutzten Apps sind aus."
 }

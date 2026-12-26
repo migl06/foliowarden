@@ -19,6 +19,7 @@ const stubs = {
     export const realFetch = async (url) => globalThis.picture(url);
     export const Native = new Proxy({}, { get: (_, name) => async (args) => globalThis.native(name, args) });`,
   './market': 'export const resolveSymbol = async (s) => s; export const updateAllQuotes = async () => []; export const searchStocks = async () => [];',
+  './lock': 'export const fetching = async (busy) => { (globalThis.held ??= []).push(busy); };',
   './portfolio': 'export const openLotCostBasis = async () => [0, 0];',
   '../plugins/source.json': 'export default { repository: "example/plugins" };',
   '../i18n': 'export const t = (k) => k; export const msg = (k, v) => ({ k, v }); export const tx = (m) => m.k;',
@@ -94,6 +95,7 @@ test('resources are checked, kept and handed to the window, but open no page', a
   const [, args] = calls.find(([name]) => name === 'brokerOpen');
   assert.deepEqual([args.hosts, args.resources], [['broker.example'], ['cdn.example']]);
   await PL.end(token);
+  assert.deepEqual(globalThis.held.slice(-2), [true, false]);      // the app does not lock in between
 });
 test('nothing runs on a page of another host', async () => {
   await PL.install('musterbroker');

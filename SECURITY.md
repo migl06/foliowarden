@@ -65,6 +65,17 @@ two entrances with tokens of their own, `/mcp` and the tool call of a running AI
 - Forgotten: set a new one with the recovery code, in the app or with `./depotlive.sh password reset`. Without a confirmed recovery
   code this command works without any proof.
 
+## The optional password on the phone
+
+Off by default, separate from the PC, never synced and in no backup. The app asks each time it is opened and after the chosen time
+without use, also in the background. It covers the screen of the app; it is not the key of the data.
+
+- Only a salted PBKDF2 hash is stored, encrypted with the data key. Wrong tries have to wait as on the PC, also after a restart.
+- Fingerprint or face is an extra choice (Android 10 or later). Anyone who has one set up on the phone can then open the app.
+- As long as a password is set: the widget shows no amounts and no names, notifications name no amounts, and Android keeps the app out
+  of screenshots and out of the preview of recent apps. Sync and alarms go on.
+- Forgotten: the only way is to delete all data of the app on the phone and to pair again.
+
 ## What goes out
 
 | To | What for | When |

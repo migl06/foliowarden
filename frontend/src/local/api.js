@@ -19,6 +19,7 @@ import * as DM from './depotMarks';
 import { linePoints } from './compare';
 import * as TX from './tax';
 import * as L from './language';
+import * as LK from './lock';
 import { currentDay } from './simDay';
 import { t, tx } from '../i18n';
 
@@ -34,6 +35,12 @@ async function body(init) {
 
 const routes = [];
 const on = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pattern}$`), fn });
+
+/* the optional password */
+on('GET', '/api/lock', () => LK.state());
+on('POST', '/api/lock/(\\w+)', async ({ m, b }) => {
+  try { return await LK.run(m[1], b); } catch (e) { return fail(e.status || 400, e.status ? e.message : t('common.failed')); }
+});
 
 /* portfolio */
 on('GET', '/api/portfolio', ({ q }) => P.portfolioSummary(q.get('broker')));

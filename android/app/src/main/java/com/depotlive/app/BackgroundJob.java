@@ -165,6 +165,10 @@ public class BackgroundJob extends Worker {
             @JavascriptInterface
             public String dataKey() { return DepotNativePlugin.keyAnswer(ctx).toString(); }
 
+            /** Whether the app has a password: then notifications name no amounts. */
+            @JavascriptInterface
+            public boolean lockOn() { return AppLock.of(ctx).on(); }
+
             @JavascriptInterface
             public void notify(int id, String title, String body, boolean important) {
                 Notifier.show(ctx, id, title, body, important);

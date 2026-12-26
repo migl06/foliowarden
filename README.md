@@ -96,6 +96,7 @@ Security statements can also be read as PDF. The text is recognised by German wo
 - A password for the app on the PC is optional and off by default ("Settings → Security"). It protects against people at your open
   computer, not against programs: **any program running as your user**, including an AI that may read files or run commands, can
   reach everything, whatever you allowed over MCP.
+- The phone app has such an optional password too, separate from the PC and with fingerprint or face if you like.
 - Prices, logos and charts come from outside services, which see which securities are asked for.
   [SECURITY.md](SECURITY.md) lists where data lives and what goes out.
 

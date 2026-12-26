@@ -87,7 +87,7 @@ foliowarden/
 │   ├── dist/            # Produktionsfertiges Web-Bundle
 │   └── public/          # PWA Manifest & App-Icons
 ├── example_profile/     # Neutrale Anweisung für den KI-Agenten eines neuen Profils
-├── android/             # Android-App; DataKey.java hält den Schlüssel der Handy-Daten, frontend/src/local/vault.js benutzt ihn
+├── android/             # Android-App; DataKey.java hält den Schlüssel der Handy-Daten, frontend/src/local/vault.js benutzt ihn; AppLock.java ist das freiwillige Passwort
 ├── tools/               # Suche nach privaten Daten (privacy_check.py), Schutz gegen KI-Vermerke (ai_notes.py)
 ├── .githooks/           # Dieselbe Suche vor jedem Commit
 ├── tests/               # Offline-Tests (unittest) für Sicherungen, Sim-Protokoll, Referenz-Replay

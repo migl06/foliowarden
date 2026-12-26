@@ -3,6 +3,7 @@
 import * as db from './db';
 import { Native, isNative, httpGet, realFetch } from './net';
 import { resolveSymbol, updateAllQuotes, searchStocks } from './market';
+import { fetching as holdLock } from './lock';
 import { openLotCostBasis } from './portfolio';
 import source from '../plugins/source.json';
 import { t, msg, tx } from '../i18n';
@@ -126,6 +127,7 @@ export async function start(id) {
   if (session) await end(session.token);
   const { manifest } = await one(id);
   session = { token: crypto.randomUUID(), manifest, pressed: false, closed: false, listeners: [] };
+  await holdLock(true);
   return { token: session.token, platform: 'phone' };
 }
 
@@ -177,12 +179,14 @@ export async function end(token, failed = false) {
   session = null;
   s.listeners.forEach((l) => l.remove?.());
   await Native.brokerClose().catch(() => {});
+  await holdLock(false);
   if (failed) await db.logSync(s.manifest.name, 'error', 'Abruf nicht abgeschlossen');   // i18n-ok: the log stays German
   return { success: true };
 }
 
 export async function finish(token, result) {
   const { manifest } = of(token);
+  await holdLock(true);      // storing is never cut off
   try {
     const message = await save(manifest, result);
     await end(token);

@@ -66,7 +66,7 @@ public class DepotWidget extends AppWidgetProvider {
         final PendingResult pr = goAsync();
         new Thread(() -> {
             try {
-                if (hasWidgets(ctx) && isInteractive(ctx) && marketOpen(Calendar.getInstance())) refreshQuotes(ctx);
+                if (hasWidgets(ctx) && !AppLock.of(ctx).on() && isInteractive(ctx) && marketOpen(Calendar.getInstance())) refreshQuotes(ctx);
             } catch (Exception ignored) {
             } finally {
                 schedule(ctx);
@@ -190,6 +190,17 @@ public class DepotWidget extends AppWidgetProvider {
         for (int id : m.getAppWidgetIds(new ComponentName(ctx, DepotWidgetSmall.class))) m.updateAppWidget(id, build(ctx, R.layout.widget_depot_small));
     }
 
+    /** As long as the app has a password: no amounts, no names. */
+    private static RemoteViews locked(RemoteViews v, Texts t, int layout) {
+        v.setTextViewText(R.id.w_total, t.get("locked", R.string.native_locked));
+        v.setTextViewText(R.id.w_time, "");
+        for (int id : new int[]{R.id.w_today_pct, R.id.w_all_pct}) { v.setTextViewText(id, "–"); v.setTextColor(id, GREY); }
+        for (int id : new int[]{R.id.w_today_abs, R.id.w_all_abs}) v.setTextViewText(id, "");
+        for (int id : new int[]{R.id.w_today_box, R.id.w_all_box}) v.setInt(id, "setBackgroundResource", R.drawable.widget_pill_flat);
+        if (layout == R.layout.widget_depot) v.setViewVisibility(R.id.w_list, View.GONE);
+        return v;
+    }
+
     /**
      * Everything is computed from the holdings, like the app's summary: today = change vs. previous close,
      * total = current value vs. purchase cost of the shares held now (unrealized gain).
@@ -207,6 +218,7 @@ public class DepotWidget extends AppWidgetProvider {
         Intent open = new Intent(ctx, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(ctx, 7, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
+        if (AppLock.of(ctx).on()) return locked(v, t, layout);
         try {
             JSONObject d = new JSONObject(WidgetData.read(ctx));
             JSONArray hold = d.optJSONArray("holdings");
@@ -248,6 +260,7 @@ public class DepotWidget extends AppWidgetProvider {
             Collections.sort(rows, (a, b) -> Double.compare(b[0], a[0]));
             if (layout == R.layout.widget_depot) {
                 if (Build.VERSION.SDK_INT >= 31) {
+                    v.setViewVisibility(R.id.w_list, View.VISIBLE);
                     // scrollable list of all positions (biggest first); tapping a row opens the app like the rest
                     RemoteViews.RemoteCollectionItems.Builder items = new RemoteViews.RemoteCollectionItems.Builder().setViewTypeCount(1);
                     for (double[] r : rows) {

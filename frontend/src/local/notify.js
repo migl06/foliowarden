@@ -2,6 +2,7 @@
 // the app. Nothing is on until the user switches it on. settings.notify_config = JSON {updated_at, kinds}.
 import { kvGet, kvUpdate, getSettings, setSetting } from './db';
 import { Native, isNative, realFetch } from './net';
+import { outside } from './lock';
 import { t } from '../i18n';
 
 const KEY = 'notify_config', BACKUP_KEY = 'notify_before';
@@ -72,6 +73,7 @@ export async function migrate() {
 /* ---------------------------------------------------------------- sending */
 
 export async function showNotification(id, title, body, important) {
+  [title, body] = await outside(title, body);
   if (typeof window !== 'undefined' && window.DepotBg) { window.DepotBg.notify(id, title, body, important); return true; }
   if (isNative) return (await Native.notify({ id, title, body, important })).shown;
   if (typeof Notification !== 'undefined' && Notification.permission === 'granted') { new Notification(title, { body }); return true; }
@@ -87,6 +89,7 @@ export async function sendNtfy(title, message, priority = 3) {
   const s = await getSettings();
   const topic = (s.ntfy_topic || '').trim();
   if (!topic) return false;
+  [title, message] = await outside(title, message);
   const server = (s.ntfy_server || 'https://ntfy.sh').replace(/\/$/, '');
   try {
     const r = await realFetch(server, { method: 'POST', body: JSON.stringify({ topic, title, message, priority }) });

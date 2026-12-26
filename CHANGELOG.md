@@ -17,6 +17,7 @@ First public state.
 - Encrypted databases, login data, PDFs and AI logs in new data folders, with the key in the system's keyring and a recovery code
 - `./depotlive.sh encrypt` encrypts an existing data folder, `decrypt` undoes it; backups of both kinds can be checked and restored
 - Optional password for the app on the PC, off by default, with automatic locking
+- The same on the phone, with a password of its own and fingerprint or face if you like
 - Encrypted data on the phone, with a key protected by the Android Keystore
 - PDFs of statements open from the tab "Sync"
 - Demo portfolio with invented data

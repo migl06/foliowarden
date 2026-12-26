@@ -1,4 +1,5 @@
-"""The optional password of the app on the PC. Off until the user switches it on; then every way in needs a session.
+"""The optional password of the app on the PC (on the phone: AppLock.java and frontend/src/local/lock.js, keep them in sync).
+Off until the user switches it on; then every way in needs a session.
 
 The server enforces it: while a request brings no valid session, gate() answers 401 to everything but OPEN and the empty pages of
 the interface. A session is a random cookie; what it may still do is only known here, in memory, so a restart ends all of them. It ends

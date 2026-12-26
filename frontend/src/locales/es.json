@@ -1772,6 +1772,7 @@
   "native.total": "TOTAL",
   "native.position": "POSICIÓN",
   "native.open_app": "Abrir la app",
+  "native.locked": "Bloqueado",
   "native.capture": "Leer",
   "native.cancel": "Cancelar",
   "native.pair_data_missing": "Faltan los datos de emparejamiento",
@@ -3099,5 +3100,16 @@
   "lock.honest": "El bloqueo protege de las personas que usan tu ordenador abierto. No protege de los programas que se ejecutan con tu usuario ni de quien use aquí un terminal.",
   "lock.goes_on": "Siguen sin contraseña: las rondas de la IA, los stops, la sincronización con el móvil, el acceso para otras IA y las notificaciones, que entonces no muestran importes.",
   "lock.code_missing": "No tienes ningún código de recuperación confirmado. Si olvidas la contraseña, solo ayuda este comando en un terminal:",
-  "lock.code_there": "Si olvidas la contraseña, puedes poner una nueva con tu código de recuperación."
+  "lock.code_there": "Si olvidas la contraseña, puedes poner una nueva con tu código de recuperación.",
+  "lock.phone_key_lost": "Android ya no tiene la clave de tus datos y por eso tampoco se puede comprobar la contraseña. Primero reinicia el teléfono. Si no sirve, elige «¿Has olvidado la contraseña?».",
+  "lock.use_password": "Introducir la contraseña",
+  "lock.biometric": "Desbloquear con huella o rostro",
+  "lock.biometric_note": "Así puede abrir la app cualquier persona cuya huella o rostro esté registrado en este teléfono. La contraseña sigue sirviendo.",
+  "lock.biometric_failed": "Android no te ha reconocido.",
+  "lock.phone_forgot": "La contraseña no se puede restablecer. Solo puedes borrar todos los datos de {app} en este teléfono y volver a emparejarlo.",
+  "lock.phone_forgot_confirm": "Esto borra todo lo de {app} en este teléfono: cartera, operaciones, ajustes, plugins, alarmas y el emparejamiento. Los datos del PC se conservan. Lo que solo estaba en el teléfono se pierde para siempre. Después la app se cierra. Ábrela de nuevo y empareja: «Sync → Emparejar teléfono» en el PC y escanea el código QR con el teléfono.",
+  "lock.phone_forgotten": "Recuerda bien la contraseña. Si la olvidas, solo queda borrar todos los datos de este teléfono y volver a emparejarlo.",
+  "lock.phone_after_note": "Cuenta tu uso, no la actualización automática. El tiempo también corre con {app} en segundo plano o con la pantalla apagada. Una consulta al bróker mantiene la app abierta hasta 10 minutos.",
+  "lock.phone_honest": "El bloqueo protege de las personas que tienen en la mano tu teléfono desbloqueado. La contraseña y el ajuste solo valen en este teléfono.",
+  "lock.phone_goes_on": "Siguen sin contraseña: la sincronización con el PC, las alarmas y las notificaciones, que entonces no muestran importes. El widget muestra «Bloqueado». Las capturas de pantalla y la vista previa en las apps recientes están desactivadas."
 }

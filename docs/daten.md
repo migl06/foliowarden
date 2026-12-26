@@ -54,6 +54,16 @@ Die Android-App verschlüsselt ihre Datenbank, ihren Schlüssel für den Abgleic
 * **Schlüssel weg:** Die App sagt es beim Öffnen und löscht von sich aus nichts. Erst das Handy neu starten. Hilft das nicht, „Neu anfangen“ wählen und neu koppeln. Verloren ist, was nur auf dem Handy war.
 * **Unverschlüsselt** bleiben Ansichtseinstellungen wie der Suchverlauf und gespeicherte Exporte.
 
+### Passwort für die App am Handy
+
+Freiwillig und von Haus aus aus, mit derselben Auswahl wie am PC: „Einstellungen → Sicherheit → Passwort verlangen“. Es gilt nur auf diesem Handy, wird nicht abgeglichen und steht in keiner Sicherung. Ab Android 10 kannst du dazu Fingerabdruck oder Gesicht erlauben, das Passwort gilt weiterhin.
+
+* **Wann gesperrt wird:** bei jedem Öffnen der App und nach der gewählten Zeit ohne Bedienung. Sie läuft auch im Hintergrund und bei ausgeschaltetem Bildschirm. Ein Abruf beim Broker hält die App bis zu 10 Minuten offen.
+* **Solange ein Passwort eingerichtet ist,** zeigt das Widget „Gesperrt“, Benachrichtigungen nennen keine Beträge, und Bildschirmfotos und die Vorschau in den zuletzt benutzten Apps sind aus.
+* **Was weiterläuft:** Abgleich, Alarme und Benachrichtigungen.
+* **Was es schützt:** vor Leuten, die dein entsperrtes Handy in der Hand haben. Wer seinen Fingerabdruck auf dem Handy einrichten kann, kommt damit auch in die App, wenn du das erlaubt hast.
+* **Vergessen:** „Passwort vergessen?“ löscht alle Daten der App auf dem Handy, dann koppelst du neu. Was nur auf dem Handy war, ist weg.
+
 ### Vorhandene Daten verschlüsseln
 
 ```bash

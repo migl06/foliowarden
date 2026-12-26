@@ -12,6 +12,7 @@
     <string name="native_total">TOTAL</string>
     <string name="native_position">POSICIÓN</string>
     <string name="native_open_app">Abrir la app</string>
+    <string name="native_locked">Bloqueado</string>
     <string name="native_capture">Leer</string>
     <string name="native_cancel">Cancelar</string>
     <string name="native_pair_data_missing">Faltan los datos de emparejamiento</string>

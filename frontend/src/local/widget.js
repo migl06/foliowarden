@@ -7,7 +7,7 @@ import { LOCALES } from '../locales/index.js';
 import { date, getLang, locale, t } from '../i18n';
 
 // texts of the widget, the notification channels and the broker window, see Texts.java
-const TEXTS = ['updated', 'today', 'total', 'position', 'open_app', 'capture', 'cancel', 'sign_in', 'pair_data_missing', 'pc_unreachable',
+const TEXTS = ['updated', 'today', 'total', 'position', 'open_app', 'locked', 'capture', 'cancel', 'sign_in', 'pair_data_missing', 'pc_unreachable',
   'channel_alerts', 'channel_alerts_text', 'channel_info', 'channel_info_text'];
 const nativeTexts = () => ({ locale: locale(), euro: LOCALES[getLang()]._meta.euro, percent: LOCALES[getLang()]._meta.percent,
   ...Object.fromEntries(TEXTS.map((k) => [k, t(`native.${k}`)])) });

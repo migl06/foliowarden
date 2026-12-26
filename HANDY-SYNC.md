@@ -42,9 +42,12 @@ keine PIN, keine IP-Adresse. Unter **Mehr → Sync** steht „Stand von …“; 
 | Stand bleibt alt | Am PC „Im Hintergrund weiterlaufen“ einschalten. Am Handy die Akku-Beschränkung für FolioWarden aufheben. |
 | „Dieses Handy ist nicht gekoppelt“ | Am Handy **Neu koppeln**. |
 | „Die Daten auf diesem Handy lassen sich nicht öffnen“ | Handy neu starten. Hilft das nicht: **Neu anfangen**, dann neu koppeln. |
+| Passwort der Handy-App vergessen | **Passwort vergessen?** löscht alle Daten der App auf dem Handy. Danach neu koppeln. |
 | „Das ist kein Kopplungs-Code“ | PC oder Handy-App ist noch alt: Schritt 1 und 2 wiederholen. |
 
 ## Schutz der Daten
 
 Am Handy sind die Daten der App verschlüsselt, der Schlüssel dafür liegt geschützt im Android Keystore. Am PC sind neue
 Datenordner verschlüsselt, vorhandene erst nach `./depotlive.sh encrypt`. Mehr dazu: [docs/daten.md](docs/daten.md#verschlüsselung).
+
+Ein Passwort für die Handy-App ist freiwillig („Einstellungen → Sicherheit“). Es gilt nur auf dem Handy und wird nicht abgeglichen.

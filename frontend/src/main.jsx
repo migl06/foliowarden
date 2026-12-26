@@ -42,9 +42,13 @@ if (window.DepotBg) {
   const start = () => startLanguage().then(show)
   if (wantLocal) {
     dataProblem().then((problem) => {
-      if (problem) return startLanguage().then(() => render(<DataLocked problem={problem} />))
-      startLocalServices()
-      return start()
+      if (!problem) startLocalServices() // sync and alarms go on behind the lock
+      const open = () => {
+        watchLock(() => root.unmount())
+        return problem ? startLanguage().then(() => render(<DataLocked problem={problem} />)) : start()
+      }
+      // nobody but this page keeps the app closed here: without an answer it stays closed
+      return askLock().then((s) => (s && !s.locked ? open() : startLanguage().then(() => render(<LockScreen onOpen={open} />))))
     })
   }
   else {

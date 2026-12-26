@@ -16,6 +16,7 @@
     <string name="native_total">TOTAL</string>
     <string name="native_position">POSITION</string>
     <string name="native_open_app">Open the app</string>
+    <string name="native_locked">Locked</string>
     <string name="native_capture">Read</string>
     <string name="native_sign_in">Sign in</string>
     <string name="native_cancel">Cancel</string>

@@ -94,10 +94,29 @@ public class BrokerActivity extends Activity {
         return list == null ? new ArrayList<>() : list;
     }
 
+    /** The app was locked: its window for the broker must not stay open. */
+    static void closeForLock() {
+        BrokerActivity a = current;
+        if (a != null) a.runOnUiThread(a::finish);
+    }
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        AppLock.of(this).used();
+    }
+
+    @Override
+    protected void onStart() {
+        super.onStart();
+        if (AppLock.of(this).locked()) finish();
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        MainActivity.keepSecret(this);
         List<String> hosts = extra("hosts"), resources = extra("resources");
         named = new PageHosts(hosts, resources);
         BrokerData.start(this);

@@ -1,6 +1,7 @@
 package com.depotlive.app;
 
 import android.Manifest;
+import android.app.Activity;
 import android.content.ContentValues;
 import android.content.Intent;
 import android.net.Uri;
@@ -108,6 +109,94 @@ public class DepotNativePlugin extends Plugin {
                 call.reject(String.valueOf(e.getMessage()));
             }
         });
+    }
+
+    /* ------------------------------------------------------------ the optional password (see AppLock.java) */
+
+    private JSObject lockView() {
+        AppLock lock = AppLock.of(getContext());
+        boolean locked = lock.locked(), possible = Biometric.available(getContext());
+        long left = lock.remaining();
+        if (!locked) lock.pageShows(true);
+        if (getActivity() instanceof MainActivity) { MainActivity a = (MainActivity) getActivity(); a.runOnUiThread(a::uncover); }
+        JSObject ret = new JSObject();
+        ret.put("on", lock.on());
+        ret.put("locked", locked);
+        ret.put("minutes", lock.minutes());
+        ret.put("remaining", locked || left < 0 ? org.json.JSONObject.NULL : left / 1000.0);
+        com.getcapacitor.JSArray choices = new com.getcapacitor.JSArray();
+        for (int n : AppLock.MINUTES) choices.put(n);
+        ret.put("choices", choices);
+        ret.put("biometric", lock.biometric() && possible);
+        ret.put("biometric_possible", possible);
+        return ret;
+    }
+
+    /** What goes with every change: screen, widget. */
+    private void lockChanged() {
+        Activity a = getActivity();
+        if (a != null) a.runOnUiThread(() -> MainActivity.keepSecret(a));
+        DepotWidget.renderAll(getContext());
+    }
+
+    /** {view} or {error, seconds}; the texts are in frontend/src/local/lock.js. */
+    @PluginMethod
+    public void appLock(PluginCall call) {
+        AppLock lock = AppLock.of(getContext());
+        String password = call.getString("password", ""), action = call.getString("action", "state");
+        io.execute(() -> {
+            JSObject ret = new JSObject();
+            try {
+                switch (action) {
+                    case "on": lock.turnOn(password); lockChanged(); break;
+                    case "off": lock.turnOff(password); lockChanged(); break;
+                    case "login": lock.login(password); break;
+                    case "password": lock.change(call.getString("old", ""), password); break;
+                    case "minutes": lock.setMinutes(call.getInt("minutes", -1)); break;
+                    case "activity": lock.used(); break;
+                    case "now": lock.lock(); BrokerActivity.closeForLock(); break;
+                    case "fetch": lock.fetching(true); break;
+                    case "fetched": lock.fetching(false); break;
+                    default: break;
+                }
+                ret.put("view", lockView());
+            } catch (AppLock.Refused e) {
+                ret.put("error", e.code);
+                ret.put("seconds", e.seconds);
+            }
+            call.resolve(ret);
+        });
+    }
+
+    /** Asks for fingerprint or face: to open the app, or with "use" to allow that from now on. "use": false switches it off. */
+    @PluginMethod
+    public void appLockBiometric(PluginCall call) {
+        AppLock lock = AppLock.of(getContext());
+        Boolean use = call.getBoolean("use");
+        Activity a = getActivity();
+        java.util.function.Consumer<String> done = answer -> {
+            JSObject ret = new JSObject();
+            try {
+                if (Boolean.FALSE.equals(use)) lock.setBiometric(false);
+                else if (answer.equals(Biometric.OK) && use != null) lock.setBiometric(true);
+                else if (answer.equals(Biometric.OK)) lock.recognised();
+                ret.put("answer", answer);
+                ret.put("view", lockView());
+            } catch (AppLock.Refused e) {
+                ret.put("error", e.code);
+            }
+            call.resolve(ret);
+        };
+        if (Boolean.FALSE.equals(use)) { done.accept(Biometric.OK); return; }
+        if (a == null || use == null && !lock.biometric()) { done.accept(Biometric.NO); return; }
+        a.runOnUiThread(() -> Biometric.ask(a, call.getString("title", ""), call.getString("cancel", ""), done));
+    }
+
+    /** Password forgotten: Android removes everything the app has stored, the password last of all, and ends it. */
+    @PluginMethod
+    public void appLockForget(PluginCall call) {
+        android.app.ActivityManager m = (android.app.ActivityManager) getContext().getSystemService(android.content.Context.ACTIVITY_SERVICE);
+        if (m == null || !m.clearApplicationUserData()) call.reject("not deleted"); else call.resolve();
     }
 
     /* ------------------------------------------------------------ files */

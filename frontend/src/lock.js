@@ -1,11 +1,11 @@
-// The optional password of the PC version (backend/applock.py). The server enforces it; this file reports the user's activity and
-// takes everything off the screen when it locks, in every open tab. Not part of the phone app.
+// The optional password of the app. On the PC the server enforces it (backend/applock.py), on the phone AppLock.java does, behind the
+// same routes (local/lock.js). This file reports the user's activity and takes everything off the screen when it locks, in every open tab.
 import { APP } from './i18n.js';
 import { clear } from './cache.js';
 import { updateFavicon } from './favicon.js';
 
 const URL_ = '/api/lock';
-const send = window.fetch.bind(window);       // without the check below
+let send = (...args) => window.fetch(...args);      // without the check below; the phone app puts its own fetch in place first
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('depot.lock');
 const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 const MARK = 'x-app-locked';    // on every refusal of the server
@@ -38,7 +38,7 @@ export async function askLock() {
   } catch { return null; }
 }
 
-/** login, reset, on, off, password, minutes. Throws the server's text. */
+/** login, reset, on, off, password, minutes; on the phone also biometric and forget. Throws the server's text. */
 export async function postLock(path, body = {}) {
   const res = await send(`${URL_}/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const data = await res.json().catch(() => ({}));
@@ -85,8 +85,8 @@ function report() {
 }
 
 let asking = false;
-async function look() {
-  if (asking || locking || Date.now() < until - EARLY_S * 1000) return;
+async function look(anyway) {
+  if (asking || locking || (!anyway && Date.now() < until - EARLY_S * 1000)) return;
   asking = true;
   const now = await askLock();                // another tab may be in use
   asking = false;
@@ -96,6 +96,7 @@ async function look() {
 /** Call once the app may be shown. clearPage takes it off the screen at once. */
 export function watchLock(onClear) {
   clearPage = onClear;
+  send = window.fetch.bind(window);
   window.fetch = async (...args) => {
     const res = await send(...args);
     if (res.status === 401 && res.headers.get(MARK)) lock(false);
@@ -103,10 +104,10 @@ export function watchLock(onClear) {
   };
   channel?.addEventListener('message', (e) => { if (e.data === 'lock') lock(false); else askLock(); });
   for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) window.addEventListener(type, used, { capture: true, passive: true });
-  setInterval(look, 1000);
+  setInterval(() => look(), 1000);
   document.addEventListener('visibilitychange', () => {
     if (!state.on || locking) return;
-    if (document.visibilityState === 'visible') look();
+    if (document.visibilityState === 'visible') look(state.phone);      // the clock of the phone may have been set back
     else unsaved.forEach((f) => f());         // a hidden tab may notice the lock too late
   });
   // the browser may keep the whole page to show it again with "back"

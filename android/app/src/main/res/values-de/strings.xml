@@ -12,6 +12,7 @@
     <string name="native_total">GESAMT</string>
     <string name="native_position">POSITION</string>
     <string name="native_open_app">App öffnen</string>
+    <string name="native_locked">Gesperrt</string>
     <string name="native_capture">Einlesen</string>
     <string name="native_sign_in">Anmelden</string>
     <string name="native_cancel">Abbrechen</string>

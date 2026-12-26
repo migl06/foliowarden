@@ -1772,6 +1772,7 @@
   "native.total": "TOTAL",
   "native.position": "POSITION",
   "native.open_app": "Open the app",
+  "native.locked": "Locked",
   "native.capture": "Read",
   "native.cancel": "Cancel",
   "native.pair_data_missing": "Pairing data are missing",
@@ -3099,5 +3100,16 @@
   "lock.honest": "The lock protects against people at your open computer. It does not protect against programs that run as your user, or against someone who uses a terminal here.",
   "lock.goes_on": "These go on without the password: AI rounds, stops, the sync with your phone, the access for other AIs and notifications, which then name no amounts.",
   "lock.code_missing": "You have no confirmed recovery code. If you forget the password, only this command in a terminal helps:",
-  "lock.code_there": "If you forget the password, your recovery code lets you set a new one."
+  "lock.code_there": "If you forget the password, your recovery code lets you set a new one.",
+  "lock.phone_key_lost": "Android no longer has the key for your data, so the password cannot be checked either. First restart the phone. If that does not help, choose “Forgot your password?”.",
+  "lock.use_password": "Enter password",
+  "lock.biometric": "Unlock with fingerprint or face",
+  "lock.biometric_note": "Anyone whose finger or face is set up on this phone can then open the app. The password still works.",
+  "lock.biometric_failed": "Android did not recognise you.",
+  "lock.phone_forgot": "The password cannot be reset. All you can do is delete all data of {app} on this phone and pair the phone again.",
+  "lock.phone_forgot_confirm": "This deletes everything of {app} on this phone: portfolio, bookings, settings, plugins, alarms and the pairing. The data on the PC stay. What was only on the phone is gone for good. The app then closes. Open it again and pair: “Sync → Pair phone” on the PC, and scan the QR code with the phone.",
+  "lock.phone_forgotten": "Remember the password well. If you forget it, the only way is to delete all data on this phone and pair again.",
+  "lock.phone_after_note": "Your own use counts, automatic refreshing does not. The time also runs while {app} is in the background or the screen is off. A fetch from a broker keeps the app open for up to 10 minutes.",
+  "lock.phone_honest": "The lock protects against people who hold your unlocked phone. Password and setting apply to this phone only.",
+  "lock.phone_goes_on": "These go on without the password: the sync with the PC, alarms and notifications. Notifications then name no amounts, and the widget shows “Locked”. Screenshots and the preview in the recent apps are off."
 }

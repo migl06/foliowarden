@@ -3,9 +3,9 @@ import { askLock, lock, lockState, postLock, subscribeLock } from './lock';
 import { btnPrimary, CommandLine, PasswordFields, SecretField } from './PasswordFields';
 import { t } from './i18n';
 
-/** PC only: the optional password of the app. */
+/** The optional password of the app. Each device has its own. */
 export default function SecurityCard({ Card }) {
-  const { on, minutes, choices = [], code } = useSyncExternalStore(subscribeLock, lockState);
+  const { on, minutes, choices = [], code, phone, biometric, biometric_possible: possible } = useSyncExternalStore(subscribeLock, lockState);
   const [form, setForm] = useState(null);      // on, off or password
   const [password, setPassword] = useState('');
   const [note, setNote] = useState(null);
@@ -23,6 +23,14 @@ export default function SecurityCard({ Card }) {
       setPassword('');
       setNote({ text: e.message || t('common.failed') });
     } finally { setBusy(false); }
+  };
+  const setBiometric = async (use) => {
+    setBusy(true);
+    setNote(null);
+    try {
+      const { answer } = await postLock('biometric', { use });
+      if (answer === 'no') setNote({ text: t('lock.biometric_failed') });
+    } catch (e) { setNote({ text: e.message || t('common.failed') }); } finally { setBusy(false); }
   };
   const btn = 'px-4 py-2 rounded-xl text-sm border border-slate-700 text-slate-200 hover:bg-slate-800';
   const cancel = <button type="button" className={btn} onClick={() => show(null)}>{t('common.cancel')}</button>;
@@ -53,15 +61,24 @@ export default function SecurityCard({ Card }) {
               {choices.map((n) => <option key={n} value={n}>{n ? t('lock.minutes', { n }) : t('lock.only_start')}</option>)}
             </select>
           </label>
-          <p className="text-[11px] text-slate-500">{t('lock.after_note')}</p>
+          <p className="text-[11px] text-slate-500">{t(phone ? 'lock.phone_after_note' : 'lock.after_note')}</p>
+          {phone && possible && (
+            <label className="flex items-start gap-2.5 cursor-pointer">
+              <input type="checkbox" data-lock-biometric className="w-4 h-4 mt-0.5 accent-sky-500" checked={!!biometric} disabled={busy} onChange={() => setBiometric(!biometric)} />
+              <span>
+                <span className="block text-slate-200">{t('lock.biometric')}</span>
+                <span className="block text-[11px] text-slate-500">{t('lock.biometric_note')}</span>
+              </span>
+            </label>
+          )}
           <div className="flex flex-wrap gap-2">
             <button type="button" data-lock-now className={btnPrimary} onClick={() => lock(true)}>{t('lock.now')}</button>
             <button type="button" className={btn} onClick={() => show('password')}>{t('lock.change')}</button>
           </div>
         </>}
-        {(on || form === 'on') && (code ? <p>{t('lock.code_there')}</p> : <div className="space-y-2"><p className="text-amber-200/90">{t('lock.code_missing')}</p><CommandLine /></div>)}
-        <p className="text-slate-400">{t('lock.honest')}</p>
-        <p className="text-slate-400">{t('lock.goes_on')}</p>
+        {(on || form === 'on') && (phone ? <p className="text-amber-200/90">{t('lock.phone_forgotten')}</p> : code ? <p>{t('lock.code_there')}</p> : <div className="space-y-2"><p className="text-amber-200/90">{t('lock.code_missing')}</p><CommandLine /></div>)}
+        <p className="text-slate-400">{t(phone ? 'lock.phone_honest' : 'lock.honest')}</p>
+        <p className="text-slate-400">{t(phone ? 'lock.phone_goes_on' : 'lock.goes_on')}</p>
       </div>
     </Card>
   );

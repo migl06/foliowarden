@@ -1772,6 +1772,7 @@
   "native.total": "TOTAL",
   "native.position": "POSITION",
   "native.open_app": "Ouvrir l’application",
+  "native.locked": "Verrouillé",
   "native.capture": "Lire",
   "native.cancel": "Annuler",
   "native.pair_data_missing": "Données d’association manquantes",
@@ -3099,5 +3100,16 @@
   "lock.honest": "Le verrouillage protège contre les personnes devant ton ordinateur ouvert. Il ne protège pas contre les programmes lancés sous ton compte, ni contre quelqu’un qui utilise un terminal ici.",
   "lock.goes_on": "Continuent sans mot de passe : les tours de l’IA, les stops, la synchronisation avec le téléphone, l’accès pour d’autres IA et les notifications, qui n’indiquent alors aucun montant.",
   "lock.code_missing": "Tu n’as pas de code de récupération confirmé. Si tu oublies le mot de passe, seule cette commande dans un terminal aide :",
-  "lock.code_there": "Si tu oublies le mot de passe, ton code de récupération permet d’en définir un nouveau."
+  "lock.code_there": "Si tu oublies le mot de passe, ton code de récupération permet d’en définir un nouveau.",
+  "lock.phone_key_lost": "Android n’a plus la clé de tes données, le mot de passe ne peut donc pas être vérifié non plus. Redémarre d’abord le téléphone. Si cela ne suffit pas, choisis « Mot de passe oublié ? ».",
+  "lock.use_password": "Saisir le mot de passe",
+  "lock.biometric": "Déverrouiller par empreinte ou visage",
+  "lock.biometric_note": "Toute personne dont l’empreinte ou le visage est enregistré sur ce téléphone peut alors ouvrir l’application. Le mot de passe reste valable.",
+  "lock.biometric_failed": "Android ne t’a pas reconnu.",
+  "lock.phone_forgot": "Le mot de passe ne peut pas être réinitialisé. Tu peux seulement supprimer toutes les données de {app} sur ce téléphone et l’associer de nouveau.",
+  "lock.phone_forgot_confirm": "Cela supprime tout ce que {app} a sur ce téléphone : portefeuille, opérations, réglages, plugins, alarmes et l’association. Les données du PC restent. Ce qui n’était que sur le téléphone est définitivement perdu. L’application se ferme ensuite. Rouvre-la et associe de nouveau : « Sync → Associer un téléphone » sur le PC, puis scanne le QR code avec le téléphone.",
+  "lock.phone_forgotten": "Retiens bien le mot de passe. Si tu l’oublies, il faut supprimer toutes les données de ce téléphone et l’associer de nouveau.",
+  "lock.phone_after_note": "C’est ton utilisation qui compte, pas l’actualisation automatique. Le temps court aussi quand {app} est en arrière-plan ou que l’écran est éteint. Une récupération chez le courtier garde l’application ouverte 10 minutes au plus.",
+  "lock.phone_honest": "Le verrouillage protège contre les personnes qui ont en main ton téléphone déverrouillé. Le mot de passe et le réglage ne valent que sur ce téléphone.",
+  "lock.phone_goes_on": "Continuent sans mot de passe : la synchronisation avec le PC, les alarmes et les notifications, qui n’indiquent alors aucun montant. Le widget affiche « Verrouillé ». Les captures d’écran et l’aperçu dans les applications récentes sont désactivés."
 }

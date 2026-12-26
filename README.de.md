@@ -96,6 +96,7 @@ Wertpapierabrechnungen lassen sich auch als PDF einlesen. Vergleiche das Ergebni
 - Ein Passwort für die App am PC ist freiwillig und von Haus aus aus („Einstellungen → Sicherheit“). Es schützt vor Leuten am offenen
   Rechner, nicht vor Programmen: **Jedes Programm unter deinem Benutzer**, auch eine KI, die Dateien lesen oder Befehle ausführen
   darf, kommt an alles, egal was über MCP freigegeben ist.
+- Auch die Handy-App hat so ein freiwilliges Passwort, unabhängig vom PC und auf Wunsch mit Fingerabdruck oder Gesicht.
 - Kurse, Logos und Diagramme kommen von fremden Diensten; diese sehen, nach welchen Wertpapieren gefragt wird.
   [SECURITY.md](SECURITY.md) nennt, wo Daten liegen und was nach außen geht.
 
