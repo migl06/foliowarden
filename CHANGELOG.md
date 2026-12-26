@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0
+
 First public state.
 
 - Portfolio tracking with positions, transactions, history, dividends, taxes, watchlists and alarms

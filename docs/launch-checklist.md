@@ -10,6 +10,8 @@ For the maintainer. Directory rules were read on 24 December 2026; read them aga
       Only then remove the "not in force" notes (`CONTRIBUTING.md`, both READMEs, pull request template, `plugins.md`, the
       plugin repository). This can also wait: until then, nothing from others is accepted.
 - [ ] Publish a first release with a version tag. Several lists count from it.
+      The number is in `VERSION`; for a later one change it there, in `server.json` and in `CHANGELOG.md`, and raise
+      `versionCode` in `android/app/build.gradle`.
 
 ## Right after
 
