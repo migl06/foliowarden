@@ -330,7 +330,7 @@ class Forgotten(support.TempDb):
         wrong = datakey._new_code()
         reset = lambda c, p="neues Wort 3": self.page.post("/api/lock/reset", json={"code": c, "password": p})      # noqa: E731
         self.assertEqual(reset(wrong).status_code, 400)
-        self.assertEqual(reset(code[:-1] + "x").status_code, 400)
+        self.assertEqual(reset(code[:-1] + ("y" if code[-1] == "X" else "x")).status_code, 400)      # never the code itself
         self.assertEqual(reset(code, "kurz").status_code, 400)
         self.assertEqual(self.page.get("/api/depot-marks").status_code, 401)
         self.assertEqual(reset(code.lower()).status_code, 200)
