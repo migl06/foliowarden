@@ -1,7 +1,7 @@
 // Finds texts for people that are written straight into the interface code, and moves them into the language files.
 //   node tools/ui_texts.mjs                     number of fixed texts per file (read by tests/test_i18n.py)
 //   node tools/ui_texts.mjs list <file>         the texts of one file, numbered
-//   node tools/ui_texts.mjs apply <file> <spec> replaces them, see docs/uebersetzen.md
+//   node tools/ui_texts.mjs apply <file> <spec> replaces them, see docs/translating.md
 // A line ending in "// i18n-ok" is left out (identifiers, storage formats, brand names).
 import { readFileSync, writeFileSync, readdirSync } from 'node:fs';
 import { dirname, join, relative, resolve } from 'node:path';

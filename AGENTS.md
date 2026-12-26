@@ -94,7 +94,7 @@ This skips the parts that need a real trading profile on a machine without one.
 
 - Commits: `feat: …`, `fix: …`, `docs: …`, `chore: …`, in English, imperative, at most 72 characters. One per finished change.
 - Code comments in English and sparse. Follow the code around you.
-- Texts of the app are plain and short, in all four languages (`frontend/src/locales/`, see `docs/uebersetzen.md`).
+- Texts of the app are plain and short, in all four languages (`frontend/src/locales/`, see `docs/translating.md`).
 - Data file paths come from `backend/paths.py`, database connections from `backend/dbaccess.py`, messages to the user from
   `backend/notifications.py`. A card in the frontend loads through `useData` and `prefetch.js`.
 - Trading rules, stock lists and prompts of a user belong into their profile in the data folder, never into the code.

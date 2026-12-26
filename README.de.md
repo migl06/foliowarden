@@ -59,8 +59,8 @@ cd frontend && npm ci && npm run build && cd ..
 ./start.sh                                          # http://localhost:8642
 ```
 
-**Android:** Noch gibt es keinen Download. [Die App selbst bauen](docs/entwicklung.md#android-app-bauen) und dann
-[mit dem PC koppeln](HANDY-SYNC.md).
+**Android:** Noch gibt es keinen Download. [Die App selbst bauen](docs/development.md#building-the-android-app) und dann
+[mit dem PC koppeln](docs/phone-sync.md).
 
 ## Funktionen: Aktien, ETFs, Dividenden und KI-Agenten
 
@@ -69,7 +69,7 @@ cd frontend && npm ci && npm run build && cd ..
 - **Benachrichtigungen:** von Haus aus aus; jede Art und ihr Weg einzeln wählbar (App, System, ntfy).
 - **Handy:** Die Android-App rechnet selbst und gleicht sich Ende-zu-Ende verschlüsselt mit dem PC ab, ohne offene Ports.
 - **KI-Zugang über MCP:** von Haus aus aus. Jede KI bekommt ein eigenes Token mit gewählten Bereichen, Ablaufdatum und auf
-  Wunsch nur Prozenten. Nur lesen. [Mehr](docs/ki-zugang.md)
+  Wunsch nur Prozenten. Nur lesen. [Mehr](docs/ai-access.md)
 - **Fragen ans Depot** und **KI-Karten im Dashboard** (am PC, mit angemeldetem [Claude Code](https://claude.com/claude-code) oder
   eigenem API-Schlüssel für OpenRouter oder einen anderen Anbieter im OpenAI-Format). Bei Fragen gehen die dafür nötigen Werte
   an das Modell.
@@ -110,7 +110,7 @@ Not-Aus), aber **ein Broker-Adapter ist nicht enthalten**, und mit einer echten 
 ## Handelsprofil
 
 Regeln, Aktienliste und Anweisung an den Agenten gehören dir und liegen im Ordner `profil/` im Datenordner, nie im Code. Für das
-erste Profil gibt es in der App ein Formular. [Felder und Timer](docs/simulation.md#handelsprofil)
+erste Profil gibt es in der App ein Formular. [Felder und Timer](docs/simulation.md#trading-profile)
 
 ## Kurze Antworten
 

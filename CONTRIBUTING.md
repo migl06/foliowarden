@@ -24,7 +24,7 @@ This is how a change is made, and how contributions will work once they are acce
 3. Turn on the hooks once per clone: `git config core.hooksPath .githooks`. They look for private data before a commit and
    remove AI attribution from commit messages.
 4. Make the change. Add or extend an automatic test for every change of behaviour, with invented data.
-5. Run the checks (set-up: [README](README.md#install)):
+5. Run the checks (set-up: [README](README.md#install-the-portfolio-tracker-on-linux)):
 
    ```bash
    .venv/bin/python -W ignore -m unittest discover -s tests -t .
@@ -43,7 +43,7 @@ Also good to know:
   because it is the basis of its evaluation. A failing check there means the change is wrong.
 - **Trading rules, stock lists and prompts of a user never belong in the code.**
 - Never delete or loosen a test, a limit or a recorded checksum to get a pull request through.
-- Texts of the app exist in four languages: [docs/uebersetzen.md](docs/uebersetzen.md) (German).
+- Texts of the app exist in four languages: [docs/translating.md](docs/translating.md).
 
 ## AI-assisted contributions
 

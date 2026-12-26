@@ -1,6 +1,6 @@
 """Texts, numbers and dates in the language of the app (port: frontend/src/i18n.js - keep both in sync).
 
-The texts are the same files the interface uses, frontend/src/locales/<language>.json. How to use them: docs/uebersetzen.md.
+The texts are the same files the interface uses, frontend/src/locales/<language>.json. How to use them: docs/translating.md.
   t("err.x", n=3)     the text, now: for errors and answers that are shown at once
   msg("sync.x", n=3)  a finished text that also knows its key: for texts that are kept and shown later (fresh, as_data)
 A text missing in the language appears in English, never as its key. What the frozen simulation reads or writes stays German

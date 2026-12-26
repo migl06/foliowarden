@@ -12,7 +12,7 @@ English · [Deutsch](README.de.md)
 > at your own risk. It is not affiliated with any bank or broker.
 
 > [!NOTE]
-> Early software, not released yet. The terminal output and most of the detailed guides are in German.
+> Early software, not released yet. The terminal output is mostly in German.
 
 ![Portfolio dashboard with value, gain, history chart and comparison with indices, using an invented portfolio](site/img/en-dashboard.png)
 
@@ -59,8 +59,8 @@ cd frontend && npm ci && npm run build && cd ..
 ./start.sh                                          # http://localhost:8642
 ```
 
-**Android:** there is no download yet. [Build the app yourself](docs/entwicklung.md#android-app-bauen) (German), then pair it
-with your PC ([how](HANDY-SYNC.md), German).
+**Android:** there is no download yet. [Build the app yourself](docs/development.md#building-the-android-app), then pair it
+with your PC ([how](docs/phone-sync.md)).
 
 ## Features: stocks, ETFs, dividends and AI agents
 
@@ -69,13 +69,13 @@ with your PC ([how](HANDY-SYNC.md), German).
 - **Notifications:** all off by default; choose each kind and how it reaches you (in the app, system, ntfy).
 - **Phone:** the Android app computes on the phone and syncs with your PC, end-to-end encrypted, without open ports.
 - **AI access over MCP:** off by default. Each AI gets its own token, with areas you pick, an expiry date and, if you want,
-  percentages only. Read only. [Details](docs/ki-zugang.md) (German).
+  percentages only. Read only. [Details](docs/ai-access.md).
 - **Ask your portfolio** and **AI cards on the dashboard** (PC, with [Claude Code](https://claude.com/claude-code) signed in, or with
   your own API key for OpenRouter or another provider in the OpenAI format). For a question, the values it needs are sent to
   the model.
 - **AI trading in a paper portfolio:** an agent trades play money under rules you write yourself, next to a control group
   without AI. No strategy, rules or stock list are included. Without a complete profile nothing is traded.
-  [Details](docs/simulation.md) (German).
+  [Details](docs/simulation.md).
 - **Languages:** English, German, French and Spanish (the last two translated automatically).
 
 ## Supported brokers: plugins and PDF statements
@@ -102,15 +102,15 @@ Security statements can also be read as PDF. The text is recognised by German wo
 
 Report vulnerabilities privately, as described in [SECURITY.md](SECURITY.md).
 
-## Real money (“Echtgeld-Anbindung”)
+## Real money
 
 Not usable today. The safeguards for an AI run with real money exist (dry run first, limits per order and day, kill switch),
-but **no broker adapter is included**, and nothing has been tested with a real bank. [Details](docs/simulation.md) (German).
+but **no broker adapter is included**, and nothing has been tested with a real bank. [Details](docs/simulation.md).
 
-## Trading profile (“Handelsprofil”)
+## Trading profile
 
 Rules, stock list and agent instructions are yours and live in the folder `profil/` of your data folder, never in the code.
-The app offers a form for the first profile. [Fields and timer](docs/simulation.md#handelsprofil) (German).
+The app offers a form for the first profile. [Fields and timer](docs/simulation.md#trading-profile).
 
 ## Quick answers
 

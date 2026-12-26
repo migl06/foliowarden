@@ -1,4 +1,4 @@
-// The dashboards of each depot (format: docs/daten.md), shared by the app and the phone (frontend/src/local/dashboards.js).
+// The dashboards of each depot (format: docs/data.md), shared by the app and the phone (frontend/src/local/dashboards.js).
 import DATA from './dashboards.json' with { type: 'json' };
 import COMPARISONS from './comparisons.json' with { type: 'json' };
 

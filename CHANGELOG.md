@@ -26,4 +26,4 @@ First public state.
 - Encrypted data on the phone, with a key protected by the Android Keystore
 - PDFs of statements open from the tab "Sync"
 - Demo portfolio with invented data
-- Android app ID `io.github.migl06.foliowarden`; a phone with an earlier build pairs again ([steps](HANDY-SYNC.md), German)
+- Android app ID `io.github.migl06.foliowarden`; a phone with an earlier build pairs again ([steps](docs/phone-sync.md))
