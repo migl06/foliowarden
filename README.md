@@ -80,7 +80,7 @@ with your PC ([how](HANDY-SYNC.md), German).
 
 ## Supported brokers: plugins and PDF statements
 
-The app contains no broker itself. Under **Sync → Add a broker** you install the plugin for yours, on the PC and on the phone.
+The app contains no broker itself. Under **Sync → Connect a bank or broker** you install the plugin for yours, on the PC and on the phone.
 The shop shows what a plugin reads, which servers it talks to and whether somebody checked it. Plugins are unofficial and can
 break when a broker changes its pages. [How plugins work and how to write one](docs/plugins.md).
 

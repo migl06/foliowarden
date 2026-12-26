@@ -79,7 +79,7 @@ cd frontend && npm ci && npm run build && cd ..
 
 ## Unterstützte Broker: Plugins und PDF-Abrechnungen
 
-Die App enthält selbst keinen Broker. Unter **Sync → Broker hinzufügen** installierst du das Plugin für deinen, am PC und am
+Die App enthält selbst keinen Broker. Unter **Sync → Bank oder Broker verbinden** installierst du das Plugin für deinen, am PC und am
 Handy. Der Shop zeigt, was ein Plugin liest, mit welchen Servern es spricht und ob es jemand geprüft hat. Plugins sind
 inoffiziell und können ausfallen, wenn ein Broker seine Seiten ändert. [So funktionieren Plugins](docs/plugins.md) (Englisch).
 

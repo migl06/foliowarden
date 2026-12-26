@@ -1,7 +1,7 @@
 # Plugins
 
 FolioWarden contains no broker itself. A plugin reads one broker, and everyone installs the ones they need in the app under
-**Sync → Add a broker**, on the PC and on the phone.
+**Sync → Connect a bank or broker**, on the PC and on the phone.
 
 ## How it works
 
