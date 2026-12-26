@@ -10,6 +10,8 @@ const TASKS = ['dashboard', 'chat'];
 const taskName = (task) => (task === 'chat' ? t('models.chat') : t('models.dashboard'));
 const chip = (on) => `px-3 py-1.5 rounded-lg text-sm border ${on ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'border-slate-700 text-slate-400 hover:bg-slate-800'}`;
 const primary = 'px-4 py-2 rounded-xl text-sm font-medium bg-sky-500 hover:bg-sky-400 text-slate-950 disabled:opacity-40';
+const select = 'rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5';
+const OTHER = 'other';
 const ghost = 'px-3 py-1.5 rounded-xl text-sm border border-slate-700 text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 
 async function send(url, method, body) {
@@ -19,20 +21,59 @@ async function send(url, method, body) {
   return data;
 }
 
-function ClaudeModels({ data, act }) {
+function ClaudeTask({ task, data, act, busy }) {
+  const model = data.tasks[task];
+  const listed = data.choices.some((c) => c.id === model);
+  const [typing, setTyping] = useState(false);   // "other" is picked, but nothing is stored yet
+  const [id, setId] = useState(listed ? '' : model);
+  const own = typing || !listed;
+
+  const pick = (value) => {
+    setTyping(value === OTHER);
+    if (value !== OTHER) act(() => send(KEY, 'POST', { task, model: value }));
+  };
+  const save = (e) => {
+    e.preventDefault();
+    act(async () => {
+      const view = await send(KEY, 'POST', { task, model: id.trim() });
+      setTyping(false);
+      return view;
+    });
+  };
+
+  return (
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-center gap-2 text-sm text-slate-200">
+        <span className="mr-auto">{taskName(task)}</span>
+        <select aria-label={t('provider.model_for', { task: taskName(task) })} disabled={busy} value={own ? OTHER : model} onChange={(e) => pick(e.target.value)} className={select}>
+          {data.choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          <option value={OTHER}>{t('models.other')}</option>
+        </select>
+        <label className="flex items-center gap-2 text-xs text-slate-400">{t('models.effort')}
+          <select aria-label={t('models.effort_for', { task: taskName(task) })} disabled={busy} value={data.efforts[task]}
+            onChange={(e) => act(() => send(KEY, 'POST', { task, effort: e.target.value }))} className={`${select} text-sm text-slate-200`}>
+            {data.effort_choices.map((level) => <option key={level} value={level}>{level}</option>)}
+          </select>
+        </label>
+      </div>
+      {own && (
+        <form onSubmit={save} className="flex gap-2" autoComplete="off">
+          <input aria-label={t('models.id_for', { task: taskName(task) })} className={`${inputCls} flex-1 min-w-0`} value={id} maxLength={160} spellCheck={false}
+            placeholder={data.choices[0].id} onChange={(e) => setId(e.target.value)} />
+          <button disabled={busy || !id.trim() || id.trim() === model} className={primary}>{t('common.save')}</button>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function ClaudeModels({ data, act, busy }) {
   return (
     <>
-      <div className="space-y-2">
-        {TASKS.map((task) => (
-          <label key={task} className="flex items-center justify-between gap-3 text-sm text-slate-200">
-            {taskName(task)}
-            <select value={data.tasks[task]} onChange={(e) => act(() => send(KEY, 'POST', { task, model: e.target.value }))} className="rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5">
-              {data.choices.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
-        ))}
+      <div className="space-y-3">
+        {TASKS.map((task) => <ClaudeTask key={task} task={task} data={data} act={act} busy={busy} />)}
       </div>
-      <p className="text-[11px] text-slate-500">{t('models.note')}</p>
+      <p className="text-[11px] text-slate-500">{t('models.note')} {t('models.effort_note')}</p>
     </>
   );
 }
@@ -40,15 +81,17 @@ function ClaudeModels({ data, act }) {
 function OwnProvider({ provider, act, busy }) {
   const [url, setUrl] = useState(provider.url);
   const [models, setModels] = useState(provider.models);
+  const [efforts, setEfforts] = useState(provider.efforts);
   const [key, setKey] = useState('');
   const [result, setResult] = useState(null);
-  const changed = !provider.active || !!key || url !== provider.url || TASKS.some((task) => models[task] !== provider.models[task]);
+  const changed = !provider.active || !!key || url !== provider.url
+    || TASKS.some((task) => models[task] !== provider.models[task] || efforts[task] !== provider.efforts[task]);
 
   const save = (e) => {
     e.preventDefault();
     setResult(null);
     act(async () => {
-      const view = await send(`${KEY}/provider`, 'POST', { active: true, url, models, key: key || null });
+      const view = await send(`${KEY}/provider`, 'POST', { active: true, url, models, efforts, key: key || null });
       setKey('');
       setUrl(view.provider.url);
       setModels(view.provider.models);
@@ -79,11 +122,21 @@ function OwnProvider({ provider, act, busy }) {
         <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">{t('provider.key_note')}</p>
       </div>
       {TASKS.map((task) => (
-        <label key={task} className="block text-xs text-slate-400">{t('provider.model_for', { task: taskName(task) })}
-          <input className={`${inputCls} w-full mt-1`} value={models[task]} maxLength={160} spellCheck={false} placeholder={t('provider.model_eg')}
-            onChange={(e) => setModels({ ...models, [task]: e.target.value })} />
-        </label>
+        <div key={task} className="flex flex-wrap items-end gap-2 text-xs text-slate-400">
+          <label className="flex-1 min-w-48">{t('provider.model_for', { task: taskName(task) })}
+            <input className={`${inputCls} w-full mt-1`} value={models[task]} maxLength={160} spellCheck={false} placeholder={t('provider.model_eg')}
+              onChange={(e) => setModels({ ...models, [task]: e.target.value })} />
+          </label>
+          <label>{t('models.effort')}
+            <select aria-label={t('models.effort_for', { task: taskName(task) })} className={`${inputCls} block mt-1`} value={efforts[task]}
+              onChange={(e) => setEfforts({ ...efforts, [task]: e.target.value })}>
+              <option value="">{t('provider.effort_unset')}</option>
+              {provider.effort_choices.map((level) => <option key={level} value={level}>{level}</option>)}
+            </select>
+          </label>
+        </div>
       ))}
+      <p className="text-[11px] text-slate-500 leading-relaxed">{t('provider.effort_note')} {t('models.effort_note')}</p>
       <div className="flex flex-wrap gap-2">
         <button disabled={busy || !changed || !url.trim() || TASKS.some((task) => !models[task].trim())} className={primary}>{t('common.save')}</button>
         <button type="button" disabled={busy || changed} onClick={test} className={ghost}>{busy && !changed ? t('provider.testing') : t('provider.test')}</button>
@@ -133,7 +186,7 @@ export default function AiModels() {
               <button type="button" disabled={busy} aria-pressed={own} onClick={() => setForm(true)} className={chip(own)}>{t('provider.own')}</button>
             </div>
           )}
-          {own ? <OwnProvider provider={provider} act={act} busy={busy} /> : <ClaudeModels data={data} act={act} />}
+          {own ? <OwnProvider provider={provider} act={act} busy={busy} /> : <ClaudeModels data={data} act={act} busy={busy} />}
           <p className="text-[11px] text-slate-500">{t('provider.sim_note')}</p>
         </div>
       )}

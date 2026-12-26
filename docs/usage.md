@@ -130,12 +130,17 @@ On a dashboard, choose **Change dashboard** in the AI window and say what should
 
 **Settings → AI → Model per task** sets who answers questions and changes dashboards:
 
-* **Claude Code:** with a Claude model per task.
+* **Claude Code:** with a Claude model per task. "Other model ID …" takes any ID Claude Code knows (letters, digits and `. : / @ + ~ _ -`, no hyphen at the start). If no answer comes with such an ID, the error message names it.
 * **Own API key:** any provider with the OpenAI format. OpenRouter is filled in; OpenAI (`https://api.openai.com/v1`), Gemini (`https://generativelanguage.googleapis.com/v1beta/openai`) or a local model with Ollama (`http://localhost:11434/v1`, no key) work too. For each task you enter the model ID as the provider writes it.
+
+**Effort** sets per task how thoroughly the model thinks. More effort takes longer and uses more of your limit or credit; from `high` on the app also waits longer for the answer.
+
+* **Claude Code:** `low` (default), `medium`, `high`, `xhigh` or `max`.
+* **Own API key:** "Not set" by default, then nothing is sent and the provider decides. Otherwise the level is sent as `reasoning_effort`. Not every model knows every level; if the provider refuses it, the error message says so. Some providers may ignore it silently.
 
 **Test** checks address, key and both models with invented data. For questions the model must be able to use tools, for both tasks it must keep a fixed answer format; not every model can.
 
-With questions, depot values go to the chosen provider. The key lies in `ai_provider.json` in the data folder, readable by your user only and [encrypted if the folder is](data.md#encryption). It is not part of the app's backups and does not reach the phone. If you change the address to another server, you have to enter it again. The simulation always stays with Claude.
+With questions, depot values go to the chosen provider. The key lies in `ai_provider.json` in the data folder, readable by your user only and [encrypted if the folder is](data.md#encryption). It is not part of the app's backups and does not reach the phone. If you change the address to another server, you have to enter it again. The simulation always stays with Claude and its fixed model; nothing here changes it.
 
 ## Syncing with a phone (Android)
 

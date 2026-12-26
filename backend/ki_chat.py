@@ -364,12 +364,13 @@ def _run_model(prompt, token, port):
     exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
     server = {"command": sys.executable, "args": [os.path.join(BACKEND, "kichat_mcp.py")],
               "env": {"KICHAT_URL": f"http://127.0.0.1:{port}/api/ki/chat/tool", "KICHAT_TOKEN": token}}
-    cmd = [exe, "-p", "--model", ai_models.chosen("chat"), "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "",
+    cmd = [exe, "-p", *ai_models.claude_args("chat"), "--output-format", "json", "--no-session-persistence", "--tools", "",
            "--mcp-config", json.dumps({"mcpServers": {"depot": server}}), "--strict-mcp-config",
            "--allowedTools", "mcp__depot__daten,mcp__depot__ueberblick,mcp__depot__anweisungen",
            "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system_prompt(), "--json-schema", json.dumps(SCHEMA)]
     try:
-        res = subprocess.run(cmd, input=prompt, capture_output=True, text=True, timeout=TIMEOUT_S, cwd=tempfile.gettempdir(),
+        res = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=tempfile.gettempdir(),
+                             timeout=TIMEOUT_S * ai_models.patience(ai_models.effort("chat")),
                              env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
     except subprocess.TimeoutExpired:
         raise ki.AskError(t("ai.answer_timeout"))
@@ -386,7 +387,7 @@ def _run_model(prompt, token, port):
     if hit:
         raise ki.AskError(t("ai.limit_until", time=f"{reset:%H:%M}") if reset else t("ai.limit"))
     log.warning("Fragen-Leiste ohne Ergebnis: %s", (res.stderr or res.stdout)[:300])
-    raise ki.AskError(t("ai.offline"))
+    raise ki.no_answer("chat")
 
 
 def test_provider():

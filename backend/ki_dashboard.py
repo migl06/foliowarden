@@ -852,6 +852,12 @@ Der Nutzer sieht deine Änderungen zuerst als Vorschau und übernimmt sie selbst
 Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas anderem gehören in cannot.{i18n.for_model("title, message, cannot und die Titel der Gruppen")}"""  # i18n-ok: read by the model
 
 
+def no_answer(task):
+    """Claude Code ended without an answer. With a typed-in model ID, that is the likelier reason."""
+    model = ai_models.chosen(task)
+    return AskError(t("ai.offline") if model in ai_models.CHOICES else t("models.own_failed", model=model))
+
+
 def _run_model(prompt):
     if ai_provider.active():
         call = _running["proc"] = ai_provider.Cancel()
@@ -859,7 +865,7 @@ def _run_model(prompt):
             call.kill()
         return ai_provider.complete("dashboard", system_prompt(), prompt, SCHEMA, TIMEOUT_S, cancel=call)
     exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
-    cmd = [exe, "-p", "--model", ai_models.chosen("dashboard"), "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config",
+    cmd = [exe, "-p", *ai_models.claude_args("dashboard"), "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config",
            "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system_prompt(), "--json-schema", json.dumps(SCHEMA)]
     if _running.get("cancelled"):
         raise AskError(t("kid.cancelled"))
@@ -870,7 +876,7 @@ def _run_model(prompt):
         if _running.get("cancelled"):
             proc.kill()
         try:
-            out_, err = proc.communicate(prompt, timeout=TIMEOUT_S)
+            out_, err = proc.communicate(prompt, timeout=TIMEOUT_S * ai_models.patience(ai_models.effort("dashboard")))
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.communicate()
@@ -891,7 +897,7 @@ def _run_model(prompt):
     if hit:
         raise AskError(t("ai.limit_until", time=f"{reset:%H:%M}") if reset else t("ai.limit"))
     log.warning("KI-Dashboard ohne Ergebnis: %s", (res.stderr or res.stdout)[:300])
-    raise AskError(t("ai.offline"))
+    raise no_answer("dashboard")
 
 
 def _clean(text):

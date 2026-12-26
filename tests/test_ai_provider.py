@@ -87,7 +87,8 @@ class Key(Provider):
 
     def test_claude_until_one_is_stored(self):
         view = self.client.get("/api/ai-models").json()["provider"]
-        self.assertEqual(view, {"active": False, "url": ai_provider.DEFAULT_URL, "has_key": False, "models": {"dashboard": "", "chat": ""}})
+        self.assertEqual(view, {"active": False, "url": ai_provider.DEFAULT_URL, "has_key": False, "models": {"dashboard": "", "chat": ""},
+                                "efforts": {"dashboard": "", "chat": ""}, "effort_choices": list(ai_provider.EFFORTS)})
         self.assertFalse(os.path.exists(ai_provider._path()), "looking creates nothing")
 
     def test_is_never_handed_out_again(self):
@@ -175,6 +176,34 @@ class Requests(Provider):
             self.fails("provider.not_openai")
         ai_provider.save("http://127.0.0.1:1/v1", MODELS)
         self.fails("provider.offline")
+
+    def test_effort_only_if_chosen(self):
+        self.on(says('{"wert": 7}'))
+        self.ask()
+        self.assertNotIn("reasoning_effort", self.seen[0][2])
+        res = self.client.post("/api/ai-models/provider", json={"active": True, "url": self.url, "models": MODELS, "efforts": {"chat": "high"}})
+        self.assertEqual(res.json()["provider"]["efforts"], {"dashboard": "", "chat": "high"})
+        self.ask()
+        self.assertEqual(self.seen[1][2]["reasoning_effort"], "high")
+        with self.assertRaises(ValueError):
+            ai_provider.save(self.url, MODELS, SECRET, {"chat": "sehr"})
+        self.assertEqual(ai_provider.view()["efforts"]["chat"], "high")
+
+    def test_a_refused_effort_is_named(self):
+        def message(status, text, effort="xhigh", model="firma/fragen"):
+            self.on((status, {"error": {"message": text}}))
+            ai_provider.save(self.url, {**MODELS, "chat": model}, SECRET, {"chat": effort})
+            with self.assertRaises(ai_provider.AskError) as e:
+                self.ask()
+            return str(e.exception)
+        said = "Unsupported value: reasoning_effort"
+        for status in (200, 400, 422):
+            self.assertEqual(message(status, said), ai_provider.t("provider.effort_refused", effort="xhigh", detail=said))
+        self.assertEqual(message(400, "Bad request"), ai_provider.t("provider.effort_maybe", effort="xhigh", detail="Bad request"))
+        self.assertEqual(message(400, said, effort=""), ai_provider.t("provider.refused", detail=f"400 {said}"))
+        unknown = "No model firma/x-thinking"
+        self.assertEqual(message(404, unknown, model="firma/x-thinking"), ai_provider.t("provider.not_found", detail=unknown))
+        self.assertEqual(message(401, said), ai_provider.t("provider.key_refused"))
 
     def test_key_in_an_error_is_removed(self):
         logging.disable(logging.NOTSET)

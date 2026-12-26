@@ -614,7 +614,8 @@ def update_app_settings(settings: SettingsUpdate):
 
 class ModelChoice(BaseModel):
     task: str
-    model: str
+    model: Optional[str] = None
+    effort: Optional[str] = None
 
 
 @app.get("/api/ai-models")
@@ -624,8 +625,8 @@ def ai_models_get():
 
 @app.post("/api/ai-models")
 def ai_models_set(body: ModelChoice):
-    if not ai_models.choose(body.task, body.model):
-        raise HTTPException(status_code=400, detail=t("common.save_failed"))
+    if not ai_models.choose(body.task, body.model, body.effort):
+        raise HTTPException(status_code=400, detail=t("common.save_failed") if body.model is None else t("models.bad_id"))
     return ai_models_get()
 
 
@@ -633,6 +634,7 @@ class Provider(BaseModel):
     active: bool
     url: str = ""
     models: dict[str, str] = {}
+    efforts: dict[str, str] = {}
     key: Optional[SecretStr] = None     # shows as stars if it ever ends up in a message
 
 
@@ -640,7 +642,7 @@ class Provider(BaseModel):
 def ai_provider_set(body: Provider):
     try:
         if body.active:
-            ai_provider.save(body.url, body.models, body.key.get_secret_value() if body.key else None)
+            ai_provider.save(body.url, body.models, body.key.get_secret_value() if body.key else None, body.efforts)
         else:
             ai_provider.use_claude()
     except ValueError as e:
