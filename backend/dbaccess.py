@@ -9,6 +9,7 @@ import itertools
 import os
 import sqlite3
 import threading
+import time
 
 import datakey
 
@@ -250,6 +251,28 @@ def connect(path, *, timeout=5.0, isolation_level="", row_factory=None, readonly
     if row_factory:
         conn.row_factory = row_factory
     return conn
+
+
+# ---------------------------------------------------------------- queries written by an AI
+
+# select, read a column, call a function, recurse
+_READING = (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, sqlite3.SQLITE_RECURSIVE)
+QUERY_ERRORS = (sqlite3.Error, sqlite3.Warning)
+
+
+def scratch():
+    """An empty database in memory; no file behind it, also not for sorting."""
+    conn = sqlite3.connect(":memory:")
+    conn.execute("PRAGMA temp_store = MEMORY")
+    return conn
+
+
+def only_reading(conn, seconds):
+    """From here on `conn` can only read, for at most `seconds`."""
+    conn.set_authorizer(lambda action, *_: sqlite3.SQLITE_OK if action in _READING else sqlite3.SQLITE_DENY)
+    conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 100_000)
+    end = time.monotonic() + seconds
+    conn.set_progress_handler(lambda: time.monotonic() > end, 1000)
 
 
 # ---------------------------------------------------------------- from one kind to the other

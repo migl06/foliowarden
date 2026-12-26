@@ -109,7 +109,8 @@ Security statements can also be read as PDF. The text is recognised by German wo
   that AI.
 - **Ask your portfolio** and **AI cards on the dashboard** (PC, with [Claude Code](https://claude.com/claude-code) signed in, or with
   your own API key for OpenRouter or another provider in the OpenAI format, or with Codex CLI, Gemini CLI or a command of your own). For a question, the values it needs are sent to
-  the model. For the AI cards, no amounts are sent. You can switch both off under "Settings → AI".
+  the model. For the AI cards, no values are sent unless you allow it in the settings; the switch
+  names who gets them and goes off when you change the provider. You can switch both off under "Settings → AI".
 
 These grants limit what an AI gets **through MCP**. They do not stop an AI that may read your files or run commands on your
 computer.

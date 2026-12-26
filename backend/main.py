@@ -17,6 +17,7 @@ from starlette.routing import Route
 import ai_cli
 import ai_models
 import ai_provider
+import ai_values
 import appconfig
 import appinfo
 import applock
@@ -621,7 +622,22 @@ class ModelChoice(BaseModel):
 
 @app.get("/api/ai-models")
 def ai_models_get():
-    return {**ai_models.view(), "provider": ai_provider.view(), "programs": ai_cli.view()}
+    """Also the answer to every change below. Reading "values" ends a consent that was given for another provider or program."""
+    return {**ai_models.view(), "provider": ai_provider.view(), "programs": ai_cli.view(), "values": ai_values.view()}
+
+
+class ValuesChoice(BaseModel):
+    on: bool
+    recipient: str = ""     # whom the user was shown
+
+
+@app.post("/api/ai-models/values")
+def ai_values_set(body: ValuesChoice):
+    try:
+        ai_values.choose(body.on, body.recipient)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return ai_models_get()
 
 
 @app.post("/api/ai-models")
@@ -1138,7 +1154,7 @@ ki_dashboard.LOADERS.update(
     portfolio=lambda: get_portfolio(), history=lambda: get_portfolio_history(), stats=lambda: get_portfolio_stats(),
     closed=lambda: calculate_closed_trades(), analytics=lambda: get_portfolio_analytics(), trades=lambda: get_transactions(limit=100000),
     watchlists=lambda: watchlists.with_quotes(), sim=_sim_payload, benchmark=lambda name: get_benchmark_endpoint(name),
-    tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: get_costs_yearly(),
+    tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: get_costs_yearly(), lots=lambda: get_tax_lots(),
     alerts=lambda: notifications.visible(advisor.list_alerts(active_only=False, limit=500)), alert_rules=lambda: alert_rules.load()["rules"],
     metric=lambda key: alert_rules.METRICS.get(key, (key,))[0], health=lambda: get_portfolio_health_check(), backtest=lambda: backtest.get_stats(),
     radar=lambda: get_analyst_radar(), swings=lambda: get_swing_trades_radar(), book=_sim_look)
@@ -1177,7 +1193,7 @@ def ki_data(body: KiCards):
 
 @app.post("/api/ki/ask")
 def ki_ask(body: KiAsk):
-    return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier, body.groups, body.depot, body.request)
+    return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier, body.groups, body.depot, body.request, PORT)
 
 
 class KiCancel(BaseModel):

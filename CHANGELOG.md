@@ -5,6 +5,10 @@
 - Questions and the AI dashboard take any Claude model ID and an effort per task, the effort also with your own API provider
 - Questions and the AI dashboard also run with Codex CLI, Gemini CLI or a command of your own instead of Claude Code (not yet tried
   with the real programs)
+- New switch "The dashboard AI may read my values", off by default. It names who gets the values and goes off when provider or program
+  change
+- The AI for questions also reads taxes, costs, purchases still held, comparisons, notes, alarms, checks, radars and market hours, and
+  can run read-only queries of its own
 - The start script is `foliowarden.sh` and the services are `foliowarden.service` and so on. `./foliowarden.sh install` takes over a
   set-up made as `depotlive`: timers that were on stay on. `depotlive.sh` still works and passes on; data folder and `DEPOTLIVE_*` stay
 

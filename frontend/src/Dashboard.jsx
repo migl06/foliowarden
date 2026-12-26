@@ -34,7 +34,7 @@ const colored = (added, have) => added.map((g, i) => ({ ...g, color: COLOR_NAMES
 /** `boards` are the depot's dashboards, onChange(list => list) replaces them, `standard` is what the depot starts with.
     onEditing(true) holds the saving back until onEditing(false): when editing ends or the dashboard is left.
     onPreview(true) says that the bar of a proposal is on screen. */
-export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChange, standard, refreshSec, onPc, onEditing, onPreview }) {
+export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChange, standard, refreshSec, onPc, onEditing, onPreview, onAiSettings }) {
   const board = boards.find((b) => b.id === boardId) || boards[0];
   const { cards } = board;
   const store = useWishes();
@@ -353,7 +353,7 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
       )}
       {canWish && panel.slot && createPortal(
         <KiWish key={`wish-${key}`} wish={wish} empty={empty} kit={kit} picked={cards.find((c) => c.id === target)} focus={focus}
-          onAsk={ask} onCancel={() => store.cancel(key)} onDismiss={() => store.dismiss(key)} onUnpick={() => setTarget(null)} onAdd={addReady} />, panel.slot)}
+          onAsk={ask} onCancel={() => store.cancel(key)} onDismiss={() => store.dismiss(key)} onUnpick={() => setTarget(null)} onAdd={addReady} onSettings={() => { kiPanel.close(); onAiSettings(); }} />, panel.slot)}
 
       {!onPc && cards.some((c) => c.type === 'ki') && <p className="text-xs text-slate-500">{t('dash.ki_pc_only')}</p>}
 

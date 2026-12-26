@@ -215,6 +215,27 @@ function ProgramForm({ program, file, active, act, busy }) {
   );
 }
 
+/** May the AI dashboard read values? The consent names the recipient the user was shown; the server ends it when that changes. */
+function ValuesSwitch({ values, act, busy }) {
+  const change = async (on) => {
+    if (on && !await confirmDialog(t('values.ask', { recipient: values.name }), { confirmLabel: t('values.allow') })) return;
+    act(() => send(`${KEY}/values`, 'POST', { on, recipient: values.recipient }));
+  };
+  return (
+    <Card title={t('values.title')}>
+      <label className="flex items-start gap-2.5 cursor-pointer">
+        <input type="checkbox" data-ai-values className="w-4 h-4 mt-0.5 accent-sky-500" checked={values.on} disabled={busy || (!values.on && !!values.problem)} onChange={(e) => change(e.target.checked)} />
+        <span>
+          <span className="block text-sm text-slate-200">{t('values.switch')}</span>
+          <span className={`block text-xs mt-0.5 ${values.on ? 'text-amber-300' : 'text-slate-400'}`}>{t(values.on ? 'values.on' : 'values.off', { recipient: values.name })}</span>
+          <span className="block text-[11px] text-slate-500 mt-1 leading-relaxed">{t('values.note')}</span>
+          {values.problem && <span className="block text-xs text-rose-300 mt-1 break-words">{values.problem}</span>}
+        </span>
+      </label>
+    </Card>
+  );
+}
+
 /** Who answers which task in the app: Claude Code, an own provider or another program on the PC. The simulation's agent is fixed and not offered here. */
 export default function AiModels() {
   const { data, error } = useData(KEY);
@@ -243,6 +264,7 @@ export default function AiModels() {
   };
 
   return (
+    <>
     <Card title={t('models.title')}>
       {!data ? <Placeholder h={150} /> : (
         <div className="space-y-4">
@@ -263,5 +285,7 @@ export default function AiModels() {
       )}
       {problem && <div role="alert" className="text-sm text-rose-300 mt-3">{problem}</div>}
     </Card>
+    {data?.values && <ValuesSwitch values={data.values} act={act} busy={busy} />}
+    </>
   );
 }

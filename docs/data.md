@@ -106,6 +106,7 @@ The setting `dashboards` in the database holds a list per depot in display order
 * `span` is the width in quarters of the window (normal cards 1 to 4, AI cards also values in between), `height` the minimum height in pixels (0 or missing = by content; normal cards carry the field only when set). The order of the cards is the display order. `color` is optional.
 * `type` is a card from `frontend/src/dashboards.json` or `ki`; under `ki` is the description that `backend/ki_dashboard.py` checks when saving.
 * `opts` are the settings of the card. What it offers is a list in it (`lines`, `ranges`, `modes`, `tabs`, `columns`, `figures`); if one is missing, the card's default applies (`frontend/src/cardChoices.js`).
+* `seen` in `ki` marks a card made while the AI could read values; an id starting with `gv` marks such a group. Their texts are hidden from the AI once it may no longer read values.
 * The "Dashboard" tab shows all dashboards of the depot as tabs, both kinds of cards in one grid. The phone shows its own start page on the first one and no AI cards.
 * A depot without a usable entry shows its default (`dashboards.json`); reading never writes. An unreadable state moves to `dashboards_broken` before anything new takes its place.
 * Interface: `GET /api/dashboards`; `POST /api/dashboards` with `depot` and `dashboards` (the whole list of the depot). An already saved AI card that no longer passes the check is kept.

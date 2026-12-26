@@ -244,7 +244,7 @@ class Tasks(Provider):
         with mock.patch.dict(ki_dashboard.LOADERS, {"trades": lambda: trades}), mock.patch.object(ki_chat.subprocess, "run", side_effect=AssertionError("Claude")):
             got = ki_chat.ask("Was habe ich gekauft?")
         self.assertEqual((got["answer"], [e["row"]["name"] for e in got["evidence"]]), ("Alles gut.", ["Aktie A"]))
-        self.assertEqual({f["function"]["name"] for f in self.seen[0][2]["tools"]}, {"daten", "ueberblick", "anweisungen"})
+        self.assertEqual({f["function"]["name"] for f in self.seen[0][2]["tools"]}, {"daten", "ueberblick", "anweisungen", "abfrage"})
         self.assertNotIn("function_call", self.seen[1][2]["messages"][-2], "empty fields are not sent back")
 
     def test_wrong_tool_calls_are_told_to_the_model(self):
@@ -254,14 +254,14 @@ class Tasks(Provider):
             self.assertIn("fehler", json.loads(body["messages"][-1]["content"]))
 
     def test_dashboard(self):
-        empty = {k: "" if v == ki_dashboard._TEXT else [] for k, v in ki_dashboard.SCHEMA["properties"].items()}
+        empty = {k: "" if v == ki_dashboard._TEXT else [] for k, v in ki_dashboard.SCHEMA["properties"].items()} | {"needs_values": False}
         self.on(says(json.dumps({**empty, "cannot": "Das geht nicht."})))
         with mock.patch.object(ki_dashboard.subprocess, "Popen", side_effect=AssertionError("Claude")):
             self.assertEqual(ki_dashboard.ask("Wetter", [])["cannot"], "Das geht nicht.")
         self.assertEqual(self.seen[0][2]["model"], "firma/karten")
 
     def test_the_test_button(self):
-        empty = {k: "" if v == ki_dashboard._TEXT else [] for k, v in ki_dashboard.SCHEMA["properties"].items()}
+        empty = {k: "" if v == ki_dashboard._TEXT else [] for k, v in ki_dashboard.SCHEMA["properties"].items()} | {"needs_values": False}
 
         def good(body):
             if body["model"] == "firma/karten":

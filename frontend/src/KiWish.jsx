@@ -53,7 +53,7 @@ export function KiStart({ busy, kit, onAsk, onAdd }) {
 
 /** The field for a wish about the open dashboard, shown in the KI window. `wish` is its entry in the store (proposal.js):
     the answer becomes a preview, nothing changes here. `focus` puts the cursor into the field each time it goes up. */
-export default function KiWish({ wish, empty, kit, picked, focus, onAsk, onCancel, onDismiss, onUnpick, onAdd }) {
+export default function KiWish({ wish, empty, kit, picked, focus, onAsk, onCancel, onDismiss, onUnpick, onAdd, onSettings }) {
   const [text, setText] = useState('');
   const [added, setAdded] = useState(null); // answer to a ready-made card that did not fit
   const [showKit, setShowKit] = useState(false);
@@ -104,6 +104,7 @@ export default function KiWish({ wish, empty, kit, picked, focus, onAsk, onCance
           <div className="min-w-0 flex-1 space-y-1">
             {answer.message && <p className="text-slate-200">{answer.message}</p>}
             {answer.cannot && <p className="text-slate-300"><b className="font-semibold text-amber-200">{t('kidash.cannot')}</b> {answer.cannot}</p>}
+            {answer.needs_values && onSettings && <button type="button" onClick={onSettings} className="text-sky-300 hover:text-sky-200 underline underline-offset-2">{t('values.open_settings')}</button>}
           </div>
           <button onClick={close} title={t('common.close')} className="p-0.5 h-fit rounded text-slate-500 hover:text-slate-200"><X size={15} /></button>
         </div>

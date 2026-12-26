@@ -111,7 +111,8 @@ Wertpapierabrechnungen lassen sich auch als PDF einlesen. Vergleiche das Ergebni
 - **Fragen ans Depot** und **KI-Karten im Dashboard** (am PC, mit angemeldetem [Claude Code](https://claude.com/claude-code) oder
   eigenem API-Schlüssel für OpenRouter oder einen anderen Anbieter im OpenAI-Format, oder mit Codex CLI, Gemini CLI oder einem
   eigenen Befehl). Bei Fragen gehen die dafür nötigen Werte
-  an das Modell. Für die KI-Karten werden keine Beträge gesendet. Beides lässt sich unter „Einstellungen → KI“ abschalten.
+  an das Modell. Für die KI-Karten werden keine Werte gesendet, außer du erlaubst es in den
+  Einstellungen. Der Schalter nennt den Empfänger und geht aus, wenn du den Anbieter wechselst. Beides lässt sich unter „Einstellungen → KI“ abschalten.
 
 Diese Rechte begrenzen, was eine KI **über MCP** bekommt. Eine KI, die auf deinem Rechner Dateien lesen oder Befehle ausführen
 darf, halten sie nicht auf.

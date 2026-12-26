@@ -107,7 +107,8 @@ Only you open and close it: a click on the button or Ctrl+K opens, Ctrl+K or Esc
 
 The answer knows which depot and tab you are on, but reads all depots including rules and rounds. Below it are the lines it rests on; "Show me" jumps there and frames the place, and the window shrinks meanwhile to a small box with "Back to the answer".
 
-* Unlike the AI dashboard, **the model gets values here** (only those it fetches for the question).
+* **The model gets values here** (only those it fetches for the question). The AI dashboard gets them only [if you allow it](#may-the-dashboard-ai-read-values).
+* It can read what the app shows: besides positions, transactions, history, watchlist and sim depots also taxes, costs, purchases still held, your comparisons, notes and alarms, the check of holdings, buy candidates, backtest, radars and market hours. For special questions it writes its own read-only query (`backend/ki_sql.py`).
 * If you want no AI in the app, switch it off under "Settings → AI": button, Ctrl+K and dashboard wishes disappear. It is on by default.
 * It only reads (`backend/ki_chat.py`, `backend/kichat_mcp.py`) and has nothing to do with the agent of the simulation.
 * With Claude Code every question counts against the same Claude limit as its trading rounds.
@@ -116,15 +117,23 @@ The answer knows which depot and tab you are on, but reads all depots including 
 
 ## Changing a dashboard with words, AI cards (PC only)
 
-On a dashboard, choose **Change dashboard** in the AI window and say what should change on the open dashboard ("Remove the dates and show profits by sector at the top"). While this mode is open, a beam of light runs around the cards. Each dashboard remembers its own wishes; on other pages the mode is greyed out. An empty dashboard offers examples and building blocks on the page; "+" → "From a wish (AI)" starts a new one. The AI can add, remove, move, resize and set up the normal cards and put together own cards from your data. For this it gets only card types, titles, available settings and field names, never values from the depot; the server rejects everything that is not on its list.
+On a dashboard, choose **Change dashboard** in the AI window and say what should change on the open dashboard ("Remove the dates and show profits by sector at the top"). While this mode is open, a beam of light runs around the cards. Each dashboard remembers its own wishes; on other pages the mode is greyed out. An empty dashboard offers examples and building blocks on the page; "+" → "From a wish (AI)" starts a new one. The AI can add, remove, move, resize and set up the normal cards and put together own cards from your data. For this it gets only card types, titles, available settings and field names, and values from the depot only [if you allow it](#may-the-dashboard-ai-read-values); the server rejects everything that is not on its list.
 
 * **Preview first:** new, changed and moved cards are marked, removed ones are faded with a note. Below are "Apply", "Adjust further" (another wish based on the preview) and "Discard". Only "Apply" saves; after that the arrow at the top right takes it back.
 * **Nothing is lost silently:** the preview stays when you change tab, depot or page (a blue dot on the tab reminds you), and the browser asks before the page is closed. While the AI works, "Cancel" aborts the request.
 * **Groups** put cards in a frame that can be moved as a whole while editing, and dissolved again. An AI card says itself where its numbers come from (real depot, simulation …); if it reads another depot than the open one, it also carries the sign "Real" or "Simulation".
 * **All data:** besides depot, history and watchlist the AI can also put taxes and costs, notes and alarms, the check of holdings, buy candidates, backtest, analyst and swing radar and all sim depots on cards. It asks for their fields only when needed, so the answer takes a little longer.
 * **Fast:** ready-made building blocks and templates appear at once without AI. The AI only names the fitting block or describes a new card instead of programming something.
-* **Nothing invented:** the AI sees no amounts and writes none. `backend/ki_dashboard.py` checks every card against the data catalogue and computes the values itself. If data for a wish is missing, the AI window says so.
+* **Nothing invented:** the AI writes no amounts. `backend/ki_dashboard.py` checks every card against the data catalogue and computes the values itself. If data for a wish is missing, the AI window says so.
 * **Needs:** Claude Code signed in on the PC, your own provider or another program. The AI cards have nothing to do with the simulation, they only read.
+
+### May the dashboard AI read values?
+
+**Settings → AI → The dashboard AI may read my values**, off by default. Many wishes work without it, because the app sorts, filters and computes ("my five biggest losses"). A wish such as "show what is going badly" needs a look at the values; with the switch off the app then says that you can allow it.
+
+* **On:** the AI fetches what the wish needs, with the same read-only tools as for questions. The app still computes the figures on the cards.
+* **Who gets the values** is shown at the switch and asked before switching on. If you change the provider, its address, the maker of the model (the part before "/" in the ID) or the program, the switch goes off. The own command needs `{mcp_config}` for it.
+* Details: [SECURITY.md](../SECURITY.md#what-the-ai-dashboard-may-read).
 
 ## Choosing model and provider (PC only)
 
@@ -142,11 +151,11 @@ On a dashboard, choose **Change dashboard** in the AI window and say what should
 
 **Test** checks address, key and both models with invented data. For questions the model must be able to use tools, for both tasks it must keep a fixed answer format; not every model can.
 
-With questions, depot values go to the chosen provider. The key lies in `ai_provider.json` in the data folder, readable by your user only and [encrypted if the folder is](data.md#encryption). It is not part of the app's backups and does not reach the phone. If you change the address to another server, you have to enter it again. The simulation always stays with Claude and its fixed model; nothing here changes it.
+With questions, depot values go to the chosen provider, with dashboard wishes only [if you allow it](#may-the-dashboard-ai-read-values). The key lies in `ai_provider.json` in the data folder, readable by your user only and [encrypted if the folder is](data.md#encryption). It is not part of the app's backups and does not reach the phone. If you change the address to another server, you have to enter it again. The simulation always stays with Claude and its fixed model; nothing here changes it.
 
 ### Other programs: Codex, Gemini, own command
 
-The program must be installed and signed in on the PC. The app starts it once per request, without a shell and in a new, empty folder. The whole request goes in on stdin, the answer is the JSON object on stdout. For questions the program gets the app's read-only MCP server, for the AI dashboard no tools. Leave the model empty to use the program's default. "Test" runs both tasks with invented data.
+The program must be installed and signed in on the PC. The app starts it once per request, without a shell and in a new, empty folder. The whole request goes in on stdin, the answer is the JSON object on stdout. For questions the program gets the app's read-only MCP server, for the AI dashboard only if it may read values. Leave the model empty to use the program's default. "Test" runs both tasks with invented data.
 
 **Not tried with the real programs.** All of this was only tested with imitated programs. The options for Codex come from `codex exec --help` of version 0.180.0 and names found in the program, those for Gemini from its online documentation. Never checked: whether sign-in, model, effort, answer format and the MCP connection work, and whether the limits below really hold.
 
@@ -169,7 +178,7 @@ Each part is one argument, the first is the program (name or full path). These p
 | Placeholder | Meaning |
 |---|---|
 | `{model}`, `{effort}` | what you pick in the settings for the task |
-| `{mcp_config}` | path of a JSON file with `mcpServers`; needed for questions, empty for the AI dashboard |
+| `{mcp_config}` | path of a JSON file with `mcpServers`; needed for questions; empty for the AI dashboard unless it may read values |
 | `{schema}` | path of the JSON schema of the answer |
 
 ## Syncing with a phone (Android)

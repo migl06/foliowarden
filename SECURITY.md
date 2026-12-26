@@ -89,10 +89,24 @@ without use, also in the background. It covers the screen of the app; it is not 
 | the servers a plugin names in the shop | reading your depot | when you fetch with that plugin |
 | iroh relay servers | connecting phone and PC; they cannot read the content, but see that the devices connect | only with a paired phone |
 | ntfy.sh or your ntfy server | notification texts | only if you turn it on |
-| Anthropic, through Claude Code | questions, AI dashboard, agent rounds, with the data they need | only if you use these functions |
-| the AI provider you enter (e.g. OpenRouter) | questions with the data they need, AI dashboard without amounts | instead of Claude Code, only if you set one up |
+| Anthropic, through Claude Code | questions and agent rounds with the data they need, AI dashboard without values unless you allow them (see below) | only if you use these functions |
+| the AI provider you enter (e.g. OpenRouter) | questions with the data they need, AI dashboard without values unless you allow them (see below) | instead of Claude Code, only if you set one up |
 | the provider behind Codex CLI, Gemini CLI or your own command | the same | instead of Claude Code, only if you switch one on |
 | Package sources (PyPI, npm, Playwright, Gradle, Maven) | downloading the parts of the program | when you install or build |
+
+## What the AI dashboard may read
+
+By default a wish for a dashboard sends card types, titles, settings and field names, no values from your depots, and the AI gets no
+tools. "Settings → AI → The dashboard AI may read my values" changes that. The server enforces the switch, not only the interface:
+
+- Off: the request holds no tool, and the tool call of the app refuses. If a wish needs values, the app says where to allow it.
+- On: the AI sees what the AI for questions sees, all depots included. Nothing of it stands in the request; the AI fetches what the wish
+  needs through read-only tools. One of them runs SQL the AI writes, at most 2 seconds, in an empty database in memory that gets only the
+  rows of the tables it names. Your databases, settings, logins and keys are never in it.
+- The consent holds for the one recipient shown when you switch it on. Another provider, address, maker of the model (the part before
+  "/" in the model ID), program or own command switches it off, and going back does not switch it on again.
+- Titles, filters and group names the AI chose while it could read values are hidden from it again once the switch is off. Names you
+  type yourself, in wishes and titles, are sent as before.
 
 ## Known limits
 

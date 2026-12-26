@@ -1,6 +1,6 @@
-"""MCP server of the question panel: read-only, it only forwards each call to the running app (ki_chat.tool).
+"""MCP server of the question panel, and of a dashboard wish if the user lets it read values: read-only, it only forwards each call to the running app (ki_chat.tool).
 
-Started by ki_chat for the length of one question. Not the simulation agent's server (mcp_server.py).
+Started for the length of one question or wish. Not the simulation agent's server (mcp_server.py).
 """
 import json
 import os
@@ -40,6 +40,15 @@ def ueberblick(depot: str, lauf: int = 0) -> dict:
 def anweisungen() -> dict:
     """Die Anweisungen, die der KI-Agent bei jeder Handelsrunde bekommt, im Wortlaut."""
     return _call("anweisungen")
+
+
+@mcp.tool()
+def abfrage(sql: str) -> dict:
+    """Eine eigene SELECT-Abfrage (SQLite) über die Tabellen des Datenkatalogs, für Auswertungen, die daten nicht kann.
+
+    Nur lesen, höchstens 100 Zeilen, 2 Sekunden. Bei einem Fehler kommen die Spalten der genannten Tabellen zurück.
+    """
+    return _call("abfrage", sql=sql)
 
 
 if __name__ == "__main__":

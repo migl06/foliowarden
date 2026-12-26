@@ -101,6 +101,10 @@ def active():
     return _load()["active"]
 
 
+def model(program, task):
+    return _load()["models"][program][task]
+
+
 def _find(name):
     local = os.path.expanduser(f"~/.local/bin/{name}")
     return shutil.which(name) or (local if os.access(local, os.X_OK) else None)

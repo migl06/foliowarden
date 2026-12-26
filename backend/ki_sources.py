@@ -27,6 +27,8 @@ CATALOG = {  # i18n-ok
                      "used_pct": ("pct", "Freibetrag genutzt in %", _LEVEL), "net": ("eur", "Saldo"), "carry_out": ("eur", "Verlustvortrag Ende", _LEVEL)}),  # i18n-ok
     "cost_brokers": _src("Steuern und Kosten", "Kosten je Broker und Jahr", "Echtgeld: Gebühren und Steuern",  # i18n-ok
                          {"year": _YEAR, "broker": ("text", "Broker"), "fees": ("eur", "Gebühren"), "taxes": ("eur", "Steuern")}),  # i18n-ok
+    "holding_lots": _src("Steuern und Kosten", "Kaufposten", "Echtgeld: was von jedem Kauf noch gehalten wird, eine Zeile je Kauftag (FIFO). Ohne Kaufdatum: Kauf nicht erfasst",  # i18n-ok
+                         {"date": ("date", "Kauf"), "name": ("text", "Aktie"), "broker": ("text", "Broker"), "shares": ("num", "Stück", _LEVEL)}, "date"),  # i18n-ok
     "alerts": _src("Hinweise und Alarme", "Hinweise", "Meldungen zum Depot, auch erledigte. action: Kaufen, Verkaufen, Reduzieren, Hinweis. active: ja oder nein",  # i18n-ok
                    {"date": ("date", "Datum"), "name": ("text", "Aktie"), "action": ("text", "Art"), "title": ("text", "Titel"), "message": ("text", "Text"), "active": ("text", "Aktiv")}, "date"),  # i18n-ok
     "alert_rules": _src("Hinweise und Alarme", "Eigene Alarme", "vom Nutzer angelegte Alarmregeln. active: ja oder nein",  # i18n-ok
@@ -104,6 +106,8 @@ def readers(kd):
         "tax_now": lambda: [{"allowance": s["allowance_total"], "used": s["allowance_used"], "left": s["allowance_remaining"], "used_pct": s["allowance_percent"],
                              "net": s["net_realized_ytd"], "carry_out": s["loss_carryforward"]} for s in [load["tax_now"]()]],
         "cost_brokers": lambda: [{"year": y["year"], "broker": b, **v} for y in load["costs"]()["years"] for b, v in y["by_broker"].items()],
+        "holding_lots": lambda: [{"date": kd._iso(lot["date"]), "name": p["name"], "broker": p["broker"], "shares": lot["shares"]} for p in load["lots"]()["positions"]
+                                 for lot in [*p["lots"], *([{"date": None, "shares": p["unknown"]}] if p["unknown"] else [])]],
         "alerts": lambda: [{"date": kd._iso(a.get("updated_at")), "name": a.get("name"), "action": {"BUY": "Kaufen", "SELL": "Verkaufen", "REDUCE": "Reduzieren"}.get(a.get("action"), "Hinweis"),  # i18n-ok
                             "title": str(a.get("title") or ""), "message": str(a.get("message") or ""), "active": _yes(a.get("active"))} for a in load["alerts"]()],
         "alert_rules": lambda: [{"name": r.get("name") or r.get("symbol"), "metric": load["metric"](r.get("metric")), "op": {"above": "über", "below": "unter"}.get(r.get("op")),  # i18n-ok
