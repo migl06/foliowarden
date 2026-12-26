@@ -1,17 +1,20 @@
-# After publishing
+# Publishing
 
 For the maintainer. Directory rules were read on 24 December 2026; read them again before submitting.
 
 ## Before the repository goes public
 
 - [ ] Check the name in the trademark registers (DPMA, EUIPO). To change it: `python3 tools/rename_app.py NAME`.
-- [ ] Add a `LICENSE`. Then call the project "open-source" (READMEs, `site/`, repository description, topic `open-source`).
 - [ ] Look at the pictures in `site/img/` (`python tools/site_images.py` makes them again).
+- [ ] Have the [rights to contributions](../CONTRIBUTING.md#rights-to-contributions) checked by a lawyer and approve them.
+      Only then remove the "not in force" notes (`CONTRIBUTING.md`, both READMEs, pull request template, `plugins.md`, the
+      plugin repository). This can also wait: until then, nothing from others is accepted.
 - [ ] Publish a first release with a version tag. Several lists count from it.
 
 ## Right after
 
 - [ ] [Repository description, topics and project page](github-settings.md#description-homepage-and-topics).
+- [ ] [Settings of the plugin repository](github-settings.md#plugin-repository).
 - [ ] Google Search Console: add `https://migl06.github.io/foliowarden/` as a URL-prefix property and submit
       `sitemap.xml`. Crawlers only read `robots.txt` at the root of a host, so on `migl06.github.io/foliowarden/` it has no
       effect; the file matters if the page gets its own domain.

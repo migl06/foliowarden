@@ -1,6 +1,6 @@
 # FolioWarden
 
-FolioWarden is a portfolio tracker for stocks and ETFs that runs on your own computer, with public source code. It is for
+FolioWarden is a portfolio tracker for stocks and ETFs that is open source and runs on your own computer. It is for
 private investors who want their portfolio in one place and want AI agents to help without giving them free rein: an AI reads
 your portfolio over MCP (Model Context Protocol) only as far as you allow, or trades a paper portfolio under rules you write,
 next to a control group without AI. Linux and Android.
@@ -157,8 +157,9 @@ None of this is built yet:
 
 ## Contributing
 
-Bug reports, ideas and pull requests are welcome: [CONTRIBUTING.md](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md)
-· [Changelog](CHANGELOG.md). **Never post portfolio or login data.**
+Bug reports and ideas are welcome. Pull requests from others are not accepted yet:
+[CONTRIBUTING.md](CONTRIBUTING.md) · [Code of Conduct](CODE_OF_CONDUCT.md) · [Changelog](CHANGELOG.md).
+**Never post portfolio or login data.**
 
 ## License
 

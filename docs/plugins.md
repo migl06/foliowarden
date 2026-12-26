@@ -76,8 +76,16 @@ the visited servers. So every `fw.page.open` starts logged out, also a second on
 it cannot rule out that a malicious plugin does something on that page or sends data through the servers it names. That is why every version is
 fixed by its checksum, and why the shop shows whether somebody looked at it:
 
-- **Verified**: a maintainer read exactly this version. This is not a guarantee.
-- **Not verified**: nobody did. Install it only if you trust the author.
+- **Verified**: the maintainer read exactly this version. This is not a guarantee.
+- **Not verified**: the list does not say that the maintainer read this version. Install it only if you trust the author.
+
+### Review and release
+
+Every new version of a plugin, also a small fix, goes the same way before it enters the plugin repository:
+
+1. The automatic checks of the plugin repository run.
+2. The maintainer reads the version and approves it. Nobody else does.
+3. Only the maintainer sets `verified`, and it counts for that one version. The next version does not inherit it.
 
 ## Open automation and the broker's terms
 
@@ -110,4 +118,5 @@ One invalid value refuses the whole result, and an empty list never clears the d
 
 To try it, copy the plugin repository, add your plugin, and start the app with
 `DEPOTLIVE_PLUGIN_SOURCE=/path/to/the/copy ./start.sh`. The shop then shows the local files.
-How to submit it is described in the README of the plugin repository.
+How to submit it is described in the README of the plugin repository. **Plugins from others are not accepted yet**: the
+[rights to contributions](../CONTRIBUTING.md#rights-to-contributions) are a draft that is not in force.

@@ -1,4 +1,4 @@
-# Settings of the public repository
+# Settings of the public repositories
 
 What has to be set on GitHub once. The files in the repository do not do this by themselves. Run the commands as the owner,
 after the first push of `main`, with `gh` logged in. Then set:
@@ -7,20 +7,20 @@ after the first push of `main`, with `gh` logged in. Then set:
 REPO=migl06/foliowarden
 ```
 
+The plugin repository has its [own section](#plugin-repository).
+
 ## Description, homepage and topics
 
 What GitHub search and search engines show for the repository. At most 20 topics, lower case with hyphens.
 
 ```bash
 gh repo edit $REPO \
-  --description "Local portfolio tracker for stocks and ETFs with limits for AI agents: MCP read access and paper trading. Linux and Android." \
+  --description "Open-source local portfolio tracker for stocks and ETFs with limits for AI agents: MCP read access and paper trading. Linux and Android." \
   --homepage "https://migl06.github.io/foliowarden/" \
   --add-topic portfolio-tracker,portfolio-management,stocks,etf,investment-tracker,dividends,personal-finance,finance \
   --add-topic self-hosted,local-first,privacy,mcp,mcp-server,model-context-protocol,ai-agents,paper-trading \
-  --add-topic linux,android,fastapi,react
+  --add-topic linux,android,fastapi,react,open-source
 ```
-
-Once a `LICENSE` is in the repository, say "open-source" in the description, the READMEs and the project page.
 
 ## Project page
 
@@ -114,3 +114,45 @@ gh label list -R $REPO
 Then open a test pull request and see that all four jobs run and that the merge button stays closed until they are green.
 
 Nothing publishes by itself: there is no release workflow, and `pages.yml` runs only when started by hand.
+
+## Plugin repository
+
+`migl06/foliowarden-plugins` holds the plugins the app installs, so a merge there reaches users. Every new version passes
+the automatic checks, then the maintainer reads and approves it, and only the maintainer sets `verified`
+([review](plugins.md#review-and-release)). GitHub settings alone do not enforce the last part: look at `status` in every
+change of `index.json`.
+
+In that repository, as files:
+
+- `.github/CODEOWNERS` with `* @migl06`.
+- A workflow that runs the checks on every pull request. It uses `pull_request`, not `pull_request_target`, and needs no
+  secrets. A job that publishes releases asks for `contents: write` itself and does not run for pull requests.
+- A pull request template with the box from [this one](../.github/pull_request_template.md) under "Rights to your
+  contribution", and a `CONTRIBUTING.md` that links to the [rights to contributions](../CONTRIBUTING.md#rights-to-contributions)
+  and says that they are not in force yet.
+- A `LICENSE`.
+
+Then set the same protection as above. `CHECK` is the name of the job that sums up the checks there; it must have run once.
+
+```bash
+REPO=migl06/foliowarden-plugins
+CHECK="all checks passed"
+gh repo edit $REPO --enable-squash-merge --enable-merge-commit=false --enable-rebase-merge=false \
+  --enable-auto-merge=false --delete-branch-on-merge --allow-update-branch
+gh api -X PATCH repos/$REPO -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK
+gh api -X PUT repos/$REPO/branches/main/protection --input - <<JSON
+{
+  "required_status_checks": {"strict": true, "checks": [{"context": "$CHECK"}]},
+  "enforce_admins": true,
+  "required_pull_request_reviews": {"required_approving_review_count": 0},
+  "required_conversation_resolution": true,
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+JSON
+```
+
+Auto-merge stays off, so nothing is merged before you have read it. Then run the commands under [Security](#security) and
+[Actions](#actions) with this `REPO`. As above, a second person with write access would need
+`required_approving_review_count` 1 and `require_code_owner_reviews` true.

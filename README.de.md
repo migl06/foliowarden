@@ -1,7 +1,7 @@
 # FolioWarden
 
-FolioWarden ist ein Depot-Tracker (Portfolio-Tracker) für Aktien und ETFs, der auf deinem eigenen Rechner läuft, mit
-öffentlichem Quellcode. Er ist für Privatanleger, die ihr Depot an einem Ort sehen wollen und KI-Agenten helfen lassen, ohne
+FolioWarden ist ein Depot-Tracker (Portfolio-Tracker) für Aktien und ETFs, der quelloffen ist und auf deinem
+eigenen Rechner läuft. Er ist für Privatanleger, die ihr Depot an einem Ort sehen wollen und KI-Agenten helfen lassen, ohne
 ihnen freie Hand zu geben: Eine KI liest dein Depot über MCP (Model Context Protocol) nur so weit, wie du es erlaubst, oder
 handelt in einem Spielgeld-Depot nach Regeln, die du schreibst, neben einer Vergleichsgruppe ohne KI. Für Linux und Android.
 
@@ -157,7 +157,8 @@ Nichts davon ist gebaut:
 
 ## Mitmachen
 
-Fehlerberichte, Ideen und Pull Requests sind willkommen: [CONTRIBUTING.md](CONTRIBUTING.md) ·
+Fehlerberichte und Ideen sind willkommen. Pull Requests von anderen werden noch nicht übernommen:
+[CONTRIBUTING.md](CONTRIBUTING.md) ·
 [Verhaltensregeln](CODE_OF_CONDUCT.md) · [Änderungen](CHANGELOG.md). **Nie Depot- oder Zugangsdaten posten.**
 
 ## Lizenz

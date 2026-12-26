@@ -1,6 +1,10 @@
 # Contributing to FolioWarden
 
-Bug reports, ideas, translations and code are welcome.
+Bug reports and ideas are welcome.
+
+**Code, translations and plugins from others are not accepted yet.** The terms in
+[Rights to contributions](#rights-to-contributions) first need the maintainer's approval. Until then, please open an issue
+instead of a pull request.
 
 ## Reporting bugs and ideas
 
@@ -12,7 +16,7 @@ Bug reports, ideas, translations and code are welcome.
 
 ## Changing code
 
-Nobody pushes to `main` directly. One change is one issue, one branch and one pull request.
+This is how a change is made, and how contributions will work once they are accepted. Nobody pushes to `main` directly. One change is one issue, one branch and one pull request.
 
 1. **Issue first.** Look for an open one, otherwise create it and say that you are working on it. Only a typo, a broken link or
    a one-line edit goes without an issue.
@@ -31,7 +35,7 @@ Nobody pushes to `main` directly. One change is one issue, one branch and one pu
 6. **Commits** in English, imperative, at most 72 characters, with a prefix (`feat:`, `fix:`, `docs:`, `chore:`) and the issue
    number: `fix: Keep the sort order (#12)`. One commit per finished change.
 7. Open a **pull request** against `main` and fill in the template.
-8. All checks must be green. The maintainer reviews and merges pull requests from forks.
+8. All checks must be green. Only the maintainer accepts contributions: they review and merge pull requests from forks.
 
 Also good to know:
 
@@ -47,19 +51,27 @@ They are welcome and follow [AGENTS.md](AGENTS.md), which also says which diffic
 tool is named as author or co-author**, and no "generated with" line or session link belongs in commits, pull requests,
 issues or comments. You are responsible for what you submit.
 
-## Rights to contributions (proposal, not yet in force)
+## Rights to contributions
 
-The app is licensed under AGPL 3.0 or later, the extension kit under MIT. The agreement for contributions is still open. The proposal under discussion:
+> [!IMPORTANT]
+> **Draft, not in force.** This text has not been checked by a lawyer. It applies only once the maintainer has approved it
+> and removed this note. Until then, no contributions from others are accepted.
 
-> You keep the copyright of your contribution. You license it under the license of the project, and you additionally allow the
-> maintainer to use and license it under other terms, for example in a paid edition. You confirm that you are allowed to do so.
+By ticking the box in the pull request, you agree for the contribution in that pull request:
 
-A binding text will replace this section later. Until then, the maintainer does not merge pull requests
-from others.
+- You keep the copyright of your contribution.
+- You contribute it under the license of the repository you send it to. The app is licensed under AGPL 3.0 or later, the
+  extension kit under MIT.
+- You additionally allow the maintainer to use your contribution and license it under other terms, for example in a paid
+  edition.
+- You confirm that you are allowed to do this, for example that your employer has no rights to the contribution or agrees.
+
+A pull request without the tick is not merged.
 
 ## Extensions
 
-Adding a broker: [docs/plugins.md](docs/plugins.md).
+Adding a broker: [docs/plugins.md](docs/plugins.md). Every new version of a plugin is checked automatically and then read
+and approved by the maintainer ([review](docs/plugins.md#review-and-release)).
 
 ## Conduct
 
