@@ -6,7 +6,7 @@ Started by the systemd user timer depotlive-sim.timer (Mon-Fri, while US and Eur
 are open). Manually:  .venv/bin/python backend/sim_agent.py [--force] [--manual] [--trigger "<Anlass>"]
 
 The session may only use the DepotLive tools listed in TOOLS plus web search; it cannot run commands or
-edit files. Each run is logged to sim_agent/<date>.log in the data folder, the last result is shown in the app.
+edit files. Each run is logged to sim_agent/<date>.log in the data folder (sealed.py), the last result is shown in the app.
 """
 import contextlib
 import fcntl
@@ -25,9 +25,11 @@ sys.path.insert(0, BACKEND)
 import ai_models
 import appinfo
 import database  # noqa: E402
+import datakey  # noqa: E402
 import paths  # noqa: E402
 import rulebook  # noqa: E402
 import safety  # noqa: E402
+import sealed  # noqa: E402
 import simulation  # noqa: E402
 
 ROOT = os.path.dirname(BACKEND)
@@ -229,9 +231,8 @@ def read_logs(book="ki"):
         if not name.endswith(".log"):
             continue
         try:
-            with open(os.path.join(folder, name), encoding="utf-8") as f:
-                head, _, rest = f.read().partition("\n")
-        except OSError:
+            head, _, rest = sealed.read_text(os.path.join(folder, name), sealed.log_purpose(book)).partition("\n")
+        except (OSError, ValueError, datakey.Unavailable):      # one unreadable log must not hide the others
             continue
         m = _LOG_HEAD.match(head.strip())
         if not m:
@@ -340,8 +341,8 @@ def _main(force=False, trigger=None, manual=False, retry=False):
             limit = _handle_failure(err or out, trigger, today, datetime.now(simulation.BERLIN), retry, manual)
     elif code == 0 and database.get_setting(_key("sim_agent_retry"), "") == pending:
         _clear_retry()   # not one that was added meanwhile (the daily round waiting for this one)
-    with open(log_path, "w", encoding="utf-8") as f:
-        f.write(f"# Sim-Runde {now:%d.%m.%Y %H:%M}  (exit {code})  Modell: {model}  Prompt v{version}  {json.dumps({**meta, 'trigger': trigger_label})}\n\n{out}\n\n--- stderr ---\n{err}\n")
+    sealed.write(log_path, f"# Sim-Runde {now:%d.%m.%Y %H:%M}  (exit {code})  Modell: {model}  Prompt v{version}  {json.dumps({**meta, 'trigger': trigger_label})}\n\n{out}\n\n--- stderr ---\n{err}\n",
+                 sealed.log_purpose(BOOK))
     end = datetime.now(simulation.BERLIN)
     _record({"date": today, "started": now.isoformat(timespec="seconds"), "finished": end.isoformat(timespec="seconds"),
              "running": False, "ok": code == 0, "exit_code": code, "trigger": trigger_label, "summary": (out or "").strip()[:8000] or (err or "").strip()[-1500:],

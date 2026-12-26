@@ -133,7 +133,7 @@ Unter **Einstellungen → KI → Modell je Aufgabe** steht, wer Fragen beantwort
 
 **Testen** prüft Adresse, Schlüssel und beide Modelle mit erfundenen Angaben. Für Fragen muss das Modell Werkzeuge benutzen können, für beide Aufgaben ein festes Antwortformat einhalten; nicht jedes kann das.
 
-Bei Fragen gehen Depotwerte an den gewählten Anbieter. Der Schlüssel liegt unverschlüsselt in `ai_provider.json` im Datenordner, nur für deinen Benutzer lesbar, und kommt weder in die Sicherungen der App noch aufs Handy. Wechselst du die Adresse zu einem anderen Server, musst du ihn neu eingeben. Die Simulation bleibt immer bei Claude.
+Bei Fragen gehen Depotwerte an den gewählten Anbieter. Der Schlüssel liegt in `ai_provider.json` im Datenordner, nur für deinen Benutzer lesbar und [verschlüsselt, wenn der Ordner es ist](daten.md#verschlüsselung). Er kommt weder in die Sicherungen der App noch aufs Handy. Wechselst du die Adresse zu einem anderen Server, musst du ihn neu eingeben. Die Simulation bleibt immer bei Claude.
 
 ## Mit dem Smartphone synchronisieren (Android)
 

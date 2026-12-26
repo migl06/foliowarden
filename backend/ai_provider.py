@@ -1,8 +1,8 @@
 """The user's own AI provider for the questions and the AI dashboard: one address in the OpenAI format (OpenRouter, OpenAI, Gemini,
 Ollama ...), a key and a model per task. Without it both use Claude Code. The simulation's agent never comes here.
 
-The key lies in a file only the user can read, not in the database (which is copied to backups and exports). It is never returned,
-never logged, and only ever sent to the address it was entered for.
+The key lies in a file of its own (encrypted like the database, see sealed.py), not in the database (which is copied to backups and
+exports). It is never returned, never logged, and only ever sent to the address it was entered for.
 """
 import ipaddress
 import json
@@ -17,6 +17,7 @@ import requests
 
 import database
 import paths
+import sealed
 from i18n import t
 
 log = logging.getLogger(__name__)
@@ -42,8 +43,7 @@ def _path():
 
 def _load():
     try:
-        with open(_path(), encoding="utf-8") as f:
-            data = json.load(f)
+        data = json.loads(sealed.read(_path(), sealed.PROVIDER))
     except (OSError, ValueError):
         data = {}
     if not isinstance(data, dict):
@@ -54,7 +54,7 @@ def _load():
 
 
 def _store(cfg):
-    paths.write_private(_path(), json.dumps(cfg))
+    sealed.write(_path(), json.dumps(cfg), sealed.PROVIDER)
 
 
 def _is_local(url):

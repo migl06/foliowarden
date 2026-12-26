@@ -72,6 +72,7 @@ foliowarden/
 │   ├── profile_form.py  # Formular für das erste Profil eines neuen Nutzers
 │   ├── demo.py          # Erfundenes Depot zum Ausprobieren
 │   ├── paths.py         # Einzige Stelle für alle Datenpfade; move_data.py zieht data/ um
+│   ├── sealed.py        # Verschlüsselte Dateien neben der Datenbank: Zugangsdaten, PDFs, KI-Protokolle
 │   ├── encrypt_data.py  # vorhandene Daten verschlüsseln und zurück (depotlive.sh encrypt|decrypt|encryption)
 │   ├── safety.py        # Sicherungen, Datenprüfung, Referenz-Replay (CLI: backup|check|list|restore|golden-update)
 │   ├── broker.py        # Ausführung: Durchreich-Broker (Sim) und Echtgeld-Broker mit Schutz; broker_adapters/ für die Bank

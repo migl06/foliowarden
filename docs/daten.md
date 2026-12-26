@@ -23,7 +23,7 @@ Das Skript bricht ab, solange noch ein Programm die Daten benutzt (auch ein MCP-
 
 ## Verschlüsselung
 
-**Neue Datenordner** sind verschlüsselt (SQLCipher, AES-256): `depot.db`, ihre Kopie, die Sicherungen, `mcp_access.db` und `broker_orders.db`. **Vorhandene unverschlüsselte Ordner bleiben, wie sie sind**, auch nach einem Update, bis du sie selbst umstellst (unten). Die übrigen Dateien im Datenordner sind nicht verschlüsselt. Ein Beispieldepot (`demo.py`) ist es auch nicht.
+**Neue Datenordner** sind verschlüsselt (SQLCipher, AES-256): `depot.db`, ihre Kopie, die Sicherungen, `mcp_access.db` und `broker_orders.db`. **Vorhandene unverschlüsselte Ordner bleiben, wie sie sind**, auch nach einem Update, bis du sie selbst umstellst (unten). Dazu kommen einzelne Dateien daneben (AES-256-GCM): `ai_provider.json`, `device_sync.json`, `broker_live.json`, die PDFs in `pdf_uploads/` und die Protokolle in `sim_agent/` und `sim_agent_live/`. Unverschlüsselt bleiben `profil/` (du bearbeitest es von Hand), die Not-Aus-Datei `KILL_LIVE` (sie wirkt ohne Schlüssel), `app.json` und weitere Dateien, siehe [SECURITY.md](../SECURITY.md#where-data-lives). Ein Beispieldepot (`demo.py`) ist es auch nicht.
 
 * **Schlüssel:** zufällig, je Datenordner ein eigener. Er liegt im Schlüsselbund des Systems (Secret Service: GNOME-Schlüsselbund, KWallet, KeePassXC). `datakey.json` neben der Datenbank nennt nur den Eintrag. Jeder Prozess holt den Schlüssel selbst.
 * **Wiederherstellungscode:** Die App zeigt ihn nach dem ersten Start einmal. Er öffnet eine zweite, verschlüsselte Kopie des Schlüssels in `datakey.json`, zum Beispiel auf einem neuen Rechner. Solange du ihn nicht bestätigt hast, bietet die App bei jedem Öffnen einen neuen an; der vorige gilt dann nicht mehr. Einen neuen Code machst du unter „Einstellungen → Verschlüsselung“ oder mit `./depotlive.sh encryption new-code`; der bisherige gilt, bis der neue bestätigt ist. Ältere Kopien von `datakey.json` öffnet weiter der alte.
@@ -31,6 +31,7 @@ Das Skript bricht ab, solange noch ein Programm die Daten benutzt (auch ein MCP-
 * **Kein Schlüssel** (Schlüsselbund gesperrt, nicht erreichbar, Eintrag weg): Die App sagt, was zu tun ist, und legt nichts unverschlüsselt an. Hintergrund-Läufe enden mit dem Grund im Protokoll und öffnen kein Fenster.
 * **Was das nicht schützt:** Ein Programm unter deinem Benutzer kann den offenen Schlüsselbund und die laufende App fragen.
 * **Zurückspielen und Prüfen** gehen mit beiden Arten (`safety.py restore|check <Datei>`). Die Datenbank behält dabei ihre Art und ihren Schlüssel. Ist die verschlüsselte `depot.db` beschädigt, legt `safety.py restore` sie als `depot.db.defekt-<Zeit>` beiseite.
+* **PDFs und Protokolle ansehen:** PDFs öffnest du in der App unter „Sync → Dokumente“, die Protokolle stehen bei den Runden. Andere Programme können die Dateien nicht lesen. `./depotlive.sh encryption show <Datei> > klartext.pdf` schreibt eine unverschlüsselte Kopie. Benenne die Dateien nicht um und verschiebe sie nicht, sonst lassen sie sich nicht mehr öffnen (der alte Name hilft). PDFs, die du selbst in den Ordner legst, bleiben unverschlüsselt, bis du `encrypt` noch einmal ausführst.
 * **Export** (`/api/backup/export` und „Sicherung speichern“ am Handy): immer unverschlüsselt, die Datei bzw. die App sagt das dazu.
 
 ### Vorhandene Daten verschlüsseln
@@ -49,6 +50,7 @@ Vorher Stift und Papier bereitlegen und KI-Sitzungen mit MCP-Zugang schließen. 
 2. Neue Dateien im Ordner `umstellung/`. Jede Tabelle wird Zeile für Zeile mit dem Original verglichen, dazu die Prüfsummen-Kette der Simulation.
 3. Der Wiederherstellungscode erscheint, du tippst ihn von deiner Notiz ab.
 4. Erst jetzt nehmen die neuen Dateien den Platz der alten ein, `depot.db` zuerst.
+5. Danach die einzelnen Dateien, eine nach der anderen: neu schreiben, von der Platte zurücklesen, vergleichen, ersetzen. Von ihnen bleibt keine unverschlüsselte Kopie liegen. Beim Rückweg stoppt eine beschädigte Datei alles, bevor sich etwas ändert.
 
 Bis Schritt 4 ändert ein Abbruch nichts, auch kein Stromausfall. Danach wird jede Datei in einem Schritt ersetzt. Bricht es dazwischen ab, sind manche Dateien verschlüsselt und andere noch nicht. Die App arbeitet damit weiter, und derselbe Befehl macht den Rest.
 

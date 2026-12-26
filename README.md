@@ -90,8 +90,8 @@ Security statements can also be read as PDF. The text is recognised by German wo
 
 - Your portfolio is stored on your computer (and your phone). There is no FolioWarden server and no account.
 - The server listens on `localhost` only. PINs and TANs are not stored.
-- The databases of a new data folder are encrypted, with the key in your system's keyring (Secret Service). An older data folder
-  stays as it is until you run `./depotlive.sh encrypt`. Other files are not encrypted.
+- In a new data folder the databases, login data, PDFs and AI logs are encrypted, with the key in your system's keyring (Secret
+  Service). An older data folder stays as it is until you run `./depotlive.sh encrypt`. Your trading profile is not encrypted.
 - **The app has no login.** Any program running as your user, including an AI that may
   read files or run commands, can reach everything, whatever you allowed over MCP.
 - Prices, logos and charts come from outside services, which see which securities are asked for.
@@ -117,9 +117,9 @@ Every broker with a [plugin](#supported-brokers-plugins-and-pdf-statements), and
 
 ### Where is my data?
 
-In a folder on your computer (and, if you pair it, on your phone). There is no FolioWarden server and no account. In a
-new data folder the databases are encrypted. Some things do leave the computer: requests for prices and logos, and, if you use the AI features, the
-values they need.
+In a folder on your computer (and, if you pair it, on your phone). There is no FolioWarden server and no account. A new
+data folder is encrypted, except for your trading profile and some settings. Some things do leave the computer: requests for
+prices and logos, and, if you use the AI features, the values they need.
 
 ### Does the AI trade with real money?
 
@@ -145,7 +145,7 @@ without AI, and a separate token for each AI that can show percentages only. It 
 
 None of this is built yet:
 
-- Encryption of secrets, login
+- Login
 - Own server with HTTPS, and AI access from outside your computer
 - More broker plugins
 - Free choice of the AI model for the agent

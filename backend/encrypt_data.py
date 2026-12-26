@@ -1,16 +1,20 @@
-"""Encrypts the databases of an existing data folder, or undoes that. Nothing ever starts this but the user.
+"""Encrypts an existing data folder, its databases and the files beside them (sealed.py), or undoes that.
+Nothing ever starts this but the user.
 
     ./depotlive.sh encrypt                     stops the app and its timers, encrypts, starts them again
     ./depotlive.sh decrypt                     the way back
     ./depotlive.sh encryption [status|delete-plain|new-code]
+    ./depotlive.sh encryption show <file>      writes one encrypted file (log, PDF) unencrypted to the output
 
 What happens: a new backup, then every database is written anew beside the old one (folder umstellung), compared table by table with
 the original, and the recovery code is typed in once. Only then the new files take the place of the old ones, depot.db first.
+After the databases come the files beside them, one by one: each is written anew, read back from the disk, compared and only then replaced.
 
 Whenever it stops, even by a power failure, the data stays usable: each file is replaced in one step, and a data folder may hold both
 kinds, because every file says itself what it is (dbaccess.py). Started again, it finishes what is left.
 """
 import os
+import re
 import shlex
 import shutil
 import subprocess
@@ -24,6 +28,7 @@ import dbaccess  # noqa: E402
 import move_data  # noqa: E402
 import paths  # noqa: E402
 import safety  # noqa: E402
+import sealed  # noqa: E402
 from i18n import t  # noqa: E402
 
 YES = ("j", "ja", "y", "yes", "o", "oui", "s", "si", "sí")
@@ -73,13 +78,14 @@ def state(db):
     """kind: demo, plain, partly or encrypted."""
     folder = os.path.dirname(os.path.abspath(db))
     files = {os.path.basename(p): not dbaccess.is_plain(p) for p in _filled(datakey.main_files(db))}
-    live = files.get(os.path.basename(db), False)
-    kind = "demo" if _demo(db) else "encrypted" if files and all(files.values()) else "partly" if any(files.values()) else "plain"
+    others = [sealed.is_sealed(f.path) for f in sealed.files(db)]
+    every = [*files.values(), *others]
+    kind = "demo" if _demo(db) else "encrypted" if files and all(every) else "partly" if any(every) else "plain"
     copies = plain_copies(db)
-    return {"kind": kind, "files": files, "recovery": datakey.recovery_state(db)["recovery"], "folder": folder,
+    return {"kind": kind, "files": files, "others": {"all": len(others), "encrypted": sum(others)}, "recovery": datakey.recovery_state(db)["recovery"], "folder": folder,
             "copies": [{"file": n, "size": os.path.getsize(os.path.join(folder, n)),
                         "time": datetime.fromtimestamp(os.path.getmtime(os.path.join(folder, n))).isoformat(timespec="seconds")} for n in copies],
-            "can_delete": live and kind == "encrypted", "elsewhere": _elsewhere(),
+            "can_delete": bool(files) and all(files.values()), "elsewhere": _elsewhere(),
             "commands": {a: command(a) for a in ("encrypt", "decrypt")}}
 
 
@@ -205,8 +211,6 @@ def _swap(db, todo, stage, marks, encrypt):
             os.replace(os.path.join(os.path.dirname(stage), os.path.basename(path)), path)
             swapped.append(path)
             paths.sync_dir(folder)
-        if not encrypt:
-            _retire_key(db)
     except BaseException as e:
         if placed and not swapped:
             os.rename(key_file, new_key)
@@ -226,6 +230,43 @@ def _retire_key(db):
         paths.sync_dir(os.path.dirname(os.path.abspath(db)))
 
 
+def _others(db, encrypt):
+    """The files beside the databases that still have to change. Each is opened once, so that a damaged one stops everything
+    before anything has changed."""
+    rest = [f for f in sealed.files(db) if sealed.is_sealed(f.path) != encrypt]
+    for f in rest:
+        try:
+            sealed.read(*f)
+            if not os.access(os.path.dirname(os.path.realpath(f.path)), os.W_OK):
+                raise PermissionError(f.path)
+        except (OSError, sealed.Damaged) as e:
+            raise Stop(str(e))
+    return rest
+
+
+def _change_others(db, rest, encrypt, say):
+    """Each file in one step, so it can stop anywhere: what is left is done the next time."""
+    try:
+        for file in rest:
+            sealed.convert(file, encrypt, db)
+        for file in sealed.files(db):
+            _remove_leftovers(file.path)
+        if not encrypt:
+            _retire_key(db)
+    except Exception as e:
+        raise Stop(t("crypt.half", error=str(e)))
+    if rest:
+        say("  " + t("crypt.same_files", n=len(rest)))
+
+
+def _remove_leftovers(path):
+    """New versions of this file that a crash kept from taking its place. They can be unencrypted."""
+    folder, name = os.path.split(path)
+    for other in os.listdir(folder):
+        if other == "device_sync.json.tmp" or re.fullmatch(re.escape(name) + r"\.\d+\.neu", other):
+            os.remove(os.path.join(folder, other))
+
+
 def change(encrypt, say=print, ask=input):
     """Encrypts (True) or decrypts (False) the data folder in use. False if there was nothing to do."""
     db = os.path.abspath(database.DB_PATH)
@@ -237,18 +278,32 @@ def change(encrypt, say=print, ask=input):
     files = _filled(datakey.main_files(db))
     if db not in files:
         raise Stop(t("safety.no_file"))
+    if datakey.beside(db):
+        datakey.load(db, prompt=True)
     todo = [p for p in files if dbaccess.is_plain(p) == encrypt]
+    rest = _others(db, encrypt)
     _discard(db)
-    if not todo:
+    if not todo and not rest:
         if not encrypt:
             _retire_key(db)
         say(t("crypt.nothing_encrypt") if encrypt else t("crypt.nothing_decrypt"))
         return False
     if not encrypt and ask(t("crypt.sure_decrypt") + " ").strip().lower() not in YES:
         raise Stop(t("crypt.declined"))
-    _settle(todo)
-    if shutil.disk_usage(os.path.dirname(db)).free < 3 * sum(map(os.path.getsize, todo)) + 50e6:
+    biggest = max([os.path.getsize(f.path) for f in rest], default=0)
+    if shutil.disk_usage(os.path.dirname(db)).free < 3 * sum(map(os.path.getsize, todo)) + biggest + 50e6:
         raise Stop(t("crypt.space"))
+    if todo:
+        _change_databases(db, todo, encrypt, say, ask)
+    _change_others(db, rest, encrypt, say)
+    say(t("crypt.done_encrypt") if encrypt else t("crypt.done_decrypt"))
+    if encrypt:
+        _tell_copies(db, say)
+    return True
+
+
+def _change_databases(db, todo, encrypt, say, ask):
+    _settle(todo)
     say(t("crypt.step_backup"))
     for file in _save(db, todo, "vor-verschluesselung" if encrypt else "vor-entschluesselung"):
         say("  " + file)
@@ -291,10 +346,6 @@ def change(encrypt, say=print, ask=input):
     if found:
         raise Stop(str(found))
     safety.backup("verschluesselt" if encrypt else "entschluesselt")
-    say(t("crypt.done_encrypt") if encrypt else t("crypt.done_decrypt"))
-    if encrypt:
-        _tell_copies(db, say)
-    return True
 
 
 def _tell_copies(db, say):
@@ -342,19 +393,26 @@ def _status(db, say):
     say({"demo": t("crypt.is_demo"), "plain": t("crypt.is_plain"), "partly": t("crypt.is_partly"), "encrypted": t("crypt.is_encrypted")}[now["kind"]])
     for name, encrypted in now["files"].items():
         say(f"  {os.path.join(now['folder'], name)}: " + (t("crypt.word_encrypted") if encrypted else t("crypt.word_plain")))
+    if now["others"]["all"]:
+        say("  " + t("crypt.others_state", n=now["others"]["all"], done=now["others"]["encrypted"]))
     if now["kind"] == "encrypted":
         say(t("crypt.has_code") if now["recovery"] else t("crypt.lacks_code"))
         _tell_copies(db, say)
 
 
 def main(argv):
-    action = argv[0] if len(argv) == 1 else "status" if not argv else ""
+    action = argv[0] if len(argv) == 1 or argv[:1] == ["show"] and len(argv) == 2 else "status" if not argv else ""
     db = database.DB_PATH
     try:
         if action in ("encrypt", "decrypt"):
             change(action == "encrypt", ask=_ask)
         elif action == "status":
             _status(db, print)
+        elif action == "show" and len(argv) == 2:
+            file = next((f for f in sealed.files(db) if os.path.realpath(f.path) == os.path.realpath(argv[1])), None)
+            if not file:
+                raise Stop(t("safety.no_file"))
+            sys.stdout.buffer.write(sealed.read(*file))
         elif action == "delete-plain":
             copies = plain_copies(db)
             _tell_copies(db, print)
@@ -374,7 +432,7 @@ def main(argv):
         print("\n" + t("crypt.stopped", error="Ctrl+C"))
         return 1
     except Exception as e:      # whatever it was, the data is usable, see change()
-        print(t("crypt.stopped", error=str(e) or type(e).__name__))
+        print(t("crypt.stopped", error=str(e) or type(e).__name__), file=sys.stderr if action == "show" else sys.stdout)
         return 1
     return 0
 

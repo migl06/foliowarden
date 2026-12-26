@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Loader2, QrCode, Smartphone } from 'lucide-react';
+import { FileText, Loader2, QrCode, Smartphone } from 'lucide-react';
 import { qrSvg as buildQr } from './qr';
 import { load as fetchNow, useData } from './cache';
 import { Card, btnPrimary, btnGhost } from './Views';
@@ -116,6 +116,32 @@ export function PhoneSyncCard() {
   );
 }
 
+/** PC only, the phone keeps no copy of the PDFs. The server opens encrypted ones, the file itself would not show anything. */
+function DocumentsCard() {
+  const { data } = useData('/api/documents');
+  const [all, setAll] = useState(false);
+  const list = data?.documents || [];
+  if (!list.length) return null;
+  return (
+    <Card title={t('docs.title')}>
+      <p className="text-xs text-slate-400 mb-3">{t('docs.note')}</p>
+      <ul className="divide-y divide-slate-800">
+        {(all ? list : list.slice(0, 5)).map((d) => (
+          <li key={d.name}>
+            <a href={`/api/documents/open?name=${encodeURIComponent(d.name)}`} target="_blank" rel="noreferrer" data-document
+              className="flex items-center gap-3 py-2.5 text-sm text-slate-200 hover:text-sky-300">
+              <FileText size={16} className="shrink-0 text-slate-500" />
+              <span className="mr-auto min-w-0 break-words">{d.name.split('/').pop()}</span>
+              <span className="shrink-0 text-[11px] text-slate-500">{date(d.time * 1000, 'full')}</span>
+            </a>
+          </li>
+        ))}
+      </ul>
+      {list.length > 5 && <button type="button" onClick={() => setAll(!all)} className={`${btnSmall} mt-3`}>{all ? t('common.less') : t('common.show_more')}</button>}
+    </Card>
+  );
+}
+
 export function SyncView(props) {
   const [shop, setShop] = useState(false);
   const phone = props.settings.local_mode;
@@ -123,7 +149,7 @@ export function SyncView(props) {
   return (
     <div className={`${phone ? 'max-w-2xl' : 'max-w-3xl'} mx-auto space-y-4`}>
       <BrokersCard onShop={() => setShop(true)} />
-      {phone ? <BackupCard reloadAll={props.reloadAll} /> : <><PhoneSyncCard /><PricesCard {...props} /></>}
+      {phone ? <BackupCard reloadAll={props.reloadAll} /> : <><DocumentsCard /><PhoneSyncCard /><PricesCard {...props} /></>}
     </div>
   );
 }

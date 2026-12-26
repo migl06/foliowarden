@@ -89,8 +89,9 @@ Wertpapierabrechnungen lassen sich auch als PDF einlesen. Vergleiche das Ergebni
 
 - Dein Depot liegt auf deinem Rechner (und Handy). Es gibt keinen FolioWarden-Server und kein Konto.
 - Der Server lauscht nur auf `localhost`. PIN und TAN werden nicht gespeichert.
-- Die Datenbanken eines neuen Datenordners sind verschlüsselt, der Schlüssel liegt im Schlüsselbund des Systems (Secret Service).
-  Ein älterer Datenordner bleibt, wie er ist, bis du `./depotlive.sh encrypt` ausführst. Andere Dateien sind nicht verschlüsselt.
+- In einem neuen Datenordner sind Datenbanken, Zugangsdaten, PDFs und KI-Protokolle verschlüsselt, der Schlüssel liegt im
+  Schlüsselbund des Systems (Secret Service). Ein älterer Datenordner bleibt, wie er ist, bis du `./depotlive.sh encrypt` ausführst.
+  Dein Handelsprofil ist nicht verschlüsselt.
 - **Die App hat keine Anmeldung.** Jedes Programm unter deinem Benutzer, auch eine
   KI, die Dateien lesen oder Befehle ausführen darf, kommt an alles, egal was über MCP freigegeben ist.
 - Kurse, Logos und Diagramme kommen von fremden Diensten; diese sehen, nach welchen Wertpapieren gefragt wird.
@@ -117,7 +118,7 @@ Mit jedem, für den es ein [Plugin](#unterstützte-broker-plugins-und-pdf-abrech
 ### Wo liegen meine Daten?
 
 In einem Ordner auf deinem Rechner (und nach dem Koppeln auf deinem Handy). Es gibt keinen FolioWarden-Server und kein Konto.
-In einem neuen Datenordner sind die Datenbanken verschlüsselt. Manches verlässt den Rechner: Abfragen nach Kursen und Logos und, wenn du die KI-Funktionen
+Ein neuer Datenordner ist verschlüsselt, bis auf dein Handelsprofil und einige Einstellungen. Manches verlässt den Rechner: Abfragen nach Kursen und Logos und, wenn du die KI-Funktionen
 nutzt, die dafür nötigen Werte.
 
 ### Handelt die KI mit echtem Geld?
@@ -144,7 +145,7 @@ noch nicht.
 
 Nichts davon ist gebaut:
 
-- Verschlüsselung der Geheimnisse, Anmeldung
+- Anmeldung
 - Eigener Server mit HTTPS und KI-Zugang von außerhalb des Rechners
 - Weitere Broker-Plugins
 - Freie Wahl des KI-Modells für den Agenten

@@ -24,6 +24,7 @@ import mcp_access
 import move_data
 import paths
 import safety
+import sealed
 import simulation
 from tests import ROOT
 from tests.support import TempDb
@@ -34,12 +35,20 @@ class Abort(BaseException):
     """Like Ctrl+C: no except Exception catches it."""
 
 
+# the files beside the databases, invented
+OTHERS = {"ai_provider.json": b'{"active": true, "url": "https://ki.example/v1", "key": "sk-erfunden", "models": {"chat": "a", "dashboard": "b"}}',
+          "device_sync.json": b'{"secret_key": "aa", "devices": {"x": {"name": "Testhandy"}}}', "broker_live.json": b'{"adapter": "test", "dry_run": true}',
+          "pdf_uploads/Kauf ä.pdf": b"%PDF-1.4 Testfirma", "pdf_uploads/postbox/Brief.PDF": b"%PDF-1.4 Brief",
+          "sim_agent/2026-11-10_1720.log": b"# Sim-Runde 10.11.2026 17:20  (exit 0)\n\nBericht\r\nzwei\n", "sim_agent_live/2026-11-10_1720.log": b"# live\n"}
+
+
 class Existing(TempDb, WithKeyring):
     """A data folder from before the encryption, with all its databases, a simulation and an old backup."""
 
     def setUp(self):
         with mock.patch.dict(os.environ, DEPOTLIVE_PLAINTEXT="1"):
             super().setUp()
+        self.use_home()
         self.fill()
         ring = tempfile.mkdtemp(prefix="depotlive-ring-")
         self.addCleanup(shutil.rmtree, ring, True)
@@ -62,6 +71,12 @@ class Existing(TempDb, WithKeyring):
         self.sell()
         broker._orders().close()
         mcp_access._connect().close()
+        for file, content in OTHERS.items():
+            path = os.path.join(self._dir, file)
+            paths.ensure_dir(os.path.dirname(path))
+            with open(path, "wb") as f:
+                f.write(content)
+            os.utime(path, (1_700_000_000, 1_700_000_000))
         self.old_backup = safety.backup("alt")
         safety.golden_update()
 
@@ -91,6 +106,10 @@ class Existing(TempDb, WithKeyring):
     def kinds(self):
         return {plain(p) for p in self.main_files()}
 
+    def others(self):
+        """{file: (is it encrypted, content)}"""
+        return {os.path.relpath(f.path, self._dir): (sealed.is_sealed(f.path), sealed.read(*f)) for f in sealed.files(self.db)}
+
     def keys(self):
         if not os.path.exists(self.ring.path):
             return {}
@@ -103,6 +122,7 @@ class Existing(TempDb, WithKeyring):
         self.assertEqual({p: self.content(p) for p in self.main_files()}, before)
         self.assertTrue(safety.check()["ok"], safety.check()["problems"])
         self.assertTrue(simulation.verify_chain(self.rows())["ok"])
+        self.assertEqual({n: content for n, (_, content) in self.others().items()}, OTHERS)
 
 
 class Encrypting(Existing):
@@ -119,11 +139,17 @@ class Encrypting(Existing):
         self.assertTrue(any("vor-verschluesselung" in n and plain(os.path.join(safety.backup_dir(), n)) for n in os.listdir(safety.backup_dir()) if n.endswith(".db")))
         self.assertFalse(os.path.exists(paths.conversion_dir(self.db)))
         self.assertEqual(os.stat(self.db).st_mode & 0o777, 0o600)
+        self.assertEqual(self.others(), {n: (True, content) for n, content in OTHERS.items()})
+        for name, content in OTHERS.items():
+            with open(os.path.join(self._dir, name), "rb") as f:
+                self.assertNotIn(content[-9:], f.read())
+            self.assertEqual((os.stat(f.name).st_mode & 0o777, os.stat(f.name).st_mtime), (0o600, 1_700_000_000))
         self.assertFalse(self.change(), "nothing left to do")
         first, first_backup = self.codes[0], safety.backup("verschluesselt-2")
 
         self.assertTrue(self.change(False))
         self.assertEqual(self.kinds(), {True})
+        self.assertEqual(self.others(), {n: (False, content) for n, content in OTHERS.items()})
         self.assertFalse(os.path.exists(paths.data_key_path(self.db)))
         self.assertEqual({p: self.content(p) for p in files}, before)
         self.assertEqual(safety.check_file(first_backup)["problems"], [], "the key of the encrypted backups is still there")
@@ -140,6 +166,7 @@ class Encrypting(Existing):
     def test_only_on_command(self):
         database.init_db()
         safety.maintain()
+        self.assertEqual({kind for kind, _ in self.others().values()}, {False})
         self.assertIsNone(database.problem())
         self.assertEqual((self.kinds(), self.keys()), ({True}, {}))
 
@@ -231,6 +258,48 @@ class Encrypting(Existing):
             self.change()
         self.assertEqual(self.kinds(), {True})
 
+    def test_a_folder_whose_databases_are_encrypted_already(self):
+        self.change()
+        for name, content in OTHERS.items():
+            with open(os.path.join(self._dir, name), "wb") as f:
+                f.write(content)
+        self.assertEqual({k: encrypt_data.state(self.db)[k] for k in ("kind", "others", "can_delete")},
+                         {"kind": "partly", "others": {"all": 7, "encrypted": 0}, "can_delete": True})
+        with open(paths.device_sync_path(self.db) + ".tmp", "w") as f:
+            f.write("secret of an interrupted write")
+        asked = []
+        self.assertTrue(self.change(ask=asked.append))
+        self.assertEqual((asked, encrypt_data.state(self.db)["kind"]), ([], "encrypted"))
+        self.assertFalse(os.path.exists(f.name))
+        self.assertFalse(self.change())
+
+    def test_a_damaged_file_stops_the_way_back_before_anything_changes(self):
+        self.change()
+        path = os.path.join(self._dir, "pdf_uploads", "postbox", "Brief.PDF")
+        with open(path, "r+b") as f:
+            f.seek(-1, 2)
+            f.write(b"x" if f.read(1) != b"x" else b"y")
+        before = move_data.inventory(self._dir)
+        with self.assertRaisesRegex(encrypt_data.Stop, "Brief.PDF"):
+            self.change(False)
+        self.assertEqual(move_data.inventory(self._dir), before)
+
+    def test_a_bad_copy_of_a_file_is_never_used(self):
+        real, wrong = sealed.seal, lambda data, *args: real(data + b"x", *args)
+        with mock.patch.object(sealed, "seal", wrong), self.assertRaises(encrypt_data.Stop):
+            self.change()
+        self.assertEqual(self.others(), {n: (False, content) for n, content in OTHERS.items()})
+        self.assertTrue(self.change())
+
+    def test_show(self):
+        self.change()
+        out = io.TextIOWrapper(io.BytesIO())
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(encrypt_data.main(["show", os.path.join(self._dir, "sim_agent", "2026-11-10_1720.log")]), 0)
+        self.assertEqual(out.buffer.getvalue(), OTHERS["sim_agent/2026-11-10_1720.log"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(encrypt_data.main(["show", os.path.join(self._dir, "datakey.json")]), 1)
+
     def test_demo_folder(self):
         with open(os.path.join(self._dir, paths.DEMO_NAME), "w") as f:
             f.write("{}")
@@ -255,7 +324,8 @@ class Interrupted(Existing):
             return call
         return [mock.patch.object(os, "replace", counted(os.replace)), mock.patch.object(os, "rename", counted(os.rename)),
                 mock.patch.object(os, "remove", counted(os.remove)), mock.patch.object(dbaccess, "convert", counted(dbaccess.convert)),
-                mock.patch.object(dbaccess, "compare", counted(dbaccess.compare)), mock.patch.object(paths, "sync_dir", counted(paths.sync_dir))], left
+                mock.patch.object(dbaccess, "compare", counted(dbaccess.compare)), mock.patch.object(paths, "sync_dir", counted(paths.sync_dir)),
+                mock.patch.object(sealed, "convert", counted(sealed.convert))], left
 
     def run_until(self, encrypt, n):
         """In a process of its own that is gone at step n. True if it got to the end."""
@@ -295,6 +365,9 @@ class Interrupted(Existing):
                 half += len(self.kinds()) == 2
                 self.change(encrypt)
                 self.assertEqual(self.kinds(), {not encrypt})
+                self.assertEqual({kind for kind, _ in self.others().values()}, {encrypt})
+                self.assertEqual([n for _, _, names in os.walk(self._dir) for n in names if n.endswith(".neu") and not n.startswith("datakey")], [])
+                self.assertEqual(os.path.exists(paths.data_key_path(self.db)), encrypt)
                 self.assertFalse(os.path.exists(paths.conversion_dir(self.db)))
                 self.assertLessEqual(len(self.keys()), 1, "no key of an unfinished attempt is left behind")
                 self.assert_usable({**before, safety.copy_path(): self.content(safety.copy_path())})
@@ -429,6 +502,7 @@ class Backups(Existing):
         os.makedirs(os.path.join(root, "backend"))
         shutil.copyfile(os.path.join(ROOT, "backend", "paths.py"), os.path.join(root, "backend", "paths.py"))
         shutil.copytree(self._dir, os.path.join(root, "data"))
+        os.rename(os.path.join(root, "data", "pdf_uploads"), os.path.join(root, "pdf_uploads"))      # where old installations have it
         before = self.content()
         env = {k: v for k, v in os.environ.items() if not k.startswith("DEPOTLIVE_")}
         with mock.patch.dict(os.environ, {**env, "HOME": root}, clear=True):
@@ -436,6 +510,9 @@ class Backups(Existing):
             target = move_data.move(root, say=lambda *_: None)
             self.assertEqual(self.content(os.path.join(target, "depot.db")), before)
         self.assertFalse(plain(os.path.join(target, "depot.db")))
+        with mock.patch.dict(os.environ, DEPOTLIVE_HOME=target), mock.patch.object(database, "DB_PATH", os.path.join(target, "depot.db")):
+            self.assertEqual({f.name: sealed.read(*f) for f in sealed.documents()},
+                             {n.removeprefix("pdf_uploads/"): content for n, content in OTHERS.items() if n.startswith("pdf_uploads/")})
 
 
 class Interface(Existing):
@@ -502,7 +579,7 @@ class CommandLine(Existing):
         code = self.codes[-1]
         res = self.script("encrypt_data.py", "status")
         self.assertEqual(res.returncode, 0, res.stderr)
-        self.assertIn("Deine Datenbanken sind verschlüsselt.", res.stdout)
+        self.assertIn("Deine Daten sind verschlüsselt.", res.stdout)
         self.assertIn("Snapshots", res.stdout)
         res = self.script("encrypt_data.py", "delete-plain", typed="n\n")
         self.assertEqual(res.returncode, 1)

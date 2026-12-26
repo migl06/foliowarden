@@ -48,6 +48,13 @@ class WithKeyring(unittest.TestCase):
             p.start()
             self.addCleanup(p.stop)
 
+    def use_home(self):
+        """The whole data folder lies beside the database, not only what belongs to it by name. With the invented profile."""
+        shutil.copytree(paths.profile_dir(), os.path.join(self._dir, "profil"))
+        p = mock.patch.dict(os.environ, DEPOTLIVE_HOME=self._dir, DEPOTLIVE_DB=database.DB_PATH)
+        p.start()
+        self.addCleanup(p.stop)
+
     def forget(self):
         """Like a new process."""
         datakey._keys.clear()

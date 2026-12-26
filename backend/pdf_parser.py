@@ -7,6 +7,7 @@ import pypdf
 
 import paths
 import plugins
+import sealed
 from i18n import t
 from database import add_transaction, get_connection
 
@@ -297,7 +298,7 @@ def scan_and_import_pdf_directory(directory_path):
     for f in pdf_files:
         full_path = os.path.join(directory_path, f)
         try:
-            res = import_pdf_document(full_path, filename=f)
+            res = import_pdf_document(sealed.read(full_path, sealed.DOCUMENT), filename=f)
             results.append(res)
             if res.get("success"):
                 imported_count += res.get("count", 0)

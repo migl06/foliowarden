@@ -201,15 +201,22 @@ def sync_dir(path):
         os.close(fd)
 
 
-def write_private(path, text, sync=False):
-    """Replaces the file in one step, readable by the user only. sync: old or new content, also after a power failure."""
+def write_private(path, content, sync=False, check=None):
+    """Replaces the file in one step, readable by the user only. sync: old or new content, also after a power failure.
+    check(new file) may refuse the change with an exception."""
     ensure_dir(os.path.dirname(path))
     tmp = f"{path}.{os.getpid()}.neu"
-    with open(ensure_private_file(tmp), "w", encoding="utf-8") as f:
-        f.write(text)
+    with open(ensure_private_file(tmp), "wb") as f:
+        f.write(content.encode() if isinstance(content, str) else content)
         if sync:
             f.flush()
             os.fsync(f.fileno())
+    if check:
+        try:
+            check(tmp)
+        except BaseException:
+            os.remove(tmp)
+            raise
     os.replace(tmp, path)
     if sync:
         sync_dir(os.path.dirname(path) or ".")

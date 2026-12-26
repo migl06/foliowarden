@@ -88,7 +88,10 @@ def problem(path, prompt=False):
             datakey.prepare(path, is_plain, prompt)
             if datakey.beside(path):
                 datakey.load(path, prompt)
-        elif head != _PLAIN:
+        elif head == _PLAIN:
+            if datakey.beside(path):                # a conversion was interrupted: other files may need the key
+                datakey.load(path, prompt)
+        else:
             if not datakey.known(path):
                 raise datakey.Unavailable("key_file", path)
             key_of(path, prompt)

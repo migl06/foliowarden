@@ -19,6 +19,7 @@ import logging
 
 import paths
 import plugins
+import sealed
 from database import (add_transaction, get_positions, get_setting, get_transactions, log_sync, replace_positions, set_setting)
 from i18n import msg, t
 from plugin_net import BROWSER_ARGS, Proxy, allowed
@@ -122,8 +123,7 @@ class Session:
         body = await r.body()
         if not body.startswith(b"%PDF"):
             return {"state": "other", "text": body[:2_000_000].decode("utf-8", "replace")}
-        with open(target, "wb") as f:
-            f.write(body)
+        sealed.write(target, body, sealed.DOCUMENT, "postbox/" + os.path.basename(target))
         return {"state": "saved"}
 
     async def pressed(self, **_):

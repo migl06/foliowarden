@@ -6,10 +6,11 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Any, Optional
+from urllib.parse import quote
 from fastapi import Body, FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, SecretStr
 from starlette.routing import Route
 
@@ -52,12 +53,14 @@ import comparisons
 import depot_marks
 import ki_chat
 import dashboards
+import datakey
 import ki_dashboard
 import key_page
 import mcp_access
 import mcp_share
 import simulation
 import safety
+import sealed
 import device_sync
 import phone_state
 import plugin_run
@@ -484,8 +487,7 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...), broker: O
             content = await file.read()
             # Save copy to disk for safety & archive
             save_path = os.path.join(upload_dir, os.path.basename(file.filename.replace("\\", "/")))   # never outside the folder
-            with open(save_path, "wb") as f:
-                f.write(content)
+            sealed.write(save_path, content, sealed.DOCUMENT)
             
             res = import_pdf_document(content, filename=file.filename, broker=broker)
             results.append(res)
@@ -505,6 +507,28 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...), broker: O
 @app.post("/api/transactions/scan-pdf-folder")
 def scan_pdf_folder():
     return scan_and_import_pdf_directory(paths.pdf_dir())
+
+
+@app.get("/api/documents")
+def list_documents():
+    """The uploaded statements and the documents plugins fetched, newest first."""
+    found = [(os.stat(f.path), f.name) for f in sealed.documents()]
+    return {"documents": [{"name": name, "size": st.st_size, "time": st.st_mtime} for st, name in sorted(found, key=lambda x: -x[0].st_mtime)]}
+
+
+@app.get("/api/documents/open")
+def open_document(name: str):
+    """One PDF for the viewer of the browser. Encrypted files are only opened in memory, and the browser keeps no copy."""
+    found = next((f for f in sealed.documents() if f.name == name), None)      # only what is in the folder, never a path from outside
+    if not found:
+        raise HTTPException(status_code=404, detail=t("docs.gone"))
+    try:
+        content = sealed.read(*found)
+    except (sealed.Damaged, datakey.Unavailable) as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return Response(content, media_type="application/pdf", headers={
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(os.path.basename(name), safe='')}",
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 @app.get("/api/portfolio/closed-trades")
 def get_closed_trades(broker: Optional[str] = None):
