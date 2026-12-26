@@ -85,12 +85,12 @@ Deutsch, Englisch, Französisch und Spanisch (die letzten beiden maschinell übe
 
 ## Kleine Überraschungen
 
-Beim ersten Öffnen am Tag zeigt das Echtgeld-Depot, was am letzten abgeschlossenen Handelstag passiert ist: eine Animation über den ganzen Bildschirm, die nach ein paar Sekunden von selbst verschwindet (Antippen oder Esc beendet sie sofort), und danach ein Banner. Treffen mehrere Ereignisse zu, gehört die Animation dem größten, das Banner nennt bis zu zwei weitere.
+Beim ersten Öffnen am Tag zeigt jedes Depot (echtes Depot, die beiden Simulationen und das Echtgeld-Depot des Agenten) mit seinem eigenen Verlauf, was am letzten abgeschlossenen Handelstag passiert ist: eine Animation über den ganzen Bildschirm, die nach ein paar Sekunden von selbst verschwindet (Antippen oder Esc beendet sie sofort), und danach ein Banner. Treffen mehrere Ereignisse zu, gehört die Animation dem größten, das Banner nennt bis zu zwei weitere.
 
 - Gewinne: bester Tag überhaupt, im Monat oder in der Woche; neuer Höchststand oder runde Marke beim Gewinn; zurück auf dem Höchststand nach mindestens 20 Handelstagen darunter; stärkste 5 Tage; Rebound (ein Tag holt eine deutliche Verlustserie wieder auf); Gewinnserie ab 5 Tagen; bester Monat.
 - Verluste: größter Tagesverlust, schwächster Tag im Monat oder in der Woche; größter Verlust in 5 Tagen; tiefster Rückgang vom Höchststand; Verlustserie ab 5 Tagen.
 
-Solange die App offen ist, sieht sie alle fünf Minuten nach, ob **heute** schon etwas passiert ist: bester oder schwächster Tag bisher, neuer Höchststand, runde Marke, Rebound, Wende ins Plus oder Minus und die größte Schwankung zwischen Tief und Hoch seit etwa einem Monat (aus stündlichen Kursen). Das ist der Stand im Moment, der Tag kann noch anders enden. Jedes Ereignis erscheint nur einmal, egal ob am PC oder am Handy. Bei geschlossener App kommt keine Push-Nachricht.
+Solange die App offen ist, sieht sie alle fünf Minuten nach, ob **heute** schon etwas passiert ist: bester oder schwächster Tag bisher, neuer Höchststand, runde Marke, Rebound, Wende ins Plus oder Minus und die größte Schwankung zwischen Tief und Hoch seit etwa einem Monat (aus stündlichen Kursen). Das ist der Stand im Moment, der Tag kann noch anders enden. Jedes Ereignis erscheint je Depot nur einmal, egal ob am PC oder am Handy. Die Einstellungen gelten für alle Depots; eine beendete Simulation meldet nichts. Bei geschlossener App kommt keine Push-Nachricht.
 
 Ein- und Auszahlungen zählen nicht. „Überhaupt“ gibt es erst ab 20 Handelstagen. Jedes Ereignis lässt sich einzeln unter „Einstellungen → Überraschungen“ abschalten und dort mit erfundenen Zahlen ausprobieren. Wer im System weniger Bewegung eingestellt hat, sieht nur die Karte ohne Animation.
 

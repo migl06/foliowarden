@@ -609,7 +609,9 @@ export default function App() {
       <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc && aiOn ? ' !pb-20' : ''}`}>
         {/* keyed: nothing of one depot is carried over into another */}
         <Fragment key={`${lang} ${account}`}>
-        {account === 'real' && !loading && !stock && <DayBanner />}
+        {/* a Sim-Depot only with its running simulation on screen, not with an earlier run */}
+        {!loading && !stock && (account === 'real' || (sim?.book === bookOf(account) && sim.run?.active)) &&
+          <DayBanner key={`${account}:${sim?.run?.run_id || ''}`} depot={account} run={account === 'real' ? null : sim.run.run_id} />}
         {tab === 'settings' && !stock ? (
           <SettingsView page={settingsPage} onPage={setSettingsPage} phone={settings.local_mode} />
         ) : loading ? (

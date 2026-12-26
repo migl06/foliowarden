@@ -2,9 +2,12 @@
 import { registerHooks } from 'node:module';
 import { text } from 'node:stream/consumers';
 
+const input = JSON.parse(await text(process.stdin));
+const { days = [], live = [], sim = null, claims = null } = input;
+globalThis.fake = { settings: {}, ...claims };
 const stubs = {
-  './db': 'export const getSettings = async () => ({}); export const setSetting = async () => {};',
-  './portfolio': 'export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: [] }); export const pricedShare = () => 1;',
+  './db': 'export const getSettings = async () => fake.settings; export const setSetting = async (k, v) => { fake.settings[k] = v; }; export const kvGet = async () => fake.snapshot;',
+  './portfolio': 'export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: [] }); export const pricedShare = () => 1; export const symbolCloses = async (s) => ({ closes: fake.closes[s], splits: [] }); export const symbolBars = async () => [];',
   './backup': 'export const autoSync = async () => null;',
 };
 registerHooks({
@@ -18,9 +21,14 @@ registerHooks({
   },
 });
 
-const { occasions, todayOccasions, dayRanges } = await import('../../frontend/src/local/surprise.js');
-const { days = [], live = [] } = JSON.parse(await text(process.stdin));
+const { occasions, todayOccasions, dayRanges, claim, depotStates } = await import('../../frontend/src/local/surprise.js');
+const Sim = await import('../../frontend/src/local/surpriseSim.js');
+const claimed = [];
+for (const depot of claims?.depots || []) claimed.push(await claim(depot));
 console.log(JSON.stringify({
+  claimed,
+  states: claims ? await depotStates() : null,
+  sim: sim && { daily: Sim.daily(sim.basis, sim.closes, sim.splits, sim.today), intraday: Sim.intraday(sim.basis, sim.bars, sim.closes, sim.splits, sim.today) },
   days: days.map(([points, today]) => occasions(points, today)),
   live: live.map(([points, intraday, today]) => { const { series, ranges } = dayRanges(intraday, today); return todayOccasions(points, series, ranges, today); }),
 }));

@@ -24,7 +24,7 @@ const stubs = {
   './quant': 'export const features = () => ({});',
   './advisor': 'export const run = async () => ({}); export const nextRun = async () => null; export const checkRules = async () => [];',
   './widget': 'export const refreshWidget = async () => {};',
-  './portfolio': `export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: globalThis.points || [] }); export const pricedShare = () => 1;`,
+  './portfolio': `export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: globalThis.points || [] }); export const pricedShare = () => 1; export const symbolCloses = async () => ({ closes: {}, splits: [] }); export const symbolBars = async () => [];`,
 };
 registerHooks({
   resolve(spec, context, next) {

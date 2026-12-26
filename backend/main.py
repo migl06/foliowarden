@@ -62,6 +62,7 @@ import phone_state
 import plugin_run
 import plugins
 import surprise
+import surprise_sim
 import profile_form
 import logging
 
@@ -795,8 +796,8 @@ def surprise_set(body: dict[str, Any]):
 
 
 @app.post("/api/surprise/banner")
-def surprise_banner():
-    return {"banner": surprise.claim()}
+def surprise_banner(body: Optional[dict[str, Any]] = None):
+    return {"banner": surprise.claim(depot=(body or {}).get("depot") or "real")}   # i18n-ok: a field of the request
 
 
 @app.post("/api/alerts/test")
@@ -834,14 +835,17 @@ def _phone_sync(request: dict) -> dict:
             store.save(merged)
     notifications.merge(request.get("notify_config"))
     comparisons.merge(request.get("comparisons_config"))
-    surprise.merge(request.get("surprise_config"), request.get("banner_day"), request.get("seen"))
+    surprise.merge(request.get("surprise_config"), request.get("banner_day"), request.get("seen"),
+                   request.get("surprise_depots"))
     depot_marks.merge(request.get("depot_marks"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
-        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen()}
+        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen(),
+                "surprise_depots": surprise.depot_states()}
     data = json.loads(SafeJSONResponse(backup_export()).body)   # same clean-up (NaN, ...) as the HTTP answers
     log_sync("Handy-Sync", "success", "Erfolgreich mit Smartphone synchronisiert")
-    return {"data": data, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen()}
+    return {"data": data, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen(),
+            "surprise_depots": surprise.depot_states()}
 
 
 @app.post("/api/sync/device/pair")
@@ -1492,7 +1496,8 @@ def _sim_snapshot():
             "live": broker.public_status()}   # the phone shows the real-money tab and its banner from this, read-only
     for book in list(simulation.BOOKS):
         with simulation.use_book(book):
-            snap["books"][book] = {"account": safe(sim_account.account), "analysis": safe(sim_account.analysis)}
+            snap["books"][book] = {"account": safe(sim_account.account), "analysis": safe(sim_account.analysis),
+                                   "surprise": safe(lambda: surprise_sim.basis(book))}
     return snap
 
 

@@ -142,7 +142,7 @@ on('POST', '/api/notifications', async ({ b }) => {
 });
 on('GET', '/api/surprise', async () => ({ ...(await S.config()), banner_day: await S.bannerDay() }));
 on('POST', '/api/surprise', ({ b }) => S.save(b));
-on('POST', '/api/surprise/banner', async () => ({ banner: await S.claim() }));
+on('POST', '/api/surprise/banner', async ({ b }) => ({ banner: await S.claim(b?.depot || 'real') }));
 on('GET', '/api/alerts/settings', () => A.alertSettings());
 on('POST', '/api/alerts/settings', async ({ b }) => {
   const allowed = Object.keys(A.DEFAULTS);
