@@ -33,7 +33,7 @@ The data folder is `~/.local/share/depotlive` (older set-ups: `data/` in the pro
 | `broker_live.json` | set-up of real-money orders, only if set up | encrypted (see below) |
 | `broker_orders.db` | log of real-money orders, only if set up | encrypted like `depot.db` |
 | `KILL_LIVE` | the emergency stop for real-money orders, an empty file | not encrypted: it works without the key |
-| `app.json`, `browser.json` | address and window of the app, view settings | not encrypted |
+| `app.json`, `browser.json` | address and window of the app; view settings, among them the search history, login names a plugin remembers and the draft of the profile form | not encrypted |
 | `sim_golden.json`, `backups/*.json`, `cache/`, `plugins/` | reference results of the simulation, row counts of backups, stored prices (they show which stocks were looked at), installed plugins | not encrypted |
 | `tp_*`, `ing_*`, `postbox_debug/` | copies of broker pages for troubleshooting, **only with `DEPOTLIVE_DEBUG_PORTAL=1`**; they contain portfolio data | not encrypted, delete them after use |
 

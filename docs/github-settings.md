@@ -15,9 +15,9 @@ What GitHub search and search engines show for the repository. At most 20 topics
 
 ```bash
 gh repo edit $REPO \
-  --description "Open-source local portfolio tracker for stocks and ETFs with limits for AI agents: MCP read access and paper trading. Linux and Android." \
+  --description "Open-source (AGPL) local portfolio tracker for stocks and ETFs with limits for AI agents: MCP read access and paper trading. Linux and Android." \
   --homepage "https://migl06.github.io/foliowarden/" \
-  --add-topic portfolio-tracker,portfolio-management,stocks,etf,investment-tracker,dividends,personal-finance,finance \
+  --add-topic portfolio-tracker,portfolio-management,stocks,etf,investment-tracker,dividends,personal-finance \
   --add-topic self-hosted,local-first,privacy,mcp,mcp-server,model-context-protocol,ai-agents,paper-trading \
   --add-topic linux,android,fastapi,react,open-source
 ```
