@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AppWindow, Bell, Bot, Languages, PartyPopper, Tags } from 'lucide-react';
+import { AppWindow, Bell, Bot, Languages, Lock, PartyPopper, Tags } from 'lucide-react';
 import { Card } from './Views';
 import Notifications from './Notifications';
 import { SurpriseSettings } from './Surprise';
@@ -7,6 +7,7 @@ import AiAccess from './AiAccess';
 import AiModels from './AiModels';
 import { setAiOn, useAiOn } from './kiPanel';
 import AppCard from './AppCard';
+import EncryptionCard from './EncryptionCard';
 import { saveMarks, useDepotMarks } from './depotKind';
 import { DEPOTS, KINDS, kindOf } from './depots';
 import { useComparisons } from './comparisonList';
@@ -87,13 +88,14 @@ function AiSwitchCard() {
   );
 }
 
-// AI access and the address of the app exist on the PC only
+// AI access, the encryption and the address of the app exist on the PC only
 const PAGES = [
   { id: 'notify', icon: Bell, get label() { return t('settings.tab_notify'); } },
   { id: 'surprise', icon: PartyPopper, get label() { return t('settings.tab_surprise'); } },
   { id: 'depots', icon: Tags, get label() { return t('depot_kind.title'); } },
   { id: 'language', icon: Languages, get label() { return t('language.title'); } },
   { id: 'ai', icon: Bot, pc: true, get label() { return t('settings.tab_ai'); } },
+  { id: 'data', icon: Lock, pc: true, get label() { return t('settings.tab_data'); } },
   { id: 'app', icon: AppWindow, pc: true, get label() { return t('appcard.title'); } },
 ];
 
@@ -118,6 +120,7 @@ export function SettingsView({ page, onPage, phone }) {
             : open === 'depots' ? <DepotKindCard />
             : open === 'language' ? <LanguageCard />
             : open === 'ai' ? <><AiSwitchCard /><AiModels /><AiAccess /></>
+            : open === 'data' ? <EncryptionCard Card={Card} />
             : <AppCard Card={Card} />}
         </div>
       </div>

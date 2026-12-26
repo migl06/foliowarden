@@ -889,6 +889,11 @@ async def device_remove(body: dict[str, Any]):
 
 
 @app.get("/api/backup/export")
+def backup_download():
+    """The export as a file for people: it says first that it is not encrypted, whatever the database is."""
+    return {"notice": t("backup.plain_notice"), "encrypted": False, **backup_export()}
+
+
 def backup_export():
     """All depot data in the phone app's backup format."""
     from database import get_connection

@@ -90,8 +90,8 @@ Security statements can also be read as PDF. The text is recognised by German wo
 
 - Your portfolio is stored on your computer (and your phone). There is no FolioWarden server and no account.
 - The server listens on `localhost` only. PINs and TANs are not stored.
-- The databases of a new data folder are encrypted, with the key in your system's keyring (Secret Service). Older data folders and
-  other files are not.
+- The databases of a new data folder are encrypted, with the key in your system's keyring (Secret Service). An older data folder
+  stays as it is until you run `./depotlive.sh encrypt`. Other files are not encrypted.
 - **The app has no login.** Any program running as your user, including an AI that may
   read files or run commands, can reach everything, whatever you allowed over MCP.
 - Prices, logos and charts come from outside services, which see which securities are asked for.
@@ -145,7 +145,7 @@ without AI, and a separate token for each AI that can show percentages only. It 
 
 None of this is built yet:
 
-- Encryption of existing data folders and of secrets, login
+- Encryption of secrets, login
 - Own server with HTTPS, and AI access from outside your computer
 - More broker plugins
 - Free choice of the AI model for the agent

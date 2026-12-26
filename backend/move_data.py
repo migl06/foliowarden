@@ -41,13 +41,13 @@ def _inside(path, folders):
     return any(path == f or path.startswith(f + os.sep) for f in folders)
 
 
-def users_of(root):
+def users_of(root, data=None):
     """Programs of this installation (server, sim jobs, MCP server) and anything that holds one of its data files open."""
     if not os.path.isdir("/proc/self/fd"):
         raise MoveError("Laufende Programme lassen sich hier nicht prüfen (kein /proc).")
     root = os.path.realpath(root)      # /proc shows real paths
     backend = os.path.join(root, "backend")
-    data = [paths.project_data_dir(root), os.path.join(root, "pdf_uploads")]
+    data = [os.path.realpath(p) for p in data or (paths.project_data_dir(root), os.path.join(root, "pdf_uploads"))]
     found = []
     for pid in filter(str.isdigit, os.listdir("/proc")):
         if int(pid) == os.getpid():

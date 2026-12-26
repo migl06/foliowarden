@@ -15,6 +15,7 @@ from pydantic import BaseModel, SecretStr
 import appinfo
 import database
 import datakey
+import encrypt_data
 import i18n
 from i18n import t
 
@@ -27,6 +28,14 @@ _busy = asyncio.Lock()
 
 class Code(BaseModel):
     code: SecretStr      # never shown in a log or an error
+
+
+class Renew(BaseModel):
+    renew: bool = False
+
+
+class Copies(BaseModel):
+    files: list[str]
 
 
 async def begin(start):
@@ -99,10 +108,11 @@ async def recover(body: Code, request: Request):
 
 
 @router.post("/recovery-code")
-def recovery_code():
-    """The only answer that ever holds the code. Until the user confirms it, a new one replaces it."""
+def recovery_code(body: Renew = Renew()):
+    """The only answer that ever holds the code. Until the user confirms it, a new one replaces it. A confirmed code is only
+    replaced on request (renew), and stays valid until the new one is confirmed."""
     now = datakey.recovery_state(database.DB_PATH)
-    if not now["encrypted"] or now["recovery"]:
+    if not now["encrypted"] or now["recovery"] and not body.renew:
         raise HTTPException(status_code=409, detail=t("key.code_exists"))
     return JSONResponse({"code": datakey.new_recovery_code(database.DB_PATH)}, headers=NO_STORE)
 
@@ -114,6 +124,20 @@ def confirm(body: Code):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return {"ok": True}
+
+
+@router.get("/state")
+def details():
+    """For the card in the settings. The change itself is a command: the server must not run meanwhile."""
+    return JSONResponse(encrypt_data.state(database.DB_PATH), headers=NO_STORE)
+
+
+@router.post("/delete-plain")
+def delete_plain(body: Copies):
+    try:
+        return {"deleted": encrypt_data.delete_plain(body.files, database.DB_PATH)}
+    except (encrypt_data.Stop, datakey.Unavailable) as e:
+        raise HTTPException(status_code=409, detail=str(e))
 
 
 def _page(problem, lang):

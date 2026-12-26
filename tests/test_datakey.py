@@ -163,10 +163,11 @@ class NewFolder(Encrypted):
             conn.backup(old)
         with self.assertRaises(TypeError):
             old.backup(conn)
-        before = head(self.db)
-        with self.assertRaisesRegex(RuntimeError, "derselben Art"):
-            safety.restore(other, force=True)
-        self.assertEqual(head(self.db), before)
+        old.execute("INSERT INTO positions VALUES (7)")
+        old.commit()
+        safety.restore(other, force=True)            # restoring converts first
+        self.assertFalse(plain(self.db))
+        self.assertEqual(conn.execute("SELECT a FROM positions").fetchall()[0][0], 7)
 
     def test_the_ledger_is_evaluated_the_same(self):
         self.start_run()

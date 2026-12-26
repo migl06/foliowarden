@@ -4,6 +4,8 @@ A file is what its first bytes say: unencrypted ones are opened with sqlite3 as 
 of their data folder (datakey.py). Callers notice no difference: same rows, same errors."""
 import fcntl
 import functools
+import hashlib
+import itertools
 import os
 import sqlite3
 import threading
@@ -20,8 +22,8 @@ _open_files = {}      # (device, inode) -> descriptor, see _head
 
 # ---------------------------------------------------------------- what kind of file is it?
 
-def _head(path):
-    """The first 16 bytes; b"" for a missing or empty file, None if it cannot be read.
+def _read(path, take):
+    """take(descriptor) of the file; b"" for a missing one, None if it cannot be read.
 
     Closing any descriptor of a file drops all locks this process holds on it (POSIX), also those of a connection in another
     thread. So the descriptor stays open as long as the file exists. Backups are written by one thread and never shared."""
@@ -29,7 +31,7 @@ def _head(path):
         try:
             if os.path.basename(os.path.dirname(os.path.abspath(path))) == "backups":
                 with open(path, "rb") as f:
-                    return f.read(16)
+                    return take(f.fileno())
             st = os.stat(path)
             fd = _open_files.get((st.st_dev, st.st_ino))
             if fd is None:
@@ -39,11 +41,27 @@ def _head(path):
                 fd = os.open(path, os.O_RDONLY)
                 st = os.fstat(fd)
                 fd = _open_files.setdefault((st.st_dev, st.st_ino), fd)
-            return os.pread(fd, 16, 0)
+            return take(fd)
         except FileNotFoundError:
             return b""
         except OSError:
             return None
+
+
+def _head(path):
+    """The first 16 bytes; b"" for a missing or empty file, None if it cannot be read."""
+    return _read(path, lambda fd: os.pread(fd, 16, 0))
+
+
+def fingerprint(path):
+    """SHA-256 of the file. Safe while this process holds a lock on it, unlike opening and closing it anew."""
+    def take(fd):
+        digest, at = hashlib.sha256(), 0
+        while block := os.pread(fd, 1 << 20, at):
+            digest.update(block)
+            at += len(block)
+        return digest.hexdigest()
+    return _read(path, take)
 
 
 def is_plain(path):
@@ -68,11 +86,12 @@ def problem(path, prompt=False):
         head = _head(path)
         if head == b"":
             datakey.prepare(path, is_plain, prompt)
-        if datakey.beside(path):
-            datakey.load(path, prompt)
-        if head and head != _PLAIN:
-            if not datakey.beside(path):
+            if datakey.beside(path):
+                datakey.load(path, prompt)
+        elif head != _PLAIN:
+            if not datakey.known(path):
                 raise datakey.Unavailable("key_file", path)
+            key_of(path, prompt)
             conn = connect(path)
             try:
                 conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
@@ -139,18 +158,54 @@ def _sqlcipher():
     return same_errors(driver.connect), Connection
 
 
+def _raw(key):
+    return f"x'{key}'"      # the key itself, not a password to derive it from
+
+
 def _open_encrypted(path, key, **kwargs):
+    """Without a key SQLCipher opens unencrypted files, only for convert()."""
     opened, cls = _sqlcipher()
     conn = opened(path, factory=cls, **kwargs)
     try:
         conn.execute("PRAGMA cipher_log_level = NONE")
-        conn.execute(f"PRAGMA key = \"x'{key}'\"")      # the key itself, not a password to derive it from
-        conn.execute("PRAGMA cipher_compatibility = 4")
+        if key:
+            conn.execute(f"PRAGMA key = \"{_raw(key)}\"")
+            conn.execute("PRAGMA cipher_compatibility = 4")
         conn.key = key
         return conn
     except BaseException:
         conn.close()
         raise
+
+
+def _opens(path, key):
+    conn = _open_encrypted(path, key)
+    try:
+        conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
+    except sqlite3.OperationalError:       # busy
+        pass
+    except Error:
+        return False
+    finally:
+        conn.close()
+    return True
+
+
+def key_of(path, prompt=False):
+    """The key of an encrypted database. If several come into question, the one that opens it."""
+    files = datakey.files(path)
+    if len(files) < 2:
+        return datakey.load(path, prompt)
+    problem = None
+    for file in files:
+        try:
+            key = datakey.load(path, prompt, file)
+        except datakey.Unavailable as e:
+            problem = e if not problem or problem.kind == "key_file" else problem
+            continue
+        if _opens(path, key):
+            return key
+    raise problem or datakey.Unavailable("wrong", path)
 
 
 def _start_file(path, key):
@@ -182,7 +237,7 @@ def connect(path, *, timeout=5.0, isolation_level="", row_factory=None, readonly
     if empty and not readonly and same_as is None:
         datakey.prepare(file, is_plain)
     like = same_as if empty and same_as is not None else file
-    key = datakey.load(like) if is_encrypted(like) else None
+    key = key_of(like) if is_encrypted(like) else None
     if key and empty and not readonly:
         _start_file(file, key)
     if readonly:
@@ -192,3 +247,53 @@ def connect(path, *, timeout=5.0, isolation_level="", row_factory=None, readonly
     if row_factory:
         conn.row_factory = row_factory
     return conn
+
+
+# ---------------------------------------------------------------- from one kind to the other
+
+def convert(source, target, key):
+    """Writes a new file with everything in `source`, encrypted with `key` or, with None, unencrypted. The source is only read.
+    This process must not hold a lock on the source: closing the second SQLite library's file would drop it."""
+    old = key_of(source) if is_encrypted(source) else None
+    os.close(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    conn = _open_encrypted(source, old, timeout=30, isolation_level=None)
+    try:
+        conn.execute("ATTACH DATABASE ? AS target KEY ?", (target, _raw(key) if key else ""))
+        conn.execute("SELECT sqlcipher_export('target')").fetchall()
+        for name in ("user_version", "application_id"):       # the only two the export leaves out
+            conn.execute(f"PRAGMA target.{name} = {int(conn.execute(f'PRAGMA main.{name}').fetchone()[0])}")
+        conn.execute("DETACH DATABASE target")
+    finally:
+        conn.close()
+
+
+def compare(a, b):
+    """{table: rows} if both databases hold exactly the same, whatever their kind. Otherwise Error names the difference."""
+    one, two = connect(a), connect(b)
+    try:
+        for conn in (one, two):
+            conn.text_factory = lambda raw: ("text", raw)       # text and bytes must not pass for each other
+        def both(sql):
+            return one.execute(sql), two.execute(sql)
+        for what in ("SELECT type, name, tbl_name, sql FROM sqlite_master ORDER BY type, name", "PRAGMA user_version", "PRAGMA application_id"):
+            x, y = both(what)
+            if x.fetchall() != y.fetchall():
+                raise Error("schema")
+        out = {}
+        for (_, raw), in one.execute("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").fetchall():
+            name = raw.decode()
+            select = 'SELECT * FROM "{}"'.format(name.replace('"', '""'))
+            try:
+                rows = both(select + " ORDER BY rowid")
+            except sqlite3.OperationalError:                     # a table WITHOUT ROWID is in the order of its key
+                rows = both(select)
+            count = 0
+            for x, y in itertools.zip_longest(*rows):
+                if repr(x) != repr(y):                           # repr: 1 is not 1.0
+                    raise Error(f"table {name}, row {count + 1}")
+                count += 1
+            out[name] = count
+        return out
+    finally:
+        one.close()
+        two.close()

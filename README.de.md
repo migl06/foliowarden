@@ -90,7 +90,7 @@ Wertpapierabrechnungen lassen sich auch als PDF einlesen. Vergleiche das Ergebni
 - Dein Depot liegt auf deinem Rechner (und Handy). Es gibt keinen FolioWarden-Server und kein Konto.
 - Der Server lauscht nur auf `localhost`. PIN und TAN werden nicht gespeichert.
 - Die Datenbanken eines neuen Datenordners sind verschlüsselt, der Schlüssel liegt im Schlüsselbund des Systems (Secret Service).
-  Ältere Datenordner und andere Dateien sind es nicht.
+  Ein älterer Datenordner bleibt, wie er ist, bis du `./depotlive.sh encrypt` ausführst. Andere Dateien sind nicht verschlüsselt.
 - **Die App hat keine Anmeldung.** Jedes Programm unter deinem Benutzer, auch eine
   KI, die Dateien lesen oder Befehle ausführen darf, kommt an alles, egal was über MCP freigegeben ist.
 - Kurse, Logos und Diagramme kommen von fremden Diensten; diese sehen, nach welchen Wertpapieren gefragt wird.
@@ -144,7 +144,7 @@ noch nicht.
 
 Nichts davon ist gebaut:
 
-- Verschlüsselung vorhandener Datenordner und der Geheimnisse, Anmeldung
+- Verschlüsselung der Geheimnisse, Anmeldung
 - Eigener Server mit HTTPS und KI-Zugang von außerhalb des Rechners
 - Weitere Broker-Plugins
 - Freie Wahl des KI-Modells für den Agenten

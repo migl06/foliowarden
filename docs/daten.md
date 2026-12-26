@@ -23,14 +23,38 @@ Das Skript bricht ab, solange noch ein Programm die Daten benutzt (auch ein MCP-
 
 ## Verschlüsselung
 
-**Neue Datenordner** sind verschlüsselt (SQLCipher, AES-256): `depot.db`, ihre Kopie, die Sicherungen, `mcp_access.db` und `broker_orders.db`. **Vorhandene unverschlüsselte Ordner bleiben, wie sie sind**, auch nach einem Update. Die übrigen Dateien im Datenordner sind nicht verschlüsselt. Ein Beispieldepot (`demo.py`) ist es auch nicht.
+**Neue Datenordner** sind verschlüsselt (SQLCipher, AES-256): `depot.db`, ihre Kopie, die Sicherungen, `mcp_access.db` und `broker_orders.db`. **Vorhandene unverschlüsselte Ordner bleiben, wie sie sind**, auch nach einem Update, bis du sie selbst umstellst (unten). Die übrigen Dateien im Datenordner sind nicht verschlüsselt. Ein Beispieldepot (`demo.py`) ist es auch nicht.
 
 * **Schlüssel:** zufällig, je Datenordner ein eigener. Er liegt im Schlüsselbund des Systems (Secret Service: GNOME-Schlüsselbund, KWallet, KeePassXC). `datakey.json` neben der Datenbank nennt nur den Eintrag. Jeder Prozess holt den Schlüssel selbst.
-* **Wiederherstellungscode:** Die App zeigt ihn nach dem ersten Start einmal. Er öffnet eine zweite, verschlüsselte Kopie des Schlüssels in `datakey.json`, zum Beispiel auf einem neuen Rechner. Solange du ihn nicht bestätigt hast, bietet die App bei jedem Öffnen einen neuen an; der vorige gilt dann nicht mehr.
-* **Auf einen anderen Rechner:** den ganzen Datenordner kopieren, App starten, Code eingeben. Zu einer Sicherung gehört `datakey.json`; eine Kopie liegt in `backups/`.
+* **Wiederherstellungscode:** Die App zeigt ihn nach dem ersten Start einmal. Er öffnet eine zweite, verschlüsselte Kopie des Schlüssels in `datakey.json`, zum Beispiel auf einem neuen Rechner. Solange du ihn nicht bestätigt hast, bietet die App bei jedem Öffnen einen neuen an; der vorige gilt dann nicht mehr. Einen neuen Code machst du unter „Einstellungen → Verschlüsselung“ oder mit `./depotlive.sh encryption new-code`; der bisherige gilt, bis der neue bestätigt ist. Ältere Kopien von `datakey.json` öffnet weiter der alte.
+* **Auf einen anderen Rechner:** den ganzen Datenordner kopieren, App starten, Code eingeben. Oder nur eine Sicherung: den Ordner `backups/` kopieren (darin liegt `datakey.json`, ohne sie hilft der Code nicht), dort `safety.py restore <Datei>` ausführen und den Code eingeben. Die Daten bekommen dabei den Schlüssel des neuen Ordners, und die App bietet dafür einen neuen Code an.
 * **Kein Schlüssel** (Schlüsselbund gesperrt, nicht erreichbar, Eintrag weg): Die App sagt, was zu tun ist, und legt nichts unverschlüsselt an. Hintergrund-Läufe enden mit dem Grund im Protokoll und öffnen kein Fenster.
 * **Was das nicht schützt:** Ein Programm unter deinem Benutzer kann den offenen Schlüsselbund und die laufende App fragen.
-* **Zurückspielen** geht nur zwischen Dateien derselben Art. Ist die verschlüsselte `depot.db` beschädigt, legt `safety.py restore` sie als `depot.db.defekt-<Zeit>` beiseite.
+* **Zurückspielen und Prüfen** gehen mit beiden Arten (`safety.py restore|check <Datei>`). Die Datenbank behält dabei ihre Art und ihren Schlüssel. Ist die verschlüsselte `depot.db` beschädigt, legt `safety.py restore` sie als `depot.db.defekt-<Zeit>` beiseite.
+* **Export** (`/api/backup/export` und „Sicherung speichern“ am Handy): immer unverschlüsselt, die Datei bzw. die App sagt das dazu.
+
+### Vorhandene Daten verschlüsseln
+
+```bash
+./depotlive.sh install                    # einmal nach dem Update, holt fehlende Pakete
+./depotlive.sh encrypt                    # stellt um
+./depotlive.sh encryption                 # zeigt den Stand und alte unverschlüsselte Kopien
+./depotlive.sh encryption delete-plain    # löscht diese Kopien, fragt vorher
+./depotlive.sh decrypt                    # macht die Verschlüsselung rückgängig
+```
+
+Vorher Stift und Papier bereitlegen und KI-Sitzungen mit MCP-Zugang schließen. `encrypt` hält die App und ihre Zeitpläne an und startet sie danach wieder. Läuft gerade eine KI-Runde, bricht es ab.
+
+1. Neue Sicherung, auch von `mcp_access.db` und `broker_orders.db`, und Prüfung.
+2. Neue Dateien im Ordner `umstellung/`. Jede Tabelle wird Zeile für Zeile mit dem Original verglichen, dazu die Prüfsummen-Kette der Simulation.
+3. Der Wiederherstellungscode erscheint, du tippst ihn von deiner Notiz ab.
+4. Erst jetzt nehmen die neuen Dateien den Platz der alten ein, `depot.db` zuerst.
+
+Bis Schritt 4 ändert ein Abbruch nichts, auch kein Stromausfall. Danach wird jede Datei in einem Schritt ersetzt. Bricht es dazwischen ab, sind manche Dateien verschlüsselt und andere noch nicht. Die App arbeitet damit weiter, und derselbe Befehl macht den Rest.
+
+**Was unverschlüsselt übrig bleibt:** Die alten Sicherungen bleiben liegen, auch die Rotation löscht sie nicht. Löschen geht erst mit bestätigtem Code und einer fehlerfrei lesbaren verschlüsselten Sicherung. Ordner `data-alt-<Zeit>/` von einem Umzug zeigt die App nur an. Andere Kopien kennt sie nicht: Snapshots oder Sicherungen des Home-Ordners, Cloud-Ordner, USB-Sticks. Auf SSDs können gelöschte Daten noch eine Weile lesbar sein.
+
+Nach `decrypt` sind neue Sicherungen unverschlüsselt. Die verschlüsselten bleiben lesbar, ihr Schlüssel bleibt im Schlüsselbund und `datakey.json` in `backups/`.
 
 ## Dashboards
 

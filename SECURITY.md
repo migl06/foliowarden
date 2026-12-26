@@ -22,7 +22,7 @@ The data folder is `~/.local/share/depotlive` (older set-ups: `data/` in the pro
 
 | File or folder | Content | Protection |
 |---|---|---|
-| `depot.db`, `depot-kopie.db`, `backups/` | positions, transactions, settings (among them the ntfy topic), simulation | encrypted in new data folders, not in older ones; new files readable by your user only |
+| `depot.db`, `depot-kopie.db`, `backups/` | positions, transactions, settings (among them the ntfy topic), simulation | encrypted in new data folders, in older ones after `./depotlive.sh encrypt` (backups from before stay unencrypted until you delete them); new files readable by your user only |
 | `datakey.json` | names the key in the system's keyring; a copy of the key that only the recovery code opens | the key itself is only in the keyring |
 | `profil/` | your trading rules, stock list, agent instructions | not encrypted |
 | `pdf_uploads/` (old set-ups: beside `data/`) | uploaded statements and postbox documents | not encrypted |
@@ -56,7 +56,7 @@ The Android app keeps its own copy of the data on the phone. PINs and TANs are n
 
 These are by design for now and need no report:
 
-- Data folders from before the encryption stay unencrypted, and the other files in the data folder always are. Encryption does not
+- Data folders from before the encryption stay unencrypted until you run `./depotlive.sh encrypt`, exports always are, and the other files in the data folder always are. Encryption does not
   protect against a program running as your user: it can ask the unlocked keyring or the running app.
 - The app has no login. Its local address answers any program on your computer, and a page served on `localhost:5173` (the
   development server) may use it too. Do not run other projects there while the app is running.

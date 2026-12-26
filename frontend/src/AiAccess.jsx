@@ -27,7 +27,7 @@ async function send(url, method, body) {
   return data;
 }
 
-function CopyBox({ label, text }) {
+export function CopyBox({ label, text }) {
   const [done, setDone] = useState(false);
   const copy = async () => {
     try { await navigator.clipboard.writeText(text); } catch { return; } // the text can still be selected by hand

@@ -115,6 +115,16 @@ def copy_path(db):
     return os.path.splitext(os.path.abspath(db))[0] + "-kopie.db"
 
 
+def old_data_key_path(db, name):
+    """The key file of earlier backups, once the folder has another key."""
+    return os.path.join(backup_dir(db), f"datakey-{name}.json")
+
+
+def conversion_dir(db):
+    """Where encrypt_data.py writes the new files before it swaps them in."""
+    return _beside(db, "umstellung")
+
+
 def data_key_path(db):
     """Which key in the keyring opens the databases in this folder, see datakey.py."""
     return _beside(db, DATA_KEY_NAME)
@@ -182,13 +192,27 @@ def ensure_private_file(path):
     return path
 
 
-def write_private(path, text):
-    """Replaces the file in one step, readable by the user only."""
+def sync_dir(path):
+    """After this a new or replaced name in the folder survives a power failure."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def write_private(path, text, sync=False):
+    """Replaces the file in one step, readable by the user only. sync: old or new content, also after a power failure."""
     ensure_dir(os.path.dirname(path))
     tmp = f"{path}.{os.getpid()}.neu"
     with open(ensure_private_file(tmp), "w", encoding="utf-8") as f:
         f.write(text)
+        if sync:
+            f.flush()
+            os.fsync(f.fileno())
     os.replace(tmp, path)
+    if sync:
+        sync_dir(os.path.dirname(path) or ".")
 
 
 if __name__ == "__main__":

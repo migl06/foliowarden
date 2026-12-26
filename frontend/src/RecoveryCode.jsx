@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { t } from './i18n';
 
-const post = async (path, body) => {
+export const postKey = async (path, body) => {
   const res = await fetch(`/api/encryption/${path}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : t('common.failed'));
@@ -11,25 +11,29 @@ const post = async (path, body) => {
 /** PC only: asks for as long as the encrypted data has no confirmed recovery code. The code is never kept, only shown. */
 export function RecoveryCode() {
   const [open, setOpen] = useState(false);
+  useEffect(() => {
+    fetch('/api/encryption').then((r) => r.json()).then((d) => setOpen(!!d.encrypted && !d.recovery)).catch(() => {});
+  }, []);
+  return open ? <RecoveryDialog onClose={() => setOpen(false)} /> : null;
+}
+
+/** Shows a new code once. renew: there is a confirmed one, which stays valid until this one is confirmed. */
+export function RecoveryDialog({ renew = false, onClose }) {
   const [code, setCode] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const box = useRef(null);
-  useEffect(() => {
-    fetch('/api/encryption').then((r) => r.json()).then((d) => setOpen(!!d.encrypted && !d.recovery)).catch(() => {});
-  }, []);
-  useEffect(() => { if (open) box.current.showModal(); }, [open]);
-  if (!open) return null;
+  useEffect(() => { box.current.showModal(); }, []);
 
-  const close = () => { setCode(''); setOpen(false); };
+  const close = () => { setCode(''); onClose(); };
   const run = async (job) => {
     setBusy(true);
     setError('');
     try { await job(); } catch (e) { setError(e.message); } finally { setBusy(false); }
   };
   const next = () => run(async () => {
-    if (!code) return setCode((await post('recovery-code')).code);
-    await post('recovery-code/confirm', { code });
+    if (!code) return setCode((await postKey('recovery-code', { renew })).code);
+    await postKey('recovery-code/confirm', { code });
     close();
   });
   const btn = 'px-4 py-2 rounded-xl text-sm';

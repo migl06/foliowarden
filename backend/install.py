@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 
 import appconfig  # noqa: E402
 import appinfo  # noqa: E402
+import dbaccess  # noqa: E402
 import paths  # noqa: E402
 import rulebook  # noqa: E402
 
@@ -184,7 +185,7 @@ def setup_steps(root=paths.ROOT):
     if not works:
         clear = ["--clear"] if os.path.lexists(os.path.join(root, ".venv")) else []
         steps.append(("Python-Umgebung anlegen", [sys.executable, "-m", "venv", *clear, ".venv"], root, True))
-    if not works or not _ok([py, "-c", "import fastapi, uvicorn, iroh, yfinance, pypdf, playwright"]):
+    if not works or not _ok([py, "-c", "import fastapi, uvicorn, iroh, yfinance, pypdf, playwright, sqlcipher3, cryptography, keyring, secretstorage"]):
         steps.append(("Python-Pakete installieren", [py, "-m", "pip", "install", "-r", "requirements.txt"], root, True))
         steps.append(("Browser für die Broker-Anmeldung laden", [py, "-m", "playwright", "install", "chromium"], root, False))
     front = os.path.join(root, "frontend")
@@ -314,6 +315,8 @@ def install(args):
             changed[path] = text
     for note in notes:
         print("\n" + note)
+    if dbaccess.is_plain(paths.db_path()) and not os.path.exists(paths.demo_path()):      # only ever a hint, see encrypt_data.py
+        print("\nHinweis: Deine vorhandenen Daten sind nicht verschlüsselt und bleiben so. Umstellen: ./depotlive.sh encrypt")
     if args.dry_run:
         print("\nProbelauf: nichts geschrieben.")
         return 1 if missing else 0

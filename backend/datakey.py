@@ -14,6 +14,7 @@ import contextlib
 import json
 import logging
 import os
+import re
 import secrets
 import threading
 import urllib.parse
@@ -134,14 +135,30 @@ def beside(db):
     return next((p for p in (os.path.join(f, paths.DATA_KEY_NAME) for f in folders) if os.path.exists(p)), None)
 
 
-def _find(db):
-    """A database from elsewhere, e.g. a backup on a USB stick, is tried with the key of the data folder in use."""
-    own = paths.data_key_path(paths.db_path())
-    return beside(db) or (own if os.path.exists(own) else None)
+def files(db):
+    """Every key file that may belong to a database, one per key. A data folder has one. Backups can be older than its key, and one
+    from elsewhere, e.g. on a USB stick, may have none beside it: then the key of the data folder in use is tried."""
+    folder, own = os.path.dirname(os.path.abspath(db)), paths.data_key_path(paths.db_path())
+    found = [beside(db)]
+    if folder != os.path.dirname(os.path.abspath(own)) and os.path.isdir(folder):
+        found += [os.path.join(folder, n) for n in sorted(os.listdir(folder)) if n == paths.DATA_KEY_NAME or re.fullmatch(r"datakey-\w+\.json", n)]
+    out = {}
+    for file in found if any(found) else [own]:
+        if file and os.path.exists(file):
+            out.setdefault(id_in(file) or file, file)
+    return list(out.values())
 
 
 def known(db):
-    return _find(db) is not None
+    return bool(files(db))
+
+
+def id_in(file):
+    """The name of the key in the keyring, None if the key file is missing or unreadable."""
+    try:
+        return _read(file, file)["id"]
+    except Unavailable:
+        return None
 
 
 def _read(file, db):
@@ -162,9 +179,9 @@ def _valid(value):
         return False
 
 
-def load(db, prompt=False):
-    """The key for this database file as hex. Asks the keyring once per process."""
-    file = _find(db)
+def load(db, prompt=False, file=None):
+    """The key for this database file as hex. Asks the keyring once per process. file: which one of files(db)."""
+    file = file or next(iter(files(db)), None)
     if not file:
         raise Unavailable("key_file", db)
     data = _read(file, db)
@@ -177,17 +194,20 @@ def load(db, prompt=False):
         return _keys[data["id"]]
 
 
+def main_files(db):
+    """The databases of a data folder, whether they exist or not."""
+    return [os.path.abspath(db), paths.copy_path(db), paths.mcp_access_path(db), paths.broker_orders_path(db)]
+
+
 def _databases(db):
-    """The files that make a data folder an existing one."""
+    """The files that make a data folder an existing one. Its backups only count if nothing else is left: they can be of another kind."""
     own = os.path.basename(paths.db_path())
-    names = {os.path.basename(p(os.path.join("x", n))) for n in (own, paths.DB_NAME)
-             for p in (lambda d: d, paths.copy_path, paths.mcp_access_path, paths.broker_orders_path)}
+    names = {os.path.basename(p) for n in (own, paths.DB_NAME) for p in main_files(os.path.join("x", n))}
     folder = os.path.dirname(os.path.abspath(db))
     backups = paths.backup_dir(db)
-    found = [os.path.join(folder, n) for n in sorted(names)]
-    if os.path.isdir(backups):
-        found += [os.path.join(backups, n) for n in sorted(os.listdir(backups)) if n.endswith(".db")]
-    return [p for p in found if os.path.exists(p) and os.path.getsize(p)]
+    filled = lambda found: [p for p in found if os.path.exists(p) and os.path.getsize(p)]      # noqa: E731
+    return filled(os.path.join(folder, n) for n in sorted(names)) or (
+        filled(os.path.join(backups, n) for n in sorted(os.listdir(backups)) if n.endswith(".db")) if os.path.isdir(backups) else [])
 
 
 def prepare(db, is_plain, prompt=False):
@@ -228,7 +248,8 @@ def create(db, prompt=False):
 
 
 def copy_to_backups(db):
-    """Without datakey.json the backups could not be opened with the recovery code."""
+    """Without datakey.json the backups could not be opened with the recovery code. The file of another key stays, renamed: older
+    backups need it."""
     file, target = paths.data_key_path(db), os.path.join(paths.backup_dir(db), paths.DATA_KEY_NAME)
     with open(file, encoding="utf-8") as f:
         text = f.read()
@@ -238,7 +259,10 @@ def copy_to_backups(db):
                 return
     except OSError:
         pass
-    paths.write_private(target, text)
+    old = id_in(target)
+    if old and old != json.loads(text).get("id"):
+        os.replace(target, paths.old_data_key_path(db, old))
+    paths.write_private(target, text, sync=True)
 
 
 # ---------------------------------------------------------------- the recovery code
@@ -283,21 +307,23 @@ def recovery_state(db):
 
 
 def new_recovery_code(db):
-    """A new code; an earlier one no longer opens datakey.json. It is stored nowhere, so this is the only time it can be shown."""
+    """A new code. It is stored nowhere, so this is the only time it can be shown. A confirmed code stays valid until the new one is
+    confirmed too, any other is replaced at once."""
     file, code = paths.data_key_path(db), _new_code()
     with _lock:
         key, data = load(db), _read(file, db)
         salt, nonce = secrets.token_bytes(16), secrets.token_bytes(12)
         wrapped = _cipher(_clean(code), salt).encrypt(nonce, bytes.fromhex(key), _bound_to(data))
-        data["recovery"] = {"kdf": KDF, "salt": salt.hex(), "nonce": nonce.hex(), "key": wrapped.hex(), "confirmed": False}
-        paths.write_private(file, json.dumps(data))
+        data["next" if (data.get("recovery") or {}).get("confirmed") else "recovery"] = {
+            "kdf": KDF, "salt": salt.hex(), "nonce": nonce.hex(), "key": wrapped.hex(), "confirmed": False}
+        paths.write_private(file, json.dumps(data), sync=True)
     return code
 
 
-def _open_copy(data, code):
+def _open_copy(data, code, which="recovery"):
     """The key behind the code, None if it is another code."""
     from cryptography.exceptions import InvalidTag
-    r = data.get("recovery") or {}
+    r = data.get(which) or {}
     try:
         if r["kdf"] != KDF:
             return None
@@ -306,37 +332,62 @@ def _open_copy(data, code):
         return None
 
 
-def _checked(db, code):
+def _typed(code):
     from i18n import t
     text = _clean(code)
     if not text:
         raise ValueError(t("key.code_typo"))
-    file = _find(db)
-    if not file:
-        raise Unavailable("key_file", db)
-    data = _read(file, db)
-    key = _open_copy(data, text)
-    if not _valid(key):
-        raise ValueError(t("key.code_wrong"))
-    return file, data, key
+    return text
 
 
 def confirm_recovery_code(db, code):
     """The user has written the code down. The code itself is asked for, because a second window may have made a newer one."""
+    from i18n import t
     with _lock:
-        file, data, _ = _checked(db, code)
-        data["recovery"]["confirmed"] = True
-        paths.write_private(file, json.dumps(data))
+        text, file = _typed(code), beside(db)
+        if not file:
+            raise Unavailable("key_file", db)
+        data = _read(file, db)
+        which = next((w for w in ("next", "recovery") if _valid(_open_copy(data, text, w))), None)
+        if not which:
+            raise ValueError(t("key.code_wrong"))
+        data["recovery"] = {**data[which], "confirmed": True}
+        data.pop("next", None)
+        paths.write_private(file, json.dumps(data), sync=True)
         if os.path.isdir(paths.backup_dir(db)):
             copy_to_backups(db)
 
 
 def recover(db, code):
     """Puts the key back into the keyring, e.g. on a new computer. ValueError with a text for the user if the code does not fit."""
+    from i18n import t
     with _lock:
-        _, data, key = _checked(db, code)
-        store.set(data["id"], key, prompt=True)
-        _keys[data["id"]] = key
+        text, found = _typed(code), files(db)
+        if not found:
+            raise Unavailable("key_file", db)
+        for file in found:
+            try:
+                data = _read(file, db)
+            except Unavailable:
+                if len(found) == 1:
+                    raise
+                continue
+            key = _open_copy(data, text)
+            if _valid(key):
+                store.set(data["id"], key, prompt=True)
+                _keys[data["id"]] = key
+                return
+        raise ValueError(t("key.code_wrong"))
+
+
+def forget(name):
+    """Takes a key out of the keyring that never opened any data."""
+    with _lock:
+        _keys.pop(name, None)
+        try:
+            store.delete(name)
+        except (Unavailable, KeyError):
+            log.warning("keyring: an unused key was left behind")
 
 
 def file_of_uri(path):

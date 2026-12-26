@@ -258,6 +258,7 @@ export function BackupCard({ reloadAll }) {
             {t('phone.backup_load')}
           </label>
         </div>
+        <p className="text-[11px] text-amber-300">{t('phone.backup_plain')}</p>
       </div>
 
       {scanning && <QrScannerModal onScan={handleScan} onClose={() => setScanning(false)} />}

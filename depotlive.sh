@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
 # FolioWarden launcher: start/stop the local server (systemd user service) and open it in the browser.
-#   depotlive.sh [open|start|stop|restart|status|check|backup|install|uninstall|address|window]
+#   depotlive.sh [open|start|stop|restart|status|check|backup|encrypt|decrypt|encryption|install|uninstall|address|window]
 #   restart: syntax/import check and tests first (a broken change never replaces the running server), backup, restart, smoke test.
 #   check:   tests + data check (+ smoke test against the running server).
 #   install: set up for this user (environment, interface, services, menu entry, icon); uninstall takes it back. --dry-run only shows.
 #   address [name] / window [app|browser]: the name in the address and how the app opens.
+#   encrypt | decrypt:  encrypts an existing data folder or undoes it; stops the app and its timers meanwhile (backend/encrypt_data.py).
+#   encryption [status|delete-plain|new-code]
 #   backup:  data backup now (more: .venv/bin/python backend/safety.py list|restore <file>).
 PORT="${DEPOTLIVE_PORT:-8642}"
 URL="http://localhost:${PORT}"      # always works; the browser gets the chosen name (backend/launcher.py)
@@ -36,6 +38,22 @@ preflight() {
   (cd "$ROOT" && "$PY" -W ignore -m unittest discover -s tests -t . >/dev/null 2>&1) || { echo "Tests schlagen fehl (./depotlive.sh check) – nicht neu gestartet."; return 1; }
 }
 
+# Stops the app and its timers for a command and starts exactly those again, whatever happens. A round that is running is not stopped.
+RESTED=()      # not local: the trap runs after the function is gone
+wake_up() {
+  local u back=()
+  for u in "${RESTED[@]}"; do [[ "$u" == depotlive-wake-* ]] || back+=("$u"); done
+  [ "${#back[@]}" = 0 ] || systemctl --user start "${back[@]}"
+  # single wake-ups vanish when stopped: they are planned anew
+  [[ " ${back[*]} " != *" depotlive-wake.timer "* ]] || systemctl --user start --no-block depotlive-wake.service
+}
+at_rest() {
+  mapfile -t RESTED < <(systemctl --user list-units --plain --no-legend --state=active "depotlive*.timer" "$UNIT" | awk '{print $1}')
+  trap wake_up EXIT
+  [ "${#RESTED[@]}" = 0 ] || systemctl --user stop "${RESTED[@]}"
+  "$@"
+}
+
 smoke() { "$PY" -W ignore "$ROOT/backend/smoke.py" "${URL}"; }
 
 case "${1:-open}" in
@@ -48,6 +66,10 @@ case "${1:-open}" in
     curl -s -o /dev/null "${URL}/api/settings" && smoke || echo "Server läuft nicht – Smoke-Test übersprungen." ;;
   backup)
     "$PY" -W ignore "$ROOT/backend/safety.py" backup ;;
+  encrypt|decrypt)
+    at_rest "$PY" -W ignore "$ROOT/backend/encrypt_data.py" "$1" ;;
+  encryption)
+    "$PY" -W ignore "$ROOT/backend/encrypt_data.py" "${@:2}" ;;
   start)
     systemctl --user start "$UNIT" && wait_ready ;;
   stop)
