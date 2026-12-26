@@ -143,8 +143,9 @@ def deliver(kind, alerts):
     cfg = config()[kind]
     if not cfg["on"] or not alerts:
         return []
+    import applock
     import notifier
-    out = list(alerts[:5])
+    out = applock.for_notification(alerts[:5])
     if len(alerts) > 5:
         out.append({"title": t("notice.more", n=len(alerts) - 5), "message": t("notice.more_text")})
     used = []

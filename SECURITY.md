@@ -49,6 +49,22 @@ Data of earlier versions is encrypted when it is next saved. Not encrypted on th
 and files you export. If the Keystore loses its key, the data cannot be read; the app says so and you pair the phone again. PINs
 and TANs are not stored.
 
+## The optional password on the PC
+
+Off by default, under "Settings → Security". While the app is locked, the server itself answers every request for data with 401, files
+included. Only these answer: the empty interface, unlocking (password or recovery code), the language, the sign of life of a tab, and
+two entrances with tokens of their own, `/mcp` and the tool call of a running AI question.
+
+- Only an Argon2id hash of the password is stored, in `depot.db`. After three wrong tries each further one has to wait, up to 5 minutes.
+- The session is a cookie (HttpOnly, SameSite=Strict); when it ends is decided by the server: after the chosen time without a click, key
+  or scrolling, when the last tab is closed, when you lock the app, and when the server restarts. A fetch from a broker keeps it open
+  for up to 10 minutes.
+- These go on while the app is locked: AI rounds, stops, phone sync, MCP access with its token, and notifications. As long as a
+  password is set, notifications outside the app name no amounts.
+- View settings stay in the browser's storage, among them the search history and the names and cards of your dashboards.
+- Forgotten: set a new one with the recovery code, in the app or with `./depotlive.sh password reset`. Without a confirmed recovery
+  code this command works without any proof.
+
 ## What goes out
 
 | To | What for | When |
@@ -71,8 +87,10 @@ These are by design for now and need no report:
 
 - Data folders from before the encryption stay unencrypted until you run `./depotlive.sh encrypt`, exports always are, and so are the
   files marked "not encrypted" above, among them your trading profile. Encryption does not protect against a program running as your user: it can ask the unlocked keyring or the running app.
-- The app has no login. Its local address answers any program on your computer, and a page served on `localhost:5173` (the
-  development server) may use it too. Do not run other projects there while the app is running.
+- Without a password (the default) the local address of the app answers any program on your computer, and a page served on
+  `localhost:5173` (the development server) may use it too. Do not run other projects there while the app is running.
+- The optional password protects against people at your open computer, not against programs that run as your user, and not against
+  someone who uses a terminal here: they can read the session of the browser, ask the keyring, or change the data directly.
 - An AI that may read files or run commands on your computer can reach all data, whatever you allowed over MCP.
 - Do not open the port to your network or the internet.
 

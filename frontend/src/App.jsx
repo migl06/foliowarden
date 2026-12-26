@@ -1,6 +1,6 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Menu, X, Settings
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Menu, X, Settings, Lock
 } from 'lucide-react';
 import { SimStart, SimOverview } from './SimOverview';
 import { simModelName } from './simRun';
@@ -27,6 +27,7 @@ import { DepotTag } from './depotKind';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
+import { beforeLock, lock, lockState, subscribeLock } from './lock';
 import { RecoveryCode } from './RecoveryCode';
 import { DayBanner, DailyQuote } from './Surprise';
 import { getJson, load, loadTogether, peek, put, invalidate, reloadAll as reloadCache } from './cache';
@@ -397,16 +398,18 @@ export default function App() {
   const [previewing, setPreviewing] = useState(false); // a proposal of the AI has its bar at the bottom
   const saveBoards = useCallback(() => {
     clearTimeout(saveTimer.current);
-    for (const [name, list] of Object.entries(unsaved.current)) {
+    const sent = Object.entries(unsaved.current).map(([name, list]) => {
       const body = JSON.stringify({ depot: name, dashboards: list });
       // keepalive: it also arrives when the page is just being closed (browsers allow that up to 64 KB)
-      fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 60000 }).catch(() => {});
-    }
+      return fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 60000 }).catch(() => {});
+    });
     unsaved.current = {};
+    return Promise.all(sent);
   }, []);
   useEffect(() => { // closing the page stores what is still waiting, also from the middle of editing
     window.addEventListener('pagehide', saveBoards);
-    return () => window.removeEventListener('pagehide', saveBoards);
+    const forget = beforeLock(saveBoards);
+    return () => { window.removeEventListener('pagehide', saveBoards); forget(); };
   }, [saveBoards]);
   const holdBoards = (on) => {
     saveBoards();
@@ -575,6 +578,7 @@ export default function App() {
   const go = (id) => { goal.current = null; setStock(null); setMore(false); setTab(id); window.scrollTo(0, 0); };
   const s = ctx.summary;
   const syncing = fetchStatus === 'busy';
+  const lockOn = useSyncExternalStore(subscribeLock, lockState).on;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24 md:pb-10">
@@ -601,6 +605,7 @@ export default function App() {
             </div>
             {!isSim && advisor.data?.bell && <AlertBell adv={advisor} onClick={showSignals} />}
             <RefreshControl seconds={refreshSec} onSeconds={setRefreshSec} busy={refreshing} onRefresh={refreshPrices} />
+            {lockOn && <button type="button" onClick={() => lock(true)} title={t('lock.now')} aria-label={t('lock.now')} className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-900"><Lock size={18} /></button>}
             <button type="button" data-settings onClick={() => go('settings')} title={t('common.settings')} aria-label={t('common.settings')} aria-current={tab === 'settings' && !stock ? 'page' : undefined}
               className={`hidden md:block p-2 rounded-xl ${tab === 'settings' && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}><Settings size={18} /></button>
           </div>

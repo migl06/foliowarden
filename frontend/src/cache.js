@@ -114,6 +114,9 @@ export function refreshAll() {
   }
 }
 
+/** The app was locked: nothing stays in memory. */
+export function clear() { entries.clear(); }
+
 /** Something changed (broker sync, import, own edit): old answers must not be shown as current. */
 export function invalidate(only) {
   for (const [key, e] of entries) {

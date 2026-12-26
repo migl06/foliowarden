@@ -93,8 +93,9 @@ Wertpapierabrechnungen lassen sich auch als PDF einlesen. Vergleiche das Ergebni
   Schlüsselbund des Systems (Secret Service). Ein älterer Datenordner bleibt, wie er ist, bis du `./depotlive.sh encrypt` ausführst.
   Dein Handelsprofil ist nicht verschlüsselt.
 - Die Handy-App verschlüsselt ihre Daten, den Schlüssel schützt der Android Keystore.
-- **Die App hat keine Anmeldung.** Jedes Programm unter deinem Benutzer, auch eine
-  KI, die Dateien lesen oder Befehle ausführen darf, kommt an alles, egal was über MCP freigegeben ist.
+- Ein Passwort für die App am PC ist freiwillig und von Haus aus aus („Einstellungen → Sicherheit“). Es schützt vor Leuten am offenen
+  Rechner, nicht vor Programmen: **Jedes Programm unter deinem Benutzer**, auch eine KI, die Dateien lesen oder Befehle ausführen
+  darf, kommt an alles, egal was über MCP freigegeben ist.
 - Kurse, Logos und Diagramme kommen von fremden Diensten; diese sehen, nach welchen Wertpapieren gefragt wird.
   [SECURITY.md](SECURITY.md) nennt, wo Daten liegen und was nach außen geht.
 

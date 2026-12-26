@@ -32,6 +32,9 @@ def get(path):
 
 
 def main():
+    if json.loads(urllib.request.urlopen(f"{BASE}/api/lock", timeout=15).read())["on"]:      # there is no password here
+        print("Die App ist mit einem Passwort gesperrt, der Server antwortet. Die einzelnen Endpunkte sind nicht geprüft.")
+        return 0
     spec = json.load(urllib.request.urlopen(f"{BASE}/openapi.json", timeout=15))
     paths = sorted(p for p, v in spec["paths"].items() if "get" in v and "{" not in p and p not in SKIP and not p.startswith("/openapi"))
     with ThreadPoolExecutor(6) as pool:

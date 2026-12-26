@@ -93,8 +93,9 @@ Security statements can also be read as PDF. The text is recognised by German wo
 - In a new data folder the databases, login data, PDFs and AI logs are encrypted, with the key in your system's keyring (Secret
   Service). An older data folder stays as it is until you run `./depotlive.sh encrypt`. Your trading profile is not encrypted.
 - The phone app encrypts its data with a key protected by the Android Keystore.
-- **The app has no login.** Any program running as your user, including an AI that may
-  read files or run commands, can reach everything, whatever you allowed over MCP.
+- A password for the app on the PC is optional and off by default ("Settings → Security"). It protects against people at your open
+  computer, not against programs: **any program running as your user**, including an AI that may read files or run commands, can
+  reach everything, whatever you allowed over MCP.
 - Prices, logos and charts come from outside services, which see which securities are asked for.
   [SECURITY.md](SECURITY.md) lists where data lives and what goes out.
 

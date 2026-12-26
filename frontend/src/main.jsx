@@ -9,7 +9,9 @@ import { dataProblem } from './local/db'
 import DataLocked from './DataLocked.jsx'
 import { watchChanges } from './cache'
 import { startLanguage } from './i18n'
-import { carryStorage, handOver } from './storage'
+import { carryStorage, flushStorage, handOver } from './storage'
+import { askLock, beforeLock, watchLock } from './lock'
+import LockScreen from './LockScreen.jsx'
 
 // Phone app: everything runs on the device. Desktop browser: talks to the PC server
 // (append ?local=1 once to test the on-device engine in the browser).
@@ -30,7 +32,8 @@ if (window.DepotBg) {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat() })
     window.addEventListener('pagehide', () => navigator.sendBeacon('/api/heartbeat', new Blob([JSON.stringify({ id: tab, bye: true })], { type: 'application/json' })))
   }
-  const render = (page) => createRoot(document.getElementById('root')).render(<StrictMode>{page}</StrictMode>)
+  const root = createRoot(document.getElementById('root'))
+  const render = (page) => root.render(<StrictMode>{page}</StrictMode>)
   const show = () => {
     watchChanges() // after the local API: it wraps whatever fetch is then
     render(<App />)
@@ -44,6 +47,13 @@ if (window.DepotBg) {
       return start()
     })
   }
-  // views and filters saved under another address are there before the first render reads them
-  else carryStorage().then(handOver).then((leaving) => leaving || start())
+  else {
+    const open = () => {
+      watchLock(() => root.unmount())
+      beforeLock(flushStorage)
+      // views and filters saved under another address are there before the first render reads them
+      return carryStorage().then(handOver).then((leaving) => leaving || start())
+    }
+    askLock().then((s) => (s?.locked ? startLanguage().then(() => render(<LockScreen onOpen={open} />)) : open()))
+  }
 }

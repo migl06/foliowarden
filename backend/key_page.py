@@ -57,6 +57,10 @@ async def _open(look):
         _state["problem"] = found
 
 
+def closed():
+    return bool(_state["problem"])
+
+
 def _lang(request):
     first = request.headers.get("accept-language", "").split(",")[0]
     return i18n.offered(first) if first else i18n.system()

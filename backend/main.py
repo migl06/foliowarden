@@ -18,6 +18,7 @@ import ai_models
 import ai_provider
 import appconfig
 import appinfo
+import applock
 import browser_store
 import demo
 import i18n
@@ -128,8 +129,10 @@ class _OwnNamesOnly(TrustedHostMiddleware):
 
 
 _follow_address()
-app.middleware("http")(key_page.gate)      # added first, so the checks of host and origin come before it
+app.middleware("http")(applock.gate)       # what is added first comes last: host and origin, then the key, then the password
+app.middleware("http")(key_page.gate)
 app.include_router(key_page.router)
+app.include_router(applock.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_LOCAL_ORIGINS,
@@ -209,6 +212,7 @@ async def heartbeat(request: Request):
         else:
             _TABS[tab] = time.time()
             _TABS_SEEN["any"] = True
+        applock.tab(request, tab, bool(data.get("bye")))
     return {"tabs": len(_TABS)}
 
 
@@ -575,17 +579,21 @@ class PluginResult(BaseModel):
 
 
 @app.post("/api/plugins/{plugin_id}/start")
-async def start_plugin(plugin_id: str):
-    return await plugin_run.start(plugin_id)
+async def start_plugin(plugin_id: str, request: Request):
+    started = await plugin_run.start(plugin_id)
+    applock.fetching(request, True)
+    return started
 
 
 @app.post("/api/plugins/run/{token}/finish")
-async def finish_plugin(token: str, body: PluginResult):
+async def finish_plugin(token: str, body: PluginResult, request: Request):
+    applock.fetching(request, False)
     return {"message": await plugin_run.finish(token, body.model_dump())}
 
 
 @app.post("/api/plugins/run/{token}/end")
-async def end_plugin(token: str):
+async def end_plugin(token: str, request: Request):
+    applock.fetching(request, False)
     await plugin_run.end(token, failed=True)
     return {"success": True}
 
@@ -926,7 +934,8 @@ def backup_export():
     transactions = [dict(r) for r in conn.execute("SELECT * FROM transactions").fetchall()]
     logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
     skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules", notifications.BACKUP_KEY,
-            "language", "language_seen"}   # every device has its own language
+            "language", "language_seen",   # every device has its own language
+            applock.KEY, applock.WAIT_KEY}
     settings = {r[0]: r[1] for r in conn.execute("SELECT key, value FROM settings").fetchall() if r[0] not in skip}
     conn.close()
     alerts = advisor.list_alerts(active_only=False, limit=500)

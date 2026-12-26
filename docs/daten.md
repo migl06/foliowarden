@@ -34,6 +34,17 @@ Das Skript bricht ab, solange noch ein Programm die Daten benutzt (auch ein MCP-
 * **PDFs und Protokolle ansehen:** PDFs öffnest du in der App unter „Sync → Dokumente“, die Protokolle stehen bei den Runden. Andere Programme können die Dateien nicht lesen. `./depotlive.sh encryption show <Datei> > klartext.pdf` schreibt eine unverschlüsselte Kopie. Benenne die Dateien nicht um und verschiebe sie nicht, sonst lassen sie sich nicht mehr öffnen (der alte Name hilft). PDFs, die du selbst in den Ordner legst, bleiben unverschlüsselt, bis du `encrypt` noch einmal ausführst.
 * **Export** (`/api/backup/export` und „Sicherung speichern“ am Handy): immer unverschlüsselt, die Datei bzw. die App sagt das dazu.
 
+### Passwort für die App am PC
+
+Freiwillig und von Haus aus aus: „Einstellungen → Sicherheit → Passwort verlangen“. Die App fragt dann bei jedem Start danach und nach der gewählten Zeit ohne Klick, Taste oder Scrollen (1, 5, 15, 30 oder 60 Minuten, oder nur beim Start). Das automatische Aktualisieren zählt nicht. „Jetzt sperren“ sperrt alle offenen Fenster.
+
+* **Was es schützt:** vor Leuten an deinem offenen Rechner. Nicht vor Programmen unter deinem Benutzer und nicht vor jemandem, der hier ein Terminal bedient.
+* **Was weiterläuft:** KI-Runden, Stops, Abgleich mit dem Handy, Benachrichtigungen und der KI-Zugang mit eigenem Token. Solange ein Passwort eingerichtet ist, nennen Benachrichtigungen außerhalb der App keine Beträge.
+* **Abruf beim Broker:** Er hält die App bis zu 10 Minuten offen, denn so lange bist du im Fenster des Brokers oder bei der TAN.
+* **Falsche Versuche:** Nach dem dritten wächst die Wartezeit, bis zu 5 Minuten.
+* **Vergessen:** „Passwort vergessen?“ und den Wiederherstellungscode eingeben, oder `./depotlive.sh password reset`. Ohne bestätigten Code setzt der Befehl das Passwort ohne Nachweis neu. `./depotlive.sh password` zeigt, ob eines eingerichtet ist, `password off` schaltet es mit dem Passwort aus.
+* **Sicherungen** enthalten den Stand von damals, auch das Passwort oder dass keines eingerichtet war.
+
 ### Am Handy
 
 Die Android-App verschlüsselt ihre Datenbank, ihren Schlüssel für den Abgleich und den Stand des Widgets (AES-256-GCM). Den Datenschlüssel schützt ein nicht auslesbarer Schlüssel im Android Keystore. Einen Wiederherstellungscode gibt es dort nicht, denn der PC hat die Daten.

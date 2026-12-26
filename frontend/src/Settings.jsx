@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AppWindow, Bell, Bot, Languages, Lock, PartyPopper, Tags } from 'lucide-react';
+import { AppWindow, Bell, Bot, Languages, Lock, PartyPopper, ShieldCheck, Tags } from 'lucide-react';
 import { Card } from './Views';
 import Notifications from './Notifications';
 import { SurpriseSettings } from './Surprise';
@@ -8,6 +8,7 @@ import AiModels from './AiModels';
 import { setAiOn, useAiOn } from './kiPanel';
 import AppCard from './AppCard';
 import EncryptionCard from './EncryptionCard';
+import SecurityCard from './SecurityCard';
 import { saveMarks, useDepotMarks } from './depotKind';
 import { DEPOTS, KINDS, kindOf } from './depots';
 import { useComparisons } from './comparisonList';
@@ -88,7 +89,7 @@ function AiSwitchCard() {
   );
 }
 
-// AI access, the encryption and the address of the app exist on the PC only
+// AI access, the encryption, the password and the address of the app exist on the PC only
 const PAGES = [
   { id: 'notify', icon: Bell, get label() { return t('settings.tab_notify'); } },
   { id: 'surprise', icon: PartyPopper, get label() { return t('settings.tab_surprise'); } },
@@ -96,6 +97,7 @@ const PAGES = [
   { id: 'language', icon: Languages, get label() { return t('language.title'); } },
   { id: 'ai', icon: Bot, pc: true, get label() { return t('settings.tab_ai'); } },
   { id: 'data', icon: Lock, pc: true, get label() { return t('settings.tab_data'); } },
+  { id: 'security', icon: ShieldCheck, pc: true, get label() { return t('settings.tab_security'); } },
   { id: 'app', icon: AppWindow, pc: true, get label() { return t('appcard.title'); } },
 ];
 
@@ -121,6 +123,7 @@ export function SettingsView({ page, onPage, phone }) {
             : open === 'language' ? <LanguageCard />
             : open === 'ai' ? <><AiSwitchCard /><AiModels /><AiAccess /></>
             : open === 'data' ? <EncryptionCard Card={Card} />
+            : open === 'security' ? <SecurityCard Card={Card} />
             : <AppCard Card={Card} />}
         </div>
       </div>

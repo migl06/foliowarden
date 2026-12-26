@@ -1,12 +1,13 @@
 #!/usr/bin/env bash
 # FolioWarden launcher: start/stop the local server (systemd user service) and open it in the browser.
-#   depotlive.sh [open|start|stop|restart|status|check|backup|encrypt|decrypt|encryption|install|uninstall|address|window]
+#   depotlive.sh [open|start|stop|restart|status|check|backup|encrypt|decrypt|encryption|password|install|uninstall|address|window]
 #   restart: syntax/import check and tests first (a broken change never replaces the running server), backup, restart, smoke test.
 #   check:   tests + data check (+ smoke test against the running server).
 #   install: set up for this user (environment, interface, services, menu entry, icon); uninstall takes it back. --dry-run only shows.
 #   address [name] / window [app|browser]: the name in the address and how the app opens.
 #   encrypt | decrypt:  encrypts an existing data folder or undoes it; stops the app and its timers meanwhile (backend/encrypt_data.py).
 #   encryption [status|delete-plain|new-code|show <file>]
+#   password [status|reset|off]: the optional password of the app; reset takes the recovery code (backend/applock.py).
 #   backup:  data backup now (more: .venv/bin/python backend/safety.py list|restore <file>).
 PORT="${DEPOTLIVE_PORT:-8642}"
 URL="http://localhost:${PORT}"      # always works; the browser gets the chosen name (backend/launcher.py)
@@ -70,6 +71,8 @@ case "${1:-open}" in
     at_rest "$PY" -W ignore "$ROOT/backend/encrypt_data.py" "$1" ;;
   encryption)
     "$PY" -W ignore "$ROOT/backend/encrypt_data.py" "${@:2}" ;;
+  password)
+    "$PY" -W ignore "$ROOT/backend/applock.py" "${@:2}" ;;
   start)
     systemctl --user start "$UNIT" && wait_ready ;;
   stop)

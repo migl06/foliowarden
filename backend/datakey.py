@@ -380,6 +380,12 @@ def recover(db, code):
         raise ValueError(t("key.code_wrong"))
 
 
+def is_recovery_code(db, code):
+    """Does the code open the key of this data folder? ValueError if it is mistyped."""
+    text, file = _typed(code), beside(db)
+    return bool(file) and _open_copy(_read(file, db), text) == load(db)
+
+
 def forget(name):
     """Takes a key out of the keyring that never opened any data."""
     with _lock:
