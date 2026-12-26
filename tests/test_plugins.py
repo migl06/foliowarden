@@ -1,5 +1,6 @@
 """The plugin shop and what a plugin may do and deliver, with an invented broker."""
 import asyncio
+import base64
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ ENTRY = {"id": "musterbroker", "name": "Musterbroker", "monogram": "MB", "author
          "description": {"en": "Invented"}, "provides": ["positions", "transactions"], "hosts": ["broker.example"], "statements": ["muster ag bank"],
          "sha256": hashlib.sha256(CODE).hexdigest()}
 A, B = "XX0000000001", "XX0000000002"
+LOGO = plugins.PNG + b"invented"
 
 
 class Base(TempDb):
@@ -31,6 +33,7 @@ class Base(TempDb):
         os.makedirs(os.path.join(self.source, "plugins"))
         self.publish()
         plugins._cache.update(at=0, source=None, data=None)
+        plugins._icons.clear()
         for p in (mock.patch.dict(os.environ, {"DEPOTLIVE_PLUGIN_SOURCE": self.source}),
                   mock.patch.object(paths, "plugins_dir", lambda: os.path.join(self._dir, "installed")),
                   mock.patch("market_data.update_all_positions_quotes", lambda **k: None),
@@ -80,6 +83,45 @@ class Shop(Base):
 
     def test_downloads_are_never_invented(self):
         self.assertIsNone(plugins.catalogue(fresh=True)[0]["downloads"])
+
+
+class Logo(Base):
+    URL = "data:image/png;base64," + base64.b64encode(LOGO).decode()
+
+    def offer(self, body=LOGO, **icon):
+        """Publishes a logo and returns what the shop hands on."""
+        os.makedirs(os.path.join(self.source, "icons"), exist_ok=True)
+        with open(os.path.join(self.source, "icons", "musterbroker.png"), "wb") as f:
+            f.write(body)
+        self.publish(icon={"path": "icons/musterbroker.png", "sha256": hashlib.sha256(body).hexdigest(), **icon})
+        plugins._icons.clear()
+        return plugins.catalogue(fresh=True)[0]["icon"]
+
+    def test_a_checked_logo_is_handed_on_and_stays_offline(self):
+        self.assertEqual(self.offer(), self.URL)
+        plugins.install("musterbroker")
+        shutil.rmtree(self.source)
+        self.assertEqual(plugins.installed()[0]["icon"], self.URL)
+
+    def test_a_logo_that_does_not_fit_leaves_the_plugin_usable(self):
+        big = plugins.PNG + b"x" * plugins.ICON_BYTES
+        for body, icon in ((LOGO, {"sha256": "0" * 64}), (b"<svg/>", {}), (big, {}), (LOGO, {"path": "icons/../icons/musterbroker.png"}),
+                           (LOGO, {"path": "icons/other.png"})):
+            self.assertIsNone(self.offer(body, **icon), (body[:8], icon))
+        for icon in ("data:image/png;base64,AAAA", {}, [], {"path": "icons/musterbroker.png"}):
+            self.publish(icon=icon)
+            self.assertIsNone(plugins.catalogue(fresh=True)[0]["icon"], icon)
+        os.remove(os.path.join(self.source, "icons", "musterbroker.png"))
+        self.publish(icon={"path": "icons/musterbroker.png", "sha256": hashlib.sha256(LOGO).hexdigest()})
+        plugins.install("musterbroker")
+        self.assertIsNone(plugins.installed()[0]["icon"])
+        self.assertEqual(plugins.code("musterbroker"), CODE.decode())
+
+    def test_from_github_it_comes_from_the_main_branch(self):
+        entry = {**ENTRY, "icon": {"path": "icons/musterbroker.png", "sha256": hashlib.sha256(LOGO).hexdigest()}}
+        with mock.patch.dict(os.environ, {"DEPOTLIVE_PLUGIN_SOURCE": ""}), mock.patch.object(plugins, "_get", return_value=LOGO) as get:
+            self.assertEqual(plugins._icon("example/plugins", entry), self.URL)
+        get.assert_called_once_with("https://raw.githubusercontent.com/example/plugins/main/icons/musterbroker.png", plugins.ICON_BYTES)
 
 
 class Hosts(Base):

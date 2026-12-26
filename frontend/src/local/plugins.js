@@ -1,13 +1,14 @@
 // The plugin shop and the fetches on the phone (port: backend/plugins.py and backend/plugin_run.py - keep both in sync).
 // The browser window is Android's own (BrokerActivity): the user logs in there, and it only opens the hosts of the manifest.
 import * as db from './db';
-import { Native, isNative, httpGet } from './net';
+import { Native, isNative, httpGet, realFetch } from './net';
 import { resolveSymbol, updateAllQuotes, searchStocks } from './market';
 import { openLotCostBasis } from './portfolio';
 import source from '../plugins/source.json';
 import { t, msg, tx } from '../i18n';
 
-const API = 1, MAX_BYTES = 1e6, CACHE_MS = 600000;
+const API = 1, MAX_BYTES = 1e6, ICON_BYTES = 1e5, CACHE_MS = 600000;
+const PNG = [137, 80, 78, 71, 13, 10, 26, 10];
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 const ISIN = /^[A-Z]{2}[A-Z0-9]{9}\d$/;
@@ -33,6 +34,24 @@ async function downloads(repo) {
   } catch { return {}; }
 }
 
+const icons = new Map();             // SHA-256 -> data URL, checked logos only
+/** The logo of an entry as a data URL, or null. It is only an ornament: nothing about it is an error. */
+async function icon(repo, e) {
+  try {
+    const { path, sha256: sum } = e.icon;
+    if (path !== `icons/${e.id}.png`) return null;
+    if (!icons.has(sum)) {
+      // the WebView's own fetch: httpGet hands over text, which would damage a picture
+      const r = await realFetch(`https://raw.githubusercontent.com/${repo}/main/${path}`, { signal: AbortSignal.timeout(15000) });
+      if (r.status !== 200) return null;
+      const body = new Uint8Array(await r.arrayBuffer());
+      if (body.length > ICON_BYTES || PNG.some((b, i) => body[i] !== b) || await sha256(body) !== sum) return null;
+      icons.set(sum, `data:image/png;base64,${btoa(Array.from(body, (b) => String.fromCharCode(b)).join(''))}`);
+    }
+    return icons.get(sum);
+  } catch { return null; }
+}
+
 let cache = { at: 0, data: null };
 async function catalogue(fresh = false) {
   const repo = source.repository;
@@ -40,14 +59,15 @@ async function catalogue(fresh = false) {
   if (!fresh && Date.now() - cache.at < CACHE_MS) return cache.data;
   try {
     const [raw, counts] = await Promise.all([text(`https://raw.githubusercontent.com/${repo}/main/index.json`), downloads(repo)]);
-    cache = { at: Date.now(), data: JSON.parse(raw).plugins.filter(usable).map((e) => ({ ...e, downloads: counts[`${e.id}.js`] ?? null })) };
+    const data = await Promise.all(JSON.parse(raw).plugins.filter(usable).map(async (e) => ({ ...e, icon: await icon(repo, e), downloads: counts[`${e.id}.js`] ?? null })));
+    cache = { at: Date.now(), data };
     return cache.data;
   } catch { throw new Error(t('plug.unreachable')); }
 }
 export const shop = async () => ({ configured: !!source.repository, plugins: await catalogue() });
 
 export async function sha256(body) {
-  const sum = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(body));
+  const sum = await crypto.subtle.digest('SHA-256', typeof body === 'string' ? new TextEncoder().encode(body) : body);
   return [...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 

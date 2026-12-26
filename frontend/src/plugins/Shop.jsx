@@ -9,12 +9,24 @@ import { installPlugin, removePlugin } from './run';
 const words = (map) => map?.[getLang()] || map?.en || '';
 const PARTS = { positions: Layers, transactions: ReceiptText, documents: FileText };
 
+/** The logo on a calm light surface (dark logos stay readable, whatever the theme), else the monogram. */
 export function PluginIcon({ plugin, size = 48 }) {
+  const [broken, setBroken] = useState(null);
+  const box = { width: size, height: size, borderRadius: size * 0.28 };
+  const logo = typeof plugin.icon === 'string' && plugin.icon.startsWith('data:image/png;base64,') && plugin.icon !== broken;
+  if (logo) {
+    return (
+      <span aria-hidden className="grid place-items-center shrink-0 overflow-hidden border border-[#cbd5e1] bg-[#f8fafc]" style={{ ...box, padding: size * 0.12 }}>
+        <img src={plugin.icon} alt="" onError={() => setBroken(plugin.icon)} className="h-full w-full min-h-0 object-contain" />
+      </span>
+    );
+  }
   const color = /^#[0-9a-f]{6}$/i.test(plugin.color) ? plugin.color : '#0ea5e9';
   return (
-    <span aria-hidden className="grid place-items-center shrink-0 font-bold tracking-tight text-white ring-1 ring-inset ring-white/15"
-      style={{ width: size, height: size, borderRadius: size * 0.28, fontSize: size * (plugin.monogram.length > 2 ? 0.28 : 0.36),
-        background: `linear-gradient(145deg, ${color}, color-mix(in oklab, ${color} 55%, #020617))`, boxShadow: `0 8px 24px -10px ${color}` }}>
+    <span aria-hidden className="grid place-items-center shrink-0 font-semibold tracking-wide text-white ring-1 ring-inset ring-white/20"
+      style={{ ...box, fontSize: size * (plugin.monogram.length > 2 ? 0.27 : 0.36), textShadow: '0 1px 2px rgb(2 6 23 / .45)',
+        background: `radial-gradient(120% 90% at 25% 0%, rgb(255 255 255 / .28), transparent 60%), linear-gradient(145deg, ${color}, color-mix(in oklab, ${color} 55%, #020617))`,
+        boxShadow: `0 8px 24px -10px ${color}` }}>
       {plugin.monogram}
     </span>
   );

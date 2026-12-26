@@ -11,6 +11,19 @@ FolioWarden contains no broker itself. A plugin reads one broker, and everyone i
    is the one in the list, and the checksum is checked again before every run. Updates are offered, never installed on their own.
 3. A fetch runs the plugin and stores what it returns: positions and, if the broker shows them, bookings.
 
+### Logo
+
+An entry of `index.json` may name a logo. Without one the app shows the `monogram` of the plugin.
+
+```json
+"icon": { "path": "icons/<id>.png", "sha256": "<64 hex characters>" }
+```
+
+It must be a PNG of at most 100 KB (100,000 bytes), and `path` must be exactly `icons/<id>.png`. The file is loaded from the
+`main` branch of the repository (or from the folder of a local source), and its signature and SHA-256 are checked. A logo that
+is missing or does not fit is left out without an error. An installed plugin keeps its logo, so it shows offline too; a changed
+logo arrives there with the next version. The app puts it on a light surface.
+
 The number of downloads is the one GitHub counts for the files of the releases.
 
 ## What a plugin may do

@@ -5,7 +5,11 @@ only ask for the steps plugin_run.py offers. The catalogue is index.json of the 
 the files are attached to its releases. A file is kept only if its SHA-256 is the one in the catalogue, and is checked again
 before every run.
 
+An entry may name a logo, icons/<id>.png with its SHA-256. It is handed on (and installed) as a data URL; one that is missing
+or does not fit is left out, and the interface shows the monogram.
+
 DEPOTLIVE_PLUGIN_SOURCE names a local copy of that repository instead, to try a plugin that is not published yet."""
+import base64
 import hashlib
 import json
 import os
@@ -13,6 +17,7 @@ import re
 import shutil
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
@@ -22,11 +27,14 @@ from i18n import t
 _SOURCE = os.path.join(paths.ROOT, "frontend", "src", "plugins", "source.json")
 API = 1                      # what plugin_run.py offers; a plugin asking for more is not offered
 MAX_BYTES = 1_000_000
+ICON_BYTES = 100_000
+PNG = b"\x89PNG\r\n\x1a\n"
 ID = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 HOST = re.compile(r"[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+")
 CACHE_S = 600
 _cache = {"at": 0.0, "source": None, "data": None}
 _lock = threading.Lock()
+_icons = {}                  # SHA-256 -> data URL, checked logos only
 
 
 class PluginError(Exception):
@@ -42,11 +50,11 @@ def repository():
         return json.load(f)["repository"]
 
 
-def _get(url):
+def _get(url, limit=MAX_BYTES * 5):
     r = requests.get(url, timeout=15, headers={"User-Agent": "Mozilla/5.0"}, stream=True)
     r.raise_for_status()
-    body = r.raw.read(MAX_BYTES * 5 + 1, decode_content=True)
-    if len(body) > MAX_BYTES * 5:
+    body = r.raw.read(limit + 1, decode_content=True)
+    if len(body) > limit:
         raise ValueError("too large")
     return body
 
@@ -59,6 +67,26 @@ def usable(entry):
                     and isinstance(entry["description"], dict) and entry["status"] in ("verified", "unverified"))
     except (KeyError, TypeError):
         return False
+
+
+def _icon(source, entry):
+    """The logo of an entry as a data URL, or None. It is only an ornament: nothing about it is an error."""
+    try:
+        path, checksum = entry["icon"]["path"], entry["icon"]["sha256"]
+        if path != f"icons/{entry['id']}.png":
+            return None
+        if checksum not in _icons:
+            if local_source():
+                with open(os.path.join(source, path), "rb") as f:
+                    body = f.read(ICON_BYTES + 1)
+            else:
+                body = _get(f"https://raw.githubusercontent.com/{source}/main/{path}", ICON_BYTES)
+            if len(body) > ICON_BYTES or not body.startswith(PNG) or hashlib.sha256(body).hexdigest() != checksum:
+                return None
+            _icons[checksum] = "data:image/png;base64," + base64.b64encode(body).decode("ascii")
+        return _icons[checksum]
+    except Exception:       # urllib3 raises its own errors while reading
+        return None
 
 
 def _downloads(repo):
@@ -87,9 +115,12 @@ def catalogue(fresh=False):
                     raw, counts = json.load(f), {}
             else:
                 raw, counts = json.loads(_get(f"https://raw.githubusercontent.com/{source}/main/index.json")), _downloads(source)
-            data = [{**e, "downloads": counts.get(f"{e['id']}.js")} for e in raw["plugins"] if usable(e)]
+            entries = [e for e in raw["plugins"] if usable(e)]
         except (OSError, ValueError, KeyError, TypeError):      # requests' errors are OSErrors
             raise PluginError(t("plug.unreachable"))
+        with ThreadPoolExecutor(8) as pool:
+            icons = list(pool.map(lambda e: _icon(source, e), entries))
+        data = [{**e, "icon": icon, "downloads": counts.get(f"{e['id']}.js")} for e, icon in zip(entries, icons)]
         _cache.update(at=time.time(), source=source, data=data)
         return data
 
