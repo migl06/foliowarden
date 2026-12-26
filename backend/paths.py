@@ -12,6 +12,8 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_NAME = "depot.db"
+DATA_KEY_NAME = "datakey.json"
+DEMO_NAME = "demo.json"
 
 
 # ---------------------------------------------------------------- folders
@@ -68,7 +70,7 @@ def profile_dir():
 
 def demo_path():
     """Only in a folder made by demo.py: the invented companies and their prices."""
-    return os.path.join(data_dir(), "demo.json")
+    return os.path.join(data_dir(), DEMO_NAME)
 
 
 def app_config_path():
@@ -82,7 +84,7 @@ def browser_store_path():
 
 
 def install_state_dir():
-    """What `depotlive.sh install` wrote and what was there before. Not part of the data."""
+    """What `foliowarden.sh install` wrote and what was there before. Not part of the data."""
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "depotlive-install")
 
 
@@ -111,6 +113,21 @@ def backup_dir(db):
 
 def copy_path(db):
     return os.path.splitext(os.path.abspath(db))[0] + "-kopie.db"
+
+
+def old_data_key_path(db, name):
+    """The key file of earlier backups, once the folder has another key."""
+    return os.path.join(backup_dir(db), f"datakey-{name}.json")
+
+
+def conversion_dir(db):
+    """Where encrypt_data.py writes the new files before it swaps them in."""
+    return _beside(db, "umstellung")
+
+
+def data_key_path(db):
+    """Which key in the keyring opens the databases in this folder, see datakey.py."""
+    return _beside(db, DATA_KEY_NAME)
 
 
 def golden_path(db):
@@ -147,6 +164,11 @@ def ai_provider_path(db):
     return _beside(db, "ai_provider.json")
 
 
+def ai_command_path(db):
+    """The user's own AI command. Only the user writes this file, never the app, see ai_cli.py."""
+    return _beside(db, "ai_command.json")
+
+
 def kill_path(db):
     return _beside(db, "KILL_LIVE")
 
@@ -175,13 +197,34 @@ def ensure_private_file(path):
     return path
 
 
-def write_private(path, text):
-    """Replaces the file in one step, readable by the user only."""
+def sync_dir(path):
+    """After this a new or replaced name in the folder survives a power failure."""
+    fd = os.open(path, os.O_RDONLY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def write_private(path, content, sync=False, check=None):
+    """Replaces the file in one step, readable by the user only. sync: old or new content, also after a power failure.
+    check(new file) may refuse the change with an exception."""
     ensure_dir(os.path.dirname(path))
     tmp = f"{path}.{os.getpid()}.neu"
-    with open(ensure_private_file(tmp), "w", encoding="utf-8") as f:
-        f.write(text)
+    with open(ensure_private_file(tmp), "wb") as f:
+        f.write(content.encode() if isinstance(content, str) else content)
+        if sync:
+            f.flush()
+            os.fsync(f.fileno())
+    if check:
+        try:
+            check(tmp)
+        except BaseException:
+            os.remove(tmp)
+            raise
     os.replace(tmp, path)
+    if sync:
+        sync_dir(os.path.dirname(path) or ".")
 
 
 if __name__ == "__main__":

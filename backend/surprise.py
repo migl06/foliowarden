@@ -4,13 +4,17 @@
 The day's gain is the change of the profit (value minus net deposits), so deposits and withdrawals never count.
 settings: surprise_config = {"updated_at", "win", "loss", "quotes", "own": [{"text", "sprache"}], "hidden": [text], "off": [event]},
 surprise_banner_day = last day the look back at the day before was used up, on whichever device,
-surprise_seen = ["<date>:<tone>.<kind>"] of what has been shown, so that nothing comes twice."""
+surprise_seen = ["<date>:<tone>.<kind>"] of what has been shown, so that nothing comes twice.
+The settings count for all depots. Day and seen are kept per depot: the real one under these names, the Sim-Depots
+(sim, regel, live) with their name appended."""
 import json
 import threading
 from datetime import date, timedelta
 from statistics import median
 
 import history
+import simulation
+import surprise_sim
 from database import get_setting, set_setting
 from trading_calendar import is_trading_day
 from watchlists import now_iso
@@ -19,6 +23,8 @@ KEY = "surprise_config"
 DAY_KEY = "surprise_banner_day"
 SEEN_KEY = "surprise_seen"
 KEEP_SEEN = 60
+SIM_DEPOTS = {"sim": "ki", "regel": "regel", "live": "live"}   # depot of the app -> book of the simulation
+DEPOTS = ("real", *SIM_DEPOTS)
 MIN_RANGES = 10      # earlier days with intraday prices before a swing is called the biggest
 SPARK = 30           # days in the little curve of a banner
 SWITCHES = ("win", "loss", "quotes")
@@ -71,13 +77,17 @@ def save(changes):
     return new
 
 
-def banner_day():
-    return get_setting(DAY_KEY, "")
+def _name(key, depot):
+    return key if depot == "real" else f"{key}_{depot}"
 
 
-def seen():
+def banner_day(depot="real"):
+    return get_setting(_name(DAY_KEY, depot), "")
+
+
+def seen(depot="real"):
     try:
-        data = json.loads(get_setting(SEEN_KEY, "") or "[]")
+        data = json.loads(get_setting(_name(SEEN_KEY, depot), "") or "[]")
         return [str(k) for k in data] if isinstance(data, list) else []
     except ValueError:
         return []
@@ -87,21 +97,34 @@ def _key(o):
     return f'{o["date"]}:{o["tone"]}.{o["kind"]}'
 
 
-def _remember(keys):
-    old = seen()
+def _remember(keys, depot="real"):
+    old = seen(depot)
     new = sorted(set(old) | {str(k)[:40] for k in keys})[-KEEP_SEEN:]
     if new != sorted(old):
-        set_setting(SEEN_KEY, json.dumps(new))
+        set_setting(_name(SEEN_KEY, depot), json.dumps(new))
 
 
-def merge(theirs, their_day, their_seen=None):
+def _take(depot, their_day, their_seen):
+    if isinstance(their_day, str) and len(their_day) == 10 and their_day > banner_day(depot):
+        set_setting(_name(DAY_KEY, depot), their_day)
+    if isinstance(their_seen, list):
+        _remember(their_seen[-KEEP_SEEN:], depot)
+
+
+def depot_states():
+    """Day and seen of the Sim-Depots, for the phone."""
+    return {d: {"banner_day": banner_day(d), "seen": seen(d)} for d in SIM_DEPOTS}
+
+
+def merge(theirs, their_day, their_seen=None, their_depots=None):
     """From a paired phone: the newer settings win, and a banner it has shown counts here too."""
     if isinstance(theirs, dict) and (theirs.get("updated_at") or "") > (_stored().get("updated_at") or ""):
         set_setting(KEY, json.dumps({"updated_at": theirs["updated_at"], **_clean(theirs)}))
-    if isinstance(their_day, str) and len(their_day) == 10 and their_day > banner_day():
-        set_setting(DAY_KEY, their_day)
-    if isinstance(their_seen, list):
-        _remember(their_seen[-KEEP_SEEN:])
+    _take("real", their_day, their_seen)
+    for depot in SIM_DEPOTS:
+        d = their_depots.get(depot) if isinstance(their_depots, dict) else None
+        if isinstance(d, dict):
+            _take(depot, d.get("banner_day"), d.get("seen"))
 
 
 def last_completed(today):
@@ -304,39 +327,65 @@ def _spark(points, o):
     return [*values, o["profit"]]
 
 
-def _show(points, found, cfg):
+def _show(points, found, cfg, depot):
     picked = pick(found, cfg)
     if picked:
-        _remember(_key(o) for o in [picked, *picked["more"]])
+        _remember((_key(o) for o in [picked, *picked["more"]]), depot)
         picked["spark"] = _spark(points, picked)
     return picked
 
 
-def claim(today=None):
-    """What to show now, or None: once a day the look back at the last trading day, and what happens today as soon as
-    it does. Nothing comes twice, whichever window or device asks first."""
+class _Real:
+    def points(self):
+        return history.get_portfolio_history().get("points") or []
+
+    def priced(self, day):
+        return history.priced_share(day)
+
+    def intraday(self):
+        return history.get_portfolio_intraday("1M").get("points") or []
+
+
+def _source(depot, today):
+    if depot == "real":
+        return _Real()
+    book = SIM_DEPOTS.get(depot)
+    try:
+        basis = surprise_sim.basis(book)
+    except simulation.SimError:   # no bank connected: there is no real-money depot
+        return None
+    return surprise_sim.Source(book, basis, today) if basis else None
+
+
+def claim(today=None, depot="real"):
+    """What to show now for this depot, or None: once a day the look back at the last trading day, and what happens today
+    as soon as it does. Nothing comes twice, whichever window or device asks first."""
     today = today or date.today()
+    if depot not in DEPOTS:
+        return None
+    day_key = _name(DAY_KEY, depot)
     cfg = config()
     if not (cfg["win"] or cfg["loss"]):
-        if banner_day() < today.isoformat():
-            set_setting(DAY_KEY, today.isoformat())
+        if banner_day(depot) < today.isoformat():
+            set_setting(day_key, today.isoformat())
         return None
-    points = history.get_portfolio_history().get("points") or []
+    source = _source(depot, today)
+    points = source.points() if source else []
     if not points:
         return None
     # without prices (offline) the day stays open for a later try
-    if banner_day() < today.isoformat() and history.priced_share(last_completed(today).isoformat()) >= MIN_PRICED:
+    if banner_day(depot) < today.isoformat() and source.priced(last_completed(today).isoformat()) >= MIN_PRICED:
         with _lock:
-            if banner_day() < today.isoformat():
-                set_setting(DAY_KEY, today.isoformat())
-                shown = set(seen())
-                found = _show(points, [o for o in occasions(points, today) if _key(o) not in shown], cfg)
+            if banner_day(depot) < today.isoformat():
+                set_setting(day_key, today.isoformat())
+                shown = set(seen(depot))
+                found = _show(points, [o for o in occasions(points, today) if _key(o) not in shown], cfg, depot)
                 if found:
                     return found
     if not is_trading_day(today):
         return None
-    series, ranges = day_ranges(history.get_portfolio_intraday("1M").get("points") or [], today)
+    series, ranges = day_ranges(source.intraday(), today)
     found = today_occasions(points, series, ranges, today)
     with _lock:
-        shown = set(seen())
-        return _show(points, [o for o in found if _key(o) not in shown], cfg)
+        shown = set(seen(depot))
+        return _show(points, [o for o in found if _key(o) not in shown], cfg, depot)

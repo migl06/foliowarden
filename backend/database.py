@@ -1,5 +1,6 @@
 import os
 import json
+import sys
 from datetime import datetime
 
 import dbaccess
@@ -18,6 +19,19 @@ def db_file():
 def get_connection():
     # a commit can take many seconds while the disk is busy (system update): wait instead of failing with "database is locked"
     return dbaccess.connect(db_file(), timeout=30, row_factory=dbaccess.Row)
+
+
+def problem(prompt=False):
+    """Why the database cannot be opened (no key, see datakey.py), or None."""
+    return dbaccess.problem(DB_PATH, prompt)
+
+
+def require():
+    """For programs without a window: they end with the reason instead of working without their data."""
+    found = problem()
+    if found:
+        sys.exit(str(found))
+
 
 _POSITIONS_TABLE = """
     CREATE TABLE IF NOT EXISTS positions (
@@ -365,5 +379,6 @@ def get_latest_sync_logs(limit=20):
     conn.close()
     return [dict(r) for r in rows]
 
-# Auto-initialize database on import
-init_db()
+# Auto-initialize database on import. Without its key the server still starts and says what to do (key_page.py).
+if not problem():
+    init_db()

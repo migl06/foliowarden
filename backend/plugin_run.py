@@ -1,8 +1,8 @@
 """What an installed plugin may do on the PC while it fetches a depot (the phone's side: frontend/src/local/plugins.js).
 
 The plugin itself runs in the interface and never here. Each step comes as a request with the token of the running fetch:
-a browser window that only opens the hosts named in the manifest, a FinTS query to such a host, and at the end positions and
-transactions, which this file checks and stores. A plugin gets nothing back about the depot or about other accounts.
+a browser window that only reaches the hosts named in the manifest (plugin_net.py), a FinTS query to such a host, and at the
+end positions and transactions, which this file checks and stores. A plugin gets nothing back about the depot or about other accounts.
 
 What the user types (user name, PIN, TAN) stays in memory: never log or store it."""
 import asyncio
@@ -13,41 +13,29 @@ import secrets
 import threading
 import time
 from datetime import datetime
-from urllib.parse import urljoin, urlsplit
+from urllib.parse import urljoin
 
 import logging
 
 import paths
 import plugins
+import sealed
 from database import (add_transaction, get_positions, get_setting, get_transactions, log_sync, replace_positions, set_setting)
 from i18n import msg, t
+from plugin_net import BROWSER_ARGS, Proxy, allowed
 from plugins import PluginError
 
 logger = logging.getLogger(__name__)
 IDLE_S = 900
 ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}\d")
-AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 _session = None     # one fetch at a time
-
-
-def allowed(url, hosts):
-    """https to a host of the manifest or below it. Plain http only to this computer, and only while trying out a local source."""
-    try:
-        u = urlsplit(url)
-        host = (u.hostname or "").lower()
-    except ValueError:
-        return False
-    if u.username or u.password:
-        return False
-    if plugins.local_source() and host == "127.0.0.1" and os.environ.get("DEPOTLIVE_PLUGIN_TEST") == "1":
-        return u.scheme == "http"
-    return u.scheme == "https" and u.port in (None, 443) and any(host == h or host.endswith("." + h) for h in hosts)
 
 
 class Session:
     def __init__(self, manifest):
         self.manifest, self.token, self.used = manifest, secrets.token_urlsafe(24), time.time()
-        self.pw = self.browser = self.context = self.page = None
+        self.pw = self.browser = self.context = self.page = self.proxy = None
+        self.reachable = manifest["hosts"] + manifest.get("resources", [])     # pages only from hosts, their parts also from resources
         self.fints = None
 
     def check(self, url):
@@ -68,21 +56,35 @@ class Session:
         self.check(url)
         await self.close_browser()
         self.pw = await async_playwright().start()
+        self.proxy = Proxy(self.reachable)
+        server = await self.proxy.start()
         try:
-            self.browser = await self.pw.chromium.launch(headless=not visible, args=["--disable-blink-features=AutomationControlled"])
+            self.browser = await self.pw.chromium.launch(headless=not visible, proxy={"server": server},
+                                                         args=BROWSER_ARGS)
         except Exception:
             raise PluginError(t("plug.no_browser"))
-        self.context = await self.browser.new_context(user_agent=AGENT, viewport={"width": 1280, "height": 800})
+        # No disguise: the browser says what it is and that it is automated (docs/plugins.md)
+        # a context without a folder: cookies, storage and cache stay in memory and end with the browser
+        self.context = await self.browser.new_context(viewport={"width": 1280, "height": 800}, service_workers="block", accept_downloads=False)
         self.context.set_default_timeout(15000)
 
+        # The proxy stops what these two do not see. They know what the proxy does not: which request is a change of page.
         async def gate(route):
             r = route.request
-            if r.is_navigation_request() and r.frame.parent_frame is None and not allowed(r.url, self.manifest["hosts"]):
-                await route.abort()
-            else:
+            try:
+                page = r.is_navigation_request() and r.frame.parent_frame is None
+            except Exception:       # a new window has no frame yet
+                page = True
+            if r.url.startswith(("data:", "blob:")) or allowed(r.url, self.manifest["hosts"] if page else self.reachable):
                 await route.continue_()
+            else:
+                await route.abort("blockedbyclient")
+
+        async def refuse(socket):
+            await socket.close(code=1008)
 
         await self.context.route("**/*", gate)
+        await self.context.route_web_socket(lambda url: not allowed(url, self.reachable), refuse)
         self.page = await self.context.new_page()
         self.context.on("page", lambda p: asyncio.ensure_future(p.close()))
         await self.page.goto(url, timeout=20000)
@@ -110,13 +112,18 @@ class Session:
         if os.path.exists(target):
             return {"state": "exists"}
         page = self.current()
-        r = await self.context.request.get(self.check(urljoin(page.url, url)), timeout=30000)
-        self.check(r.url)
+        url = urljoin(page.url, url)
+        for _ in range(10):         # each redirect is checked before it is followed
+            r = await self.context.request.get(self.check(url), timeout=30000, max_redirects=0)
+            if r.status not in (301, 302, 303, 307, 308) or not r.headers.get("location"):
+                break
+            url = urljoin(url, r.headers["location"])
+        else:
+            raise PluginError(t("plug.failed"))
         body = await r.body()
         if not body.startswith(b"%PDF"):
             return {"state": "other", "text": body[:2_000_000].decode("utf-8", "replace")}
-        with open(target, "wb") as f:
-            f.write(body)
+        sealed.write(target, body, sealed.DOCUMENT, "postbox/" + os.path.basename(target))
         return {"state": "saved"}
 
     async def pressed(self, **_):
@@ -130,6 +137,9 @@ class Session:
                     await getattr(thing, end)()
                 except Exception as e:
                     logger.warning("Closing the plugin's browser: %s", type(e).__name__)
+        if self.proxy:
+            self.proxy.stop()
+            self.proxy = None
 
     # FinTS runs in a thread of its own; the interface asks for its state until it is done
     async def fints_start(self, url, blz, bic, user, pin, **_):
@@ -251,6 +261,7 @@ def _fints_holdings(state, url, blz, bic, user, pin):
     from fints.client import FinTS3Client, FinTS3PinTanClient, FinTSOperations, NeedTANResponse
     from fints.models import SEPAAccount
     client = FinTS3PinTanClient(blz, user, pin, url, product_id=get_setting("fints_product_id", "") or "DepotLive")
+    client.connection.session.max_redirects = 0       # the PIN goes to the host that was checked, never on to another
     out, depots, state["accounts"] = [], 0, []
     with client:
         if isinstance(client.init_tan_response, NeedTANResponse):

@@ -12,6 +12,7 @@
     <string name="native_total">TOTAL</string>
     <string name="native_position">POSITION</string>
     <string name="native_open_app">Ouvrir l’application</string>
+    <string name="native_locked">Verrouillé</string>
     <string name="native_capture">Lire</string>
     <string name="native_cancel">Annuler</string>
     <string name="native_pair_data_missing">Données d’association manquantes</string>

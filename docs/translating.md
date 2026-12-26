@@ -1,0 +1,119 @@
+# Translating
+
+FolioWarden exists in German, English, French and Spanish. French and Spanish are machine translated and marked so in the choice
+(`MACHINE` in `Settings.jsx`; whoever has checked a language removes it there). All texts are in one file per language in `frontend/src/locales/`.
+Interface, server and phone app read the same files. If a text is missing in a language, English appears, never the key.
+
+Which language applies: the choice under "Settings → Language", otherwise the first language of the browser or device, otherwise English. Every device
+has its own choice, it is not synced. Whoever used the app before it had languages keeps German on the first start (`i18n.migrate`).
+
+## Adding a language
+
+1. Copy `frontend/src/locales/en.json` to e.g. `it.json` and translate the values only. Keys, `{placeholders}` and `<b>…</b>` stay.
+2. Adjust `_meta` at the top: name, `locale` (`it-IT`) and how numbers, date, percent and euro are written, as the browser writes
+   them (protected spaces as normal ones). The test compares both.
+3. Enter the language in both places in `frontend/src/locales/index.js`. It then appears in the choice by itself.
+4. Plurals: texts with `{"one": …, "other": …}` follow `{n}`. If the language needs further forms (`few`, `many`), add them. The
+   interface knows the rules; for the server add them to `_plural` in `backend/i18n.py`.
+5. Android, optional: `android/app/src/main/res/values-it/strings.xml` after the pattern of `values-de`. These are only the texts before
+   the first start, after that the app sends the widget its own.
+6. Check: `.venv/bin/python -W ignore -m unittest tests.test_i18n` and `cd frontend && npm run build`, then all views in the browser (below).
+
+## Texts in the code
+
+**Interface** (`i18n.js`, `lang.jsx`):
+
+| Purpose | Like this |
+|---|---|
+| text | `t('targets.title')` |
+| with values | `t('targets.of_ten', { n: 7 })`, in the text `{n} of 10` |
+| with bold or a link in the sentence | `<Rich k="x.y" vars={{ … }} link={(s) => <a …>{s}</a>} />`, in the text `<b>…</b>` or `<link>…</link>` |
+| text that is stored or shown only later | `msg('x.y', { … })`, `tx(…)` when showing |
+| euro, number, percent, date | `eur`, `signedEur`, `num`, `pct`, `share` from `utils.js`; `date(value, 'short')`, `fmtDate(value, options)`, `locale()` from `i18n.js` |
+| German name that is an identifier | `term('sector', name)`, also `country`, `region` |
+| stored default name the user may change | `preset('key', name)` |
+| finished text of the frozen simulation | `frozen(text)` from `frozen.js` |
+| German text of the stock analysis (the AI reads it too) | `marketText(text)` from `market_texts.js` |
+
+Values may have a type and are then written only when shown: `{ eur: 12.5 }`, `{ pct: 3.1, s: true }` (with sign), `{ n: 1200, d: 0 }`,
+`{ date: '2026-11-05' }`, `{ term: ['sector', 'Energie'] }` or another `msg(…)`.
+
+**Server** (`backend/i18n.py`) has the same names:
+
+- `t("err.x", n=3)` for everything that goes out at once as an answer (errors, notes).
+- `msg("sync.x", n=3)` for everything that stays in memory (state of a sync, cached analyses). It reads like a normal text, and
+  `fresh(data)` writes it again in today's language on output. `main.py` already does that for the answers. Careful: `msg(…) + "…"`,
+  f-strings, `.strip()` and JSON turn it into an ordinary text. So put it as a value into a bigger `msg`.
+- What goes into the database gets the readable text and beside it `as_data(…)`, as with notifications (`data.i18n`, read by `localized`).
+- `euro`, `percent`, `number`, `day`, `term` as in the interface. `for_model(…)` adds the answer language to requests of the question chat and AI dashboard.
+
+**Rules**
+
+- Never write out the name of the app: `{app}` inserts it (`APP` in `i18n.js`, `appinfo.NAME` in the server).
+- Keys: `area.short_in_english`, the area is usually the file (`tax.`, `chart.`). For words like "Save" look in `common.*` first.
+- Translate whole sentences, never assemble them from pieces. Singular and plural through `one`/`other`, not through `n === 1 ? …`.
+- Never compare with a shown text. Compare with an identifier or, if the server sends text only, with `t('the.same.key')`.
+- Never call `t()` while a file loads (`const X = [t('…')]`), otherwise the language of the start stays. Use a function or getter
+  (`get label() { return t('…'); }`). In `useMemo` and `useEffect` with finished texts, `getLang()` belongs to the dependencies.
+- Rename local variables called `t` first, they hide the function.
+- `backend/*` and `frontend/src/local/*` compute the same. Both sides take the same keys and are changed together.
+- English: short and simple, headings in sentence case ("Cash account").
+
+## What stays German
+
+- Everything the sim AI reads or writes, and the ledger: `simulation.py`, `sim_agent.py`, `sim_bot.py`, `sim_watch.py`, `sim_wake.py`, `rulebook.py`,
+  `market_calendar.py`, `universe.py`, `mcp_server.py`. Not one character changes there. Texts from `alert_rules.describe()` and the order errors in
+  `broker.py` also reach an AI. For people only the display translates: `frozen()` in the interface (whole sentences with gaps are in `SENTENCES` in `frozen.js`), `_round_text` in `notifications.py`.
+- **Identifiers:** sectors ("Sonstige"), countries, regions, sources ("… Direkt-Depot"), types ("Kauf" in transactions), "Nie" as last sync and dates
+  such as `05.11.2026 14:30`. They are in the database, in the sync between PC and phone and in comparisons in the code. Only what appears is translated.
+- Search patterns for German statements and broker pages, texts in `sync_logs`, output in the terminal (`install.py`, `move_data.py`).
+
+## Converting a file
+
+```bash
+node tools/ui_texts.mjs list frontend/src/Targets.jsx > /tmp/t.txt      # numbered fixed texts
+node tools/ui_texts.mjs apply frontend/src/Targets.jsx /tmp/spec.txt    # insert, also writes de.json and en.json
+node tools/ui_texts.mjs format                                          # write the language files uniformly
+```
+
+In the list, `=` follows the number if the text is the same in every language (nothing to do), and the line is in brackets, with `M` if the text is
+outside a function (becomes a getter).
+The file with the replacements has one line per number:
+
+```
+1 targets.rare = rarely (fewer than 1 in 10)      new key, German comes from the code, English from here
+2 common.save =                                   existing key
+3 -                                               stays as it is
+4 ! signedEur(x)                                  replace with this code
++ targets.cases = {n} Fall // {n} Fälle | {n} case // {n} cases      extra key: German | English, singular // plural
+```
+
+Then:
+
+1. Turn sentences made of several JSX pieces into one key with `<Rich>` by hand. The tool sees each piece on its own.
+2. Replace `toLocaleString('de-DE')`, `toFixed(…) %`, `localeCompare(…, 'de')` and hand-written number formats.
+3. Exempt identifiers that the tool reports wrongly with `// i18n-ok` at the end of the line.
+4. `npm run build`, `npx oxlint src`, `tests.test_i18n`. Then `.venv/bin/python -m tests.test_i18n lower`: it lowers the allowed number of fixed texts in
+   `tests/i18n_baseline.json`. It must never rise, or the test fails.
+5. Look at it: all languages, on the PC and at 390 px width. German must look as before.
+
+For the server `.venv/bin/python tools/backend_texts.py list backend/analytics.py` shows the places; you replace them by hand.
+
+Finished examples: `Dashboard.jsx` and `Glance.jsx` (view), `Sync.jsx` and `Notifications.jsx` (settings), `Comparisons.jsx` (default names),
+`SimOverview.jsx` (texts of the simulation), `backend/advisor.py` with `local/advisor.js` (analysis on both sides), `backend/safety.py` (state with `msg`).
+
+## Checking all views
+
+```bash
+cd frontend && npm run build && cd ..
+DEPOTLIVE_PORT=8650 .venv/bin/python tools/ui_check.py /tmp/pictures      # folder for screenshots, optional
+```
+
+Starts the app with the invented depot and an invented simulation (without internet, without AI), opens the views in every language at 1280
+and 390 px and reports German texts in the other languages and everything that sticks out over the edge. Needs Playwright with Chromium. What the
+invented data does not show, it does not see: above all the analysis of a real share, sync flows with a broker, answers of the AI and the phone.
+
+## What is still German
+
+`README.de.md` and the German project page, output in the terminal, everything from your own trading profile. The sayings in `sprueche.json` have a
+field `sprache`; translations name the English text in the field `original`. Everyone sees each saying once, in their language if there is a translation.

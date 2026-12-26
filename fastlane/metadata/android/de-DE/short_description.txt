@@ -1,0 +1,1 @@
+Depot-Tracker für Aktien und ETFs, synchron mit deinem eigenen Linux-PC

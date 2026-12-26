@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FolioWarden: local portfolio tracker for stocks and ETFs with AI limits</title>
-  <meta name="description" content="Portfolio tracker for stocks and ETFs on your own computer, with public source code. AI reads it over MCP only as far as you allow. Linux and Android.">
+  <meta name="description" content="Open-source portfolio tracker for stocks and ETFs on your own computer. AI agents only within your limits. Linux and Android.">
   <link rel="canonical" href="https://migl06.github.io/foliowarden/">
   <link rel="alternate" hreflang="en" href="https://migl06.github.io/foliowarden/">
   <link rel="alternate" hreflang="de" href="https://migl06.github.io/foliowarden/de/">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="FolioWarden">
   <meta property="og:title" content="FolioWarden: local portfolio tracker for stocks and ETFs with AI limits">
-  <meta property="og:description" content="Portfolio tracker for stocks and ETFs on your own computer, with public source code. AI reads it over MCP only as far as you allow. Linux and Android.">
+  <meta property="og:description" content="Open-source portfolio tracker for stocks and ETFs on your own computer. AI agents only within your limits. Linux and Android.">
   <meta property="og:url" content="https://migl06.github.io/foliowarden/">
   <meta property="og:locale" content="en_US">
   <meta property="og:locale:alternate" content="de_DE">
@@ -22,54 +22,98 @@
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="styles.css">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "FolioWarden", "description": "Portfolio tracker for stocks and ETFs on your own computer, with public source code. AI reads it over MCP only as far as you allow. Linux and Android.", "url": "https://migl06.github.io/foliowarden/", "inLanguage": "en", "applicationCategory": "FinanceApplication", "operatingSystem": "Linux, Android", "image": "https://migl06.github.io/foliowarden/img/preview.png", "screenshot": "https://migl06.github.io/foliowarden/img/en-dashboard.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "sameAs": "https://github.com/migl06/foliowarden"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "FolioWarden", "description": "Open-source portfolio tracker for stocks and ETFs on your own computer. AI agents only within your limits. Linux and Android.", "url": "https://migl06.github.io/foliowarden/", "inLanguage": "en", "applicationCategory": "FinanceApplication", "operatingSystem": "Linux, Android", "image": "https://migl06.github.io/foliowarden/img/preview.png", "screenshot": ["https://migl06.github.io/foliowarden/img/en-dashboard.png", "https://migl06.github.io/foliowarden/img/en-ai-access.png", "https://migl06.github.io/foliowarden/img/en-simulation.png", "https://migl06.github.io/foliowarden/img/en-plugins.png"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "sameAs": "https://github.com/migl06/foliowarden", "featureList": ["Portfolio, history, dividends and taxes (German rules)", "AI access over MCP with rights per AI", "Simulation: an AI agent trades play money", "Broker plugins and PDF statements", "Android app with end-to-end encrypted sync", "Encrypted data and optional password"], "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true}</script>
 </head>
 <body>
   <header>
     <a class="brand" href="./"><img src="icon.svg" width="32" height="32" alt="">FolioWarden</a>
     <nav>
       <a href="https://github.com/migl06/foliowarden">Source on GitHub</a>
-      <a href="https://github.com/migl06/foliowarden#install-the-portfolio-tracker-on-linux">Install</a>
-      <a href="https://github.com/migl06/foliowarden/blob/main/SECURITY.md">Security</a>
+      <a href="#install">Install</a>
+      <a href="#privacy">Privacy</a>
       <a href="de/" hreflang="de" lang="de">Deutsch</a>
     </nav>
   </header>
   <main>
-    <h1>A portfolio tracker for stocks and ETFs, on your own computer</h1>
-    <p class="lead">FolioWarden shows your portfolio in one place and lets AI agents help without giving them free rein: an AI reads it over MCP (Model Context Protocol) only as far as you allow, or trades a paper portfolio under rules you write. The source code is public. For Linux and Android.</p>
+    <h1>An open-source portfolio tracker for stocks and ETFs, on your own computer</h1>
+    <p class="lead">FolioWarden is for private investors who want AI agents to help with their portfolio only within limits they set. Linux and Android.</p>
     <p class="note">Early software, not released yet. Not investment advice. Not affiliated with any bank or broker.</p>
     <figure>
-      <img src="img/en-dashboard.png" width="1280" height="800" alt="Portfolio dashboard with value, gain and history compared with an index">
-      <figcaption>All pictures show an invented demo portfolio.</figcaption>
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="img/en-dashboard.png">
+        <img src="img/en-tour.webp" width="1280" height="800" alt="Short film with invented data: the dashboard, a card being moved, the list of positions and the simulation">
+      </picture>
+      <figcaption>All pictures show invented data, including the brokers.</figcaption>
     </figure>
-    <h2>What it does</h2>
-    <p>Positions, transactions, history, allocation, dividends, taxes (German rules), watchlists and alarms. An adjustable dashboard, and comparisons with any stock, ETF, index or fixed rate. An Android app that syncs with your PC, end-to-end encrypted. English, German, French and Spanish.</p>
+    <h2>What can FolioWarden do?</h2>
+    <div class="cards">
+      <figure>
+        <a href="#portfolio"><img src="img/en-dashboard.png" width="1280" height="800" alt="Portfolio dashboard with value, gain and history compared with an index" loading="lazy"></a>
+        <figcaption><a href="#portfolio">Track your portfolio</a><br>Positions, history, dividends and taxes in one place.</figcaption>
+      </figure>
+      <figure>
+        <a href="#ai"><img src="img/en-ai-access.png" width="768" height="854" alt="Form that sets which areas a new AI may see, with or without amounts, and until when" loading="lazy"></a>
+        <figcaption><a href="#ai">Let an AI read it, with rights</a><br>Off by default, read only, one token per AI.</figcaption>
+      </figure>
+      <figure>
+        <a href="#agent"><img src="img/en-simulation.png" width="1280" height="1136" alt="Simulation comparing an AI agent with a rule depot without AI, your own depot and an index fund" loading="lazy"></a>
+        <figcaption><a href="#agent">Test an AI agent with play money</a><br>Under your rules, next to a control group without AI.</figcaption>
+      </figure>
+      <figure>
+        <a href="#brokers"><img src="img/en-plugins.png" width="1280" height="800" alt="Plugin shop with six invented brokers, marked verified or not verified" loading="lazy"></a>
+        <figcaption><a href="#brokers">Connect your broker</a><br>With plugins, or upload PDF statements.</figcaption>
+      </figure>
+    </div>
+    <h2 id="install">Install on Linux</h2>
+    <p>For Linux with systemd, tested on Arch Linux. Needs git, Python 3.12 or newer, Node 22 or newer, curl, xdg-open and an unlocked keyring with the Secret Service interface (GNOME Keyring, KWallet or KeePassXC); on Debian and Ubuntu also python3-venv.</p>
+    <pre><code>git clone https://github.com/migl06/foliowarden.git
+cd foliowarden
+./foliowarden.sh install --dry-run   # shows everything, changes nothing
+./foliowarden.sh install</code></pre>
+    <p><a href="https://github.com/migl06/foliowarden#install-the-portfolio-tracker-on-linux">Try it with an invented portfolio, run it without services or build the Android app</a>.</p>
+    <h2 id="portfolio">How do I track my portfolio?</h2>
+    <p>Positions, transactions, history, allocation, dividends, taxes (German rules), watchlists and alarms. An adjustable dashboard, and comparisons with any stock, ETF, index or fixed rate. Notifications are off by default. The Android app computes on the phone and syncs with your PC. English, German, French and Spanish (the last two translated automatically).</p>
     <div class="shots">
       <img src="img/en-positions.png" width="1280" height="800" alt="List of stock positions with price and gain" loading="lazy">
       <img src="img/en-structure.png" width="1280" height="800" alt="Allocation by sector and diversification check" loading="lazy">
       <img src="img/en-phone.png" width="780" height="1600" alt="Portfolio overview on a phone screen" loading="lazy">
     </div>
-    <h2>AI agents with limits</h2>
-    <p>AI access over MCP is off by default and read only. Each AI gets its own token with the areas you pick, an expiry date and, if you want, percentages only.</p>
-    <p>An AI agent can also trade play money under rules you write yourself, next to a control group without AI. No strategy, rules or stock list are included.</p>
-    <p>The limit of this: the database is not encrypted yet and the app has no login. A program that may read your files or run commands as your user can reach everything, whatever you allowed over MCP.</p>
-    <h2>Install on Linux</h2>
-    <p>For Linux with systemd, tested on Arch Linux. Needs git, Python 3.12 or newer, Node 22 or newer, curl and xdg-open; on Debian and Ubuntu also python3-venv.</p>
-    <pre><code>git clone https://github.com/migl06/foliowarden.git
-cd foliowarden
-./depotlive.sh install --dry-run   # shows everything, changes nothing
-./depotlive.sh install</code></pre>
-    <h2>Quick answers</h2>
+    <h2 id="brokers">Which brokers and documents are supported?</h2>
+    <p>The app contains no broker itself. You install the plugin for yours in the app; the shop shows what it reads, which servers it talks to and whether somebody checked it. Plugins are unofficial, run openly as automation and can break or be refused by a broker. Security statements can also be read as PDF; the text is recognised by German wording.</p>
+    <h2 id="ai">What may an AI see?</h2>
+    <p>AI access over MCP (Model Context Protocol) is off by default and read only. Each AI gets its own token with the areas you pick, an expiry date and, if you want, percentages only. What an AI reads goes to its provider.</p>
+    <p>On the PC you can also ask questions about your portfolio and have AI cards built, with Claude Code or your own API key. A question sends the values it needs to the model; for the cards no amounts are sent.</p>
+    <p>The limit of this: the grants apply to MCP. A program or AI that may read your files or run commands as your user can reach everything.</p>
+    <h2 id="agent">Can an AI trade for me?</h2>
+    <p>Only with play money. An agent trades a paper portfolio under rules you write yourself, next to a control group without AI. No strategy, rules or stock list are included. It needs Claude Code. No broker adapter for real orders is included.</p>
+    <h2 id="privacy">Privacy: where is your data, and who can read it?</h2>
+    <p>Your portfolio is stored on your computer, and on your phone if you pair it. There is no FolioWarden server and no account. The server listens on localhost only. PINs and TANs are not stored.</p>
+    <h3>What is encrypted?</h3>
+    <ul>
+      <li><strong>Database and backups</strong> in a new data folder (SQLCipher, AES-256). The key lies in your system's keyring. Older data folders stay unencrypted until you run <code>./foliowarden.sh encrypt</code>, and old backups until you delete them.</li>
+      <li><strong>Files:</strong> login data such as your AI API key and the phone sync key, uploaded PDFs and logs of AI rounds (AES-256-GCM).</li>
+      <li><strong>Phone:</strong> the app's database, its sync key and the widget state, with a key protected by the Android Keystore.</li>
+      <li><strong>Sync between PC and phone:</strong> end-to-end encrypted. A relay server cannot read it, but sees that your devices connect.</li>
+    </ul>
+    <p>A <strong>recovery code</strong>, shown at the first start on the PC, opens the data on a new computer or after a lost keyring. Without keyring and code the data cannot be read.</p>
+    <h3>Can I lock the app with a password?</h3>
+    <p>Yes, optionally, on the PC and separately on the phone, with automatic locking after the time you choose. On the phone also with fingerprint or face. It keeps people away from your open computer or unlocked phone; it is not a second encryption.</p>
+    <h3>What is not encrypted?</h3>
+    <p>Your trading profile; view settings (among them search history, login names a plugin remembers and the draft of the profile form), stored prices, installed plugins, a few settings files, the names of the PDFs, every export and the demo portfolio.</p>
+    <h3>What does it not protect against?</h3>
+    <p>Programs running as your user, including an AI that may read files or run commands: they can ask the unlocked keyring or the running app, with or without a password. Without a password, the local address of the app answers any program on your computer. Without a confirmed recovery code, a command in a terminal sets a new password without proof. Encryption and locks are new, tested automatically with stand-ins for the keyring and the Android Keystore, and not independently audited.</p>
+    <p>Prices, logos, charts, broker plugins, AI features and optional ntfy messages send data out. <a href="https://github.com/migl06/foliowarden/blob/main/SECURITY.md#what-goes-out">SECURITY.md lists every destination</a>.</p>
+    <h2>Questions</h2>
     <h3>Which brokers does it work with?</h3>
-    <p>You install a plugin for your broker in the app, and PDF statements can be uploaded. Plugins are unofficial.</p>
-    <h3>Where is my data?</h3>
-    <p>In a folder on your computer, and on your phone if you pair it. There is no FolioWarden server and no account. It is not encrypted yet. Requests for prices and logos leave your computer, and so do the values an AI feature needs when you use one.</p>
+    <p>Those with a plugin, which you install in the app. PDF statements can be uploaded as well.</p>
     <h3>Does the AI trade with real money?</h3>
     <p>No. The agent trades play money. No broker adapter for real orders is included.</p>
+    <h3>Is it free and open source?</h3>
+    <p>Yes. There is no paid version. The app is open source under the GNU AGPL 3.0 or later.</p>
     <h3>How is it different from other portfolio trackers?</h3>
     <p>Trackers such as Ghostfolio, Wealthfolio and Portfolio Performance are older and more complete in many ways. FolioWarden concentrates on limits for AI agents: a paper-trading agent bound by your rules and measured against a control group without AI, and a separate token per AI that can show percentages only.</p>
-    <h3>What does it cost?</h3>
-    <p>Nothing. There is no paid version. A license is still to be decided before the first release.</p>
+    <h2>Contributing</h2>
+    <p>Bug reports and ideas are welcome on <a href="https://github.com/migl06/foliowarden">GitHub</a>. Pull requests from others are not accepted yet. Never post portfolio or login data.</p>
   </main>
 </body>
 </html>

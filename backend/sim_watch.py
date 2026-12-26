@@ -3,7 +3,7 @@ Sim-Depot watcher (no AI): every 15 minutes during trading hours it executes due
 trailing profit protection (simulation.tick) in both books. When a position newly reaches the target zone,
 it starts an extra round (at most one per day and book): a Claude round for the AI agent, a rule round for the
 control group. The same happens when a position the agent kept in the zone rises or falls back by some percentage
-points (_recheck). Started by the systemd user timer depotlive-simwatch.timer.
+points (_recheck). Started by the systemd user timer foliowarden-simwatch.timer.
 """
 import json
 import os
@@ -173,4 +173,5 @@ def main():
 
 
 if __name__ == "__main__":
+    database.require()
     sys.exit(main())

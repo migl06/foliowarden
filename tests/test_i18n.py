@@ -71,6 +71,14 @@ class Files(unittest.TestCase):
                         self.assertEqual(set(HOLES.findall(part)) | ({"n"} & want if form == "one" else set()), want, f"{key} ({form})")
                         self.assertEqual(sorted(TAGS.findall(part)), sorted(TAGS.findall(_parts(en[key])["other"])), f"{key}: marks")
 
+    def test_french_and_spanish_stay_formal(self):
+        informal = {"fr": r"\b(tu|toi|ton|tes)\b", "es": r"\b(tú|tu|tus|contigo|puedes|quieres|tienes|haces)\b"}
+        for lang, words in informal.items():
+            for key, text in i18n.LOCALES[lang].items():
+                if key != "_meta":
+                    for part in _parts(text).values():
+                        self.assertIsNone(re.search(words, part, re.I), f"{lang} {key}: say vous / usted")
+
     def test_interface_lists_every_file(self):
         with open(os.path.join(SRC, "locales", "index.js"), encoding="utf-8") as f:
             listed = set(re.findall(r"from '\./(\w+)\.json'", f.read()))
@@ -114,7 +122,7 @@ class FixedTexts(unittest.TestCase):
             for name in sorted(set(files) | set(allowed[side])):
                 now, was = files.get(name, 0), allowed[side].get(name, 0)
                 tool = f"node tools/ui_texts.mjs list frontend/src/{name}" if side == "frontend" else f"python tools/backend_texts.py list backend/{name}"
-                self.assertLessEqual(now, was, f"{name} has a new fixed text. Put it into frontend/src/locales, see docs/uebersetzen.md. All of them: {tool}")
+                self.assertLessEqual(now, was, f"{name} has a new fixed text. Put it into frontend/src/locales, see docs/translating.md. All of them: {tool}")
                 self.assertEqual(now, was, f"{name} has fewer fixed texts than noted, good. Run: python -m tests.test_i18n lower")
 
 

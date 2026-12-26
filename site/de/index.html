@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>FolioWarden: lokaler Depot-Tracker für Aktien und ETFs mit Grenzen für KI</title>
-  <meta name="description" content="Depot-Tracker für Aktien und ETFs auf deinem Rechner, mit öffentlichem Quellcode. Eine KI liest über MCP nur, was du erlaubst. Linux und Android.">
+  <meta name="description" content="Open-Source-Depot-Tracker für Aktien und ETFs auf deinem Rechner. KI-Agenten nur in deinen Grenzen. Linux und Android.">
   <link rel="canonical" href="https://migl06.github.io/foliowarden/de/">
   <link rel="alternate" hreflang="en" href="https://migl06.github.io/foliowarden/">
   <link rel="alternate" hreflang="de" href="https://migl06.github.io/foliowarden/de/">
@@ -13,7 +13,7 @@
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="FolioWarden">
   <meta property="og:title" content="FolioWarden: lokaler Depot-Tracker für Aktien und ETFs mit Grenzen für KI">
-  <meta property="og:description" content="Depot-Tracker für Aktien und ETFs auf deinem Rechner, mit öffentlichem Quellcode. Eine KI liest über MCP nur, was du erlaubst. Linux und Android.">
+  <meta property="og:description" content="Open-Source-Depot-Tracker für Aktien und ETFs auf deinem Rechner. KI-Agenten nur in deinen Grenzen. Linux und Android.">
   <meta property="og:url" content="https://migl06.github.io/foliowarden/de/">
   <meta property="og:locale" content="de_DE">
   <meta property="og:locale:alternate" content="en_US">
@@ -22,54 +22,98 @@
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="stylesheet" href="../styles.css">
-  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "FolioWarden", "description": "Depot-Tracker für Aktien und ETFs auf deinem Rechner, mit öffentlichem Quellcode. Eine KI liest über MCP nur, was du erlaubst. Linux und Android.", "url": "https://migl06.github.io/foliowarden/de/", "inLanguage": "de", "applicationCategory": "FinanceApplication", "operatingSystem": "Linux, Android", "image": "https://migl06.github.io/foliowarden/img/preview.png", "screenshot": "https://migl06.github.io/foliowarden/img/de-dashboard.png", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "sameAs": "https://github.com/migl06/foliowarden"}</script>
+  <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "FolioWarden", "description": "Open-Source-Depot-Tracker für Aktien und ETFs auf deinem Rechner. KI-Agenten nur in deinen Grenzen. Linux und Android.", "url": "https://migl06.github.io/foliowarden/de/", "inLanguage": "de", "applicationCategory": "FinanceApplication", "operatingSystem": "Linux, Android", "image": "https://migl06.github.io/foliowarden/img/preview.png", "screenshot": ["https://migl06.github.io/foliowarden/img/de-dashboard.png", "https://migl06.github.io/foliowarden/img/de-ai-access.png", "https://migl06.github.io/foliowarden/img/de-simulation.png", "https://migl06.github.io/foliowarden/img/de-plugins.png"], "offers": {"@type": "Offer", "price": "0", "priceCurrency": "EUR"}, "sameAs": "https://github.com/migl06/foliowarden", "featureList": ["Depot, Verlauf, Dividenden und Steuern (deutsches Recht)", "KI-Zugang über MCP mit Rechten je KI", "Simulation: ein KI-Agent handelt mit Spielgeld", "Broker-Plugins und PDF-Abrechnungen", "Android-App mit Ende-zu-Ende verschlüsseltem Abgleich", "Verschlüsselte Daten und freiwilliges Passwort"], "license": "https://www.gnu.org/licenses/agpl-3.0.html", "isAccessibleForFree": true}</script>
 </head>
 <body>
   <header>
     <a class="brand" href="./"><img src="../icon.svg" width="32" height="32" alt="">FolioWarden</a>
     <nav>
       <a href="https://github.com/migl06/foliowarden">Quellcode auf GitHub</a>
-      <a href="https://github.com/migl06/foliowarden/blob/main/README.de.md#depot-tracker-unter-linux-installieren">Installieren</a>
-      <a href="https://github.com/migl06/foliowarden/blob/main/SECURITY.md">Sicherheit</a>
+      <a href="#install">Installieren</a>
+      <a href="#privacy">Datenschutz</a>
       <a href="../" hreflang="en" lang="en">English</a>
     </nav>
   </header>
   <main>
-    <h1>Ein Depot-Tracker für Aktien und ETFs auf deinem eigenen Rechner</h1>
-    <p class="lead">FolioWarden zeigt dein Depot an einem Ort und lässt KI-Agenten helfen, ohne ihnen freie Hand zu geben: Eine KI liest es über MCP (Model Context Protocol) nur so weit, wie du es erlaubst, oder handelt in einem Spielgeld-Depot nach Regeln, die du schreibst. Der Quellcode ist öffentlich. Für Linux und Android.</p>
+    <h1>Ein Open-Source-Depot-Tracker für Aktien und ETFs auf deinem eigenen Rechner</h1>
+    <p class="lead">FolioWarden ist für Privatanleger, die KI-Agenten nur in selbst gesetzten Grenzen an ihr Depot lassen wollen. Für Linux und Android.</p>
     <p class="note">Frühe Software, noch ohne Veröffentlichung. Keine Anlageberatung. Das Projekt gehört zu keiner Bank und keinem Broker.</p>
     <figure>
-      <img src="../img/de-dashboard.png" width="1280" height="800" alt="Depot-Dashboard mit Wert, Gewinn und Verlauf im Vergleich mit einem Index">
-      <figcaption>Alle Bilder zeigen ein erfundenes Beispieldepot.</figcaption>
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="../img/de-dashboard.png">
+        <img src="../img/de-tour.webp" width="1280" height="800" alt="Kurzfilm mit erfundenen Daten: das Dashboard, eine Karte wird verschoben, die Positionsliste und die Simulation">
+      </picture>
+      <figcaption>Alle Bilder zeigen erfundene Daten, auch die Broker.</figcaption>
     </figure>
-    <h2>Was es kann</h2>
-    <p>Positionen, Umsätze, Verlauf, Verteilung, Dividenden, Steuern (deutsches Recht), Watchlisten und Alarme. Ein anpassbares Dashboard und Vergleiche mit jeder Aktie, jedem ETF, Index oder festem Zins. Eine Android-App, die sich Ende-zu-Ende verschlüsselt mit dem PC abgleicht. Deutsch, Englisch, Französisch und Spanisch.</p>
+    <h2>Was kann FolioWarden?</h2>
+    <div class="cards">
+      <figure>
+        <a href="#portfolio"><img src="../img/de-dashboard.png" width="1280" height="800" alt="Depot-Dashboard mit Wert, Gewinn und Verlauf im Vergleich mit einem Index" loading="lazy"></a>
+        <figcaption><a href="#portfolio">Dein Depot verfolgen</a><br>Positionen, Verlauf, Dividenden und Steuern an einem Ort.</figcaption>
+      </figure>
+      <figure>
+        <a href="#ai"><img src="../img/de-ai-access.png" width="768" height="869" alt="Formular, das festlegt, welche Bereiche eine neue KI sehen darf, mit oder ohne Beträge und bis wann" loading="lazy"></a>
+        <figcaption><a href="#ai">Eine KI mit Rechten lesen lassen</a><br>Von Haus aus aus, nur lesend, je KI ein Token.</figcaption>
+      </figure>
+      <figure>
+        <a href="#agent"><img src="../img/de-simulation.png" width="1280" height="1136" alt="Simulation, die einen KI-Agenten mit einem Regel-Depot ohne KI, dem eigenen Depot und einem Index-ETF vergleicht" loading="lazy"></a>
+        <figcaption><a href="#agent">Einen KI-Agenten mit Spielgeld testen</a><br>Nach deinen Regeln, neben einer Vergleichsgruppe ohne KI.</figcaption>
+      </figure>
+      <figure>
+        <a href="#brokers"><img src="../img/de-plugins.png" width="1280" height="800" alt="Plugin-Shop mit sechs erfundenen Brokern, als geprüft oder ungeprüft gekennzeichnet" loading="lazy"></a>
+        <figcaption><a href="#brokers">Deinen Broker anbinden</a><br>Mit Plugins, oder PDF-Abrechnungen hochladen.</figcaption>
+      </figure>
+    </div>
+    <h2 id="install">Unter Linux installieren</h2>
+    <p>Für Linux mit systemd, getestet auf Arch Linux. Nötig sind git, Python ab 3.12, Node ab 22, curl, xdg-open und ein entsperrter Schlüsselbund mit Secret-Service-Schnittstelle (GNOME Keyring, KWallet oder KeePassXC), unter Debian und Ubuntu zusätzlich python3-venv.</p>
+    <pre><code>git clone https://github.com/migl06/foliowarden.git
+cd foliowarden
+./foliowarden.sh install --dry-run   # zeigt alles, ändert nichts
+./foliowarden.sh install</code></pre>
+    <p><a href="https://github.com/migl06/foliowarden/blob/main/README.de.md#depot-tracker-unter-linux-installieren">Mit erfundenem Depot ausprobieren, ohne Dienste starten oder die Android-App bauen</a>.</p>
+    <h2 id="portfolio">Wie verfolge ich mein Depot?</h2>
+    <p>Positionen, Umsätze, Verlauf, Verteilung, Dividenden, Steuern (deutsches Recht), Watchlisten und Alarme. Ein anpassbares Dashboard und Vergleiche mit jeder Aktie, jedem ETF, Index oder festem Zins. Benachrichtigungen sind von Haus aus aus. Die Android-App rechnet selbst und gleicht sich mit dem PC ab. Deutsch, Englisch, Französisch und Spanisch (die letzten beiden maschinell übersetzt).</p>
     <div class="shots">
       <img src="../img/de-positions.png" width="1280" height="800" alt="Liste der Aktienpositionen mit Kurs und Gewinn" loading="lazy">
       <img src="../img/de-structure.png" width="1280" height="800" alt="Verteilung nach Branchen und Prüfung der Streuung" loading="lazy">
       <img src="../img/de-phone.png" width="780" height="1600" alt="Depotübersicht auf dem Handy" loading="lazy">
     </div>
-    <h2>KI-Agenten mit Grenzen</h2>
-    <p>Der KI-Zugang über MCP ist von Haus aus aus und nur lesend. Jede KI bekommt ein eigenes Token mit gewählten Bereichen, Ablaufdatum und auf Wunsch nur Prozenten.</p>
-    <p>Ein KI-Agent kann außerdem mit Spielgeld nach deinen eigenen Regeln handeln, daneben eine Vergleichsgruppe ohne KI. Strategie, Regeln und Aktienliste sind nicht enthalten.</p>
-    <p>Die Grenze davon: Die Datenbank ist noch nicht verschlüsselt und die App hat keine Anmeldung. Ein Programm, das unter deinem Benutzer Dateien lesen oder Befehle ausführen darf, kommt an alles, egal was über MCP freigegeben ist.</p>
-    <h2>Unter Linux installieren</h2>
-    <p>Für Linux mit systemd, getestet auf Arch Linux. Nötig sind git, Python ab 3.12, Node ab 22, curl und xdg-open, unter Debian und Ubuntu zusätzlich python3-venv.</p>
-    <pre><code>git clone https://github.com/migl06/foliowarden.git
-cd foliowarden
-./depotlive.sh install --dry-run   # zeigt alles, ändert nichts
-./depotlive.sh install</code></pre>
-    <h2>Kurze Antworten</h2>
+    <h2 id="brokers">Welche Broker und Dokumente werden unterstützt?</h2>
+    <p>Die App enthält selbst keinen Broker. Das Plugin für deinen installierst du in der App; der Shop zeigt, was es liest, mit welchen Servern es spricht und ob es jemand geprüft hat. Plugins sind inoffiziell, laufen offen als Automatisierung und können ausfallen oder von einem Broker abgelehnt werden. Wertpapierabrechnungen lassen sich auch als PDF einlesen.</p>
+    <h2 id="ai">Was darf eine KI sehen?</h2>
+    <p>Der KI-Zugang über MCP (Model Context Protocol) ist von Haus aus aus und nur lesend. Jede KI bekommt ein eigenes Token mit gewählten Bereichen, Ablaufdatum und auf Wunsch nur Prozenten. Was eine KI liest, geht an ihren Anbieter.</p>
+    <p>Am PC kannst du außerdem Fragen ans Depot stellen und KI-Karten bauen lassen, mit Claude Code oder eigenem API-Schlüssel. Eine Frage sendet die nötigen Werte an das Modell; für die Karten werden keine Beträge gesendet.</p>
+    <p>Die Grenze davon: Die Rechte gelten für MCP. Ein Programm oder eine KI, die unter deinem Benutzer Dateien lesen oder Befehle ausführen darf, kommt an alles.</p>
+    <h2 id="agent">Kann eine KI für mich handeln?</h2>
+    <p>Nur mit Spielgeld. Ein Agent handelt in einem Spielgeld-Depot nach Regeln, die du selbst schreibst, daneben eine Vergleichsgruppe ohne KI. Strategie, Regeln und Aktienliste sind nicht enthalten. Er braucht Claude Code. Ein Broker-Adapter für echte Orders ist nicht enthalten.</p>
+    <h2 id="privacy">Datenschutz: wo liegen deine Daten, und wer kann sie lesen?</h2>
+    <p>Dein Depot liegt auf deinem Rechner und nach dem Koppeln auf deinem Handy. Es gibt keinen FolioWarden-Server und kein Konto. Der Server lauscht nur auf localhost. PIN und TAN werden nicht gespeichert.</p>
+    <h3>Was ist verschlüsselt?</h3>
+    <ul>
+      <li><strong>Datenbank und Sicherungen</strong> in einem neuen Datenordner (SQLCipher, AES-256). Der Schlüssel liegt im Schlüsselbund des Systems. Ältere Datenordner bleiben unverschlüsselt, bis du <code>./foliowarden.sh encrypt</code> ausführst, und alte Sicherungen, bis du sie löschst.</li>
+      <li><strong>Dateien:</strong> Zugangsdaten wie dein KI-API-Schlüssel und der Schlüssel für den Handy-Abgleich, hochgeladene PDFs und Protokolle der KI-Runden (AES-256-GCM).</li>
+      <li><strong>Handy:</strong> Datenbank der App, Schlüssel für den Abgleich und Stand des Widgets, mit einem Schlüssel, den der Android Keystore schützt.</li>
+      <li><strong>Abgleich zwischen PC und Handy:</strong> Ende-zu-Ende verschlüsselt. Ein Relay-Server kann nichts lesen, sieht aber, dass sich deine Geräte verbinden.</li>
+    </ul>
+    <p>Ein <strong>Wiederherstellungscode</strong>, den der PC beim ersten Start zeigt, öffnet die Daten auf einem neuen Rechner oder ohne den alten Schlüsselbund. Ohne Schlüsselbund und Code sind die Daten nicht lesbar.</p>
+    <h3>Kann ich die App mit einem Passwort sperren?</h3>
+    <p>Ja, freiwillig, am PC und getrennt davon am Handy, mit automatischer Sperre nach der gewählten Zeit. Am Handy auch mit Fingerabdruck oder Gesicht. Es hält Leute von deinem offenen Rechner oder entsperrten Handy fern; es ist keine zweite Verschlüsselung.</p>
+    <h3>Was ist nicht verschlüsselt?</h3>
+    <p>Dein Handelsprofil; Ansichtseinstellungen (darunter Suchverlauf, von Plugins gemerkte Anmeldenamen und der Entwurf des Profil-Formulars), gespeicherte Kurse, installierte Plugins, einige Einstellungsdateien, die Namen der PDFs, jeder Export und das Beispieldepot.</p>
+    <h3>Wovor schützt das nicht?</h3>
+    <p>Vor Programmen, die unter deinem Benutzer laufen, auch nicht vor einer KI, die Dateien lesen oder Befehle ausführen darf: Sie können den offenen Schlüsselbund oder die laufende App fragen, mit oder ohne Passwort. Ohne Passwort antwortet die lokale Adresse der App jedem Programm auf deinem Rechner. Ohne bestätigten Wiederherstellungscode setzt ein Befehl im Terminal das Passwort ohne Nachweis neu. Verschlüsselung und Sperren sind neu, automatisch mit Ersatz für Schlüsselbund und Android Keystore getestet und nicht unabhängig geprüft.</p>
+    <p>Kurse, Logos, Diagramme, Broker-Plugins, KI-Funktionen und freiwillige ntfy-Nachrichten senden Daten nach außen. <a href="https://github.com/migl06/foliowarden/blob/main/SECURITY.md#what-goes-out">SECURITY.md nennt jedes Ziel</a> (Englisch).</p>
+    <h2>Fragen</h2>
     <h3>Mit welchen Brokern funktioniert es?</h3>
-    <p>Für deinen Broker installierst du in der App ein Plugin, PDF-Abrechnungen kannst du hochladen. Plugins sind inoffiziell.</p>
-    <h3>Wo liegen meine Daten?</h3>
-    <p>In einem Ordner auf deinem Rechner und nach dem Koppeln auf deinem Handy. Es gibt keinen FolioWarden-Server und kein Konto. Verschlüsselt ist noch nichts. Abfragen nach Kursen und Logos verlassen den Rechner, ebenso die Werte, die eine KI-Funktion braucht, wenn du sie nutzt.</p>
+    <p>Mit denen, für die es ein Plugin gibt; du installierst es in der App. PDF-Abrechnungen kannst du auch hochladen.</p>
     <h3>Handelt die KI mit echtem Geld?</h3>
     <p>Nein. Der Agent handelt mit Spielgeld. Ein Broker-Adapter für echte Orders ist nicht enthalten.</p>
+    <h3>Ist es kostenlos und Open Source?</h3>
+    <p>Ja. Es gibt keine Bezahlversion. Die App ist quelloffen unter der GNU AGPL 3.0 oder neuer.</p>
     <h3>Was ist anders als bei anderen Depot-Trackern?</h3>
     <p>Tracker wie Ghostfolio, Wealthfolio und Portfolio Performance sind älter und in vielem weiter. Bei FolioWarden geht es um Grenzen für KI-Agenten: ein Spielgeld-Agent, der an deine Regeln gebunden ist und gegen eine Gruppe ohne KI gemessen wird, und je KI ein eigenes Token, das auch nur Prozente zeigen kann.</p>
-    <h3>Was kostet es?</h3>
-    <p>Nichts. Es gibt keine Bezahlversion. Die Lizenz wird vor der ersten Veröffentlichung festgelegt.</p>
+    <h2>Mitmachen</h2>
+    <p>Fehlerberichte und Ideen sind auf <a href="https://github.com/migl06/foliowarden">GitHub</a> willkommen. Pull Requests von anderen werden noch nicht übernommen. Nie Depot- oder Zugangsdaten posten.</p>
   </main>
 </body>
 </html>

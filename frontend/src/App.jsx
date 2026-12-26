@@ -1,6 +1,6 @@
-import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import {
-  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Menu, X, Settings
+  LayoutDashboard, Table2, ArrowLeftRight, Layers, Search, RefreshCw, CloudDownload, Loader2, Eye, Bot, Wallet, ChevronDown, Check, Calculator, ShieldAlert, Menu, X, Settings, Lock
 } from 'lucide-react';
 import { SimStart, SimOverview } from './SimOverview';
 import { simModelName } from './simRun';
@@ -27,6 +27,8 @@ import { DepotTag } from './depotKind';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
+import { beforeLock, lock, lockState, subscribeLock } from './lock';
+import { RecoveryCode } from './RecoveryCode';
 import { DayBanner, DailyQuote } from './Surprise';
 import { getJson, load, loadTogether, peek, put, invalidate, reloadAll as reloadCache } from './cache';
 import { makePlaces } from './places';
@@ -218,7 +220,7 @@ function HealthBanner({ h }) {
             <div>
               <b>{t('banner.check_failed')}</b>{' '}{t('banner.check_paused')}
               <ul className="list-disc ml-5 mt-1 text-rose-200/90">{h.problems.map((p) => <li key={p}>{p}</li>)}</ul>
-              <div className="text-xs text-rose-300/80 mt-1">{t('banner.check_backups')}{' '}<code>./depotlive.sh check</code></div>
+              <div className="text-xs text-rose-300/80 mt-1">{t('banner.check_backups')}{' '}<code>./foliowarden.sh check</code></div>
             </div>
           </div>
         </div>
@@ -396,16 +398,18 @@ export default function App() {
   const [previewing, setPreviewing] = useState(false); // a proposal of the AI has its bar at the bottom
   const saveBoards = useCallback(() => {
     clearTimeout(saveTimer.current);
-    for (const [name, list] of Object.entries(unsaved.current)) {
+    const sent = Object.entries(unsaved.current).map(([name, list]) => {
       const body = JSON.stringify({ depot: name, dashboards: list });
       // keepalive: it also arrives when the page is just being closed (browsers allow that up to 64 KB)
-      fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 60000 }).catch(() => {});
-    }
+      return fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 60000 }).catch(() => {});
+    });
     unsaved.current = {};
+    return Promise.all(sent);
   }, []);
   useEffect(() => { // closing the page stores what is still waiting, also from the middle of editing
     window.addEventListener('pagehide', saveBoards);
-    return () => window.removeEventListener('pagehide', saveBoards);
+    const forget = beforeLock(saveBoards);
+    return () => { window.removeEventListener('pagehide', saveBoards); forget(); };
   }, [saveBoards]);
   const holdBoards = (on) => {
     saveBoards();
@@ -574,6 +578,7 @@ export default function App() {
   const go = (id) => { goal.current = null; setStock(null); setMore(false); setTab(id); window.scrollTo(0, 0); };
   const s = ctx.summary;
   const syncing = fetchStatus === 'busy';
+  const lockOn = useSyncExternalStore(subscribeLock, lockState).on;
 
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100 pb-24 md:pb-10">
@@ -600,6 +605,7 @@ export default function App() {
             </div>
             {!isSim && advisor.data?.bell && <AlertBell adv={advisor} onClick={showSignals} />}
             <RefreshControl seconds={refreshSec} onSeconds={setRefreshSec} busy={refreshing} onRefresh={refreshPrices} />
+            {lockOn && <button type="button" onClick={() => lock(true)} title={t('lock.now')} aria-label={t('lock.now')} className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-900"><Lock size={18} /></button>}
             <button type="button" data-settings onClick={() => go('settings')} title={t('common.settings')} aria-label={t('common.settings')} aria-current={tab === 'settings' && !stock ? 'page' : undefined}
               className={`hidden md:block p-2 rounded-xl ${tab === 'settings' && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}><Settings size={18} /></button>
           </div>
@@ -609,7 +615,9 @@ export default function App() {
       <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc && aiOn ? ' !pb-20' : ''}`}>
         {/* keyed: nothing of one depot is carried over into another */}
         <Fragment key={`${lang} ${account}`}>
-        {account === 'real' && !loading && !stock && <DayBanner />}
+        {/* a Sim-Depot only with its running simulation on screen, not with an earlier run */}
+        {!loading && !stock && (account === 'real' || (sim?.book === bookOf(account) && sim.run?.active)) &&
+          <DayBanner key={`${account}:${sim?.run?.run_id || ''}`} depot={account} run={account === 'real' ? null : sim.run.run_id} />}
         {tab === 'settings' && !stock ? (
           <SettingsView page={settingsPage} onPage={setSettingsPage} phone={settings.local_mode} />
         ) : loading ? (
@@ -627,7 +635,7 @@ export default function App() {
             ) : isSim && !simRun && (DEPOT_TABS.includes(tab) || tab === 'agent') ? (
               <SimStart sim={sim} reload={loadData} />
             ) : <>
-              {tab === 'dashboard' && <Dashboard ctx={ctx} depot={account} onPreview={setPreviewing} boards={boards} boardId={boardId} onBoard={setBoardId} onChange={setBoards} standard={standardBoard} refreshSec={refreshSec} onPc={onPc} onEditing={holdBoards} />}
+              {tab === 'dashboard' && <Dashboard ctx={ctx} depot={account} onPreview={setPreviewing} boards={boards} boardId={boardId} onBoard={setBoardId} onChange={setBoards} standard={standardBoard} refreshSec={refreshSec} onPc={onPc} onEditing={holdBoards} onAiSettings={() => { setSettingsPage('ai'); go('settings'); }} />}
               {tab === 'dashboard' && <DailyQuote />}
               {tab === 'positions' && <div className="space-y-4" data-ki="view:positions"><PositionsView ctx={ctx} />{simRun && <SimPositionCards sim={sim} />}</div>}
               {tab === 'trades' && <div data-ki="view:trades"><TradesView key={account} ctx={ctx} /></div>}
@@ -675,6 +683,7 @@ export default function App() {
       {/* stays mounted through a narrow window and a change of language: the talk and whether it is open stay */}
       {!window.__depotLocal && <KiChat account={account} tab={tab} aside={editingBoards || previewing} off={!onPc || !aiOn} />}
       <DialogHost />
+      {!window.__depotLocal && <RecoveryCode />}
     </div>
   );
 }

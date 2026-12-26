@@ -1,4 +1,4 @@
-"""German texts still written into the backend instead of frontend/src/locales (docs/uebersetzen.md).
+"""German texts still written into the backend instead of frontend/src/locales (docs/translating.md).
 
     python tools/backend_texts.py            {file: count} as JSON, for tests/test_i18n.py
     python tools/backend_texts.py list <file>

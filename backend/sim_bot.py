@@ -170,5 +170,6 @@ def main(trigger=None):
 
 
 if __name__ == "__main__":
+    database.require()
     trig = sys.argv[sys.argv.index("--trigger") + 1] if "--trigger" in sys.argv else None
     sys.exit(main(trig))

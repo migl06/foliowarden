@@ -16,12 +16,13 @@ const localDay = () => new Date().toLocaleDateString('sv-SE');
 
 /* ---------------------------------------------------------------- banner */
 
-let shown = null;   // the banner of this window until it is closed
-let asked = '';     // day on which this window has asked
-let askedAt = 0;
 const AGAIN = 5 * 60e3; // what happens today is looked for while the app is open
-let moment = false; // its full-screen scene is still to be seen
-let request = null;
+// per depot (and run): its banner until it is closed, the day this window has asked, whether its scene is still to be seen
+const states = new Map();
+const stateOf = (key) => {
+  if (!states.has(key)) states.set(key, { shown: null, asked: '', askedAt: 0, moment: false, request: null });
+  return states.get(key);
+};
 
 const dayName = (iso) => fmtDate(new Date(`${iso}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'long' });
 const monday = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - ((d.getDay() + 6) % 7)).getTime();
@@ -99,37 +100,39 @@ export function Banner({ banner, onClose }) {
   );
 }
 
-/** Asks for something to show; only mounted while the real depot is on screen. */
-export function DayBanner() {
-  const [banner, setBanner] = useState(shown);
+/** Asks for something to show about the depot on screen; `run` tells the runs of a simulation apart. */
+export function DayBanner({ depot, run }) {
+  const key = `${depot}:${run || ''}`;
+  const [banner, setBanner] = useState(() => stateOf(key).shown);
   const [, redraw] = useState(0);
   useEffect(() => {
     let alive = true;
+    const s = stateOf(key);
     const ask = () => {
       if (document.visibilityState !== 'visible') return;
-      if (asked !== localDay()) {
-        asked = localDay();
-        askedAt = 0;
-        shown = null;
+      if (s.asked !== localDay()) {
+        s.asked = localDay();
+        s.askedAt = 0;
+        s.shown = null;
         setBanner(null);
       }
-      if (Date.now() - askedAt >= AGAIN) {
-        askedAt = Date.now();
-        request = post('/api/surprise/banner').then((r) => (r.ok ? r.json() : null))
-          .then((d) => { if (d?.banner) { shown = d.banner; moment = true; } }).catch(() => { askedAt = 0; });
+      if (Date.now() - s.askedAt >= AGAIN) {
+        s.askedAt = Date.now();
+        s.request = post('/api/surprise/banner', { depot }).then((r) => (r.ok ? r.json() : null))
+          .then((d) => { if (d?.banner) { s.shown = d.banner; s.moment = true; } }).catch(() => { s.askedAt = 0; });
       }
-      request.then(() => alive && setBanner(shown)); // also after a switch of tabs or accounts while under way
+      s.request.then(() => alive && setBanner(s.shown)); // also after a switch of tabs or accounts while under way
     };
     ask();
     const timer = setInterval(ask, 30e3);
     document.addEventListener('visibilitychange', ask); // the app stays open over night
     return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', ask); };
-  }, []);
+  }, [depot, key]);
   if (!banner) return null;
   return (
     <div className="mb-4">
-      <Banner banner={banner} onClose={() => { shown = null; setBanner(null); }} />
-      {moment && <Show banner={banner} onDone={() => { moment = false; redraw((n) => n + 1); }} />}
+      <Banner banner={banner} onClose={() => { stateOf(key).shown = null; setBanner(null); }} />
+      {stateOf(key).moment && <Show banner={banner} onDone={() => { stateOf(key).moment = false; redraw((n) => n + 1); }} />}
     </div>
   );
 }

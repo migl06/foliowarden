@@ -6,7 +6,7 @@ import { kiPanel, useKiPanel } from './kiPanel';
 import { AskMark, EditMark } from './KiMark';
 import { EASE } from './anim';
 import { eur, signedEur, pct, num, tone } from './utils';
-import { date, fmtDate, t, term, toDate } from './i18n';
+import { date, fmtDate, known, t, term, toDate } from './i18n';
 import { frozen } from './frozen';
 
 /* The questions to the depot (PC only): one floating element at the bottom, a field that grows into a window over the
@@ -33,8 +33,18 @@ const suggestions = (tab, account) => [...new Set([...(SUGGEST_TAB[tab]?.[accoun
 const day = (v) => (/^\d{4}-\d{2}-\d{2}/.test(v || '') ? date(v.slice(0, 10)) : v);
 const month = (v) => fmtDate(toDate(`${v}-01`), { month: 'long', year: 'numeric' });
 
+/** A row of a table that names its columns' types: when and what, the first amount, the first other figure. */
+function plain(r, types) {
+  const first = (...kinds) => Object.keys(types).find((k) => kinds.includes(types[k]) && r[k] != null);
+  const [when, what, sum, other] = [first('date', 'month'), first('text'), first('eur'), first('pct', 'num', 'int')];
+  const figure = (k) => (types[k] === 'pct' ? pct(r[k]) : num(r[k], r[k] % 1 ? 2 : 0));
+  const named = (k, shown) => <>{known('kid', k)}: {shown}</>;
+  return [[when && day(r[when]), what && known('kid', String(r[what]))].filter(Boolean).join(' · '), sum && named(sum, eur(r[sum])), other && named(other, figure(other))];
+}
+
 /** One evidence row: what and when, its figure and a second one. */
-function summary({ table, row: r }) {
+function summary({ table, row: r, types }) {
+  if (types) return plain(r, types);
   const signed = (v) => (v == null ? null : <span className={tone(v)}>{signedEur(v)}</span>);
   switch (table) {
     case 'tage': return [day(r.datum), signed(r.tag_gewinn), pct(r.tag_pct)];
@@ -43,6 +53,7 @@ function summary({ table, row: r }) {
     case 'umsaetze': return [`${day(r.datum)} · ${term('kind', r.art)} ${r.name}`, eur(r.betrag), t('ask.shares', { shares: num(r.stueck, r.stueck % 1 ? 3 : 0) })];
     case 'verkaeufe': return [`${day(r.verkauf)} · ${r.name}`, signed(r.gewinn), pct(r.gewinn_pct)];
     case 'dividenden': return [r.name, eur(r.pro_jahr), t('ask.per_year')];
+    case 'vergleiche': return [r.name, null, pct(r.rendite_pct)];
     case 'watchlist': return [r.name, eur(r.kurs), pct(r.heute_pct)];
     case 'runden': return [`${day(r.datum)} ${r.uhrzeit || ''}`, term('kind', r.art), frozen(r.anlass)];
     case 'protokoll': return [`${day(r.datum)} · ${term('kind', r.art)} ${r.name || ''}`, r.kurs == null ? null : eur(r.kurs), null];
@@ -176,11 +187,11 @@ function Evidence({ rows, onShow }) {
         const [what, figure, extra] = summary(e);
         return (
           <li key={i} className="min-w-0">
-            <button onClick={() => onShow(e.target)} title={t('ask.show_in_app', { what })}
-              className="group w-full h-full text-left rounded-xl border border-slate-700/70 bg-slate-800/40 px-3 py-2 hover:border-sky-500/60 hover:bg-slate-800/80 focus-visible:outline-2 focus-visible:outline-sky-400 transition-colors">
+            <button disabled={!e.target} onClick={() => onShow(e.target)} title={e.target ? t('ask.show_in_app', { what }) : undefined}
+              className="group w-full h-full text-left rounded-xl border border-slate-700/70 bg-slate-800/40 px-3 py-2 enabled:hover:border-sky-500/60 enabled:hover:bg-slate-800/80 focus-visible:outline-2 focus-visible:outline-sky-400 transition-colors">
               <span className="flex items-center gap-2 text-xs text-slate-400">
                 <span className="min-w-0 flex-1 truncate">{what}</span>
-                <Crosshair size={13} aria-hidden className="shrink-0 text-slate-600 group-hover:text-sky-300" />
+                {e.target && <Crosshair size={13} aria-hidden className="shrink-0 text-slate-600 group-hover:text-sky-300" />}
               </span>
               <span className="mt-1 flex items-baseline gap-2 whitespace-nowrap">
                 <span className="text-sm font-semibold tabular-nums text-slate-100">{figure}</span>
@@ -278,6 +289,7 @@ export default function KiChat({ account, tab, aside, off }) { // aside: somethi
   useEffect(() => {
     if (asked.current === panel.request.n) return;
     asked.current = panel.request.n;
+    if (!panel.request.mode) { setOpen(false); setShowing(false); return; }
     setWanted(panel.request.mode); setOpen(true); setShowing(false);
   }, [panel.request]);
   useEffect(() => { if (!open && refocus.current) { refocus.current = false; dock.current?.focus(); } }, [open]);

@@ -440,6 +440,22 @@ function comparable(t, splits = []) {
   return { ...t, shares, price };
 }
 
+/** Daily closes in EUR and the splits of a Yahoo symbol (the banner of the Sim-Depots). */
+export async function symbolCloses(sym) {
+  const h = await Y.history(sym);
+  const eur = await toEur(h.currency);
+  const closes = Object.fromEntries(h.rows.map((r) => [r.date, eur(r.date, r.rawClose)]));
+  await fillRecentCloses(sym, closes, eur);
+  return { closes, splits: (h.splits || []).map((s) => [s.date, s.ratio]) };
+}
+
+/** Hourly prices of the last month in EUR, as [local time, price]. */
+export async function symbolBars(sym) {
+  const c = await Y.chart(sym, '1mo', '60m');
+  const eur = await toEur(c.meta.currency);
+  return c.rows.map((r) => { const t = localStamp(r.t); return [t, eur(t.slice(0, 10), r.rawClose)]; });
+}
+
 let histCache = { key: null, time: 0, data: null };
 const brokerCaches = {};
 

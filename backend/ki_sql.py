@@ -1,5 +1,6 @@
 """
-Cards with a query of their own (AI dashboard): the model writes SQL, the app runs it and draws the result.
+Queries an AI writes itself: for cards of their own (AI dashboard) and, if the user lets the AI read values, for what the other
+tools cannot answer.
 
 The query never sees the app's database. For each run an empty SQLite database in memory gets the tables the query names,
 filled with the same rows the other AI cards use. It may only read there; settings, keys and logins are never in it.
@@ -43,7 +44,7 @@ def _cell(value):
 
 
 def run(sql, schema, read=None, limit=200):
-    """(column count, rows, tables read). Without `read` the tables stay empty: that checks a query."""
+    """(column names, rows, tables read). Without `read` the tables stay empty: that checks a query."""
     sql = str(sql or "").strip()
     if not sql or len(sql) > MAX_SQL:
         raise AskError(t("kid.sql_shape"))
@@ -63,11 +64,16 @@ def run(sql, schema, read=None, limit=200):
         cursor = conn.execute(sql)
         if not cursor.description:
             raise AskError(t("kid.sql_shape"))
-        return len(cursor.description), cursor.fetchmany(limit), sorted(used)
+        return [d[0] for d in cursor.description], cursor.fetchmany(limit), sorted(used)
     except (*dbaccess.QUERY_ERRORS, ValueError, OverflowError, MemoryError) as e:
         raise AskError(t("kid.sql_error", why=str(e)[:200]))
     finally:
         conn.close()
+
+
+def query(sql, schema, read, limit=100):
+    """(column names, rows) for an AI that may read values."""
+    return run(sql, schema, read, limit)[:2]
 
 
 def check(card, schema):
@@ -87,8 +93,8 @@ def check(card, schema):
                 or (kind == "line" and 2 <= len(types) <= 6 and types[0] in ("date", "month") and all(x in NUMERIC for x in types[2 if series else 1:])))
         if not fits:
             raise AskError(t("kid.sql_shape"))
-        count, _, read = run(view.get("sql"), schema)
-        if count != len(columns):
+        names, _, read = run(view.get("sql"), schema)
+        if len(names) != len(columns):
             raise AskError(t("kid.sql_shape"))
         used.update(read)
         views.append({"name": str(view.get("name") or "").strip()[:30], "sql": str(view["sql"]).strip(), "columns": columns})
@@ -106,8 +112,8 @@ def calculate(card, schema, read):
     out = []
     for view in card["views"]:
         kind, cols = card["kind"], view["columns"]
-        count, raw, _ = run(view["sql"], schema, read, MAX_ROWS.get(kind, 200))
-        if count != len(cols):
+        names, raw, _ = run(view["sql"], schema, read, MAX_ROWS.get(kind, 200))
+        if len(names) != len(cols):
             raise AskError(t("kid.sql_shape"))
         values = [[_value(v, c["type"]) for v, c in zip(row, cols)] for row in raw]
         if kind == "line" and len(cols) == 3 and cols[1]["type"] == "text":   # one line per name in the second column

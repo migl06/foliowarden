@@ -1,8 +1,8 @@
 """The user's own AI provider for the questions and the AI dashboard: one address in the OpenAI format (OpenRouter, OpenAI, Gemini,
 Ollama ...), a key and a model per task. Without it both use Claude Code. The simulation's agent never comes here.
 
-The key lies in a file only the user can read, not in the database (which is copied to backups and exports). It is never returned,
-never logged, and only ever sent to the address it was entered for.
+The key lies in a file of its own (encrypted like the database, see sealed.py), not in the database (which is copied to backups and
+exports). It is never returned, never logged, and only ever sent to the address it was entered for.
 """
 import ipaddress
 import json
@@ -15,15 +15,18 @@ from urllib.parse import urlsplit
 import jsonschema
 import requests
 
+import ai_models
 import database
 import paths
+import sealed
 from i18n import t
 
 log = logging.getLogger(__name__)
 
 DEFAULT_URL = "https://openrouter.ai/api/v1"
 TASKS = ("dashboard", "chat")
-MODEL = re.compile(r"[\w.:/@+~-]{1,160}", re.ASCII)
+MODEL = ai_models.MODEL_ID
+EFFORTS = ("none", "minimal", "low", "medium", "high", "xhigh", "max")   # for reasoning_effort; only the provider knows which a model takes
 KEY = re.compile(r"[!-~]{1,500}")      # printable ASCII: nothing that could start another header line
 MAX_ROUNDS = 12        # answers with tool calls per question
 MAX_TOKENS = 16000     # OpenRouter sets aside credit for the longest answer possible unless told otherwise
@@ -42,19 +45,20 @@ def _path():
 
 def _load():
     try:
-        with open(_path(), encoding="utf-8") as f:
-            data = json.load(f)
+        data = json.loads(sealed.read(_path(), sealed.PROVIDER))
     except (OSError, ValueError):
         data = {}
     if not isinstance(data, dict):
         data = {}
     models = data.get("models") if isinstance(data.get("models"), dict) else {}
+    efforts = data.get("efforts") if isinstance(data.get("efforts"), dict) else {}
     return {"active": data.get("active") is True, "url": str(data.get("url") or DEFAULT_URL), "key": str(data.get("key") or ""),
-            "models": {task: str(models.get(task) or "") for task in TASKS}}
+            "models": {task: str(models.get(task) or "") for task in TASKS},
+            "efforts": {task: efforts[task] if efforts.get(task) in EFFORTS else "" for task in TASKS}}
 
 
 def _store(cfg):
-    paths.write_private(_path(), json.dumps(cfg))
+    sealed.write(_path(), json.dumps(cfg), sealed.PROVIDER)
 
 
 def _is_local(url):
@@ -91,16 +95,21 @@ def _origin(url):
 def view():
     """For the settings page. Whether there is a key, never the key."""
     cfg = _load()
-    return {"active": cfg["active"], "url": cfg["url"], "has_key": bool(cfg["key"]), "models": cfg["models"]}
+    return {"active": cfg["active"], "url": cfg["url"], "has_key": bool(cfg["key"]), "models": cfg["models"],
+            "efforts": cfg["efforts"], "effort_choices": EFFORTS}
 
 
-def save(url, models, key=None):
+def save(url, models, key=None, efforts=None):
     """Stores the provider and switches to it; ValueError with a text for the user if something is missing. A stored key stays
-    if none is given, but only for the same server: it must not go to an address it was not entered for."""
+    if none is given, but only for the same server: it must not go to an address it was not entered for.
+    Without an effort for a task none is sent and the provider decides."""
     url = _address(url)
     models = {task: str(models.get(task) or "").strip() for task in TASKS}
     if not all(MODEL.fullmatch(m) for m in models.values()):
         raise ValueError(t("provider.bad_model"))
+    efforts = {task: str((efforts or {}).get(task) or "") for task in TASKS}
+    if not all(e in ("", *EFFORTS) for e in efforts.values()):
+        raise ValueError(t("common.save_failed"))
     key = str(key or "").strip()
     if key and not KEY.fullmatch(key):
         raise ValueError(t("provider.bad_key"))
@@ -110,7 +119,7 @@ def save(url, models, key=None):
             key = old["key"]
         if not key and not _is_local(url):
             raise ValueError(t("provider.no_key"))
-        _store({"active": True, "url": url, "key": key, "models": models})
+        _store({"active": True, "url": url, "key": key, "models": models, "efforts": efforts})
 
 
 def use_claude():
@@ -172,7 +181,20 @@ def _detail(res, key):
     return re.sub(r"\b(?:sk|key|AIza)[\w*.-]{6,}", "…", text)[:200]
 
 
-def _refusal(res, key):
+def _effort_refused(res, body, detail):
+    """A message for the user if the effort is, or may be, what the provider does not take, else None."""
+    level = body.get("reasoning_effort")
+    if not level or res.status_code not in (200, 400, 404, 422):
+        return None
+    words = res.text.replace(body["model"], "")       # some models have "thinking" in their name
+    if re.search(r"effort|reasoning|thinking", words, re.IGNORECASE):
+        return AskError(t("provider.effort_refused", effort=level, detail=detail or res.status_code))
+    if res.status_code in (400, 422):
+        return AskError(t("provider.effort_maybe", effort=level, detail=detail or res.status_code))
+    return None
+
+
+def _refusal(res, key, body):
     status, detail = res.status_code, _detail(res, key)
     log.warning("KI-Anbieter antwortet mit %s: %s", status, detail)
     if status in (401, 403):
@@ -181,6 +203,9 @@ def _refusal(res, key):
         return AskError(t("provider.no_credit"))
     if status == 429:
         return AskError(t("provider.limit"))
+    about_effort = _effort_refused(res, body, detail)
+    if about_effort:
+        return about_effort
     if status == 404:
         return AskError(t("provider.not_found", detail=detail or "404"))
     return AskError(t("provider.refused", detail=f"{status} {detail}".strip()))
@@ -194,7 +219,8 @@ def _send(cfg, body, deadline, cancel):
     def run():
         try:
             # no redirects: neither key nor values go to an address the user did not enter
-            box["res"] = requests.post(cfg["url"] + "/chat/completions", json=body, auth=_Bearer(cfg["key"]), timeout=(10, 180), allow_redirects=False)
+            box["res"] = requests.post(cfg["url"] + "/chat/completions", json=body, auth=_Bearer(cfg["key"]),
+                                       timeout=(10, max(180, deadline - time.monotonic())), allow_redirects=False)
         except Exception as e:
             box["error"] = e
         finally:
@@ -214,11 +240,12 @@ def _send(cfg, body, deadline, cancel):
         raise AskError(t("provider.offline"))
     res = box["res"]
     if res.status_code != 200:
-        raise _refusal(res, cfg["key"])
+        raise _refusal(res, cfg["key"], body)
     try:
         data = res.json()
         if data.get("error"):       # OpenRouter reports some failures inside a 200
-            raise AskError(t("provider.refused", detail=_detail(res, cfg["key"])))
+            detail = _detail(res, cfg["key"])
+            raise _effort_refused(res, body, detail) or AskError(t("provider.refused", detail=detail))
         message = data["choices"][0]["message"]
         assert isinstance(message, dict)
         return message
@@ -228,7 +255,7 @@ def _send(cfg, body, deadline, cancel):
 
 # ---------------------------------------------------------------- a whole task
 
-def _parse(content, schema):
+def parse(content, schema):
     """The JSON object in the model's text, or None if it is not one of the wanted form."""
     if isinstance(content, list):      # some providers send parts
         content = "".join(p.get("text") or "" for p in content if isinstance(p, dict))
@@ -263,11 +290,14 @@ def complete(task, system, prompt, schema, timeout, tools=None, call=None, cance
     call(name, args) runs one."""
     cfg = _load()
     cancel = cancel or Cancel()
-    deadline = time.monotonic() + timeout
+    effort = cfg["efforts"][task]
+    deadline = time.monotonic() + timeout * ai_models.patience(effort)
     form = {"type": "json_schema", "json_schema": {"name": "antwort", "strict": True, "schema": schema}}
     system += f"\n\nAntworte am Ende nur mit einem JSON-Objekt nach diesem Schema, ohne Text davor oder danach:\n{json.dumps(schema, ensure_ascii=False)}"  # i18n-ok
     messages = [{"role": "system", "content": system}, {"role": "user", "content": prompt}]
     body = {"model": cfg["models"][task], "messages": messages}
+    if effort:
+        body["reasoning_effort"] = effort
     if urlsplit(cfg["url"]).hostname == "openrouter.ai":
         body["max_tokens"] = MAX_TOKENS
     if tools:      # several providers refuse tools and a fixed format in one request, so the format comes with the second try
@@ -284,7 +314,7 @@ def complete(task, system, prompt, schema, timeout, tools=None, call=None, cance
             messages += [{"role": "tool", "tool_call_id": c.get("id"), "content": json.dumps(_run_tool(c, call), ensure_ascii=False, default=str)}
                          for c in wanted]
             continue
-        answer = _parse(message.get("content"), schema)
+        answer = parse(message.get("content"), schema)
         if answer is not None:
             return answer
         if corrected:

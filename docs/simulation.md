@@ -1,65 +1,65 @@
-# Simulation und Echtgeld
+# Simulation and real money
 
-Zurück zur [Übersicht](../README.de.md). **Keine Anlageberatung.** Wer mit echtem Geld handelt, tut das auf eigenes Risiko.
+Back to the [overview](../README.md). **No investment advice.** Whoever trades with real money does so at their own risk.
 
-## Handelsprofil
+## Trading profile
 
-Die App bringt keine eigene Handelsstrategie mit. Regeln, Aktienliste und die Anweisung an den KI-Agenten sind privat und liegen im Ordner `profil/` im Datenordner, nie im Code. **Ohne vollständiges Profil wird nicht gehandelt:** Start, Käufe, Verkäufe und alle Sim-Jobs halten an und sagen, was fehlt. Der Rest der App läuft normal weiter, auch frühere Läufe bleiben sichtbar.
+The app brings no trading strategy of its own. Rules, stock list and the instructions to the AI agent are private and lie in the folder `profil/` in the data folder, never in the code. **Without a complete profile nothing is traded:** start, buys, sells and all sim jobs stop and say what is missing. The rest of the app runs as usual, and earlier runs stay visible.
 
-| Datei | Inhalt |
+| File | Content |
 |---|---|
-| `rules.json` | Regeln eines Laufs (`run`), Rechenwerte der Simulation und Uhrzeit der Runde (`engine`), Regeln der Vergleichsgruppe ohne KI (`control_group`). Freiwillig: Schwellen für Hinweise zum echten Depot (`advisor`, `backtest`, `swing_signal`, `depot_check`) und für die Anzeige (`view`) |
-| `universe.json` | erlaubte Aktien, Vergleichs-ETF, ISINs für Kurse von Tradegate |
-| `known_stocks.json` | optional: Namensteil → Symbol, ISIN und Name, damit ein Abruf Aktien schneller erkennt |
-| `prompt.md`, `prompts/` | Anweisung an den KI-Agenten, frühere Fassungen |
-| `texts.json` | Auftrag je Runde, Vorspann für den Echtgeld-Lauf, Erklärungen im Reiter „KI-Agent“ (`guide`) |
+| `rules.json` | rules of a run (`run`), figures of the simulation and time of the round (`engine`), rules of the comparison group without AI (`control_group`). Optional: thresholds for notes on the real depot (`advisor`, `backtest`, `swing_signal`, `depot_check`) and for the display (`view`) |
+| `universe.json` | allowed shares, benchmark ETF, ISINs for prices from Tradegate |
+| `known_stocks.json` | optional: part of a name → symbol, ISIN and name, so that a sync recognises shares faster |
+| `prompt.md`, `prompts/` | instructions to the AI agent, earlier versions |
+| `texts.json` | task per round, preamble for the real-money run, explanations in the tab "AI agent" (`guide`) |
 
-* **In der App anlegen:** Gibt es noch kein Profil, zeigt das Konto „Simulation“ ein Formular: ein Feld je Regel mit erlaubtem Bereich, Aktien über die Suche, keine voreingestellten Werte. Die Anweisung an den KI-Agenten beginnt als neutraler Text aus `example_profile/`. Die App ändert ein vorhandenes Profil nie, spätere Änderungen machst du in den Dateien. Aktien aus dem Formular haben keine Tradegate-ISIN, US-Werte werden deshalb nur zu US-Börsenzeiten gehandelt.
-* **Vorlage:** `tests/profil/` ist ein vollständiges, erfundenes Beispiel (keine Empfehlung). Was jedes Feld bedeutet, steht oben in `backend/rulebook.py`.
-* **Prüfen:** `.venv/bin/python backend/rulebook.py`
-* Läuft eine Simulation und fehlt das Profil, startet `./depotlive.sh restart` nicht neu.
-* **Timer der täglichen Runde** (die Uhrzeit kommt aus dem Profil, nach einer Änderung noch einmal ausführen):
+* **Creating it in the app:** while there is no profile, the account "Simulation" shows a form: one field per rule with its allowed range, shares from the search, no preset values. The instructions to the AI agent start as a neutral text from `example_profile/`. The app never changes an existing profile; later changes you make in the files. Shares from the form have no Tradegate ISIN, so US stocks are traded during US exchange hours only.
+* **Template:** `tests/profil/` is a complete, invented example (not a recommendation). What each field means is at the top of `backend/rulebook.py`.
+* **Check:** `.venv/bin/python backend/rulebook.py`
+* While a simulation runs and the profile is missing, `./foliowarden.sh restart` does not restart.
+* **Timer of the daily round** (the time comes from the profile; run again after a change):
 
 ```bash
-./depotlive.sh install
-systemctl --user enable --now depotlive-sim.timer
+./foliowarden.sh install
+systemctl --user enable --now foliowarden-sim.timer
 ```
 
-Ein laufender Lauf behält die Regeln, mit denen er gestartet wurde. Neue Werte im Abschnitt `run` gelten ab dem nächsten Lauf. Die Sicherungen der App enthalten nur die Datenbank, sichere den Ordner `profil/` selbst mit.
+A running run keeps the rules it was started with. New values in the section `run` apply from the next run. The app's backups hold the database only, back up the folder `profil/` yourself.
 
-## KI-Runde, wenn der Laptop schläft
+## AI round while the laptop sleeps
 
-`backend/sim_wake.py` weckt den Laptop zwei Minuten vor der KI-Runde aus dem Schlafmodus, auch zugeklappt, hält ihn wach, bis sie fertig ist, und legt ihn wieder schlafen, außer jemand benutzt ihn inzwischen.
+`backend/sim_wake.py` wakes the laptop from sleep two minutes before the AI round, also with the lid closed, keeps it awake until the round is done, and puts it to sleep again unless someone is using it by then.
 
-* **Nur wenn nötig:** `depotlive-wake.timer` prüft stündlich, wann die nächste Runde wirklich stattfindet (Simulation läuft, Börse offen), und stellt genau dafür einen Wecker. An Feiertagen wird nicht geweckt.
-* **Ist der Laptop schon an**, passiert nichts.
-* **Ohne Internet oder bei fast leerem Akku** schläft er gleich wieder. Eine verpasste Runde läuft nach, sobald der Laptop benutzt wird und noch gehandelt wird.
-* **Nach einem Claude-Limit** wird er zur Wiederholung noch einmal geweckt.
-* **Ganz ausgeschaltet geht es nicht:** Die Festplattenverschlüsselung fragt beim Start nach dem Passwort.
+* **Only when needed:** `foliowarden-wake.timer` checks hourly when the next round really takes place (simulation running, exchange open) and sets an alarm for exactly that. No waking on holidays.
+* **If the laptop is already on,** nothing happens.
+* **Without internet or with an almost empty battery** it goes back to sleep at once. A missed round is made up as soon as the laptop is used and there is still trading.
+* **After a Claude limit** it is woken again for the retry.
+* **Switched off completely it does not work:** disk encryption asks for the password at start.
 
 ```bash
-./depotlive.sh install && systemctl --user enable --now depotlive-wake.timer
-systemctl --user list-timers 'depotlive-wake*'   # wann das nächste Mal geweckt wird
-journalctl --user -u 'depotlive-wake*'          # was beim Wecken passiert ist
-systemctl --user disable --now depotlive-wake.timer && systemctl --user stop 'depotlive-wake-*.timer'    # ausschalten
+./foliowarden.sh install && systemctl --user enable --now foliowarden-wake.timer
+systemctl --user list-timers 'foliowarden-wake*'   # when it is woken next
+journalctl --user -u 'foliowarden-wake*'          # what happened at waking
+systemctl --user disable --now foliowarden-wake.timer && systemctl --user stop 'foliowarden-wake-*.timer'    # switch off
 ```
 
-## Echtgeld-Anbindung (vorbereitet, noch ohne Bank)
+## Real-money connection (prepared, no bank yet)
 
-**Ein eigener Lauf des KI-Agenten mit echtem Geld, gleiche Regeln, nichts am Sim-Lauf geändert.** Das Echtgeld-Depot ist ein drittes Buch `live` (eigene Tabelle, eigene Prüfsummen-Kette, eigene Läufe, eigenes Geld) und hat mit der Simulation nichts zu tun außer den Regeln. Der KI-Agent läuft dort ein zweites Mal, mit denselben Werkzeugen, derselben Anweisung und denselben harten Regeln, trifft aber seine eigenen Entscheidungen. Beide Depots sind unabhängig voneinander; jedes hat seinen eigenen Einsatz.
+**A separate run of the AI agent with real money, same rules, nothing changed in the sim run.** The real-money account is a third book `live` (own table, own checksum chain, own runs, own money) and shares nothing with the simulation but the rules. The AI agent runs there a second time, with the same tools, the same instructions and the same hard rules, but makes its own decisions. The two accounts are independent; each has its own stake.
 
-* **Was der Agent liest:** für die Simulation exakt `prompt.md` aus deinem Handelsprofil, nichts hinzugefügt (ein Test prüft das Byte für Byte). Für den Echtgeld-Lauf dieselbe Datei, mit einem einzigen vorangestellten Absatz (`live_preamble` in `texts.json` des Profils), der sagt, was wahr ist: dieser Lauf handelt mit echtem Geld, „Sim-Depot“ und „Spielgeld“ im folgenden Text meinen hier das Echtgeld-Depot. Dem Agenten zu sagen, echtes Geld sei Spielgeld, baue ich nicht ein. Wer den Absatz ändern will, ändert nur diesen Text, der Rest der Anweisung bleibt für beide Läufe derselbe.
-* **Ablauf:** `sim_watch.py` startet die tägliche Runde des Echtgeld-Laufs ab der Uhrzeit aus dem Profil (ein Versuch pro Tag), wiederholt sie nach einem Claude-Limit und startet Extra-Runden für Positionen in der Zielzone, jeweils losgelöst von den Runden der Simulation. Eigene Statuswerte (`…_live`), eigene Logs (`data/sim_agent_live/`). Die MCP-Werkzeuge des Laufs arbeiten über `DEPOTLIVE_SIM_BOOK=live` auf dem Echtgeld-Buch. Von Hand: `python backend/sim_agent.py --book live --manual` oder „Runde jetzt starten“ im Echtgeld-Konto.
-* **Beschriftung:** in der App steht für dieses Konto überall Echtgeld (Konto-Menü „Echtgeld · KI-Agent“, Kopfzeile rot, Regeln, Banner). Der Tab existiert schon vor der Bankanbindung und zeigt dann eine Leer-Ansicht.
-* **Schutz:** Einrichten und Freigeben nur von Hand in der Shell, Start immer im **Trockenlauf** (Orders werden protokolliert, nichts gesendet), Limits pro Order / pro Tag / Orders pro Tag, Not-Aus-Datei `data/KILL_LIVE`, Write-ahead-Log aller Orders in `data/broker_orders.db`. Jede gesendete Order muss einen Protokolleintrag haben und das Broker-Konto zum Protokoll passen, sonst schlägt die Datenprüfung an und die Sim-Jobs halten an. Beim Start eines Echtgeld-Laufs gibst du den Einsatz an; er wird gegen das freie Guthaben beim Broker geprüft. Die Echtgeld-Ansicht wird nie automatisch wiederhergestellt.
-* **Stops liegen beim Broker:** ein Kauf schickt den Schutz-Stop gleich mit, ausgelöste Stops kommen als Ausführung zurück und werden als Verkauf gebucht.
-* **Gleiche Regeln heißt auch gleiche Zahlen:** Mindestorder, Höchstanteil pro Aktie usw. gelten unabhängig vom Einsatz. Bei einem kleinen Einsatz passen dadurch nur wenige Positionen hinein.
+* **What the agent reads:** for the simulation exactly `prompt.md` from your trading profile, nothing added (a test checks this byte for byte). For the real-money run the same file with a single paragraph in front (`live_preamble` in `texts.json` of the profile) that says what is true: this run trades with real money, and "Sim-Depot" and "Spielgeld" in the following text mean the real-money account here. Telling the agent that real money is play money is not something I build in. To change the paragraph you change only this text; the rest stays the same for both runs.
+* **Flow:** `sim_watch.py` starts the daily round of the real-money run from the time in the profile (one attempt per day), repeats it after a Claude limit and starts extra rounds for positions in the target zone, each apart from the rounds of the simulation. Own state values (`…_live`), own logs (`data/sim_agent_live/`). The MCP tools of the run work on the real-money book through `DEPOTLIVE_SIM_BOOK=live`. By hand: `python backend/sim_agent.py --book live --manual` or "Start a round now" in the real-money account.
+* **Labelling:** the app says real money everywhere for this account (depot menu "Real money · AI agent", red header, rules, banner). The tab exists before a bank is connected and then shows an empty view.
+* **Guards:** setting up and releasing only by hand in the shell, always starting as a **dry run** (orders are logged, nothing sent), limits per order / per day / orders per day, kill switch file `data/KILL_LIVE`, write-ahead log of all orders in `data/broker_orders.db`. Every sent order needs a ledger entry and the broker account has to match the ledger, otherwise the data check fails and the sim jobs stop. When starting a real-money run you enter the stake; it is checked against the free cash at the broker. The real-money view is never restored automatically.
+* **Stops lie at the broker:** a buy sends the protective stop along, triggered stops come back as fills and are booked as sales.
+* **Same rules also means same numbers:** minimum order, maximum share per stock and so on apply whatever the stake. With a small stake only few positions fit.
 
 ```bash
-python backend/broker.py setup --adapter <name> --max-order <€> --max-daily <€> --max-orders <Anzahl>   # Trockenlauf
-./depotlive.sh restart                       # Konto „Echtgeld · KI-Agent“ zeigt dann „Echtgeld-Lauf starten“
-python backend/broker.py go-live             # erst nach erfolgreichem Trockenlauf; verlangt eine Bestätigungsphrase
+python backend/broker.py setup --adapter <name> --max-order <€> --max-daily <€> --max-orders <number>   # dry run
+./foliowarden.sh restart                       # the account "Real money · AI agent" then shows "Start real-money run"
+python backend/broker.py go-live             # only after a successful dry run; asks for a confirmation phrase
 python backend/broker.py kill | resume | status | orders | back-to-dry | remove
 ```
 
-**Was noch fehlt (bewusst, weil es von der Bank abhängt):** ein **Adapter** für deinen Broker, `backend/broker_adapters/<name>.py` (Vertrag in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Erst gegen ein Demo- oder Paper-Konto des Brokers testen. Getestet ist alles mit einem Fake-Adapter (`tests/test_broker.py`, `tests/test_live_agent.py`), nicht mit einer echten Bank und nicht mit einem echten `claude`-Aufruf für den Echtgeld-Lauf.
+**What is still missing (on purpose, because it depends on the bank):** an **adapter** for your broker, `backend/broker_adapters/<name>.py` (contract in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Test against a demo or paper account of the broker first. Everything is tested with a fake adapter (`tests/test_broker.py`, `tests/test_live_agent.py`), not with a real bank and not with a real `claude` call for the real-money run.

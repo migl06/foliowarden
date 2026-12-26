@@ -6,17 +6,21 @@ import math
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Any, Optional
+from urllib.parse import quote
 from fastapi import Body, FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Form, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, SecretStr
 from starlette.routing import Route
 
+import ai_cli
 import ai_models
 import ai_provider
+import ai_values
 import appconfig
 import appinfo
+import applock
 import browser_store
 import demo
 import i18n
@@ -53,16 +57,20 @@ import comparisons
 import depot_marks
 import ki_chat
 import dashboards
+import datakey
 import ki_dashboard
+import key_page
 import mcp_access
 import mcp_share
 import simulation
 import safety
+import sealed
 import device_sync
 import phone_state
 import plugin_run
 import plugins
 import surprise
+import surprise_sim
 import profile_form
 import logging
 
@@ -124,6 +132,10 @@ class _OwnNamesOnly(TrustedHostMiddleware):
 
 
 _follow_address()
+app.middleware("http")(applock.gate)       # what is added first comes last: host and origin, then the key, then the password
+app.middleware("http")(key_page.gate)
+app.include_router(key_page.router)
+app.include_router(applock.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_LOCAL_ORIGINS,
@@ -147,6 +159,11 @@ async def refuse_foreign_writes(request: Request, call_next):
 
 @app.on_event("startup")
 async def startup_event():
+    await key_page.begin(_start)
+
+
+async def _start():
+    """Everything that needs the data."""
     init_db()
     i18n.migrate()
     advisor.init_alerts_table()
@@ -198,6 +215,7 @@ async def heartbeat(request: Request):
         else:
             _TABS[tab] = time.time()
             _TABS_SEEN["any"] = True
+        applock.tab(request, tab, bool(data.get("bye")))
     return {"tabs": len(_TABS)}
 
 
@@ -476,8 +494,7 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...), broker: O
             content = await file.read()
             # Save copy to disk for safety & archive
             save_path = os.path.join(upload_dir, os.path.basename(file.filename.replace("\\", "/")))   # never outside the folder
-            with open(save_path, "wb") as f:
-                f.write(content)
+            sealed.write(save_path, content, sealed.DOCUMENT)
             
             res = import_pdf_document(content, filename=file.filename, broker=broker)
             results.append(res)
@@ -497,6 +514,28 @@ async def upload_pdf_transactions(files: list[UploadFile] = File(...), broker: O
 @app.post("/api/transactions/scan-pdf-folder")
 def scan_pdf_folder():
     return scan_and_import_pdf_directory(paths.pdf_dir())
+
+
+@app.get("/api/documents")
+def list_documents():
+    """The uploaded statements and the documents plugins fetched, newest first."""
+    found = [(os.stat(f.path), f.name) for f in sealed.documents()]
+    return {"documents": [{"name": name, "size": st.st_size, "time": st.st_mtime} for st, name in sorted(found, key=lambda x: -x[0].st_mtime)]}
+
+
+@app.get("/api/documents/open")
+def open_document(name: str):
+    """One PDF for the viewer of the browser. Encrypted files are only opened in memory, and the browser keeps no copy."""
+    found = next((f for f in sealed.documents() if f.name == name), None)      # only what is in the folder, never a path from outside
+    if not found:
+        raise HTTPException(status_code=404, detail=t("docs.gone"))
+    try:
+        content = sealed.read(*found)
+    except (sealed.Damaged, datakey.Unavailable) as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    return Response(content, media_type="application/pdf", headers={
+        "Content-Disposition": f"inline; filename*=UTF-8''{quote(os.path.basename(name), safe='')}",
+        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
 @app.get("/api/portfolio/closed-trades")
 def get_closed_trades(broker: Optional[str] = None):
@@ -543,17 +582,21 @@ class PluginResult(BaseModel):
 
 
 @app.post("/api/plugins/{plugin_id}/start")
-async def start_plugin(plugin_id: str):
-    return await plugin_run.start(plugin_id)
+async def start_plugin(plugin_id: str, request: Request):
+    started = await plugin_run.start(plugin_id)
+    applock.fetching(request, True)
+    return started
 
 
 @app.post("/api/plugins/run/{token}/finish")
-async def finish_plugin(token: str, body: PluginResult):
+async def finish_plugin(token: str, body: PluginResult, request: Request):
+    applock.fetching(request, False)
     return {"message": await plugin_run.finish(token, body.model_dump())}
 
 
 @app.post("/api/plugins/run/{token}/end")
-async def end_plugin(token: str):
+async def end_plugin(token: str, request: Request):
+    applock.fetching(request, False)
     await plugin_run.end(token, failed=True)
     return {"success": True}
 
@@ -574,18 +617,34 @@ def update_app_settings(settings: SettingsUpdate):
 
 class ModelChoice(BaseModel):
     task: str
-    model: str
+    model: Optional[str] = None
+    effort: Optional[str] = None
 
 
 @app.get("/api/ai-models")
 def ai_models_get():
-    return {**ai_models.view(), "provider": ai_provider.view()}
+    """Also the answer to every change below. Reading "values" ends a consent that was given for another provider or program."""
+    return {**ai_models.view(), "provider": ai_provider.view(), "programs": ai_cli.view(), "values": ai_values.view()}
+
+
+class ValuesChoice(BaseModel):
+    on: bool
+    recipient: str = ""     # whom the user was shown
+
+
+@app.post("/api/ai-models/values")
+def ai_values_set(body: ValuesChoice):
+    try:
+        ai_values.choose(body.on, body.recipient)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return ai_models_get()
 
 
 @app.post("/api/ai-models")
 def ai_models_set(body: ModelChoice):
-    if not ai_models.choose(body.task, body.model):
-        raise HTTPException(status_code=400, detail=t("common.save_failed"))
+    if not ai_models.choose(body.task, body.model, body.effort):
+        raise HTTPException(status_code=400, detail=t("common.save_failed") if body.model is None else t("models.bad_id"))
     return ai_models_get()
 
 
@@ -593,6 +652,7 @@ class Provider(BaseModel):
     active: bool
     url: str = ""
     models: dict[str, str] = {}
+    efforts: dict[str, str] = {}
     key: Optional[SecretStr] = None     # shows as stars if it ever ends up in a message
 
 
@@ -600,9 +660,10 @@ class Provider(BaseModel):
 def ai_provider_set(body: Provider):
     try:
         if body.active:
-            ai_provider.save(body.url, body.models, body.key.get_secret_value() if body.key else None)
+            ai_provider.save(body.url, body.models, body.key.get_secret_value() if body.key else None, body.efforts)
         else:
             ai_provider.use_claude()
+        ai_cli.stop()
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return ai_models_get()
@@ -614,12 +675,7 @@ def ai_provider_forget_key():
     return ai_models_get()
 
 
-@app.post("/api/ai-models/provider/test")
-def ai_provider_test():
-    """Tries both models with the stored settings -> {task: null or what is wrong}. No depot data are sent."""
-    if not ai_provider.active():
-        raise HTTPException(status_code=400, detail=t("provider.save_first"))
-
+def _try_both(dashboard, chat):
     def attempt(check):
         try:
             check()
@@ -627,8 +683,42 @@ def ai_provider_test():
             return str(e)
 
     with ThreadPoolExecutor(2) as pool:
-        runs = {"dashboard": pool.submit(attempt, ki_dashboard.test_provider), "chat": pool.submit(attempt, ki_chat.test_provider)}
+        runs = {"dashboard": pool.submit(attempt, dashboard), "chat": pool.submit(attempt, chat)}
         return {task: run.result() for task, run in runs.items()}
+
+
+@app.post("/api/ai-models/provider/test")
+def ai_provider_test():
+    """Tries both models with the stored settings -> {task: null or what is wrong}. No depot data are sent."""
+    if not ai_provider.active():
+        raise HTTPException(status_code=400, detail=t("provider.save_first"))
+
+    return _try_both(ki_dashboard.test_provider, ki_chat.test_provider)
+
+
+class Program(BaseModel):
+    """What to start is not among the fields on purpose, see ai_cli.py."""
+    program: str
+    models: dict[str, str] = {}
+    efforts: dict[str, str] = {}
+
+
+@app.post("/api/ai-models/program")
+def ai_program_set(body: Program):
+    try:
+        ai_cli.use(body.program, body.models, body.efforts)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    ai_provider.use_claude()
+    return ai_models_get()
+
+
+@app.post("/api/ai-models/program/test")
+def ai_program_test():
+    """As the test of the provider, for the program switched on."""
+    if not ai_cli.active():
+        raise HTTPException(status_code=400, detail=t("cli.save_first"))
+    return _try_both(ki_dashboard.test_provider, lambda: ki_chat.test_program(PORT))
 
 
 # ---------------------------------------------------------------- address, window and browser storage (PC only)
@@ -796,8 +886,8 @@ def surprise_set(body: dict[str, Any]):
 
 
 @app.post("/api/surprise/banner")
-def surprise_banner():
-    return {"banner": surprise.claim()}
+def surprise_banner(body: Optional[dict[str, Any]] = None):
+    return {"banner": surprise.claim(depot=(body or {}).get("depot") or "real")}   # i18n-ok: a field of the request
 
 
 @app.post("/api/alerts/test")
@@ -835,14 +925,17 @@ def _phone_sync(request: dict) -> dict:
             store.save(merged)
     notifications.merge(request.get("notify_config"))
     comparisons.merge(request.get("comparisons_config"))
-    surprise.merge(request.get("surprise_config"), request.get("banner_day"), request.get("seen"))
+    surprise.merge(request.get("surprise_config"), request.get("banner_day"), request.get("seen"),
+                   request.get("surprise_depots"))
     depot_marks.merge(request.get("depot_marks"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
-        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen()}
+        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen(),
+                "surprise_depots": surprise.depot_states()}
     data = json.loads(SafeJSONResponse(backup_export()).body)   # same clean-up (NaN, ...) as the HTTP answers
     log_sync("Handy-Sync", "success", "Erfolgreich mit Smartphone synchronisiert")
-    return {"data": data, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen()}
+    return {"data": data, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen(),
+            "surprise_depots": surprise.depot_states()}
 
 
 @app.post("/api/sync/device/pair")
@@ -878,6 +971,11 @@ async def device_remove(body: dict[str, Any]):
 
 
 @app.get("/api/backup/export")
+def backup_download():
+    """The export as a file for people: it says first that it is not encrypted, whatever the database is."""
+    return {"notice": t("backup.plain_notice"), "encrypted": False, **backup_export()}
+
+
 def backup_export():
     """All depot data in the phone app's backup format."""
     from database import get_connection
@@ -886,7 +984,8 @@ def backup_export():
     transactions = [dict(r) for r in conn.execute("SELECT * FROM transactions").fetchall()]
     logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
     skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules", notifications.BACKUP_KEY,
-            "language", "language_seen"}   # every device has its own language
+            "language", "language_seen",   # every device has its own language
+            applock.KEY, applock.WAIT_KEY}
     settings = {r[0]: r[1] for r in conn.execute("SELECT key, value FROM settings").fetchall() if r[0] not in skip}
     conn.close()
     alerts = advisor.list_alerts(active_only=False, limit=500)
@@ -1061,7 +1160,7 @@ ki_dashboard.LOADERS.update(
     portfolio=lambda: get_portfolio(), history=lambda: get_portfolio_history(), stats=lambda: get_portfolio_stats(),
     closed=lambda: calculate_closed_trades(), analytics=lambda: get_portfolio_analytics(), trades=lambda: get_transactions(limit=100000),
     watchlists=lambda: watchlists.with_quotes(), sim=_sim_payload, benchmark=lambda name: get_benchmark_endpoint(name),
-    tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: get_costs_yearly(),
+    tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: get_costs_yearly(), lots=lambda: get_tax_lots(),
     alerts=lambda: notifications.visible(advisor.list_alerts(active_only=False, limit=500)), alert_rules=lambda: alert_rules.load()["rules"],
     metric=lambda key: alert_rules.METRICS.get(key, (key,))[0], health=lambda: get_portfolio_health_check(), backtest=lambda: backtest.get_stats(),
     radar=lambda: get_analyst_radar(), swings=lambda: get_swing_trades_radar(), book=_sim_look,
@@ -1101,7 +1200,7 @@ def ki_data(body: KiCards):
 
 @app.post("/api/ki/ask")
 def ki_ask(body: KiAsk):
-    return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier, body.groups, body.depot, body.request)
+    return _ki(ki_dashboard.ask, body.text, body.cards, body.card_id, body.earlier, body.groups, body.depot, body.request, PORT)
 
 
 class KiCancel(BaseModel):
@@ -1499,7 +1598,8 @@ def _sim_snapshot():
             "live": broker.public_status()}   # the phone shows the real-money tab and its banner from this, read-only
     for book in list(simulation.BOOKS):
         with simulation.use_book(book):
-            snap["books"][book] = {"account": safe(sim_account.account), "analysis": safe(sim_account.analysis)}
+            snap["books"][book] = {"account": safe(sim_account.account), "analysis": safe(sim_account.analysis),
+                                   "surprise": safe(lambda: surprise_sim.basis(book))}
     return snap
 
 

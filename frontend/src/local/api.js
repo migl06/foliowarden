@@ -19,6 +19,8 @@ import * as DM from './depotMarks';
 import { linePoints } from './compare';
 import * as TX from './tax';
 import * as L from './language';
+import * as LK from './lock';
+import { currentDay } from './simDay';
 import { t, tx } from '../i18n';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -33,6 +35,12 @@ async function body(init) {
 
 const routes = [];
 const on = (method, pattern, fn) => routes.push({ method, re: new RegExp(`^${pattern}$`), fn });
+
+/* the optional password */
+on('GET', '/api/lock', () => LK.state());
+on('POST', '/api/lock/(\\w+)', async ({ m, b }) => {
+  try { return await LK.run(m[1], b); } catch (e) { return fail(e.status || 400, e.status ? e.message : t('common.failed')); }
+});
 
 /* portfolio */
 on('GET', '/api/portfolio', ({ q }) => P.portfolioSummary(q.get('broker')));
@@ -142,7 +150,7 @@ on('POST', '/api/notifications', async ({ b }) => {
 });
 on('GET', '/api/surprise', async () => ({ ...(await S.config()), banner_day: await S.bannerDay() }));
 on('POST', '/api/surprise', ({ b }) => S.save(b));
-on('POST', '/api/surprise/banner', async () => ({ banner: await S.claim() }));
+on('POST', '/api/surprise/banner', async ({ b }) => ({ banner: await S.claim(b?.depot || 'real') }));
 on('GET', '/api/alerts/settings', () => A.alertSettings());
 on('POST', '/api/alerts/settings', async ({ b }) => {
   const allowed = Object.keys(A.DEFAULTS);
@@ -172,7 +180,7 @@ const simPart = async (pick) => {
 };
 const bookOf = (q) => (q.get('book') === 'regel' ? 'regel' : q.get('book') === 'live' ? 'live' : 'ki');
 on('GET', '/api/sim', () => simPart((s) => s.status));
-on('GET', '/api/sim/account', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.account));
+on('GET', '/api/sim/account', async ({ q }) => currentDay(await simPart((s) => s.books?.[bookOf(q)]?.account)));
 on('GET', '/api/sim/account/analysis', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.analysis));
 on('GET', '/api/sim/ledger', () => simPart((s) => s.ledger));
 on('GET', '/api/sim/history', () => simPart((s) => s.history));

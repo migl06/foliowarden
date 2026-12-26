@@ -2,18 +2,17 @@
 
 A phone is paired once: it scans a QR code carrying this PC's public key and a one-time secret, and the user confirms
 it on the PC. From then on only that phone's key is accepted. State (our secret key, paired phones) lives next to the
-database and is only readable by the user.
+database, encrypted like it (sealed.py) and only readable by the user.
 
 Protocol (one bidirectional stream): the phone sends one JSON request and finishes, the PC answers with one JSON object:
 {"ok": true, "data": ..., "stamp": ..., "changed_at": ...}. A request with "have": <stamp> gets "unchanged": true instead
 of "data" while nothing changed.
-Counterpart: android/app/src/main/java/com/depotlive/app/IrohSync.kt and frontend/src/local/backup.js.
+Counterpart: android/app/src/main/java/io/github/migl06/foliowarden/IrohSync.kt and frontend/src/local/backup.js.
 """
 import asyncio
 import ipaddress
 import json
 import logging
-import os
 import secrets
 import time
 
@@ -21,6 +20,7 @@ import iroh
 
 import database
 import paths
+import sealed
 from i18n import t
 
 log = logging.getLogger("device_sync")
@@ -46,19 +46,13 @@ def _state_path():
 
 def _load():
     try:
-        with open(_state_path(), encoding="utf-8") as f:
-            return json.load(f)
+        return json.loads(sealed.read(_state_path(), sealed.SYNC))
     except FileNotFoundError:
         return {"secret_key": None, "devices": {}}
 
 
 def _save(state):
-    path = _state_path()
-    paths.ensure_dir(os.path.dirname(path))
-    tmp = path + ".tmp"
-    with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w", encoding="utf-8") as f:
-        json.dump(state, f, indent=1)
-    os.replace(tmp, path)
+    sealed.write(_state_path(), json.dumps(state, indent=1), sealed.SYNC)
 
 
 def _device_info(request):

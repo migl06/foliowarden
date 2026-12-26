@@ -129,12 +129,20 @@ class Plan(TempDb):
         self.assertIn("--on-calendar=2026-12-28 17:18:00", self.set[0])
 
     def test_keeps_the_right_one_and_removes_others(self):
-        self.timers.return_value = "depotlive-wake-20261228-1718.timer loaded\ndepotlive-wake-20261224-1718.timer loaded\n"
+        self.timers.return_value = "foliowarden-wake-20261228-1718.timer loaded\nfoliowarden-wake-20261224-1718.timer loaded\n"
         sim_wake.plan()
-        self.assertEqual(self.set, [["systemctl", "--user", "stop", "depotlive-wake-20261224-1718.timer"]])
+        self.assertEqual(self.set, [["systemctl", "--user", "stop", "foliowarden-wake-20261224-1718.timer"]])
 
     def test_no_wake_up_without_a_simulation(self):
         self.running.return_value = False
-        self.timers.return_value = "depotlive-wake-20261228-1718.timer loaded\n"
+        self.timers.return_value = "foliowarden-wake-20261228-1718.timer loaded\n"
         sim_wake.plan()
-        self.assertEqual(self.set, [["systemctl", "--user", "stop", "depotlive-wake-20261228-1718.timer"]])
+        self.assertEqual(self.set, [["systemctl", "--user", "stop", "foliowarden-wake-20261228-1718.timer"]])
+
+    def test_wake_ups_under_the_old_name_go(self):
+        """Also the right time: it is set anew under the new name, never both."""
+        self.timers.return_value = "depotlive-wake-20261228-1718.timer loaded\nfoliowarden-wake-20261224-1718.timer loaded\n"
+        sim_wake.plan()
+        self.assertEqual(self.set[:2], [["systemctl", "--user", "stop", f"{n}.timer"] for n in
+                                        ("depotlive-wake-20261228-1718", "foliowarden-wake-20261224-1718")])
+        self.assertIn("--unit=foliowarden-wake-20261228-1718", self.set[2])

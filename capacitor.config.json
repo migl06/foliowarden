@@ -1,5 +1,5 @@
 {
-  "appId": "com.depotlive.app",
+  "appId": "io.github.migl06.foliowarden",
   "appName": "FolioWarden",
   "webDir": "frontend/dist",
   "android": {

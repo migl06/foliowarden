@@ -96,12 +96,16 @@ export function BrokersCard({ onShop }) {
   const run = useFetchState();
   const list = data?.installed || [];
   return (
-    <Card title={t('sync.depots')} action={list.length > 0 && (
-      <button type="button" data-shop-open onClick={onShop} className="inline-flex items-center gap-1.5 text-sm font-medium text-sky-400 hover:text-sky-300"><Plus size={15} />{t('plug.add')}</button>)}>
-      {list.length > 0 ? <div className="divide-y divide-slate-800">{list.map((p) => <Row key={p.id} plugin={p} run={run} />)}</div> : (
+    <Card title={t('plug.title')}>
+      {list.length > 0 ? (
+        <>
+          <div className="divide-y divide-slate-800">{list.map((p) => <Row key={p.id} plugin={p} run={run} />)}</div>
+          <button type="button" data-shop-open onClick={onShop} className="mt-4 inline-flex items-center gap-1.5 text-sm font-medium text-sky-400 hover:text-sky-300"><Plus size={15} />{t('plug.open')}</button>
+        </>
+      ) : (
         <div className="flex flex-col items-center py-6 text-center">
           <span className="grid h-14 w-14 place-items-center rounded-2xl bg-sky-500/10 text-sky-300"><Store size={24} /></span>
-          <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-300">{t('plug.start_note')}</p>
+          <p className="mt-4 max-w-xs text-sm leading-relaxed text-slate-300">{t('plug.intro')}</p>
           <button type="button" data-shop-open onClick={onShop} className="mt-4 h-11 rounded-full bg-sky-500 px-6 text-sm font-semibold text-slate-950 hover:bg-sky-400">{t('plug.open')}</button>
         </div>
       )}

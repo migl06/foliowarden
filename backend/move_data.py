@@ -41,13 +41,13 @@ def _inside(path, folders):
     return any(path == f or path.startswith(f + os.sep) for f in folders)
 
 
-def users_of(root):
+def users_of(root, data=None):
     """Programs of this installation (server, sim jobs, MCP server) and anything that holds one of its data files open."""
     if not os.path.isdir("/proc/self/fd"):
         raise MoveError("Laufende Programme lassen sich hier nicht prüfen (kein /proc).")
     root = os.path.realpath(root)      # /proc shows real paths
     backend = os.path.join(root, "backend")
-    data = [paths.project_data_dir(root), os.path.join(root, "pdf_uploads")]
+    data = [os.path.realpath(p) for p in data or (paths.project_data_dir(root), os.path.join(root, "pdf_uploads"))]
     found = []
     for pid in filter(str.isdigit, os.listdir("/proc")):
         if int(pid) == os.getpid():
@@ -75,7 +75,7 @@ def users_of(root):
 def require_idle(root):
     port = server_answers()
     if port:
-        raise MoveError(f"Auf Port {port} läuft noch ein Server. Erst beenden: ./depotlive.sh stop")
+        raise MoveError(f"Auf Port {port} läuft noch ein Server. Erst beenden: ./foliowarden.sh stop")
     busy = users_of(root)
     if busy:
         raise MoveError(f"Diese Programme benutzen {appinfo.NAME} noch, bitte beenden oder abwarten: " + ", ".join(busy))
@@ -105,11 +105,6 @@ def inventory(folder):
     return out
 
 
-def _is_database(path):
-    with open(path, "rb") as f:
-        return f.read(16) == b"SQLite format 3\0"
-
-
 def databases(folder, files):
     """{relative path: {table: rows}} of every database, after its integrity check."""
     out = {}
@@ -117,7 +112,7 @@ def databases(folder, files):
         path = os.path.join(folder, name)
         if info and info[0] and name.endswith(("-journal", "-wal")):
             raise MoveError(f"{path}: ein Schreibvorgang wurde nicht beendet. {appinfo.NAME} einmal starten und wieder beenden.")
-        if not info or not _is_database(path):
+        if not info or not dbaccess.is_database(path):
             continue
         # immutable: reading must not leave lock or journal files behind
         conn = dbaccess.connect(urllib.parse.quote(path), readonly=True, immutable=True)

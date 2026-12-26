@@ -30,6 +30,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import database  # noqa: E402
 import dbaccess  # noqa: E402
 import paths  # noqa: E402
+import sealed  # noqa: E402
 
 LIVE_BOOK = "live"
 CONFIRM_PHRASE = "ICH HANDLE MIT ECHTEM GELD"
@@ -79,16 +80,13 @@ def orders_path():
 
 def load_config():
     try:
-        with open(config_path(), encoding="utf-8") as fh:
-            return json.load(fh)
+        return json.loads(sealed.read(config_path(), sealed.BROKER))
     except (OSError, ValueError):
         return None
 
 
 def save_config(cfg):
-    fd = os.open(config_path(), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as fh:
-        json.dump(cfg, fh, indent=1)
+    sealed.write(config_path(), json.dumps(cfg, indent=1), sealed.BROKER)
 
 
 def configured():
@@ -345,7 +343,7 @@ def _arg(argv, name, default, cast=float):
 
 def _main(argv):
     cmd = argv[1] if len(argv) > 1 else "status"
-    cfg = load_config()
+    cfg = load_config() if cmd != "kill" else None      # the emergency stop works without the key
     if cmd == "setup":
         name = _arg(argv, "--adapter", None, str)
         if not name:
@@ -358,7 +356,7 @@ def _main(argv):
             return 1
         save_config({"adapter": name, "dry_run": True, "max_order_eur": _arg(argv, "--max-order", 500.0), "max_daily_eur": _arg(argv, "--max-daily", 1500.0),
                      "max_orders_per_day": int(_arg(argv, "--max-orders", 3, int)), "created_at": datetime.now().isoformat(timespec="seconds")})
-        print("Eingerichtet im TROCKENLAUF (nichts wird gesendet). Server neu starten (./depotlive.sh restart), dann erscheint das Echtgeld-Depot.\n"
+        print("Eingerichtet im TROCKENLAUF (nichts wird gesendet). Server neu starten (./foliowarden.sh restart), dann erscheint das Echtgeld-Depot.\n"
               "Erst wenn der Trockenlauf wie gewünscht läuft: python backend/broker.py go-live")
     elif cmd == "go-live":
         if not cfg:
@@ -396,4 +394,6 @@ def _main(argv):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] != ["kill"]:
+        database.require()
     sys.exit(_main(sys.argv))

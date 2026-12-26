@@ -2,8 +2,8 @@
 <resources>
     <string name="app_name">FolioWarden</string>
     <string name="title_activity_main">FolioWarden</string>
-    <string name="package_name">com.depotlive.app</string>
-    <string name="custom_url_scheme">com.depotlive.app</string>
+    <string name="package_name">io.github.migl06.foliowarden</string>
+    <string name="custom_url_scheme">io.github.migl06.foliowarden</string>
     <string name="widget_small_label">FolioWarden compact</string>
     <string name="widget_description">Depot value, today and in total, with your positions</string>
     <string name="widget_small_description">Depot value, today and in total</string>
@@ -16,6 +16,7 @@
     <string name="native_total">TOTAL</string>
     <string name="native_position">POSITION</string>
     <string name="native_open_app">Open the app</string>
+    <string name="native_locked">Locked</string>
     <string name="native_capture">Read</string>
     <string name="native_sign_in">Sign in</string>
     <string name="native_cancel">Cancel</string>

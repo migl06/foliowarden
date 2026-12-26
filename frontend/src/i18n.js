@@ -1,5 +1,5 @@
 // Texts, numbers and dates in the language of the app (port: backend/i18n.py - keep both in sync).
-// The texts are in locales/<language>.json, one flat key each; how to use them is described in docs/uebersetzen.md.
+// The texts are in locales/<language>.json, one flat key each; how to use them is described in docs/translating.md.
 //
 //   t('kpi.today')                      the text, now
 //   t('x.days', { n: 3 })               {n} is filled in; a text with "one" and "other" is chosen by n

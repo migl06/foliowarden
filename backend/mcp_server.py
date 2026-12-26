@@ -1069,6 +1069,7 @@ def verkaufen_oder_halten(aktie: str) -> str:
 
 
 if __name__ == "__main__":
+    database.require()
     database.init_db()
     simulation.init_sim_tables()
     mcp.run("stdio")

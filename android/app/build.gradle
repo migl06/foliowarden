@@ -2,14 +2,14 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
-    namespace = "com.depotlive.app"
+    namespace = "io.github.migl06.foliowarden"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.depotlive.app"
+        applicationId "io.github.migl06.foliowarden"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 5
-        versionName "1.4"
+        versionCode 6   // higher with every build that is handed out, never lower
+        versionName rootProject.file("../VERSION").text.trim()
         ndk { abiFilters "arm64-v8a", "x86_64" }   // phones and the emulator; iroh is large per architecture
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -18,8 +18,32 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Google's encrypted list of dependencies in the APK signature: only Google Play can read it, F-Droid rejects it.
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
+    // iroh's Java jar also carries its libraries for desktop computers; Android uses the ones under lib/.
+    packaging {
+        resources {
+            excludes += ["darwin-*/**", "linux-*/**", "win32-*/**"]
+        }
+    }
+    // The release key comes from outside (release.yml). Without it the release build stays unsigned.
+    def releaseKeystore = System.getenv("ANDROID_KEYSTORE_FILE")
+    signingConfigs {
+        release {
+            if (releaseKeystore) {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv("ANDROID_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("ANDROID_KEY_ALIAS")
+                keyPassword System.getenv("ANDROID_KEY_PASSWORD")
+            }
+        }
+    }
     buildTypes {
         release {
+            if (releaseKeystore) signingConfig signingConfigs.release
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
@@ -49,12 +73,3 @@ dependencies {
 }
 
 apply from: 'capacitor.build.gradle'
-
-try {
-    def servicesJSON = file('google-services.json')
-    if (servicesJSON.text) {
-        apply plugin: 'com.google.gms.google-services'
-    }
-} catch(Exception e) {
-    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
-}

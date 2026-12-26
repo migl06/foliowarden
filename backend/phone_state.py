@@ -17,7 +17,8 @@ from database import get_connection
 # settings the phone uses; the rest are caches and bookkeeping of the PC
 SETTINGS = ("broker_last_sync", "sparerpauschbetrag", "ui_config", "dashboards", "ntfy_server", "ntfy_topic",
             "watchlist_extra", "app_url", "notify_config",
-            "surprise_config", "surprise_seen", "comparisons_config", "depot_marks")
+            "surprise_config", "surprise_seen", "comparisons_config", "depot_marks",
+            "surprise_seen_sim", "surprise_seen_regel", "surprise_seen_live")
 
 
 def _rows(conn, sql):
@@ -51,7 +52,7 @@ def stamp():
         conn.close()
     state.update(settings={k: v for k, v in settings.items() if k in SETTINGS or k.startswith("alerts_")},
                  watchlists=watchlists.load(), alert_rules=alert_rules.load(), device_rules=rulebook.device_rules(),
-                 live=broker.public_status())
+                 live=broker.public_status(), snapshot=2)   # raised when the package gains a field: fetch once more
     depot_at = max([_epoch(booked)] + [_epoch(when, "%d.%m.%Y %H:%M") for when in plugin_run.last_syncs().values()])
     text = json.dumps(state, sort_keys=True, ensure_ascii=False, default=str)
     return hashlib.sha256(text.encode()).hexdigest(), int(depot_at)

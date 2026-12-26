@@ -23,6 +23,7 @@ TEST_PROFILE = os.path.join(ROOT, "tests", "profil")
 USES_REAL_PROFILE = os.environ.get("DEPOTLIVE_TEST_PROFILE") == "real"
 os.environ["DEPOTLIVE_HOME"] = tempfile.mkdtemp(prefix="depotlive-test-")
 os.environ["DEPOTLIVE_DB"] = os.path.join(os.environ["DEPOTLIVE_HOME"], paths.DB_NAME)
+os.environ["DEPOTLIVE_PLAINTEXT"] = "1"      # no test asks the real keyring; test_datakey.py has one in memory
 if not (USES_REAL_PROFILE and not os.path.isdir(REAL_PROFILE)):
     shutil.copytree(REAL_PROFILE if USES_REAL_PROFILE else TEST_PROFILE, paths.profile_dir())
 

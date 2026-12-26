@@ -16,8 +16,10 @@ const stubs = {
     export const addTransaction = async (t) => kvUpdate('transactions', [], (l) => [...l.filter((x) => x.order_no !== t.order_no), t]);
     export const logSync = async () => {};`,
   './net': `export const isNative = true; export const httpGet = async (url) => globalThis.net(url);
+    export const realFetch = async (url) => globalThis.picture(url);
     export const Native = new Proxy({}, { get: (_, name) => async (args) => globalThis.native(name, args) });`,
   './market': 'export const resolveSymbol = async (s) => s; export const updateAllQuotes = async () => []; export const searchStocks = async () => [];',
+  './lock': 'export const fetching = async (busy) => { (globalThis.held ??= []).push(busy); };',
   './portfolio': 'export const openLotCostBasis = async () => [0, 0];',
   '../plugins/source.json': 'export default { repository: "example/plugins" };',
   '../i18n': 'export const t = (k) => k; export const msg = (k, v) => ({ k, v }); export const tx = (m) => m.k;',
@@ -56,9 +58,44 @@ test('install checks the file, a later change stops it', async () => {
   await PL.remove('musterbroker');
   assert.deepEqual((await PL.installed()).installed, []);
 });
+test('a logo is checked and kept with the plugin; a wrong one only falls back', async () => {
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 255, 200]);
+  const sum = (b) => createHash('sha256').update(b).digest('hex');
+  const icon = (b, path = 'icons/musterbroker.png') => ({ path, sha256: sum(b) });
+  const offer = async (entryIcon, body, status = 200) => {
+    const net = globalThis.net;
+    globalThis.net = (url) => (url.endsWith('index.json') ? { status: 200, body: JSON.stringify({ plugins: [{ ...ENTRY, icon: entryIcon }] }) } : net(url));
+    globalThis.picture = (url) => { calls.push(url); return { status, arrayBuffer: async () => new Uint8Array(body).buffer }; };
+    await PL.install('musterbroker');
+    globalThis.net = net;
+    return (await PL.installed()).installed[0].icon;
+  };
+  const big = Buffer.concat([png, Buffer.alloc(100000)]);
+  const text = Buffer.from('<svg/>');
+  // failures first: a checked logo is remembered by its checksum
+  for (const [entryIcon, body, status] of [[{ ...icon(png), sha256: '0'.repeat(64) }, png], [icon(text), text], [icon(big), big], [icon(png, 'icons/other.png'), png],
+    ['data:image/png;base64,AAAA', png], [undefined, png], [icon(png), png, 404]]) assert.equal(await offer(entryIcon, body, status), null);
+  calls = [];
+  assert.equal(await offer(icon(png), png), `data:image/png;base64,${png.toString('base64')}`);
+  assert.deepEqual(calls, ['https://raw.githubusercontent.com/example/plugins/main/icons/musterbroker.png']);
+});
 test('only https to the named hosts', () => {
   for (const [url, ok] of [['https://broker.example/x', true], ['https://www.broker.example/', true], ['http://broker.example/', false], ['https://evilbroker.example/', false],
     ['https://broker.example@evil.example/', false], ['https://broker.example:8443/', false], ['javascript:1', false], ['', false]]) assert.equal(PL.allowed(url, ENTRY.hosts), ok, url);
+});
+test('resources are checked, kept and handed to the window, but open no page', async () => {
+  const net = globalThis.net;
+  const offer = (resources) => { globalThis.net = (url) => (url.endsWith('index.json') ? { status: 200, body: JSON.stringify({ plugins: [{ ...ENTRY, resources }] }) } : net(url)); };
+  for (const bad of [['*'], 'cdn.example', null]) { offer(bad); await assert.rejects(PL.install('musterbroker'), /plug.unknown/); }
+  offer(['cdn.example']);
+  await PL.install('musterbroker');
+  const { token } = await PL.start('musterbroker');
+  await assert.rejects(PL.step(token, 'open', { url: 'https://cdn.example/' }), /plug.host/);
+  await PL.step(token, 'open', { url: 'https://broker.example/' });
+  const [, args] = calls.find(([name]) => name === 'brokerOpen');
+  assert.deepEqual([args.hosts, args.resources], [['broker.example'], ['cdn.example']]);
+  await PL.end(token);
+  assert.deepEqual(globalThis.held.slice(-2), [true, false]);      // the app does not lock in between
 });
 test('nothing runs on a page of another host', async () => {
   await PL.install('musterbroker');

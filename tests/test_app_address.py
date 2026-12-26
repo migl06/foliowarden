@@ -142,7 +142,7 @@ class ForeignPageTests(AddressCase):
         self.assertEqual(appconfig.load()["host"], appconfig.DEFAULT_HOST)
 
     def test_services_listen_on_this_computer_only(self):
-        with open(os.path.join(ROOT, "systemd", "depotlive.service"), encoding="utf-8") as f:
+        with open(os.path.join(ROOT, "systemd", "foliowarden.service"), encoding="utf-8") as f:
             self.assertIn("--host 127.0.0.1 ", f.read())
 
 

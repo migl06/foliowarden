@@ -1,11 +1,11 @@
 """
 Wakes the laptop for the AI round, only if there is one, and puts it back to sleep afterwards.
 
-depotlive-wake.timer runs `--plan` after login and every hour. It sets one wake-up (a transient timer with WakeSystem=true) two
+foliowarden-wake.timer runs `--plan` after login and every hour. It sets one wake-up (a transient timer with WakeSystem=true) two
 minutes before the next round that will really take place: a simulation is running and an exchange is open then, or a failed
 round is to be repeated. No round, no wake-up.
 The wake-up starts this script without --plan. If the laptop was already on, it does nothing. If it slept, also with the lid
-closed, it is kept awake until the round (depotlive-sim.timer) is done and sleeps again, unless somebody uses it by then.
+closed, it is kept awake until the round (foliowarden-sim.timer) is done and sleeps again, unless somebody uses it by then.
 
 It cannot start a laptop that is switched off: the disk encryption asks for the password at boot.
 
@@ -35,7 +35,7 @@ NETWORK_WAIT_S = 90
 MIN_BATTERY_PCT = 15
 SOON_S = 35 * 60         # a repetition due within this time is waited for
 MAX_AWAKE_S = 75 * 60
-UNITS = ("depotlive-sim.service", "depotlive-simwatch.service")
+UNITS = tuple(f"{app}-{job}.service" for app in ("foliowarden", "depotlive") for job in ("sim", "simwatch"))      # the old name until install.py has run
 INHIBIT = ["systemd-inhibit", "--what=sleep:idle:handle-lid-switch", "--mode=block", f"--who={appinfo.NAME}", "--why=KI-Runde läuft"]
 
 
@@ -166,9 +166,9 @@ def plan(after=None):
     wake = at - timedelta(minutes=2) if at else None
     if wake and wake <= now:
         return   # about to start, the wake-up for it is set or no longer needed
-    unit = f"depotlive-wake-{wake:%Y%m%d-%H%M}" if wake else None
-    old = re.findall(r"^(depotlive-wake-\d{8}-\d{4})\.timer", _out("systemctl", "--user", "list-units", "--plain", "--no-legend",
-                                                                  "depotlive-wake-*.timer"), re.M)
+    unit = f"foliowarden-wake-{wake:%Y%m%d-%H%M}" if wake else None
+    old = re.findall(r"^((?:foliowarden|depotlive)-wake-\d{8}-\d{4})\.timer", _out("systemctl", "--user", "list-units", "--plain", "--no-legend",
+                                                                               "foliowarden-wake-*.timer", "depotlive-wake-*.timer"), re.M)
     for name in old:
         if name != unit:
             subprocess.run(["systemctl", "--user", "stop", f"{name}.timer"])
@@ -238,6 +238,7 @@ def main(target, test=False):
 
 
 if __name__ == "__main__":
+    database.require()
     if "--plan" in sys.argv:
         sys.exit(plan())
     at = tuple(map(int, sys.argv[sys.argv.index("--at") + 1].split(":"))) if "--at" in sys.argv else rulebook.round_time()

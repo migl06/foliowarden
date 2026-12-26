@@ -4,10 +4,12 @@ that pins how past Sim-Depot entries are evaluated, so a code change can never s
 Command line (stop the server before `restore`):
     python backend/safety.py backup            # backup now (reason "manuell")
     python backend/safety.py check             # integrity, sim ledger vs. backups, golden replay
+    python backend/safety.py check <file>      # is this backup intact? Encrypted or not
     python backend/safety.py profile           # does a running simulation have its trading profile? (asked before a restart)
     python backend/safety.py list              # existing backups
     python backend/safety.py maintain          # what sim_watch runs: backup (hourly) + check + advance golden
-    python backend/safety.py restore <file>    # put a backup back (the current DB is saved first)
+    python backend/safety.py restore <file>    # put a backup back (the current DB is saved first). It takes on the kind and key of the
+                                               # data folder; on a new computer it asks for the recovery code
     python backend/safety.py golden-update     # accept the current replay of the sim ledger as the new reference
     python backend/safety.py surface-update    # accept the current instructions/tools/rules of the AI agent as the new reference
 """
@@ -19,11 +21,13 @@ import shutil
 import socket
 import sys
 import time
+import urllib.parse
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import appinfo
 import database  # noqa: E402
+import datakey  # noqa: E402
 import dbaccess  # noqa: E402
 import paths  # noqa: E402
 import i18n  # noqa: E402
@@ -138,7 +142,7 @@ def backup(reason="manuell", min_interval_s=0):
     final = os.path.join(backup_dir(), f"depot-{stamp}-{safe_reason}.db")
     tmp = final + ".tmp"
     src = dbaccess.connect(src_path, timeout=30)
-    dst = dbaccess.connect(paths.ensure_private_file(tmp))
+    dst = dbaccess.connect(paths.ensure_private_file(tmp), same_as=src_path)
     try:
         src.backup(dst)
     finally:
@@ -166,15 +170,57 @@ def backup(reason="manuell", min_interval_s=0):
     else:   # a wiped or damaged database never replaces the good second copy
         shutil.copyfile(final, paths.ensure_private_file(copy_path() + ".tmp"))
         os.replace(copy_path() + ".tmp", copy_path())
+    if dbaccess.is_encrypted(src_path):
+        datakey.copy_to_backups(src_path)
     rotate()
     return final
 
 
+def resolve(file):
+    """The path of a backup given by its name or path."""
+    path = file if os.path.isabs(file) or os.path.exists(file) else os.path.join(backup_dir(), file)
+    if not os.path.exists(path) or not os.path.getsize(path):
+        raise FileNotFoundError(path)
+    return path
+
+
+def check_file(path):
+    """Is this backup intact? Its pages, the checksum chain of the simulation and what was noted when it was made."""
+    import simulation
+    problems, now = [], None
+    try:
+        conn = dbaccess.connect(urllib.parse.quote(path), readonly=True)
+        try:
+            result = conn.execute("PRAGMA integrity_check").fetchone()[0]
+        finally:
+            conn.close()
+        if result != "ok":
+            problems.append(msg("safety.damaged", result=result))
+        else:
+            now = facts(urllib.parse.quote(path))
+            for book, rows in _read_ledgers(urllib.parse.quote(path)).items():
+                chain = simulation.verify_chain(rows)
+                if not chain["ok"]:
+                    problems.append(msg("safety.chain", book=book, id=chain["broken_at_id"]))
+            noted = (_manifest_of(path) or {}).get("facts")
+            if noted and noted != now:
+                problems.append(msg("safety.file_differs"))
+    except dbaccess.Error as e:
+        problems.append(msg("safety.damaged", result=str(e)))
+    return {"encrypted": dbaccess.is_encrypted(path), "facts": now, "problems": problems}
+
+
+def _other_kind(path):
+    """Is the backup unencrypted while the database is encrypted, or the other way round?"""
+    return dbaccess.is_plain(path) if dbaccess.is_encrypted(database.DB_PATH) else dbaccess.is_encrypted(path)
+
+
 def rotate(now=None):
     """Keeps: everything of the last 24 h, one per day for 30 days (the fullest one, so a wiped database cannot replace a
-    good backup), one per month forever, and pre-operation backups for 14 days. Never touches the newest 5."""
+    good backup), one per month forever, and pre-operation backups for 14 days. Never touches the newest 5, nor backups from before a
+    change between unencrypted and encrypted: only the user deletes those (encrypt_data.py)."""
     now = now or datetime.now()
-    backups = list_backups()
+    backups = [b for b in list_backups() if not _other_kind(b["path"])]
     keep = {b["file"] for b in backups[-5:]}
 
     def best(group):
@@ -196,17 +242,33 @@ def rotate(now=None):
                     pass
 
 
-def restore(file, force=False):
-    """Puts a backup back as the live database. The current database is saved first (reason vor-restore)."""
-    path = file if os.path.isabs(file) or os.path.exists(file) else os.path.join(backup_dir(), file)
-    if not os.path.exists(path):
-        raise FileNotFoundError(path)
+def _unlock(path, ask):
+    """On a new computer the key of a backup is only behind the recovery code."""
+    for attempt in range(3):
+        found = dbaccess.problem(path, prompt=bool(ask))
+        if not found:
+            return
+        if found.kind != "missing" or not ask:
+            raise found
+        try:
+            datakey.recover(path, ask(t("crypt.ask_code") + " "))
+        except ValueError as e:
+            print(e)
+    raise dbaccess.problem(path) or RuntimeError(t("key.code_wrong"))
+
+
+def restore(file, force=False, ask=None):
+    """Puts a backup back as the live database. The current database is saved first (reason vor-restore). The database keeps its kind
+    and key, whatever those of the backup are. ask(question) gets the recovery code if the keyring does not have the key."""
+    path = resolve(file)
     if not force:
         with socket.socket() as s:
             s.settimeout(0.5)
             if s.connect_ex(("127.0.0.1", int(os.environ.get("DEPOTLIVE_PORT", "8642")))) == 0:
-                raise RuntimeError(f"Der {appinfo.NAME}-Server läuft noch. Erst beenden: ./depotlive.sh stop")
-    probe = dbaccess.connect(path, readonly=True)
+                raise RuntimeError(f"Der {appinfo.NAME}-Server läuft noch. Erst beenden: ./foliowarden.sh stop")
+    live = database.DB_PATH
+    _unlock(path, ask)
+    probe = dbaccess.connect(urllib.parse.quote(path), readonly=True)
     try:
         if probe.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
             raise RuntimeError("Die Sicherung ist selbst beschädigt – nicht eingespielt.")
@@ -216,13 +278,31 @@ def restore(file, force=False):
         backup("vor-restore")
     except Exception as e:  # a damaged live database is exactly why one restores
         logger.warning("Aktuelle Datenbank konnte vor dem Zurückspielen nicht gesichert werden: %s", e)
-    src = dbaccess.connect(path, readonly=True)
+    found = database.problem()
+    if found and found.kind == "wrong":      # SQLCipher cannot write into a file it cannot read: it is put aside, not deleted
+        aside = f"{live}.defekt-{datetime.now():%Y%m%d-%H%M%S}"
+        for end in ("-journal", "-wal", ""):
+            if os.path.exists(live + end):
+                os.replace(live + end, aside + end)
+    source, tmp = path, live + ".zurueck"
     dst = dbaccess.connect(database.db_file(), timeout=30)
     try:
-        src.backup(dst)
+        key = getattr(dst, "key", None)
+        if key != (dbaccess.key_of(path) if dbaccess.is_encrypted(path) else None):      # pages are copied as they are: convert first
+            source = tmp
+            if os.path.exists(tmp):
+                os.remove(tmp)
+            dbaccess.convert(path, tmp, key)
+            dbaccess.compare(path, tmp)
+        src = dbaccess.connect(urllib.parse.quote(source), readonly=True)
+        try:
+            src.backup(dst)
+        finally:
+            src.close()
     finally:
         dst.close()
-        src.close()
+        if os.path.exists(tmp):
+            os.remove(tmp)
     return path
 
 
@@ -483,10 +563,27 @@ def maintain(min_backup_interval_s=3600):
 
 # ---------------------------------------------------------------- command line
 
+def _ask(question):
+    try:
+        return input(question)
+    except EOFError:
+        return ""
+
+
 def _main(argv):
     cmd = argv[1] if len(argv) > 1 else "check"
+    if cmd != "restore" and not (cmd == "check" and len(argv) > 2):      # these may be the way out
+        database.require()
     if cmd == "backup":
         print(backup("manuell") or "übersprungen")
+    elif cmd == "check" and len(argv) > 2:
+        path = resolve(argv[2])
+        _unlock(path, _ask)
+        res = check_file(path)
+        for p in res["problems"]:
+            print("PROBLEM:", p)
+        print("NICHT OK" if res["problems"] else "OK", "· verschlüsselt" if res["encrypted"] else "· nicht verschlüsselt", "·", json.dumps(res["facts"]))
+        return 1 if res["problems"] else 0
     elif cmd == "check":
         res = check()
         for p in res["problems"]:
@@ -503,7 +600,8 @@ def _main(argv):
     elif cmd == "list":
         for b in list_backups():
             f = b["facts"] or {}
-            print(f"{b['file']:55} {b['size'] // 1024:5} KB  Pos {f.get('positions', '?'):>3}  Umsätze {f.get('transactions', '?'):>4}  {'VERDÄCHTIG' if b['suspect'] else ''}")
+            print(f"{b['file']:55} {b['size'] // 1024:5} KB  Pos {f.get('positions', '?'):>3}  Umsätze {f.get('transactions', '?'):>4}  "
+                  f"{'nicht verschlüsselt' if dbaccess.is_plain(b['path']) else 'verschlüsselt':19}  {'VERDÄCHTIG' if b['suspect'] else ''}")
     elif cmd == "maintain":
         res = maintain()
         print("OK" if res["ok"] else "PROBLEME: " + "; ".join(res["problems"]))
@@ -512,7 +610,9 @@ def _main(argv):
         if len(argv) < 3:
             print("Aufruf: safety.py restore <Datei aus dem Ordner backups>")
             return 2
-        print("Zurückgespielt:", restore(argv[2], force="--force" in argv))
+        print("Zurückgespielt:", restore(argv[2], force="--force" in argv, ask=_ask))
+        if dbaccess.is_plain(database.DB_PATH):
+            print("Die Datenbank in diesem Datenordner ist nicht verschlüsselt.")
     elif cmd == "golden-update":
         print("Referenzstand geschrieben:", golden_update())
     elif cmd == "surface-update":
@@ -524,4 +624,7 @@ def _main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(_main(sys.argv))
+    try:
+        sys.exit(_main(sys.argv))
+    except datakey.Unavailable as e:
+        sys.exit(str(e))

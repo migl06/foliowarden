@@ -6,6 +6,7 @@ import { refreshWidget } from './widget';
 import { autoSync, autoActive } from './backup';
 import { migrate } from './notify';
 import { start as startLanguage } from './language';
+import { dataProblem } from './db';
 
 // WorkManager wakes up every ~15 min; ask for slightly less so a slightly early wake-up isn't skipped
 export const BG_INTERVAL_MS = 14 * 60e3;
@@ -32,6 +33,13 @@ export async function nextBackgroundRun(now = new Date()) {
 export async function runBackgroundJob() {
   const log = (m) => window.DepotBg?.log(String(m));
   const now = new Date();
+  // without its key nothing can be read or saved: the app says so when it is opened
+  const problem = await dataProblem();
+  if (problem) {
+    log(`skipped, data key ${problem}`);   // i18n-ok
+    window.DepotBg.done(now.getTime() + BG_INTERVAL_MS);
+    return;
+  }
   try { await startLanguage(); } catch (e) { log(`language: ${e?.message || e}`); }
   try { await migrate(); } catch (e) { log(`notification settings: ${e?.message || e}`); }
   // first, so that analysis, alarms and widget see the new data

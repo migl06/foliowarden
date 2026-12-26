@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Loader2, QrCode, Smartphone, Tablet } from 'lucide-react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { FileText, Loader2, QrCode, Smartphone, Tablet } from 'lucide-react';
 import { qrSvg as buildQr } from './qr';
 import { load as fetchNow, useData } from './cache';
 import { Card, Switch, btnPrimary, btnGhost } from './Views';
@@ -7,6 +7,7 @@ import { BrokersCard } from './plugins/Brokers';
 import { Shop } from './plugins/Shop';
 import { BackupCard } from './LocalCards';
 import { Rich } from './lang';
+import { lockState, subscribeLock } from './lock';
 import { t, date } from './i18n';
 
 /* Tab "Sync": broker accounts, the phone or backups, and how often prices are fetched */
@@ -121,6 +122,47 @@ export function PhoneSyncCard() {
   );
 }
 
+/** PC only, the phone keeps no copy of the PDFs. The server opens encrypted ones, the file itself would not show anything. */
+function DocumentsCard() {
+  const { data } = useData('/api/documents');
+  const [all, setAll] = useState(false);
+  const [shown, setShown] = useState(null);
+  // with a password the PDF opens inside the app: a tab of its own would stay open when the app locks
+  const locks = useSyncExternalStore(subscribeLock, lockState).on;
+  const Open = locks ? 'button' : 'a';
+  const address = (name) => `/api/documents/open?name=${encodeURIComponent(name)}`;
+  const list = data?.documents || [];
+  if (!list.length) return null;
+  return (
+    <Card title={t('docs.title')}>
+      <p className="text-xs text-slate-400 mb-3">{t('docs.note')}</p>
+      <ul className="divide-y divide-slate-800">
+        {(all ? list : list.slice(0, 5)).map((d) => (
+          <li key={d.name}>
+            <Open {...(locks ? { type: 'button', onClick: () => setShown(d.name) } : { href: address(d.name), target: '_blank', rel: 'noreferrer' })} data-document
+              className="w-full text-left flex items-center gap-3 py-2.5 text-sm text-slate-200 hover:text-sky-300">
+              <FileText size={16} className="shrink-0 text-slate-500" />
+              <span className="mr-auto min-w-0 break-words">{d.name.split('/').pop()}</span>
+              <span className="shrink-0 text-[11px] text-slate-500">{date(d.time * 1000, 'full')}</span>
+            </Open>
+          </li>
+        ))}
+      </ul>
+      {list.length > 5 && <button type="button" onClick={() => setAll(!all)} className={`${btnSmall} mt-3`}>{all ? t('common.less') : t('common.show_more')}</button>}
+      {shown && (
+        <dialog ref={(el) => { if (el && !el.open) el.showModal(); }} onClose={() => setShown(null)} aria-label={shown}
+          className="m-auto h-[92vh] w-[min(94vw,64rem)] rounded-2xl border border-slate-700 bg-slate-900 p-3 text-slate-100 backdrop:bg-black/70">
+          <div className="flex h-full flex-col gap-3">
+            <div className="flex items-center gap-3 text-sm"><span className="mr-auto min-w-0 truncate">{shown.split('/').pop()}</span>
+              <button type="button" onClick={() => setShown(null)} className={btnSmall}>{t('common.close')}</button></div>
+            <iframe title={shown} src={address(shown)} className="min-h-0 w-full flex-1 rounded-lg bg-white" />
+          </div>
+        </dialog>
+      )}
+    </Card>
+  );
+}
+
 export function SyncView(props) {
   const [shop, setShop] = useState(false);
   const phone = props.settings.local_mode;
@@ -128,7 +170,7 @@ export function SyncView(props) {
   return (
     <div className={`${phone ? 'max-w-2xl' : 'max-w-3xl'} mx-auto space-y-4`}>
       <BrokersCard onShop={() => setShop(true)} />
-      {phone ? <BackupCard reloadAll={props.reloadAll} /> : <><PhoneSyncCard /><PricesCard {...props} /></>}
+      {phone ? <BackupCard reloadAll={props.reloadAll} /> : <><DocumentsCard /><PhoneSyncCard /><PricesCard {...props} /></>}
     </div>
   );
 }

@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 
 const stubs = {
   './db': `const m = globalThis.store;
+    export const dataProblem = async () => globalThis.keyProblem || null;
     export const kvGet = async (k, d = null) => (m.has(k) ? structuredClone(m.get(k)) : d);
     export const kvSet = async (k, v) => { m.set(k, structuredClone(v)); };
     export const kvDel = async (k) => { m.delete(k); };
@@ -24,7 +25,7 @@ const stubs = {
   './quant': 'export const features = () => ({});',
   './advisor': 'export const run = async () => ({}); export const nextRun = async () => null; export const checkRules = async () => [];',
   './widget': 'export const refreshWidget = async () => {};',
-  './portfolio': `export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: globalThis.points || [] }); export const pricedShare = () => 1;`,
+  './portfolio': `export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: globalThis.points || [] }); export const pricedShare = () => 1; export const symbolCloses = async () => ({ closes: {}, splits: [] }); export const symbolBars = async () => [];`,
 };
 registerHooks({
   resolve(spec, context, next) {
@@ -221,4 +222,16 @@ test('the automatic sync keeps the newer choice about banner and sayings', async
   answer(full(1, 'b', { settings: { surprise_config: JSON.stringify({ updated_at: '2000-01-01', quotes: true }) } }));
   await BK.autoSync('open');
   assert.equal((await S.config()).quotes, false);
+});
+
+test('a background run without the data key ends at once and touches nothing', async (t) => {
+  const seen = answer(full(1, 'a')), done = [];
+  globalThis.window = { DepotBg: { log() {}, done: (at) => done.push(at) } };
+  globalThis.keyProblem = 'lost';
+  t.after(() => { delete globalThis.window; delete globalThis.keyProblem; });
+  await BG.runBackgroundJob();
+  assert.equal(done.length, 1);
+  assert.ok(done[0] > Date.now());
+  assert.equal(seen.length, 0);
+  assert.deepEqual([...store.keys()], ['pc_link']);
 });

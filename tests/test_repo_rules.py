@@ -151,7 +151,7 @@ class Files(unittest.TestCase):
         self.assertIn("blank_issues_enabled: false", read(".github/ISSUE_TEMPLATE/config.yml"))
 
     def test_the_required_check_waits_for_every_job_and_nothing_publishes(self):
-        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, ".github", "workflows"))), ["ci.yml", "pages.yml"])
+        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, ".github", "workflows"))), ["ci.yml", "pages.yml", "release.yml"])
         # the project page goes online only when somebody starts it by hand
         self.assertIn("\non:\n  workflow_dispatch:\n\npermissions:\n", read(".github/workflows/pages.yml"))
         text = read(".github/workflows/ci.yml")
@@ -162,6 +162,29 @@ class Files(unittest.TestCase):
         self.assertIn("permissions:\n  contents: read\n", text)
         self.assertEqual(text.count("permissions:"), 1)
         self.assertNotIn("secrets.", text)
+
+    def test_a_release_is_started_by_hand_and_stays_a_draft(self):
+        text = read(".github/workflows/release.yml")
+        triggers = text.split("\non:\n")[1].split("\npermissions:\n")[0]
+        self.assertEqual(re.findall(r"^  (\w+):", triggers, re.M), ["workflow_dispatch"])
+        self.assertEqual(text.count("gh release create"), 1)
+        self.assertIn("--draft ", text)
+        self.assertNotIn("gh release edit", text)
+        # reading is the rule; only the last job may write, and it checks out nothing
+        self.assertIn("\npermissions:\n  contents: read\n", text)
+        self.assertEqual(re.findall(r"^\s+([\w-]+): write\b", text, re.M), ["contents"])
+        draft = text.split("\n  draft:\n")[1]
+        self.assertIn("contents: write", draft)
+        self.assertNotIn("actions/checkout", draft)
+        # the secrets are read in the signing step only, in the protected environment
+        build = text.split("\n  build:\n")[1].split("\n  draft:\n")[0]
+        self.assertIn("environment: release", build)
+        step = build.split("- name: Build and sign\n")[1].split("\n      - name:")[0]
+        self.assertEqual(text.count("secrets."), 4)
+        self.assertEqual(step.count("secrets."), 4)
+        self.assertNotIn("set -x", text)
+        # what somebody types reaches the shell only as a variable
+        self.assertEqual(text.count("inputs."), text.count("VERSION: ${{ inputs.version }}"))
 
 
 if __name__ == "__main__":

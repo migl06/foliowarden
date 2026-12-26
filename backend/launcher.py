@@ -1,4 +1,4 @@
-"""Opens the running app and changes its address and window from the command line (used by depotlive.sh).
+"""Opens the running app and changes its address and window from the command line (used by foliowarden.sh).
 
     python backend/launcher.py open                      opens the app
     python backend/launcher.py url                       prints the address in use
@@ -8,6 +8,7 @@
 import os
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -27,6 +28,8 @@ def server_accepts(host):
     try:
         with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(req, timeout=5):
             return True
+    except urllib.error.HTTPError as e:
+        return e.code == 401      # locked with a password (applock.py), but the name is fine
     except OSError:
         return False
 

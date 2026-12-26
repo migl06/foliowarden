@@ -1,4 +1,4 @@
-"""The dashboards of each depot, in settings['dashboards'] (format: docs/daten.md):
+"""The dashboards of each depot, in settings['dashboards'] (format: docs/data.md):
 
     {"version": 1, "updated_at": …, "depots": {"real": [dashboard, …], "sim": [], "regel": [], "live": []}}
 

@@ -1,0 +1,195 @@
+# Using the app
+
+Back to the [overview](../README.md).
+
+## Starting the app
+
+**Set up (one command):**
+
+```bash
+./foliowarden.sh install --dry-run   # shows everything, changes nothing
+./foliowarden.sh install             # shows, asks and sets up
+./foliowarden.sh uninstall           # takes exactly that back, never data
+```
+
+`install` creates the Python environment and builds the interface where needed, writes the systemd user services (templates in `systemd/`), the menu entry and the icon. It names missing programs with the command to install them (needed: Python 3.12 or newer, Node 22 or newer, `curl`, `xdg-open`, systemd). It enables nothing and backs up existing files first (`~/.local/state/depotlive-install/`). After moving the folder or after an update, run it again.
+
+**Coming from `depotlive`:** script, services, menu entry and icon used to be called `depotlive`. `./foliowarden.sh install` replaces them; `--dry-run` shows every step first. All old timers are switched off before the new ones are switched on, and only those that were on before. While an AI round is running, `install` changes nothing and asks you to come back later; until then the old setup keeps working. Your own additions (`systemctl --user edit`) are carried over. `depotlive.sh` forwards to the new script, and the data folder `~/.local/share/depotlive` and the variables `DEPOTLIVE_*` stay. Old messages are still in `journalctl --user -u 'depotlive*'`. `uninstall` removes both; files that did not come from `install` are back afterwards, but switched off.
+
+**Without a terminal:** click **FolioWarden** in the application menu. The server starts in the background and the app opens at **http://foliowarden.localhost:8642**, in its own window without an address bar if a Chromium-like browser is there, otherwise in the default browser. Once the window or the last tab is closed, the server ends by itself after about 20 seconds (right click → "Beenden" ends it at once).
+
+**Address and window** are set under "Settings → Address and window" or with `./foliowarden.sh address mine.localhost` and `./foliowarden.sh window app|browser`.
+
+* Names ending in `.localhost` point to your own computer without any setup. Any other name first needs the line `127.0.0.1 name` in `/etc/hosts` (administrator rights), otherwise the app does not accept it.
+* The port stays in the address; port 80 would need administrator rights.
+* The server listens on your own computer only and accepts only `localhost`, `127.0.0.1` and the name you set.
+* Opening the page at `localhost` or `127.0.0.1` leads to the name you set. If the view settings have not been copied yet, that happens first.
+* The browser stores view settings per address. A copy lies in the data folder (`browser.json`), so they are not lost with a new name or browser. On the first start after the update the default browser opens once at `localhost` for this and then changes to the new address.
+
+On the command line: `./foliowarden.sh [open|start|stop|restart|status]`; for development with auto reload: `./start.sh`.
+
+Or by hand:
+
+```bash
+source .venv/bin/activate
+cd backend
+python3 -m uvicorn main:app --host 127.0.0.1 --port 8642 --reload
+```
+
+## Switching between depots
+
+You choose the depot at the top left. Each one opens at the top of its dashboard on the first visit; when you come back, you are on the tab and at the place you left. This lasts until you reload the app.
+
+## Dashboards per depot
+
+In the "Dashboard" tab every depot has its own dashboards, shown as a row of tabs at the top. "+" creates a new one (empty, from the default or as a copy). The menu on the open tab (or a right click on a tab) renames, duplicates, moves left or right and deletes; one always remains. The app remembers the open tab per depot.
+
+Normal cards and AI cards share one grid, also inside groups. In normal use every row is filled, its cards are equally high and nothing can be moved. The arrow at the top right takes back the last steps.
+
+### Editing
+
+The **pencil** at the end of the tab row opens editing:
+
+* **Move:** drag a card (with a finger: by its heading), groups by their heading. A dashed space shows where it will land.
+* **Size:** drag the bottom right corner. The width snaps to quarters, the height to steps of 40 pixels; it is the minimum height. Double click: height follows the content again.
+* **✕** removes the card, the **gear** (only on cards with settings) changes how it looks.
+* **Bar at the bottom:** "Add card" (all cards and ready-made AI building blocks by topic, with search), "Group", "Undo", "Restore default" (the open dashboard only, after a question), "Cancel" (the state before editing) and "Done".
+* **Keyboard:** on the handle left of the heading the arrow keys move the card, on the corner they change its size.
+
+"Done" saves. Changing the depot or tab, or closing the page, saves too. After "Done", one step back undoes the whole editing. On the phone it is a list: order, settings, remove, add.
+
+The real-money account of the AI agent keeps the earlier layout; the former AI dashboards are further tabs there. The other depots start with their own default. On the phone the first dashboard shows the usual start page, you choose others at the top; there are AI cards on the PC only. After a sync the phone has the state of the PC.
+
+## Comparisons
+
+What the depot is compared with is a list that you change in the app under "Add comparison": a share, ETF or index from the search, a fixed interest rate or a template (instant access savings, inflation, property, gold …). Rename, sort, hide, remove. PC and phone sync the list.
+
+A new setup starts with MSCI World and instant access savings. Whoever already had transactions or a simulation keeps all earlier comparisons and cards. The templates are in `frontend/src/comparisons.json`. The benchmark of a running simulation belongs to its rules and does not change.
+
+## Comparing depots
+
+The card shows every depot that has data (your real depot, AI agent, algorithm, the real-money account of the AI agent), plus the benchmark of the simulation. "Common period" starts on the day from which all depots shown have data, that is with the youngest.
+
+Each depot carries a sign "Simulation" or "Real" in the card and in the depot menu, changeable under **Settings → Depot signs**. It is display only: no order, lock or warning depends on it (the real-money notes always stay visible), and no AI learns about it. PC and phone sync the choice.
+
+## Settings
+
+They are behind the gear at the top right, on the phone under "More", and can be reached from every depot: notifications, surprises, depot signs, language and security; on the PC also AI, encryption and address and window. Broker, phone sync or backup and price updates stay under "Sync".
+
+## Notifications
+
+Everything is off at first. Under **Settings → Notifications** each kind is switched on separately (buy signals, sell signals, weight, quarterly results, daily move, market environment, broker sync, your own alarms, AI round finished or failed, data safety), each with its own way: in the app (bell), system, or phone via ntfy. With everything off there is no bell and no analysis in the background. The data safety warnings inside the app cannot be switched off.
+
+On the first start after this change the earlier settings were noted (`notify_before`) and everything was switched off. Your own alarms are kept; a tap on their bell switches them on again. PC and phone sync the choice, the newer one wins.
+
+## Language
+
+German, English, French and Spanish (the last two machine translated), following the browser or set under **Settings → Language**. To add a language or change texts: [translating.md](translating.md).
+
+## Small surprises
+
+On the first opening of a day every depot (your real depot, the two simulations and the real-money account of the agent) shows with its own history what happened on the last completed trading day: a full-screen animation that disappears by itself after a few seconds (a tap or Esc ends it at once), then a banner. If several events apply, the animation belongs to the biggest one and the banner names up to two more.
+
+- Gains: best day ever, of the month or of the week; new high or a round figure of profit; back at the high after at least 20 trading days below it; strongest 5 days; rebound (one day makes up for a clear losing streak); winning streak of 5 days or more; best month.
+- Losses: biggest daily loss, weakest day of the month or week; biggest loss over 5 days; deepest fall from the high; losing streak of 5 days or more.
+
+While the app is open, it checks every five minutes whether something happened **today**: best or weakest day so far, new high, round figure, rebound, turn into plus or minus, and the widest swing between low and high in about a month (from hourly prices). This is the state of the moment, the day can still end differently. Each event appears only once per depot, on the PC or on the phone. The settings apply to all depots; a finished simulation reports nothing. No push message comes while the app is closed.
+
+Deposits and withdrawals do not count. "Ever" needs at least 20 trading days. Each event can be switched off under "Settings → Surprises" and tried there with invented numbers. With reduced motion set in the system, you see only the card without animation.
+
+At the bottom of the dashboard there is a saying about money every day (`frontend/src/sprueche.json`). The sayings are quotes of known people (Buffett, Kostolany, Franklin, Mark Twain …), each with its source. English sayings also exist in German, French and Spanish, marked as translated. Below is who said it. The sayings can be switched off there too and extended with your own.
+
+## AI: asking questions (PC only)
+
+At the bottom centre floats the **AI** button (the arrow beside it folds it into a round button). It grows into a window over the content with two modes: **Ask** (round) and **Change dashboard** (square, see below). With "Ask" you ask in words ("When was my worst day?", "Why was X sold?"). The window stays open when you change pages, can be resized and docked to the right; the browser remembers both. Docked, it pushes the page aside. Enter sends, Shift+Enter makes a new line.
+
+Only you open and close it: a click on the button or Ctrl+K opens, Ctrl+K or Esc closes. If an answer arrives while it is closed, the button only shows that. The conversation lasts until the page is reloaded.
+
+The answer knows which depot and tab you are on, but reads all depots including rules and rounds. Below it are the lines it rests on; "Show me" jumps there and frames the place, and the window shrinks meanwhile to a small box with "Back to the answer".
+
+* **The model gets values here** (only those it fetches for the question). The AI dashboard gets them only [if you allow it](#may-the-dashboard-ai-read-values).
+* It can read what the app shows: besides positions, transactions, history, watchlist and sim depots also taxes, costs, purchases still held, your comparisons, notes and alarms, the check of holdings, buy candidates, backtest, radars and market hours. For special questions it writes its own read-only query (`backend/ki_sql.py`).
+* If you want no AI in the app, switch it off under "Settings → AI": button, Ctrl+K and dashboard wishes disappear. It is on by default.
+* It only reads (`backend/ki_chat.py`, `backend/kichat_mcp.py`) and has nothing to do with the agent of the simulation.
+* With Claude Code every question counts against the same Claude limit as its trading rounds.
+* Which model answers is set under "Settings → AI" (see [Choosing model and provider](#choosing-model-and-provider-pc-only)).
+* "Cancel" only hides the question: it runs to the end in the background and still counts.
+
+## Changing a dashboard with words, AI cards (PC only)
+
+On a dashboard, choose **Change dashboard** in the AI window and say what should change on the open dashboard ("Remove the dates and show profits by sector at the top"). While this mode is open, a beam of light runs around the cards. Each dashboard remembers its own wishes; on other pages the mode is greyed out. An empty dashboard offers examples and building blocks on the page; "+" → "From a wish (AI)" starts a new one. The AI can add, remove, move, resize and set up the normal cards and put together own cards from your data. For this it gets only card types, titles, available settings and field names, and values from the depot only [if you allow it](#may-the-dashboard-ai-read-values); the server rejects everything that is not on its list.
+
+If no ready-made card is enough, the AI writes a query of its own (SQL) over your depot data, also with switches such as euros and percent. The query may only read, in a copy in memory without logins or settings. The model sees no values through it.
+
+* **Preview first:** new, changed and moved cards are marked, removed ones are faded with a note. Below are "Apply", "Adjust further" (another wish based on the preview) and "Discard". Only "Apply" saves; after that the arrow at the top right takes it back.
+* **Nothing is lost silently:** the preview stays when you change tab, depot or page (a blue dot on the tab reminds you), and the browser asks before the page is closed. While the AI works, "Cancel" aborts the request.
+* **Groups** put cards in a frame that can be moved as a whole while editing, and dissolved again. An AI card says itself where its numbers come from (real depot, simulation …); if it reads another depot than the open one, it also carries the sign "Real" or "Simulation".
+* **All data:** besides depot, history and watchlist the AI can also put taxes and costs, notes and alarms, the check of holdings, buy candidates, backtest, analyst and swing radar and all sim depots on cards. It asks for their fields only when needed, so the answer takes a little longer.
+* **Fast:** ready-made building blocks and templates appear at once without AI. The AI only names the fitting block or describes a new card instead of programming something.
+* **Nothing invented:** the AI writes no amounts. `backend/ki_dashboard.py` checks every card against the data catalogue and computes the values itself. If data for a wish is missing, the AI window says so.
+* **Needs:** Claude Code signed in on the PC, your own provider or another program. The AI cards have nothing to do with the simulation, they only read.
+
+### May the dashboard AI read values?
+
+**Settings → AI → The dashboard AI may read my values**, off by default. Many wishes work without it, because the app sorts, filters and computes ("my five biggest losses"). A wish such as "show what is going badly" needs a look at the values; with the switch off the app then says that you can allow it.
+
+* **On:** the AI fetches what the wish needs, with the same read-only tools as for questions. The app still computes the figures on the cards.
+* **Who gets the values** is shown at the switch and asked before switching on. If you change the provider, its address, the maker of the model (the part before "/" in the ID) or the program, the switch goes off. The own command needs `{mcp_config}` for it.
+* Details: [SECURITY.md](../SECURITY.md#what-the-ai-dashboard-may-read).
+
+## Choosing model and provider (PC only)
+
+**Settings → AI → Model per task** sets who answers questions and changes dashboards:
+
+* **Claude Code:** with a Claude model per task. "Other model ID …" takes any ID Claude Code knows (letters, digits and `. : / @ + ~ _ -`, no hyphen at the start). If no answer comes with such an ID, the error message names it.
+* **Own API key:** any provider with the OpenAI format. OpenRouter is filled in; OpenAI (`https://api.openai.com/v1`), Gemini (`https://generativelanguage.googleapis.com/v1beta/openai`) or a local model with Ollama (`http://localhost:11434/v1`, no key) work too. For each task you enter the model ID as the provider writes it.
+* **Codex CLI, Gemini CLI, Own command:** another program on this PC, see [below](#other-programs-codex-gemini-own-command).
+
+**Effort** sets per task how thoroughly the model thinks. More effort takes longer and uses more of your limit or credit; from `high` on the app also waits longer for the answer.
+
+* **Claude Code:** `low` (default), `medium`, `high`, `xhigh` or `max`.
+* **Own API key:** "Not set" by default, then nothing is sent and the provider decides. Otherwise the level is sent as `reasoning_effort`. Not every model knows every level; if the provider refuses it, the error message says so. Some providers may ignore it silently.
+* **Codex CLI:** the program's default, `low`, `medium`, `high` or `xhigh`. **Gemini CLI** has no such option. **Own command:** if it contains `{effort}`.
+
+**Test** checks address, key and both models with invented data. For questions the model must be able to use tools, for both tasks it must keep a fixed answer format; not every model can.
+
+With questions, depot values go to the chosen provider, with dashboard wishes only [if you allow it](#may-the-dashboard-ai-read-values). The key lies in `ai_provider.json` in the data folder, readable by your user only and [encrypted if the folder is](data.md#encryption). It is not part of the app's backups and does not reach the phone. If you change the address to another server, you have to enter it again. The simulation always stays with Claude and its fixed model; nothing here changes it.
+
+### Other programs: Codex, Gemini, own command
+
+The program must be installed and signed in on the PC. The app starts it once per request, without a shell and in a new, empty folder. The whole request goes in on stdin, the answer is the JSON object on stdout. For questions the program gets the app's read-only MCP server, for the AI dashboard only if it may read values. Leave the model empty to use the program's default. "Test" runs both tasks with invented data.
+
+**Not tried with the real programs.** All of this was only tested with imitated programs. The options for Codex come from `codex exec --help` of version 0.180.0 and names found in the program, those for Gemini from its online documentation. Never checked: whether sign-in, model, effort, answer format and the MCP connection work, and whether the limits below really hold.
+
+**What the program may do on your PC:**
+
+* **Codex CLI:** the app turns off shell, image viewing, web search, apps and plugins, ignores your `config.toml` and sets the sandbox to read-only. Whether Codex can then no longer read files is not certain.
+* **Gemini CLI:** the app turns off all built-in tools it knows, extensions and hooks. A newer version may bring tools it does not know.
+* **Own command:** the app cannot restrict it. Turn off shell and file access in the command itself.
+
+If that is too uncertain for you, stay with Claude Code or an own API key.
+
+**Own command:** write it into `ai_command.json` in the [data folder](data.md) (the settings show the full path) and run `chmod 600` on it; the app refuses a file others can read. It can only be set in this file, never in the app, because otherwise anyone who reaches the app could start programs. Put no keys in it.
+
+```json
+{"command": ["my-ai", "--model", "{model}", "--effort", "{effort}", "--mcp-config", "{mcp_config}"]}
+```
+
+Each part is one argument, the first is the program (name or full path). These placeholders are filled in, all are optional:
+
+| Placeholder | Meaning |
+|---|---|
+| `{model}`, `{effort}` | what you pick in the settings for the task |
+| `{mcp_config}` | path of a JSON file with `mcpServers`; needed for questions; empty for the AI dashboard unless it may read values |
+| `{schema}` | path of the JSON schema of the answer |
+
+## Syncing with a phone (Android)
+
+The phone app (for now [build it yourself](development.md#building-the-android-app)) calculates on the phone and needs the PC only for syncing.
+The tab **Real money · AI agent** is on the phone too, as a view only: once a broker is connected on the PC, the run comes along with the sync. Starting, ending and rounds work on the PC only.
+
+**How to pair and sync: [phone-sync.md](phone-sync.md)**
+
+Technology: the server listens **on `localhost` only**. Syncing runs apart from it over [iroh](https://www.iroh.computer)
+(`backend/device_sync.py`, counterpart `IrohSync.kt`): end-to-end encrypted QUIC, addressed by public key, without port forwarding.
+Only paired phones are accepted. While none is paired, iroh does not start.

@@ -27,6 +27,7 @@ from starlette.responses import JSONResponse
 
 import appconfig
 import appinfo
+import datakey
 import mcp_access
 import mcp_data
 
@@ -48,7 +49,11 @@ INSTRUCTIONS = (
 
 
 def _share():
-    return mcp_access.check(_token.get() or os.environ.get(TOKEN_ENV, ""))
+    try:
+        return mcp_access.check(_token.get() or os.environ.get(TOKEN_ENV, ""))
+    except datakey.Unavailable as e:      # the AI only learns that nothing is open, the user finds the reason in the log
+        log.error("%s", e)
+        raise mcp_access.Denied("no key")
 
 
 class ShareServer(MCPServer):

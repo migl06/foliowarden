@@ -44,8 +44,7 @@ async function keepPhoneState(data, keepDepot) {
   if (settings.surprise_config && chosen(settings.surprise_config) > chosen(data.settings?.surprise_config)) out.settings.surprise_config = settings.surprise_config;
   if (settings.comparisons_config && chosen(settings.comparisons_config) > chosen(data.settings?.comparisons_config)) out.settings.comparisons_config = settings.comparisons_config;
   if (settings.depot_marks && chosen(settings.depot_marks) > chosen(data.settings?.depot_marks)) out.settings.depot_marks = settings.depot_marks;
-  if (settings.surprise_seen) out.settings.surprise_seen = S.joinSeen(settings.surprise_seen, data.settings?.surprise_seen);
-  if ((settings.surprise_banner_day || '') > (data.settings?.surprise_banner_day || '')) out.settings.surprise_banner_day = settings.surprise_banner_day;
+  S.keepShown(settings, data.settings, out.settings);
   if (Array.isArray(data.alerts)) {
     const mine = (await kvGet('alerts', [])) || [];
     const known = new Set(mine.map((a) => a.key));
@@ -176,12 +175,13 @@ async function exchange({ qr, auto = false, busy } = {}) {
   const device = isNative ? await Native.deviceInfo?.().catch(() => null) : null;
   // the phone's watchlists + alarms go along, the PC merges them and answers with the result
   const request = JSON.stringify({ ...device, pair, watchlists: await kvGet('watchlists', null), alert_rules: await kvGet('alert_rules', null),
-    notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), banner_day: await S.bannerDay(), seen: await S.seenKeys(), depot_marks: await M.raw(),
+    notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), banner_day: await S.bannerDay(), seen: await S.seenKeys(), surprise_depots: await S.depotStates(), depot_marks: await M.raw(),
     ...(auto && state.stamp ? { have: state.stamp } : {}) });
   const reply = JSON.parse((await pcSync({ ...link, request })).body);
   if (!reply.ok) throw Object.assign(new Error(reply.error || t('device.refused')), { refused: reply.error || msg('device.refused') });
   await kvSet(PC_LINK, link);
   await S.seen(reply.banner_day, reply.seen);
+  await S.seenDepots(reply.surprise_depots);
   const now = Date.now();
   if (reply.unchanged) {
     await kvSet(PC_STATE, { ...state, checked_at: now, error: null });

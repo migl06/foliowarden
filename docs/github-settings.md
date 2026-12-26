@@ -1,4 +1,4 @@
-# Settings of the public repository
+# Settings of the public repositories
 
 What has to be set on GitHub once. The files in the repository do not do this by themselves. Run the commands as the owner,
 after the first push of `main`, with `gh` logged in. Then set:
@@ -7,20 +7,20 @@ after the first push of `main`, with `gh` logged in. Then set:
 REPO=migl06/foliowarden
 ```
 
+The plugin repository has its [own section](#plugin-repository).
+
 ## Description, homepage and topics
 
 What GitHub search and search engines show for the repository. At most 20 topics, lower case with hyphens.
 
 ```bash
 gh repo edit $REPO \
-  --description "Local portfolio tracker for stocks and ETFs with limits for AI agents: MCP read access and paper trading. Linux and Android." \
+  --description "Open-source (AGPL) local portfolio tracker for stocks and ETFs with limits for AI agents: MCP read access and paper trading. Linux and Android." \
   --homepage "https://migl06.github.io/foliowarden/" \
-  --add-topic portfolio-tracker,portfolio-management,stocks,etf,investment-tracker,dividends,personal-finance,finance \
+  --add-topic portfolio-tracker,portfolio-management,stocks,etf,investment-tracker,dividends,personal-finance \
   --add-topic self-hosted,local-first,privacy,mcp,mcp-server,model-context-protocol,ai-agents,paper-trading \
-  --add-topic linux,android,fastapi,react
+  --add-topic linux,android,fastapi,react,open-source
 ```
-
-Once a `LICENSE` is in the repository, say "open-source" in the description, the READMEs and the project page.
 
 ## Project page
 
@@ -113,4 +113,107 @@ gh label list -R $REPO
 
 Then open a test pull request and see that all four jobs run and that the merge button stays closed until they are green.
 
-Nothing publishes by itself: there is no release workflow, and `pages.yml` runs only when started by hand.
+Nothing publishes by itself: `pages.yml` and `release.yml` run only when started by hand, and `release.yml` leaves a draft.
+
+## Releases
+
+`release.yml` builds the signed APK and leaves a **draft** release with `SHA256SUMS`. You publish it. Set up once:
+
+### 1. Create the signing key
+
+On your own computer, **outside every repository**. `keytool` comes with Java and asks for the password itself; use a long,
+new one. In this format the key has the same password as the file.
+
+```bash
+keytool -genkeypair -storetype PKCS12 -keystore foliowarden-release.p12 -alias foliowarden \
+  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=FolioWarden"
+```
+
+### 2. Back it up
+
+Android installs an update only if it is signed with the same key. **If the key or its password is lost, nobody can update:**
+every user has to uninstall, which deletes the app's data, and install again. Whoever gets both can sign an update that phones
+accept.
+
+- Keep two offline copies of `foliowarden-release.p12` in different places (for example two encrypted USB sticks).
+- Keep the password in your password manager, not next to the copies.
+- Never put either into a repository, a chat, an issue or a folder that an AI reads.
+
+### 3. Set the secrets
+
+They belong to an environment `release` that only `main` may use and that waits for your approval. Workflows of pull requests
+cannot read them. Do not add them as repository secrets.
+
+```bash
+gh api -X PUT repos/$REPO/environments/release --input - <<JSON
+{
+  "reviewers": [{"type": "User", "id": $(gh api user -q .id)}],
+  "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}
+}
+JSON
+gh api -X POST repos/$REPO/environments/release/deployment-branch-policies -f name=main
+
+base64 -w0 foliowarden-release.p12 | gh secret set ANDROID_KEYSTORE_BASE64 --env release -R $REPO
+gh secret set ANDROID_KEY_ALIAS --env release -R $REPO --body foliowarden
+gh secret set ANDROID_KEYSTORE_PASSWORD --env release -R $REPO   # asks, nothing lands in the shell history
+gh secret set ANDROID_KEY_PASSWORD --env release -R $REPO        # the same password again
+```
+
+### 4. Make a release
+
+1. In a pull request: set `VERSION` and `server.json`, raise `versionCode` in `android/app/build.gradle`, and move everything
+   under "Unreleased" in `CHANGELOG.md` into a section for the version. Add
+   `fastlane/metadata/android/{en-US,de-DE}/changelogs/<versionCode>.txt` for the store listing ([fdroid.md](fdroid.md)).
+2. After the merge, start the workflow and approve the job "signed APK":
+   `gh workflow run release.yml -R $REPO -f version=1.2.3`
+3. Open the draft under Releases, download the APK, check it (`sha256sum -c SHA256SUMS`), try it on a phone, then publish.
+   Publishing creates the tag `v1.2.3`.
+4. After the first release, update the "Download" section of both READMEs and `SECURITY.md`.
+
+A phone with an app that you built yourself has another signature. Android does not install the release over it: save a backup
+in the app, uninstall, install, and pair again ([phone sync](phone-sync.md)).
+
+To build a signed APK on your own computer, set `ANDROID_KEYSTORE_FILE` (full path), `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` and run `./gradlew assembleRelease`. Without them the result is unsigned.
+
+## Plugin repository
+
+`migl06/foliowarden-plugins` holds the plugins the app installs, so a merge there reaches users. Every new version passes
+the automatic checks, then the maintainer reads and approves it, and only the maintainer sets `verified`
+([review](plugins.md#review-and-release)). GitHub settings alone do not enforce the last part: look at `status` in every
+change of `index.json`.
+
+In that repository, as files:
+
+- `.github/CODEOWNERS` with `* @migl06`.
+- A workflow that runs the checks on every pull request. It uses `pull_request`, not `pull_request_target`, and needs no
+  secrets. A job that publishes releases asks for `contents: write` itself and does not run for pull requests.
+- A pull request template with the box from [this one](../.github/pull_request_template.md) under "Rights to your
+  contribution", and a `CONTRIBUTING.md` that links to the [rights to contributions](../CONTRIBUTING.md#rights-to-contributions)
+  and says that they are not in force yet.
+- A `LICENSE`.
+
+Then set the same protection as above. `CHECK` is the name of the job that sums up the checks there; it must have run once.
+
+```bash
+REPO=migl06/foliowarden-plugins
+CHECK="all checks passed"
+gh repo edit $REPO --enable-squash-merge --enable-merge-commit=false --enable-rebase-merge=false \
+  --enable-auto-merge=false --delete-branch-on-merge --allow-update-branch
+gh api -X PATCH repos/$REPO -f squash_merge_commit_title=PR_TITLE -f squash_merge_commit_message=BLANK
+gh api -X PUT repos/$REPO/branches/main/protection --input - <<JSON
+{
+  "required_status_checks": {"strict": true, "checks": [{"context": "$CHECK"}]},
+  "enforce_admins": true,
+  "required_pull_request_reviews": {"required_approving_review_count": 0},
+  "required_conversation_resolution": true,
+  "restrictions": null,
+  "allow_force_pushes": false,
+  "allow_deletions": false
+}
+JSON
+```
+
+Auto-merge stays off, so nothing is merged before you have read it. Then run the commands under [Security](#security) and
+[Actions](#actions) with this `REPO`. As above, a second person with write access would need
+`required_approving_review_count` 1 and `require_code_owner_reviews` true.

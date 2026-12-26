@@ -23,7 +23,8 @@ class InstallTests(unittest.TestCase):
         self.target = os.path.join(tmp.name, "systemd", "user")
         self.share = os.path.join(tmp.name, "share")
         env = mock.patch.dict(os.environ, {"XDG_CONFIG_HOME": tmp.name, "XDG_DATA_HOME": self.share,
-                                           "XDG_STATE_HOME": os.path.join(tmp.name, "state")})
+                                           "XDG_STATE_HOME": os.path.join(tmp.name, "state"),
+                                           "XDG_RUNTIME_DIR": os.path.join(tmp.name, "run")})
         env.start()
         self.addCleanup(env.stop)
         for key in ("DEPOTLIVE_PORT", "DEPOTLIVE_HOME"):
@@ -42,8 +43,8 @@ class InstallTests(unittest.TestCase):
 
     def test_units_point_into_this_folder(self):
         files, _ = install.units()
-        self.assertIn(f"WorkingDirectory={ROOT}/backend\n", files["depotlive.service"])
-        self.assertIn(f"ExecStart={ROOT}/.venv/bin/python {ROOT}/backend/sim_agent.py\n", files["depotlive-sim.service"])
+        self.assertIn(f"WorkingDirectory={ROOT}/backend\n", files["foliowarden.service"])
+        self.assertIn(f"ExecStart={ROOT}/.venv/bin/python {ROOT}/backend/sim_agent.py\n", files["foliowarden-sim.service"])
         self.assertFalse([n for n, text in files.items() if "@" in text])
 
     def test_spaces_and_special_characters_are_quoted(self):
@@ -54,7 +55,7 @@ class InstallTests(unittest.TestCase):
     def test_dry_run_and_no_write_nothing(self):
         for args, answer in ((("--dry-run",), "j"), ((), "n"), ((), "")):
             _, out, systemctl = self.run_install(*args, answer=answer)
-            self.assertIn("depotlive.service", out)
+            self.assertIn("foliowarden.service", out)
             self.assertFalse(os.path.exists(self.target))
             systemctl.assert_not_called()
 
@@ -64,9 +65,9 @@ class InstallTests(unittest.TestCase):
 
     def test_menu_entry_and_icon(self):
         self.assertEqual(self.run_install("--yes")[0], 0)
-        entry = self.read(os.path.join(self.share, "applications", "depotlive.desktop"))
+        entry = self.read(os.path.join(self.share, "applications", "foliowarden.desktop"))
         self.assertIn(f"Name={appinfo.NAME}\n", entry)
-        self.assertIn(f"Exec={ROOT}/depotlive.sh open\n", entry)
+        self.assertIn(f"Exec={ROOT}/foliowarden.sh open\n", entry)
         self.assertTrue(os.path.exists(install.icon_path()))
         if shutil.which("desktop-file-validate"):
             res = real_run(["desktop-file-validate", install.desktop_path()], capture_output=True, text=True)
@@ -92,7 +93,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(os.listdir(self.target), [])
         disabled = systemctl.call_args_list[0].args[0]
         self.assertEqual(disabled[:4], ["systemctl", "--user", "disable", "--now"])
-        self.assertIn("depotlive.service", disabled)
+        self.assertIn("foliowarden.service", disabled)
 
     def test_uninstall_keeps_what_was_edited_since(self):
         self.run_install("--yes")
@@ -109,7 +110,7 @@ class InstallTests(unittest.TestCase):
 
     def test_menu_entry_takes_port_and_data_folder_along(self):
         with mock.patch.dict(os.environ, {"DEPOTLIVE_PORT": "9000", "DEPOTLIVE_HOME": "/h h"}):
-            self.assertIn(f'Exec=env DEPOTLIVE_PORT=9000 "DEPOTLIVE_HOME=/h h" {ROOT}/depotlive.sh open\n', install.desktop_entry())
+            self.assertIn(f'Exec=env DEPOTLIVE_PORT=9000 "DEPOTLIVE_HOME=/h h" {ROOT}/foliowarden.sh open\n', install.desktop_entry())
 
     def test_missing_programs_are_named(self):
         mock.patch.stopall()
@@ -122,11 +123,11 @@ class InstallTests(unittest.TestCase):
         old = os.path.join(self.config, "old.service")
         with open(old, "w", encoding="utf-8") as f:
             f.write("alt\n")
-        os.symlink(old, os.path.join(self.target, "depotlive.service"))
+        os.symlink(old, os.path.join(self.target, "foliowarden.service"))
         code, _, systemctl = self.run_install("--yes")
         self.assertEqual(code, 0)
         systemctl.assert_called_once_with(["systemctl", "--user", "daemon-reload"])
-        self.assertFalse(os.path.islink(os.path.join(self.target, "depotlive.service")))
+        self.assertFalse(os.path.islink(os.path.join(self.target, "foliowarden.service")))
         with open(old, encoding="utf-8") as f:
             self.assertEqual(f.read(), "alt\n")
         _, out, systemctl = self.run_install("--yes")

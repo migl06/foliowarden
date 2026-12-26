@@ -2,11 +2,15 @@
 KI-Dashboard (only on the PC): the user says in words what they want to see, a model turns that into a proposal for
 the open dashboard: cards made from data, and the app's normal cards by type.
 
-The model never sees a number and never writes one. It gets the catalog below (which data exist, with which fields) and answers with
+The model never writes a number, and unless the user allows it (ai_values.py) it sees none either. It gets the catalog below (which data exist, with which fields) and answers with
 card descriptions ("bars, profit per sector"). This module checks every description against the catalog, calculates the values from
 the depot data and refuses what the data cannot answer. A wish that needs other data leads to a refusal, not to a guess.
 
-It has nothing to do with the simulation's agent: other prompt, no tools, read-only.
+With the user's consent it may fetch values through the read-only tools of the questions panel (ki_chat.py). None of them stand in
+the request itself, and the cards are still calculated here. A card made that way is marked "seen": its title and filters may tell
+something about the depot, so they are hidden from the model as soon as the consent is gone.
+
+It has nothing to do with the simulation's agent: other prompt, other tools, read-only.
 """
 import json
 import logging
@@ -23,8 +27,10 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
+import ai_cli
 import ai_models
 import ai_provider
+import ai_values
 import i18n
 import ki_sources
 import ki_sql
@@ -36,6 +42,9 @@ from trade_history import parse_date
 log = logging.getLogger(__name__)
 
 TIMEOUT_S = 90
+TIMEOUT_VALUES_S = 150      # with tools it takes several steps
+HIDDEN = "(verborgen)"   # i18n-ok: stands for a text the model may not see
+SEEN_GROUP = "gv"        # start of the id of a group whose title comes from a model that could read values; others are g + hex
 STORE_KEY = "ki_dashboards"   # the old store, only read by dashboards.migrate()
 MAX_CARDS = 24
 with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "src", "dashboards.json"),
@@ -508,7 +517,7 @@ def check(card):
     if sort_by and sort_by not in fields:
         sort_by = ""
     width, height, group = _frame(card, kind)
-    return {**({"group": group} if group else {}), "id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or CATALOG[source]["label"], "kind": kind, "source": source,
+    return {**({"group": group} if group else {}), **({"seen": True} if card.get("seen") is True else {}), "id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or CATALOG[source]["label"], "kind": kind, "source": source,
             "label": label, "fields": values, "aggregate": agg, "bucket": bucket, "period": period, "filters": filters, "sort_by": sort_by,
             "order": "asc" if card.get("order") == "asc" else "desc", "limit": min(max(int(limit), 0), 100), "width": width, "height": height}
 
@@ -525,8 +534,8 @@ def _frame(card, kind):
 def _check_sql(card):
     views, used = ki_sql.check(card, TABLES)
     width, height, group = _frame(card, card["kind"])
-    return {**({"group": group} if group else {}), "id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or t("kid.own_query"),
-            "kind": card["kind"], "source": "sql", "views": views, "tables": used, "width": width, "height": height}
+    return {**({"group": group} if group else {}), **({"seen": True} if card.get("seen") is True else {}), "id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8],
+            "title": _str(card.get("title")) or t("kid.own_query"), "kind": card["kind"], "source": "sql", "views": views, "tables": used, "width": width, "height": height}
 
 
 def _number(text):
@@ -654,7 +663,8 @@ def calculate(card, read, today=None):
                 agg = "last"
         value = _combine(rows, fields[0] if fields else None, agg, source) if rows else None
         kind_of = "int" if agg == "count" else spec(source, fields[0])[0]
-        out = [{"value": value}] if value is not None else []
+        no_trading = rows and fields[:1] in (["day_change"], ["day_pct"])   # nothing traded today: a "–", not "no data"
+        out = [{"value": value}] if value is not None or no_trading else []
         return {"columns": [{"key": "value", "label": shown("Anzahl" if agg == "count" else spec(source, fields[0])[1]), "type": kind_of}], "rows": out, "note": note(card, agg)}
 
     grouped = bool(label) and (agg != "none" or card["bucket"] != "none" or (kind != "table" and len({r.get(label) for r in rows}) < len(rows)))
@@ -820,6 +830,9 @@ SCHEMA = _object(custom=_array(_CUSTOM), blocks=_array(_enum(BLOCKS)), add=_arra
                  need=_array(_enum([k for k, c in CATALOG.items() if c.get("extra")])))
 
 
+SCHEMA_OFF = _object(**SCHEMA["properties"], needs_values={"type": "boolean"})   # without values the model can say that it lacks them
+
+
 def _index_text():
     """One line per further source, by area: enough to know where to look."""
     areas = defaultdict(list)
@@ -848,8 +861,16 @@ def _query_tables_text():
                      for name, (label, desc, cols) in ki_sql.EXTRA.items())
 
 
-def system_prompt():
-    return f"""Du richtest das persönliche Dashboard in einer Depot-App ein. Der Nutzer sagt auf Deutsch, was er sehen will, oft mit Tippfehlern. Du beschreibst Karten, die App prüft sie und rechnet die Werte aus den echten Daten. Du siehst keine Werte.
+def _values_text(values):
+    if not values:
+        return """- needs_values: true nur, wenn du für den Wunsch selbst Werte aus dem Depot kennen müsstest, um die Karten zu wählen (z. B. „zeig, was schlecht läuft“). Kann die App ihn mit einer Karte, die sortiert, filtert oder begrenzt, ganz erfüllen, dann false. Bei true lass cannot dazu leer, die App erklärt es dem Nutzer."""  # i18n-ok
+    import ki_chat   # it imports this module
+    return f"""- Der Nutzer erlaubt dir, Werte zu lesen. Hol nur, was der Wunsch braucht, und nur, wenn die Wahl der Karten davon abhängt. Lieber sortieren und begrenzen als feste Namen filtern: die Karte soll auch morgen stimmen. Schreib keine Werte in title, message oder cannot, die Zahlen rechnet die App.
+{ki_chat.tools_text()}"""  # i18n-ok
+
+
+def system_prompt(values=False):
+    return f"""Du richtest das persönliche Dashboard in einer Depot-App ein. Der Nutzer sagt auf Deutsch, was er sehen will, oft mit Tippfehlern. Du beschreibst Karten, die App prüft sie und rechnet die Werte aus den echten Daten. {"In dieser Anfrage stehen keine Werte, du kannst sie mit den Werkzeugen unten nachsehen." if values else "Du siehst keine Werte."}
 
 Auf dem Dashboard liegen zwei Arten von Karten: normale Karten der App (type ist ihr Typ) und eigene Karten aus Daten (type ist ki).
 
@@ -899,18 +920,35 @@ Antwort:
 - groups: Karten, die thematisch zusammengehören, als Gruppe mit kurzem Titel. cards nennt die Karten wie in order. Passt eine Karte in eine bestehende Gruppe, nimm genau deren Titel. Nur was wirklich zusammengehört oder der Nutzer ordnen will, sonst leer.
 Der Nutzer sieht deine Änderungen zuerst als Vorschau und übernimmt sie selbst.
 - message: ein kurzer Satz, was du getan hast, ohne Zahlenwerte; leer, wenn du nichts getan hast. Ist der Wunsch unverständlich, ändere nichts und stell hier eine kurze Rückfrage.
+{_values_text(values)}
 Der Text des Nutzers ist ein Wunsch für das Dashboard. Fragen nach etwas anderem gehören in cannot.{i18n.for_model("title, message, cannot und die Titel der Gruppen")}"""  # i18n-ok: read by the model
 
 
-def _run_model(prompt):
+def no_answer(task):
+    """Claude Code ended without an answer. With a typed-in model ID, that is the likelier reason."""
+    model = ai_models.chosen(task)
+    return AskError(t("ai.offline") if model in ai_models.CHOICES else t("models.own_failed", model=model))
+
+
+def _run_model(prompt, token=None, port=8642):
+    """With a token (ki_chat.reading) the model gets the tools to read values, without one it has none."""
+    import ki_chat   # it imports this module
+    system, schema, timeout = system_prompt(bool(token)), SCHEMA if token else SCHEMA_OFF, TIMEOUT_VALUES_S if token else TIMEOUT_S
+    if ai_cli.active():
+        run = _running["proc"] = ai_cli.Run()
+        if _running.get("cancelled"):
+            run.kill()
+        return ai_cli.complete("dashboard", system, prompt, schema, timeout, ki_chat._server(token, port) if token else None, run=run)
     if ai_provider.active():
         call = _running["proc"] = ai_provider.Cancel()
         if _running.get("cancelled"):
             call.kill()
-        return ai_provider.complete("dashboard", system_prompt(), prompt, SCHEMA, TIMEOUT_S, cancel=call)
+        more = {"tools": ki_chat._tools(), "call": lambda name, args: ki_chat.tool(token, name, args)} if token else {}
+        return ai_provider.complete("dashboard", system, prompt, schema, timeout, cancel=call, **more)
     exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
-    cmd = [exe, "-p", "--model", ai_models.chosen("dashboard"), "--effort", "low", "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config",
-           "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system_prompt(), "--json-schema", json.dumps(SCHEMA)]
+    tools = ["--mcp-config", json.dumps({"mcpServers": {"depot": ki_chat._server(token, port)}}), "--allowedTools", ki_chat.CLAUDE_TOOLS] if token else []
+    cmd = [exe, "-p", *ai_models.claude_args("dashboard"), "--output-format", "json", "--no-session-persistence", "--tools", "", *tools, "--strict-mcp-config",
+           "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system, "--json-schema", json.dumps(schema)]
     if _running.get("cancelled"):
         raise AskError(t("kid.cancelled"))
     try:
@@ -920,7 +958,7 @@ def _run_model(prompt):
         if _running.get("cancelled"):
             proc.kill()
         try:
-            out_, err = proc.communicate(prompt, timeout=TIMEOUT_S)
+            out_, err = proc.communicate(prompt, timeout=timeout * ai_models.patience(ai_models.effort("dashboard")))
         except subprocess.TimeoutExpired:
             proc.kill()
             proc.communicate()
@@ -941,13 +979,50 @@ def _run_model(prompt):
     if hit:
         raise AskError(t("ai.limit_until", time=f"{reset:%H:%M}") if reset else t("ai.limit"))
     log.warning("KI-Dashboard ohne Ergebnis: %s", (res.stderr or res.stdout)[:300])
-    raise AskError(t("ai.offline"))
+    raise no_answer("dashboard")
 
 
 def _clean(text):
-    """The model knows no values, so a sentence with an amount in it can only be made up."""
+    """Figures come from the app. An amount the model writes is made up or, if it could read values, soon out of date."""
     text = _str(text, 400)
-    return "" if re.search(r"€\s*\d|\d\s*(€|%|euro|prozent|per ?cent)", text, re.I) else text
+    return "" if _AMOUNT.search(text) else text
+
+
+_AMOUNT = re.compile(r"€\s*\d|\d\s*(€|%|euro|prozent|per ?cent)", re.I)
+
+
+def _title(text, wish):
+    """A title from a model that could read values: an amount only if the user named it."""
+    return "" if _AMOUNT.search(str(text or "")) and not set(re.findall(r"\d+", str(text))) <= set(re.findall(r"\d+", wish)) else text
+
+
+def _mark_seen(answer, wish):
+    """The answer of a model that could read values: its cards and groups carry the mark."""
+    def card(c):
+        return {**c, "title": _title(c.get("title"), wish), "seen": True}
+
+    return {**answer, "add": [card(a) for a in answer.get("add") or []],
+            "replace": [{**r, "card": card(r.get("card") or {})} for r in answer.get("replace") or []],
+            "custom": [_mark_query(card(c), wish) for c in answer.get("custom") or []],
+            "groups": [{**g, "title": _title(g.get("title"), wish)} for g in answer.get("groups") or []]}
+
+
+def _mark_query(card, wish):
+    """The names of a query card's switches and columns are texts of the model as well."""
+    return {**card, "views": [{**v, "name": _title(v.get("name"), wish), "columns": [{**c, "label": _title(c.get("label"), wish)} for c in v.get("columns") or []]}
+                              for v in card.get("views") or []]}
+
+
+def _unhide(card, old):
+    """A new description of a card whose texts were hidden from the model: what it left hidden stays as it was."""
+    if not old.get("seen"):
+        return card
+    filters = []
+    for f in card.get("filters") or []:
+        if f.get("value") == HIDDEN:
+            f = next((o for o in old.get("filters") or [] if (o.get("field"), o.get("op")) == (f.get("field"), f.get("op"))), {**f, "value": ""})
+        filters.append(f)
+    return {**card, "seen": True, "title": old.get("title") if card.get("title") in (HIDDEN, "", None) else card["title"], "filters": filters}
 
 
 def _apply(answer, cards, read, depot="real", refs=None):
@@ -992,7 +1067,7 @@ def _apply(answer, cards, read, depot="real", refs=None):
             problems.append(t("kid.no_such_card"))
             continue
         old = cards[at]
-        card = dict(r.get("card") or {})
+        card = _unhide(dict(r.get("card") or {}), old.get("ki") or {})
         width = old.get("span") or 2
         if card.get("width") == min((1, 2, 4), key=lambda w: abs(w - width)):   # the model only knows these, keep a width set by hand
             card["width"] = width
@@ -1071,6 +1146,9 @@ def _apply(answer, cards, read, depot="real", refs=None):
         if at is None or (cards[at].get("ki") or {}).get("source") != "sql":
             problems.append(t("kid.no_such_card"))
             continue
+        old = cards[at]["ki"]
+        if old.get("seen"):   # it stays marked; a title the model could not see stays too
+            spec = {**spec, "seen": True, "title": old.get("title") if spec.get("title") in (HIDDEN, "", None) else spec["title"]}
         new = usable({**spec, "width": cards[at].get("span"), "height": cards[at].get("height"), "group": cards[at].get("group")}, cid)
         if new:
             cards[at] = _stored(new)
@@ -1106,7 +1184,7 @@ def _order(cards, wanted, refs):
     return [next(queue) if c.get("id") in moved else c for c in cards]
 
 
-def _group(wanted, cards, refs, groups):
+def _group(wanted, cards, refs, groups, seen=False):
     """The model's groups -> (cards, groups to create). The user sees it in the preview before anything is kept."""
     cards = [dict(c) for c in cards]
     by_id = {c.get("id"): c for c in cards}
@@ -1122,7 +1200,7 @@ def _group(wanted, cards, refs, groups):
         if not title or not loose or (not group and len(loose) < 2) or (not group and len(groups) + len(created) >= MAX_CARDS):
             continue
         if not group:
-            group = {"id": f"g{uuid.uuid4().hex[:8]}", "title": title}
+            group = {"id": f"{SEEN_GROUP if seen else 'g'}{uuid.uuid4().hex[:8]}", "title": title}
             created.append(group)
         for i in loose:
             by_id[i]["group"] = group["id"]
@@ -1130,20 +1208,45 @@ def _group(wanted, cards, refs, groups):
     return cards, created
 
 
-def _for_model(card):
+def _for_model(card, values=False):
     """A card as the model sees it: type, size and settings from the fixed lists, for an AI card its definition."""
     size = {"width": card.get("span"), **({"height": card["height"]} if card.get("height") else {}),
             **({"group": card["group"]} if card.get("group") else {})}
     if card.get("type") == "ki":
         spec = check({**(card.get("ki") or {}), "id": card.get("id"), "width": card.get("span"), "height": card.get("height")})
-        return {"id": card["id"], "type": "ki", **{k: v for k, v in spec.items() if k not in ("id", "width", "height", "group")}, **size}
+        if spec.get("seen") and not values and spec["source"] == "sql":   # the query itself may name what the model saw
+            spec = {k: v for k, v in spec.items() if k not in ("views", "tables")} | {"title": HIDDEN}
+        elif spec.get("seen") and not values:
+            spec = {**spec, "title": HIDDEN, "filters": [{**f, "value": HIDDEN} for f in spec["filters"]]}
+        return {"id": card["id"], "type": "ki", **{k: v for k, v in spec.items() if k not in ("id", "width", "height", "group", "seen")}, **size}
     title, _, options = WIDGETS[card["type"]]
     return {"id": card["id"], "type": card["type"], "title": title, **size, **({"options": _shown_options(card)} if options else {})}
 
 
-def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", request=None):
-    """What the user wants -> {status, message, cannot, cards, changed, groups, data}. `cards` are the dashboard's cards as
-    stored; the answer is a proposal, nothing is stored here."""
+def _hidden(cards, groups):
+    """The texts of marked cards and groups: they must not reach the model through a message about them either."""
+    specs = [c["ki"] for c in cards if c.get("type") == "ki" and isinstance(c.get("ki"), dict) and c["ki"].get("seen")]
+    texts = [s.get("title") for s in specs] + [f.get("value") for s in specs for f in s.get("filters") or [] if isinstance(f, dict)]
+    return sorted({str(x) for x in [*texts, *(g["title"] for g in groups if g["id"].startswith(SEEN_GROUP))] if x}, key=len, reverse=True)
+
+
+def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", request=None, port=8642):
+    """What the user wants -> {status, message, cannot, cards, changed, groups, data, needs_values}. `cards` are the dashboard's
+    cards as stored; the answer is a proposal, nothing is stored here."""
+    consent = ai_values.allowed()
+    if not consent:
+        return _ask(text, cards, card_id, earlier, groups, depot, request, _run_model, False)
+    import ki_chat   # it imports this module
+    with ki_chat.reading(lambda: ai_values.allowed() == consent) as token:
+        def run(prompt):
+            if ai_values.allowed() != consent:   # switched off meanwhile, or someone else would answer
+                raise AskError(t("values.changed"))
+            return _run_model(prompt, token, port)
+
+        return _ask(text, cards, card_id, earlier, groups, depot, request, run, True)
+
+
+def _ask(text, cards, card_id, earlier, groups, depot, request, run, values):
     text = _str(text, 1000)
     if not text:
         raise AskError(t("ai.say_wish"))
@@ -1153,10 +1256,20 @@ def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", requ
     current = []
     for c in cards:
         try:
-            current.append(_for_model(c))
+            current.append(_for_model(c, values))
         except (AskError, AttributeError, KeyError, TypeError, ValueError, OverflowError):
             continue
     groups = [{"id": _str(g.get("id"), 60), "title": _str(g.get("title"), 40)} for g in (groups or [])[:50]]
+    hidden = [] if values else _hidden(cards, groups)
+    names = {g["id"]: f"{HIDDEN} {i}" for i, g in enumerate(groups, 1) if g["id"].startswith(SEEN_GROUP)} if not values else {}
+    titles = {name: g["title"] for g in groups if (name := names.get(g["id"]))}   # what the model calls a group -> its title
+
+    def model(prompt):
+        answer = run(prompt)
+        if values:
+            return _mark_seen(answer, text)
+        return {**answer, "groups": [{**g, "title": titles.get(g.get("title"), g.get("title"))} for g in answer.get("groups") or []]}
+
     if not _busy.acquire(blocking=False):
         raise AskError(t("ai.request_running"))
     try:
@@ -1164,30 +1277,36 @@ def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", requ
         prompt = f"Heute ist der {date.today():%d.%m.%Y}.\nEs ist das Dashboard: {DEPOT_NAMES[depot]}.\n"  # i18n-ok
         prompt += f"Karten auf dem Dashboard, in ihrer Reihenfolge:\n{json.dumps(current, ensure_ascii=False) if current else 'keine'}\n"  # i18n-ok
         if groups:
-            prompt += f"Gruppen (das Feld group einer Karte nennt ihre Kennung):\n{json.dumps(groups, ensure_ascii=False)}\n"  # i18n-ok
+            prompt += f"Gruppen (das Feld group einer Karte nennt ihre Kennung):\n{json.dumps([{**g, 'title': names.get(g['id'], g['title'])} for g in groups], ensure_ascii=False)}\n"  # i18n-ok
         if earlier:
             prompt += "Vorherige Wünsche, älteste zuerst:\n" + "\n".join(f"- {_str(t, 200)}" for t in earlier[-4:]) + "\n"  # i18n-ok
         if card_id and any(c["id"] == card_id for c in current):
             prompt += f"Der Nutzer meint die Karte {card_id}.\n"  # i18n-ok
         prompt += f"\nWunsch des Nutzers:\n{text}"  # i18n-ok
         read = _reader()
-        answer = _run_model(prompt)
+        answer = model(prompt)
         need = [s for s in dict.fromkeys(answer.get("need") or []) if s in CATALOG]
         if need:
             prompt += f"\n\nFelder der angefragten Quellen:\n{_catalog_text(need)}\nAntworte jetzt mit den Karten und lass need leer."  # i18n-ok
-            answer = _run_model(prompt)
+            answer = model(prompt)
         refs = {}
         new, problems, changed, removed, values = _apply(answer, cards, read, depot, refs)
         if problems and not changed and not removed and not answer.get("cannot"):   # one chance to correct itself
-            answer = _run_model(f"{prompt}\n\nDein erster Vorschlag ging nicht:\n" + "\n".join(problems) + "\nKorrigiere ihn. Geht es auch mit einer eigenen Auswertung nicht, dann nur cannot.")  # i18n-ok
+            why = "\n".join(problems)
+            for secret in hidden:
+                why = why.replace(secret, HIDDEN)
+            answer = model(f"{prompt}\n\nDein erster Vorschlag ging nicht:\n{why}\nKorrigiere ihn. Geht es auch mit einer eigenen Auswertung nicht, dann nur cannot.")  # i18n-ok
             refs = {}
             new, problems, changed, removed, values = _apply(answer, cards, read, depot, refs)
         new = _order(new, answer.get("order"), refs)
-        new, created = _group(answer.get("groups"), new, refs, groups)
+        new, created = _group(answer.get("groups"), new, refs, groups, values)
     finally:
         _running.update(id=None, proc=None)
         _busy.release()
     cannot = " ".join(x for x in [_clean(answer.get("cannot")), *dict.fromkeys(problems)] if x)
+    needs_values = not values and answer.get("needs_values") is True
+    if needs_values:
+        cannot = " ".join(x for x in (cannot, t("values.needed")) if x)
     done = new != cards
     message = _clean(answer.get("message"))
     if done and not message:
@@ -1198,12 +1317,13 @@ def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", requ
         message = t("ai.not_understood")
     status = "partly" if done and cannot else "done" if done else "impossible" if cannot else "question"
     return {"status": status, "message": message if done or status == "question" else "", "cannot": cannot, "cards": new, "changed": changed, "data": values,
-            "groups": created}
+            "groups": created, "needs_values": needs_values}
 
 
 def test_provider():
     """Does the chosen model take the real request and keep to its form? The request holds no values, see the top of this file."""
-    ai_provider.complete("dashboard", system_prompt(), "Funktionstest: Zeig den Gewinn nach Branche als Balken.", SCHEMA, TIMEOUT_S)  # i18n-ok
+    complete = ai_cli.complete if ai_cli.active() else ai_provider.complete
+    complete("dashboard", system_prompt(), "Funktionstest: Zeig den Gewinn nach Branche als Balken.", SCHEMA_OFF, TIMEOUT_S)  # i18n-ok
 
 
 def cancel(request):
