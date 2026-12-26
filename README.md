@@ -66,8 +66,18 @@ cd frontend && npm ci && npm run build && cd ..
 ./start.sh                                          # http://localhost:8642
 ```
 
-**Android** (7 or later): there is no download yet. [Build the app yourself](docs/development.md#building-the-android-app), then
-pair it with your PC ([how](docs/phone-sync.md)).
+### Download the Android app
+
+> [!NOTE]
+> **No release yet.** There is nothing to download so far. Until then,
+> [build the app yourself](docs/development.md#building-the-android-app).
+
+For Android 7 or later; after installing, pair it with your PC ([how](docs/phone-sync.md)).
+
+From the first release on, the [releases page](https://github.com/migl06/foliowarden/releases) has a signed
+`foliowarden-<version>.apk` and `SHA256SUMS`. Put both into one folder and check the file with
+`sha256sum -c SHA256SUMS` before you install it. An app you built yourself has another signature: save a backup in it and
+uninstall it first.
 
 ## How do I track my portfolio?
 

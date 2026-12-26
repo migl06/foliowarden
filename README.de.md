@@ -67,8 +67,18 @@ cd frontend && npm ci && npm run build && cd ..
 ./start.sh                                          # http://localhost:8642
 ```
 
-**Android** (ab Version 7): Noch gibt es keinen Download. [Die App selbst bauen](docs/development.md#building-the-android-app) und
-dann [mit dem PC koppeln](docs/phone-sync.md) (beides Englisch).
+### Android-App herunterladen
+
+> [!NOTE]
+> **Noch kein Release.** Bisher gibt es nichts herunterzuladen. Bis dahin
+> [baust du die App selbst](docs/development.md#building-the-android-app) (Englisch).
+
+Für Android ab Version 7; nach dem Installieren [mit dem PC koppeln](docs/phone-sync.md) (Englisch).
+
+Ab dem ersten Release liegen auf der [Release-Seite](https://github.com/migl06/foliowarden/releases) eine signierte
+`foliowarden-<version>.apk` und `SHA256SUMS`. Lege beide in einen Ordner und prüfe die Datei mit `sha256sum -c SHA256SUMS`,
+bevor du sie installierst. Eine selbst gebaute App hat eine andere Signatur: Speichere darin eine Sicherung und deinstalliere
+sie vorher.
 
 ## Wie verfolge ich mein Depot?
 

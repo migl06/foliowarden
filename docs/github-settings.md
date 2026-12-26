@@ -113,7 +113,67 @@ gh label list -R $REPO
 
 Then open a test pull request and see that all four jobs run and that the merge button stays closed until they are green.
 
-Nothing publishes by itself: there is no release workflow, and `pages.yml` runs only when started by hand.
+Nothing publishes by itself: `pages.yml` and `release.yml` run only when started by hand, and `release.yml` leaves a draft.
+
+## Releases
+
+`release.yml` builds the signed APK and leaves a **draft** release with `SHA256SUMS`. You publish it. Set up once:
+
+### 1. Create the signing key
+
+On your own computer, **outside every repository**. `keytool` comes with Java and asks for the password itself; use a long,
+new one. In this format the key has the same password as the file.
+
+```bash
+keytool -genkeypair -storetype PKCS12 -keystore foliowarden-release.p12 -alias foliowarden \
+  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=FolioWarden"
+```
+
+### 2. Back it up
+
+Android installs an update only if it is signed with the same key. **If the key or its password is lost, nobody can update:**
+every user has to uninstall, which deletes the app's data, and install again. Whoever gets both can sign an update that phones
+accept.
+
+- Keep two offline copies of `foliowarden-release.p12` in different places (for example two encrypted USB sticks).
+- Keep the password in your password manager, not next to the copies.
+- Never put either into a repository, a chat, an issue or a folder that an AI reads.
+
+### 3. Set the secrets
+
+They belong to an environment `release` that only `main` may use and that waits for your approval. Workflows of pull requests
+cannot read them. Do not add them as repository secrets.
+
+```bash
+gh api -X PUT repos/$REPO/environments/release --input - <<JSON
+{
+  "reviewers": [{"type": "User", "id": $(gh api user -q .id)}],
+  "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}
+}
+JSON
+gh api -X POST repos/$REPO/environments/release/deployment-branch-policies -f name=main
+
+base64 -w0 foliowarden-release.p12 | gh secret set ANDROID_KEYSTORE_BASE64 --env release -R $REPO
+gh secret set ANDROID_KEY_ALIAS --env release -R $REPO --body foliowarden
+gh secret set ANDROID_KEYSTORE_PASSWORD --env release -R $REPO   # asks, nothing lands in the shell history
+gh secret set ANDROID_KEY_PASSWORD --env release -R $REPO        # the same password again
+```
+
+### 4. Make a release
+
+1. In a pull request: set `VERSION` and `server.json`, raise `versionCode` in `android/app/build.gradle`, and move everything
+   under "Unreleased" in `CHANGELOG.md` into a section for the version.
+2. After the merge, start the workflow and approve the job "signed APK":
+   `gh workflow run release.yml -R $REPO -f version=1.2.3`
+3. Open the draft under Releases, download the APK, check it (`sha256sum -c SHA256SUMS`), try it on a phone, then publish.
+   Publishing creates the tag `v1.2.3`.
+4. After the first release, update the "Download" section of both READMEs and `SECURITY.md`.
+
+A phone with an app that you built yourself has another signature. Android does not install the release over it: save a backup
+in the app, uninstall, install, and pair again ([phone sync](phone-sync.md)).
+
+To build a signed APK on your own computer, set `ANDROID_KEYSTORE_FILE` (full path), `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` and run `./gradlew assembleRelease`. Without them the result is unsigned.
 
 ## Plugin repository
 

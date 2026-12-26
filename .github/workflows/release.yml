@@ -1,0 +1,123 @@
+# Builds the signed Android app and leaves a DRAFT release; a person reads and publishes it.
+# Started by hand only. Set-up of the key and the secrets: docs/github-settings.md, "Releases".
+name: release draft
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version to release, as in the file VERSION (1.2.3)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: version and changelog
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0   # with the tags
+          persist-credentials: false
+      - name: The version can be released
+        env:
+          # through the environment: what somebody types is never part of the script
+          VERSION: ${{ inputs.version }}
+        run: |
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "Start the workflow on main."; exit 1; }
+          python3 tools/release_notes.py "$VERSION"
+          if git rev-parse -q --verify "refs/tags/v$VERSION" >/dev/null; then echo "The tag v$VERSION exists."; exit 1; fi
+
+  checks:
+    name: tests
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: signed APK
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: release   # holds the secrets, only for main
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Build the web part
+        run: |
+          npm ci
+          npm ci --prefix frontend
+          npm run build --prefix frontend
+          npx --no-install cap sync android
+      - name: Android tests
+        working-directory: android
+        run: ./gradlew --no-daemon testDebugUnitTest
+      - name: Build and sign
+        working-directory: android
+        env:
+          # the only step that sees the key
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!name}" ] || { echo "The secret $name is missing in the environment release."; exit 1; }
+          done
+          export ANDROID_KEYSTORE_FILE="$RUNNER_TEMP/release.keystore"
+          trap 'rm -f "$ANDROID_KEYSTORE_FILE"' EXIT
+          (umask 077; printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_FILE")
+          ./gradlew --no-daemon assembleRelease
+      - name: Check the signature, name the file, sum it, write the notes
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          mkdir dist
+          cp android/app/build/outputs/apk/release/app-release.apk "dist/foliowarden-$VERSION.apk"
+          apksigner="$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -n 1)"
+          "$apksigner" verify --print-certs "dist/foliowarden-$VERSION.apk"
+          (cd dist && sha256sum "foliowarden-$VERSION.apk" > SHA256SUMS)
+          python3 tools/release_notes.py "$VERSION" --link-base "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/" > dist/notes.md
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  draft:
+    name: draft release
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write   # to create the release; runs no code of the repository
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: release
+          path: dist
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then echo "A release or draft v$VERSION exists."; exit 1; fi
+          gh release create "v$VERSION" "dist/foliowarden-$VERSION.apk" dist/SHA256SUMS \
+            --draft --target "$GITHUB_SHA" --title "FolioWarden $VERSION" --notes-file dist/notes.md

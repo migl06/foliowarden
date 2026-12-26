@@ -15,6 +15,10 @@ pdf_uploads/
 /data-alt-*
 /pdf_uploads-alt-*
 *.apk
+# signing keys never belong here
+*.jks
+*.keystore
+*.p12
 *.cpuprofile
 
 # private to this machine, never published
