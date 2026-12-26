@@ -356,6 +356,7 @@ def _main(force=False, trigger=None, manual=False, retry=False):
 
 
 if __name__ == "__main__":
+    database.require()
     trig = sys.argv[sys.argv.index("--trigger") + 1] if "--trigger" in sys.argv else None
     bk = sys.argv[sys.argv.index("--book") + 1] if "--book" in sys.argv else "ki"
     sys.exit(main(force="--force" in sys.argv, trigger=trig, manual="--manual" in sys.argv, retry="--retry" in sys.argv, book=bk))

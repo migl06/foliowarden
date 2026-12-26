@@ -52,7 +52,7 @@
     <h2>KI-Agenten mit Grenzen</h2>
     <p>Der KI-Zugang über MCP ist von Haus aus aus und nur lesend. Jede KI bekommt ein eigenes Token mit gewählten Bereichen, Ablaufdatum und auf Wunsch nur Prozenten.</p>
     <p>Ein KI-Agent kann außerdem mit Spielgeld nach deinen eigenen Regeln handeln, daneben eine Vergleichsgruppe ohne KI. Strategie, Regeln und Aktienliste sind nicht enthalten.</p>
-    <p>Die Grenze davon: Die Datenbank ist noch nicht verschlüsselt und die App hat keine Anmeldung. Ein Programm, das unter deinem Benutzer Dateien lesen oder Befehle ausführen darf, kommt an alles, egal was über MCP freigegeben ist.</p>
+    <p>Die Grenze davon: Die App hat keine Anmeldung, und die Verschlüsselung der Datenbank hält Programme unter deinem eigenen Benutzer nicht auf. Ein Programm, das unter deinem Benutzer Dateien lesen oder Befehle ausführen darf, kommt an alles, egal was über MCP freigegeben ist.</p>
     <h2>Unter Linux installieren</h2>
     <p>Für Linux mit systemd, getestet auf Arch Linux. Nötig sind git, Python ab 3.12, Node ab 22, curl und xdg-open, unter Debian und Ubuntu zusätzlich python3-venv.</p>
     <pre><code>git clone https://github.com/migl06/foliowarden.git
@@ -63,7 +63,7 @@ cd foliowarden
     <h3>Mit welchen Brokern funktioniert es?</h3>
     <p>Für deinen Broker installierst du in der App ein Plugin, PDF-Abrechnungen kannst du hochladen. Plugins sind inoffiziell.</p>
     <h3>Wo liegen meine Daten?</h3>
-    <p>In einem Ordner auf deinem Rechner und nach dem Koppeln auf deinem Handy. Es gibt keinen FolioWarden-Server und kein Konto. Verschlüsselt ist noch nichts. Abfragen nach Kursen und Logos verlassen den Rechner, ebenso die Werte, die eine KI-Funktion braucht, wenn du sie nutzt.</p>
+    <p>In einem Ordner auf deinem Rechner und nach dem Koppeln auf deinem Handy. Es gibt keinen FolioWarden-Server und kein Konto. In einem neuen Datenordner sind die Datenbanken verschlüsselt. Abfragen nach Kursen und Logos verlassen den Rechner, ebenso die Werte, die eine KI-Funktion braucht, wenn du sie nutzt.</p>
     <h3>Handelt die KI mit echtem Geld?</h3>
     <p>Nein. Der Agent handelt mit Spielgeld. Ein Broker-Adapter für echte Orders ist nicht enthalten.</p>
     <h3>Was ist anders als bei anderen Depot-Trackern?</h3>

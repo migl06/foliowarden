@@ -22,14 +22,16 @@ The data folder is `~/.local/share/depotlive` (older set-ups: `data/` in the pro
 
 | File or folder | Content | Protection |
 |---|---|---|
-| `depot.db`, `depot-kopie.db`, `backups/` | positions, transactions, settings (among them the ntfy topic), simulation | not encrypted; new files readable by your user only |
+| `depot.db`, `depot-kopie.db`, `backups/` | positions, transactions, settings (among them the ntfy topic), simulation | encrypted in new data folders, not in older ones; new files readable by your user only |
+| `datakey.json` | names the key in the system's keyring; a copy of the key that only the recovery code opens | the key itself is only in the keyring |
 | `profil/` | your trading rules, stock list, agent instructions | not encrypted |
 | `pdf_uploads/` (old set-ups: beside `data/`) | uploaded statements and postbox documents | not encrypted |
 | `sim_agent/`, `sim_agent_live/` | logs of AI rounds | not encrypted |
 | `device_sync.json` | the secret key of the PC for the phone sync, paired phones | not encrypted |
-| `mcp_access.db` | permissions of AIs and which tool they used when | tokens stored as checksums only |
+| `mcp_access.db` | permissions of AIs and which tool they used when | encrypted like `depot.db`; tokens stored as checksums only |
 | `ai_provider.json` | your own AI provider and its API key, only if set up | not encrypted; readable by your user only, not part of backups made by the app |
-| `broker_live.json`, `broker_orders.db` | set-up and log of real-money orders, only if set up | not encrypted |
+| `broker_live.json` | set-up of real-money orders, only if set up | not encrypted |
+| `broker_orders.db` | log of real-money orders, only if set up | encrypted like `depot.db` |
 | `tp_*`, `ing_*`, `postbox_debug/` | copies of broker pages for troubleshooting, **only with `DEPOTLIVE_DEBUG_PORTAL=1`**; they contain portfolio data | not encrypted, delete them after use |
 
 The Android app keeps its own copy of the data on the phone. PINs and TANs are not stored.
@@ -54,7 +56,8 @@ The Android app keeps its own copy of the data on the phone. PINs and TANs are n
 
 These are by design for now and need no report:
 
-- The database is not encrypted.
+- Data folders from before the encryption stay unencrypted, and the other files in the data folder always are. Encryption does not
+  protect against a program running as your user: it can ask the unlocked keyring or the running app.
 - The app has no login. Its local address answers any program on your computer, and a page served on `localhost:5173` (the
   development server) may use it too. Do not run other projects there while the app is running.
 - An AI that may read files or run commands on your computer can reach all data, whatever you allowed over MCP.

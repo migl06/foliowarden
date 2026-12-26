@@ -24,6 +24,7 @@ from datetime import datetime, timedelta
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import appinfo
 import database  # noqa: E402
+import datakey  # noqa: E402
 import dbaccess  # noqa: E402
 import paths  # noqa: E402
 import i18n  # noqa: E402
@@ -138,7 +139,7 @@ def backup(reason="manuell", min_interval_s=0):
     final = os.path.join(backup_dir(), f"depot-{stamp}-{safe_reason}.db")
     tmp = final + ".tmp"
     src = dbaccess.connect(src_path, timeout=30)
-    dst = dbaccess.connect(paths.ensure_private_file(tmp))
+    dst = dbaccess.connect(paths.ensure_private_file(tmp), same_as=src_path)
     try:
         src.backup(dst)
     finally:
@@ -166,6 +167,8 @@ def backup(reason="manuell", min_interval_s=0):
     else:   # a wiped or damaged database never replaces the good second copy
         shutil.copyfile(final, paths.ensure_private_file(copy_path() + ".tmp"))
         os.replace(copy_path() + ".tmp", copy_path())
+    if dbaccess.is_encrypted(src_path):
+        datakey.copy_to_backups(src_path)
     rotate()
     return final
 
@@ -206,6 +209,9 @@ def restore(file, force=False):
             s.settimeout(0.5)
             if s.connect_ex(("127.0.0.1", int(os.environ.get("DEPOTLIVE_PORT", "8642")))) == 0:
                 raise RuntimeError(f"Der {appinfo.NAME}-Server läuft noch. Erst beenden: ./depotlive.sh stop")
+    live = database.DB_PATH
+    if os.path.exists(live) and os.path.getsize(live) and dbaccess.is_encrypted(live) != dbaccess.is_encrypted(path):
+        raise RuntimeError(t("key.restore_kind"))      # pages are copied, not converted
     probe = dbaccess.connect(path, readonly=True)
     try:
         if probe.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
@@ -216,6 +222,12 @@ def restore(file, force=False):
         backup("vor-restore")
     except Exception as e:  # a damaged live database is exactly why one restores
         logger.warning("Aktuelle Datenbank konnte vor dem Zurückspielen nicht gesichert werden: %s", e)
+    found = database.problem()
+    if found and found.kind == "wrong":      # SQLCipher cannot write into a file it cannot read: it is put aside, not deleted
+        aside = f"{live}.defekt-{datetime.now():%Y%m%d-%H%M%S}"
+        for end in ("-journal", "-wal", ""):
+            if os.path.exists(live + end):
+                os.replace(live + end, aside + end)
     src = dbaccess.connect(path, readonly=True)
     dst = dbaccess.connect(database.db_file(), timeout=30)
     try:
@@ -485,6 +497,8 @@ def maintain(min_backup_interval_s=3600):
 
 def _main(argv):
     cmd = argv[1] if len(argv) > 1 else "check"
+    if cmd != "restore":      # that one may be the way out
+        database.require()
     if cmd == "backup":
         print(backup("manuell") or "übersprungen")
     elif cmd == "check":
@@ -524,4 +538,7 @@ def _main(argv):
 
 
 if __name__ == "__main__":
-    sys.exit(_main(sys.argv))
+    try:
+        sys.exit(_main(sys.argv))
+    except datakey.Unavailable as e:
+        sys.exit(str(e))

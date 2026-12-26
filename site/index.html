@@ -52,7 +52,7 @@
     <h2>AI agents with limits</h2>
     <p>AI access over MCP is off by default and read only. Each AI gets its own token with the areas you pick, an expiry date and, if you want, percentages only.</p>
     <p>An AI agent can also trade play money under rules you write yourself, next to a control group without AI. No strategy, rules or stock list are included.</p>
-    <p>The limit of this: the database is not encrypted yet and the app has no login. A program that may read your files or run commands as your user can reach everything, whatever you allowed over MCP.</p>
+    <p>The limit of this: the app has no login, and encryption of the database does not stop programs of your own user. A program that may read your files or run commands as your user can reach everything, whatever you allowed over MCP.</p>
     <h2>Install on Linux</h2>
     <p>For Linux with systemd, tested on Arch Linux. Needs git, Python 3.12 or newer, Node 22 or newer, curl and xdg-open; on Debian and Ubuntu also python3-venv.</p>
     <pre><code>git clone https://github.com/migl06/foliowarden.git
@@ -63,7 +63,7 @@ cd foliowarden
     <h3>Which brokers does it work with?</h3>
     <p>You install a plugin for your broker in the app, and PDF statements can be uploaded. Plugins are unofficial.</p>
     <h3>Where is my data?</h3>
-    <p>In a folder on your computer, and on your phone if you pair it. There is no FolioWarden server and no account. It is not encrypted yet. Requests for prices and logos leave your computer, and so do the values an AI feature needs when you use one.</p>
+    <p>In a folder on your computer, and on your phone if you pair it. There is no FolioWarden server and no account. In a new data folder the databases are encrypted. Requests for prices and logos leave your computer, and so do the values an AI feature needs when you use one.</p>
     <h3>Does the AI trade with real money?</h3>
     <p>No. The agent trades play money. No broker adapter for real orders is included.</p>
     <h3>How is it different from other portfolio trackers?</h3>

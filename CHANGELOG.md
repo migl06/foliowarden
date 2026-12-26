@@ -14,4 +14,5 @@ First public state.
 - Notifications, all off by default; daily banner and saying, each can be turned off
 - Interface in English, German, French and Spanish
 - One-command set-up on Linux with menu entry and own window
+- Encrypted databases in new data folders, with the key in the system's keyring and a recovery code
 - Demo portfolio with invented data

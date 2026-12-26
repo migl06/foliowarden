@@ -429,7 +429,7 @@
   "ai.calls": "Latest requests",
   "ai.no_calls": "None yet. This shows which AI used which tool and when. The contents are not stored.",
   "ai.limits": "What this does not protect",
-  "ai.limits_text": "The permissions only apply to this access. Your database is not encrypted yet. An AI that may read files or run commands on this computer (e.g. Claude Code or Codex) can get at everything without permission: through the files or, while the app is running, through its address.",
+  "ai.limits_text": "The permissions only apply to this access. An encrypted database does not change this: an AI that may read files or run commands on this computer (e.g. Claude Code or Codex) can get at everything without permission: through the files or, while the app is running, through its address.",
   "ai.limits_folder": "Until there is encryption, the only thing that helps is to block the folder for such AIs. The app does not enter anything itself.",
   "ai.block_files": "Claude Code: add to ~/.claude/settings.json",
   "ai.block_files_note": "This blocks the file tools and simple commands such as cat. A self-written script gets past it. It is stricter together with the sandbox. That also blocks the address of the app, but with it everything else under localhost. Even this is not complete protection.",
@@ -2967,5 +2967,27 @@
 
   "sync_state.running": "A fetch is already running.",
 
-  "plug.sort_downloads": "Downloads"
+  "plug.sort_downloads": "Downloads",
+
+  "key.title": "Your data is locked",
+  "key.package": "A part of the program that opens the encrypted database is missing. Run ./depotlive.sh install, then restart {app}.",
+  "key.no_service": "The key to your data is kept in the system's keyring, which cannot be reached. Start a keyring with Secret Service, such as GNOME Keyring, KWallet or KeePassXC.",
+  "key.locked": "The system's keyring is locked. Unlock it to open your data.",
+  "key.missing": "The key to this data is not in the system's keyring. Open {app} and enter your recovery code.",
+  "key.missing_no_code": "The key to this data is not in the system's keyring, and no recovery code was made. Restore the keyring from a backup of your computer.",
+  "key.key_file": "The file {file} is missing or unreadable, or the database is damaged. If there is a copy in the folder backups, copy it to {folder}.",
+  "key.wrong": "The key does not fit the database, or the database is damaged. Check that {file} in {folder} belongs to this data, or restore a backup.",
+  "key.unlock": "Unlock",
+  "key.code_label": "Recovery code",
+  "key.code_use": "Open data",
+  "key.code_typo": "The code is mistyped. Please compare it with your note.",
+  "key.code_wrong": "This code does not belong to this data.",
+  "key.code_exists": "There is already a recovery code, or the data is not encrypted.",
+  "key.restore_kind": "The backup and the database are not both encrypted or both unencrypted. A backup can only be restored into a database of its own kind.",
+  "key.code_title": "Write down your recovery code",
+  "key.code_why": "Your data is encrypted, and the key is in this computer's keyring. If the keyring is lost, only this code opens your data. Keep it outside this computer.",
+  "key.code_once": "The code is shown only this once.",
+  "key.code_show": "Show code",
+  "key.code_noted": "I have written it down",
+  "key.later": "Later"
 }

@@ -238,6 +238,7 @@ def main(target, test=False):
 
 
 if __name__ == "__main__":
+    database.require()
     if "--plan" in sys.argv:
         sys.exit(plan())
     at = tuple(map(int, sys.argv[sys.argv.index("--at") + 1].split(":"))) if "--at" in sys.argv else rulebook.round_time()

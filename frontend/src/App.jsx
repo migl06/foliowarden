@@ -27,6 +27,7 @@ import { DepotTag } from './depotKind';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
+import { RecoveryCode } from './RecoveryCode';
 import { DayBanner, DailyQuote } from './Surprise';
 import { getJson, load, loadTogether, peek, put, invalidate, reloadAll as reloadCache } from './cache';
 import { makePlaces } from './places';
@@ -677,6 +678,7 @@ export default function App() {
       {/* stays mounted through a narrow window and a change of language: the talk and whether it is open stay */}
       {!window.__depotLocal && <KiChat account={account} tab={tab} aside={editingBoards || previewing} off={!onPc || !aiOn} />}
       <DialogHost />
+      {!window.__depotLocal && <RecoveryCode />}
     </div>
   );
 }

@@ -429,7 +429,7 @@
   "ai.calls": "Dernières requêtes",
   "ai.no_calls": "Aucune pour l’instant. On voit ici quelle IA a utilisé quel outil et quand. Les contenus ne sont pas enregistrés.",
   "ai.limits": "Ce que cela ne protège pas",
-  "ai.limits_text": "Les autorisations ne valent que pour cet accès. Votre base de données n’est pas encore chiffrée. Une IA autorisée à lire des fichiers ou à exécuter des commandes sur cet ordinateur (p. ex. Claude Code ou Codex) accède à tout sans autorisation : par les fichiers ou, pendant que l’application tourne, par son adresse.",
+  "ai.limits_text": "Les autorisations ne valent que pour cet accès. Une base de données chiffrée n’y change rien : une IA autorisée à lire des fichiers ou à exécuter des commandes sur cet ordinateur (p. ex. Claude Code ou Codex) accède à tout sans autorisation : par les fichiers ou, pendant que l’application tourne, par son adresse.",
   "ai.limits_folder": "Tant qu’il n’y a pas de chiffrement, seul le blocage du dossier pour ces IA aide. L’application n’inscrit rien elle-même.",
   "ai.block_files": "Claude Code : ajouter à ~/.claude/settings.json",
   "ai.block_files_note": "Cela bloque les outils de fichiers et les commandes simples comme cat. Un script écrit exprès passe outre. C’est plus strict avec le bac à sable. Cela bloque aussi l’adresse de l’application, mais avec elle tout le reste sous localhost. Même cela n’est pas une protection complète.",
@@ -2967,5 +2967,27 @@
 
   "sync_state.running": "Une récupération est déjà en cours.",
 
-  "plug.sort_downloads": "Téléchargements"
+  "plug.sort_downloads": "Téléchargements",
+
+  "key.title": "Vos données sont verrouillées",
+  "key.package": "Il manque un composant qui ouvre la base de données chiffrée. Lancez ./depotlive.sh install, puis redémarrez {app}.",
+  "key.no_service": "La clé de vos données se trouve dans le trousseau du système, qui est inaccessible. Démarrez un trousseau avec Secret Service, par exemple GNOME Keyring, KWallet ou KeePassXC.",
+  "key.locked": "Le trousseau du système est verrouillé. Déverrouillez-le pour ouvrir vos données.",
+  "key.missing": "La clé de ces données n'est pas dans le trousseau du système. Ouvrez {app} et saisissez votre code de récupération.",
+  "key.missing_no_code": "La clé de ces données n'est pas dans le trousseau du système et aucun code de récupération n'a été créé. Restaurez le trousseau depuis une sauvegarde de votre ordinateur.",
+  "key.key_file": "Le fichier {file} est absent ou illisible, ou la base de données est endommagée. S'il en existe une copie dans le dossier backups, copiez-la dans {folder}.",
+  "key.wrong": "La clé ne correspond pas à la base de données, ou celle-ci est endommagée. Vérifiez que {file} dans {folder} appartient à ces données, ou restaurez une sauvegarde.",
+  "key.unlock": "Déverrouiller",
+  "key.code_label": "Code de récupération",
+  "key.code_use": "Ouvrir les données",
+  "key.code_typo": "Le code contient une faute de frappe. Comparez-le avec votre note.",
+  "key.code_wrong": "Ce code ne correspond pas à ces données.",
+  "key.code_exists": "Il existe déjà un code de récupération, ou les données ne sont pas chiffrées.",
+  "key.restore_kind": "La sauvegarde et la base de données ne sont pas toutes deux chiffrées ou non chiffrées. Une sauvegarde ne peut être restaurée que dans une base du même type.",
+  "key.code_title": "Notez votre code de récupération",
+  "key.code_why": "Vos données sont chiffrées et la clé se trouve dans le trousseau de cet ordinateur. Si le trousseau est perdu, seul ce code ouvre vos données. Conservez-le en dehors de cet ordinateur.",
+  "key.code_once": "Le code n'est affiché que cette fois.",
+  "key.code_show": "Afficher le code",
+  "key.code_noted": "Je l'ai noté",
+  "key.later": "Plus tard"
 }

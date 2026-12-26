@@ -105,11 +105,6 @@ def inventory(folder):
     return out
 
 
-def _is_database(path):
-    with open(path, "rb") as f:
-        return f.read(16) == b"SQLite format 3\0"
-
-
 def databases(folder, files):
     """{relative path: {table: rows}} of every database, after its integrity check."""
     out = {}
@@ -117,7 +112,7 @@ def databases(folder, files):
         path = os.path.join(folder, name)
         if info and info[0] and name.endswith(("-journal", "-wal")):
             raise MoveError(f"{path}: ein Schreibvorgang wurde nicht beendet. {appinfo.NAME} einmal starten und wieder beenden.")
-        if not info or not _is_database(path):
+        if not info or not dbaccess.is_database(path):
             continue
         # immutable: reading must not leave lock or journal files behind
         conn = dbaccess.connect(urllib.parse.quote(path), readonly=True, immutable=True)

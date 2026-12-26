@@ -429,7 +429,7 @@
   "ai.calls": "Letzte Abfragen",
   "ai.no_calls": "Noch keine. Hier steht, welche KI wann welches Werkzeug benutzt hat. Inhalte werden nicht gespeichert.",
   "ai.limits": "Was das nicht schützt",
-  "ai.limits_text": "Die Freigaben gelten nur für diesen Zugang. Deine Datenbank ist noch nicht verschlüsselt. Eine KI, die auf diesem Rechner Dateien lesen oder Befehle ausführen darf (z. B. Claude Code oder Codex), kommt auch ohne Freigabe an alles heran: über die Dateien oder, solange die App läuft, über ihre Adresse.",
+  "ai.limits_text": "Die Freigaben gelten nur für diesen Zugang. Auch eine verschlüsselte Datenbank ändert daran nichts: Eine KI, die auf diesem Rechner Dateien lesen oder Befehle ausführen darf (z. B. Claude Code oder Codex), kommt auch ohne Freigabe an alles heran: über die Dateien oder, solange die App läuft, über ihre Adresse.",
   "ai.limits_folder": "Bis die Verschlüsselung da ist, hilft nur, solchen KIs den Ordner zu sperren. Die App trägt nichts selbst ein.",
   "ai.block_files": "Claude Code: in ~/.claude/settings.json ergänzen",
   "ai.block_files_note": "Das sperrt die Datei-Werkzeuge und einfache Befehle wie cat. Ein selbst geschriebenes Skript kommt daran vorbei. Strenger ist es zusammen mit der Sandbox. Sie sperrt auch die Adresse der App, damit aber alles andere unter localhost. Ein vollständiger Schutz ist auch das nicht.",
@@ -2967,5 +2967,27 @@
 
   "sync_state.running": "Ein Abruf läuft bereits.",
 
-  "plug.sort_downloads": "Downloads"
+  "plug.sort_downloads": "Downloads",
+
+  "key.title": "Deine Daten sind gesperrt",
+  "key.package": "Es fehlt ein Programmteil, der die verschlüsselte Datenbank öffnet. Führe ./depotlive.sh install aus und starte {app} neu.",
+  "key.no_service": "Der Schlüssel zu deinen Daten liegt im Schlüsselbund des Systems, und der ist nicht erreichbar. Starte einen Schlüsselbund mit Secret Service, zum Beispiel GNOME-Schlüsselbund, KWallet oder KeePassXC.",
+  "key.locked": "Der Schlüsselbund des Systems ist gesperrt. Entsperre ihn, um deine Daten zu öffnen.",
+  "key.missing": "Der Schlüssel zu diesen Daten fehlt im Schlüsselbund des Systems. Öffne {app} und gib deinen Wiederherstellungscode ein.",
+  "key.missing_no_code": "Der Schlüssel zu diesen Daten fehlt im Schlüsselbund des Systems, und es gibt keinen Wiederherstellungscode. Stelle den Schlüsselbund aus einer Sicherung deines Rechners wieder her.",
+  "key.key_file": "Die Datei {file} fehlt oder ist unlesbar, oder die Datenbank ist beschädigt. Liegt im Ordner backups eine Kopie der Datei, kopiere sie nach {folder}.",
+  "key.wrong": "Der Schlüssel passt nicht zur Datenbank, oder sie ist beschädigt. Prüfe, ob {file} in {folder} zu diesen Daten gehört, oder spiele eine Sicherung zurück.",
+  "key.unlock": "Entsperren",
+  "key.code_label": "Wiederherstellungscode",
+  "key.code_use": "Daten öffnen",
+  "key.code_typo": "Im Code steckt ein Tippfehler. Vergleiche ihn bitte mit deiner Notiz.",
+  "key.code_wrong": "Dieser Code gehört nicht zu diesen Daten.",
+  "key.code_exists": "Es gibt schon einen Wiederherstellungscode, oder die Daten sind nicht verschlüsselt.",
+  "key.restore_kind": "Sicherung und Datenbank sind nicht beide verschlüsselt oder beide unverschlüsselt. Eine Sicherung lässt sich nur in eine Datenbank derselben Art zurückspielen.",
+  "key.code_title": "Notiere deinen Wiederherstellungscode",
+  "key.code_why": "Deine Daten sind verschlüsselt, der Schlüssel liegt im Schlüsselbund dieses Rechners. Geht der verloren, öffnet nur dieser Code deine Daten. Bewahre ihn außerhalb dieses Rechners auf.",
+  "key.code_once": "Der Code wird nur dieses eine Mal angezeigt.",
+  "key.code_show": "Code anzeigen",
+  "key.code_noted": "Ich habe ihn notiert",
+  "key.later": "Später"
 }

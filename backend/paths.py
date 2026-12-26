@@ -12,6 +12,8 @@ import os
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_NAME = "depot.db"
+DATA_KEY_NAME = "datakey.json"
+DEMO_NAME = "demo.json"
 
 
 # ---------------------------------------------------------------- folders
@@ -68,7 +70,7 @@ def profile_dir():
 
 def demo_path():
     """Only in a folder made by demo.py: the invented companies and their prices."""
-    return os.path.join(data_dir(), "demo.json")
+    return os.path.join(data_dir(), DEMO_NAME)
 
 
 def app_config_path():
@@ -111,6 +113,11 @@ def backup_dir(db):
 
 def copy_path(db):
     return os.path.splitext(os.path.abspath(db))[0] + "-kopie.db"
+
+
+def data_key_path(db):
+    """Which key in the keyring opens the databases in this folder, see datakey.py."""
+    return _beside(db, DATA_KEY_NAME)
 
 
 def golden_path(db):

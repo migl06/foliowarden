@@ -21,6 +21,17 @@ Darin liegen Datenbank, Sicherungen, Rundenprotokolle, Zwischenspeicher und `pdf
 Das Skript bricht ab, solange noch ein Programm die Daten benutzt (auch ein MCP-Server in einer offenen KI-Sitzung). Der alte Stand bleibt als `data-alt-<Zeit>/` und `pdf_uploads-alt-<Zeit>/` im Projekt. An der Stelle von `data/` liegt danach eine kleine Textdatei, damit nichts aus Versehen dort eine leere Datenbank anlegt.
 **Zurück:** Server stoppen, `~/.local/share/depotlive` umbenennen, die Textdatei `data` löschen und die beiden alten Ordner zurückbenennen. Was seit dem Umzug dazukam, liegt dann nur im umbenannten Ordner.
 
+## Verschlüsselung
+
+**Neue Datenordner** sind verschlüsselt (SQLCipher, AES-256): `depot.db`, ihre Kopie, die Sicherungen, `mcp_access.db` und `broker_orders.db`. **Vorhandene unverschlüsselte Ordner bleiben, wie sie sind**, auch nach einem Update. Die übrigen Dateien im Datenordner sind nicht verschlüsselt. Ein Beispieldepot (`demo.py`) ist es auch nicht.
+
+* **Schlüssel:** zufällig, je Datenordner ein eigener. Er liegt im Schlüsselbund des Systems (Secret Service: GNOME-Schlüsselbund, KWallet, KeePassXC). `datakey.json` neben der Datenbank nennt nur den Eintrag. Jeder Prozess holt den Schlüssel selbst.
+* **Wiederherstellungscode:** Die App zeigt ihn nach dem ersten Start einmal. Er öffnet eine zweite, verschlüsselte Kopie des Schlüssels in `datakey.json`, zum Beispiel auf einem neuen Rechner. Solange du ihn nicht bestätigt hast, bietet die App bei jedem Öffnen einen neuen an; der vorige gilt dann nicht mehr.
+* **Auf einen anderen Rechner:** den ganzen Datenordner kopieren, App starten, Code eingeben. Zu einer Sicherung gehört `datakey.json`; eine Kopie liegt in `backups/`.
+* **Kein Schlüssel** (Schlüsselbund gesperrt, nicht erreichbar, Eintrag weg): Die App sagt, was zu tun ist, und legt nichts unverschlüsselt an. Hintergrund-Läufe enden mit dem Grund im Protokoll und öffnen kein Fenster.
+* **Was das nicht schützt:** Ein Programm unter deinem Benutzer kann den offenen Schlüsselbund und die laufende App fragen.
+* **Zurückspielen** geht nur zwischen Dateien derselben Art. Ist die verschlüsselte `depot.db` beschädigt, legt `safety.py restore` sie als `depot.db.defekt-<Zeit>` beiseite.
+
 ## Dashboards
 
 Die Einstellung `dashboards` in der Datenbank hält je Depot eine Liste in Anzeigereihenfolge:

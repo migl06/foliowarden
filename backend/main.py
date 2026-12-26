@@ -53,6 +53,7 @@ import depot_marks
 import ki_chat
 import dashboards
 import ki_dashboard
+import key_page
 import mcp_access
 import mcp_share
 import simulation
@@ -124,6 +125,8 @@ class _OwnNamesOnly(TrustedHostMiddleware):
 
 
 _follow_address()
+app.middleware("http")(key_page.gate)      # added first, so the checks of host and origin come before it
+app.include_router(key_page.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_LOCAL_ORIGINS,
@@ -147,6 +150,11 @@ async def refuse_foreign_writes(request: Request, call_next):
 
 @app.on_event("startup")
 async def startup_event():
+    await key_page.begin(_start)
+
+
+async def _start():
+    """Everything that needs the data."""
     init_db()
     i18n.migrate()
     advisor.init_alerts_table()

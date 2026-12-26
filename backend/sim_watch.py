@@ -173,4 +173,5 @@ def main():
 
 
 if __name__ == "__main__":
+    database.require()
     sys.exit(main())

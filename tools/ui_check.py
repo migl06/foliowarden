@@ -125,7 +125,7 @@ def start(tmp, online=False):
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(os.path.join(stubs, name), 0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DEPOTLIVE_", "XDG_"))}
-    env.update(HOME=home, PATH=f"{stubs}:{env['PATH']}", DEPOTLIVE_HOME=data, DEPOTLIVE_PORT=str(PORT))
+    env.update(HOME=home, PATH=f"{stubs}:{env['PATH']}", DEPOTLIVE_HOME=data, DEPOTLIVE_PORT=str(PORT), DEPOTLIVE_PLAINTEXT="1")
     if not online:   # prices of the comparisons are the only thing the demo would ask for
         env.update(http_proxy="http://127.0.0.1:9", https_proxy="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9",
                    HTTPS_PROXY="http://127.0.0.1:9", no_proxy="127.0.0.1,localhost")

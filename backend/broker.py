@@ -396,4 +396,5 @@ def _main(argv):
 
 
 if __name__ == "__main__":
+    database.require()
     sys.exit(_main(sys.argv))

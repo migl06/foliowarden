@@ -63,7 +63,8 @@ foliowarden/
 ├── backend/
 │   ├── main.py          # FastAPI Server & REST-Endpunkte
 │   ├── database.py      # SQLite-Verwaltung (Bestände, Buchungen, Logs)
-│   ├── dbaccess.py      # Einziger Zugang zur Datenbankdatei (Vorarbeit für die Verschlüsselung)
+│   ├── dbaccess.py      # Einziger Zugang zur Datenbankdatei, verschlüsselt (SQLCipher) oder nicht
+│   ├── datakey.py       # Schlüssel der Datenbanken im Schlüsselbund, Wiederherstellungscode; key_page.py ist die Seite ohne Schlüssel
 │   ├── market_data.py   # Live-Kursabfrage (Yahoo Finance / XETRA in EUR)
 │   ├── history.py       # Depotverlauf & Handelsstatistik
 │   ├── plugins.py       # Plugin-Shop: Liste, Installation, Prüfsumme; plugin_run.py führt die Schritte eines Abrufs aus

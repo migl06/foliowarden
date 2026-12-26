@@ -30,7 +30,7 @@ preflight() {
   "$PY" -W ignore -m compileall -q "$ROOT/backend" "$ROOT/tests" >/dev/null || { echo "Syntaxfehler im Backend – nicht neu gestartet."; return 1; }
   "$PY" -W ignore "$ROOT/backend/safety.py" profile || { echo "Nicht neu gestartet."; return 1; }
   local tmp ok; tmp="$(mktemp -d)" || return 1      # an empty data folder: importing must not touch the real one
-  (cd "$ROOT/backend" && DEPOTLIVE_HOME="$tmp" DEPOTLIVE_DB= "$PY" -W ignore -c "import main") >/dev/null 2>&1; ok=$?
+  (cd "$ROOT/backend" && DEPOTLIVE_HOME="$tmp" DEPOTLIVE_DB= DEPOTLIVE_PLAINTEXT=1 "$PY" -W ignore -c "import main") >/dev/null 2>&1; ok=$?
   rm -rf "$tmp"
   [ "$ok" = 0 ] || { echo "main.py lässt sich nicht importieren – nicht neu gestartet."; return 1; }
   (cd "$ROOT" && "$PY" -W ignore -m unittest discover -s tests -t . >/dev/null 2>&1) || { echo "Tests schlagen fehl (./depotlive.sh check) – nicht neu gestartet."; return 1; }

@@ -429,7 +429,7 @@
   "ai.calls": "Últimas consultas",
   "ai.no_calls": "Ninguna todavía. Aquí se ve qué IA usó qué herramienta y cuándo. No se guarda el contenido.",
   "ai.limits": "Lo que esto no protege",
-  "ai.limits_text": "Los permisos solo valen para este acceso. Su base de datos aún no está cifrada. Una IA que pueda leer archivos o ejecutar comandos en este equipo (p. ej. Claude Code o Codex) puede llegar a todo sin permiso: por los archivos o, con la app en marcha, por su dirección.",
+  "ai.limits_text": "Los permisos solo valen para este acceso. Una base de datos cifrada no cambia esto: una IA que pueda leer archivos o ejecutar comandos en este equipo (p. ej. Claude Code o Codex) puede llegar a todo sin permiso: por los archivos o, con la app en marcha, por su dirección.",
   "ai.limits_folder": "Mientras no haya cifrado, solo ayuda bloquear la carpeta para esas IA. La app no configura nada por sí misma.",
   "ai.block_files": "Claude Code: añada a ~/.claude/settings.json",
   "ai.block_files_note": "Esto bloquea las herramientas de archivos y comandos sencillos como cat. Un script hecho a propósito lo salta. Es más estricto junto con el sandbox. También bloquea la dirección de la app, pero con ella todo lo demás en localhost. Ni siquiera esto es una protección completa.",
@@ -2967,5 +2967,27 @@
 
   "sync_state.running": "Ya hay una descarga en curso.",
 
-  "plug.sort_downloads": "Descargas"
+  "plug.sort_downloads": "Descargas",
+
+  "key.title": "Sus datos están bloqueados",
+  "key.package": "Falta un componente que abre la base de datos cifrada. Ejecute ./depotlive.sh install y reinicie {app}.",
+  "key.no_service": "La clave de sus datos está en el llavero del sistema, y no se puede acceder a él. Inicie un llavero con Secret Service, por ejemplo GNOME Keyring, KWallet o KeePassXC.",
+  "key.locked": "El llavero del sistema está bloqueado. Desbloquéelo para abrir sus datos.",
+  "key.missing": "La clave de estos datos no está en el llavero del sistema. Abra {app} e introduzca su código de recuperación.",
+  "key.missing_no_code": "La clave de estos datos no está en el llavero del sistema y no se creó ningún código de recuperación. Restaure el llavero desde una copia de seguridad de su ordenador.",
+  "key.key_file": "El archivo {file} falta o no se puede leer, o la base de datos está dañada. Si hay una copia en la carpeta backups, cópiela en {folder}.",
+  "key.wrong": "La clave no corresponde a la base de datos, o esta está dañada. Compruebe que {file} en {folder} pertenece a estos datos, o restaure una copia de seguridad.",
+  "key.unlock": "Desbloquear",
+  "key.code_label": "Código de recuperación",
+  "key.code_use": "Abrir los datos",
+  "key.code_typo": "El código tiene un error. Compárelo con su nota.",
+  "key.code_wrong": "Este código no corresponde a estos datos.",
+  "key.code_exists": "Ya existe un código de recuperación, o los datos no están cifrados.",
+  "key.restore_kind": "La copia y la base de datos no están ambas cifradas o ambas sin cifrar. Una copia solo se puede restaurar en una base de datos del mismo tipo.",
+  "key.code_title": "Anote su código de recuperación",
+  "key.code_why": "Sus datos están cifrados y la clave está en el llavero de este ordenador. Si se pierde el llavero, solo este código abre sus datos. Guárdelo fuera de este ordenador.",
+  "key.code_once": "El código se muestra solo esta vez.",
+  "key.code_show": "Mostrar código",
+  "key.code_noted": "Lo he anotado",
+  "key.later": "Más tarde"
 }

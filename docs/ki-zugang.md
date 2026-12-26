@@ -12,7 +12,7 @@ Unter „Einstellungen → KI“ gibst du anderen KIs (Claude Code, Claude Deskt
 * **Letzte Abfragen** zeigt, welche KI wann welches Werkzeug benutzt hat, ohne Inhalte (höchstens 90 Tage).
 * **Zwei Wege:** Die KI startet `backend/mcp_share.py` selbst (stdio, geht auch ohne laufende App), oder sie fragt `http://127.0.0.1:8642/mcp` (Streamable HTTP, solange die App läuft). Fertige Texte zum Kopieren stehen in der App.
 
-**Was das nicht schützt:** Die Datenbank ist noch nicht verschlüsselt. Eine KI, die auf dem Rechner Dateien lesen oder Befehle ausführen darf, kommt auch ohne Freigabe an alles heran, auch über die Adresse der laufenden App. Bis zur Verschlüsselung hilft nur, ihr den Datenordner zu sperren. Die passende Regel für Claude Code steht auf derselben Seite; die App trägt sie nicht ein. In `~/.claude/settings.json` gilt sie auch für die KI der Simulation.
+**Was das nicht schützt:** Auch eine verschlüsselte Datenbank hält Programme unter deinem Benutzer nicht auf. Eine KI, die auf dem Rechner Dateien lesen oder Befehle ausführen darf, kommt auch ohne Freigabe an alles heran, auch über die Adresse der laufenden App. Dagegen hilft nur, ihr den Datenordner zu sperren. Die passende Regel für Claude Code steht auf derselben Seite; die App trägt sie nicht ein. In `~/.claude/settings.json` gilt sie auch für die KI der Simulation.
 
 **Zugriff von außen** (KI-Dienste im Internet) gibt es nicht. Dafür fehlen: Anmeldung in der App, eine Freigabe nach OAuth 2.1, wie sie die MCP-Spezifikation für HTTP vorsieht, HTTPS auf einem eigenen Server und eine Begrenzung der Anfragen. Öffne den Port bis dahin nicht nach außen.
 
