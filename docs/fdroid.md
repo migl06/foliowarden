@@ -78,10 +78,9 @@ None of these is decided. F-Droid's [inclusion policy](https://f-droid.org/docs/
 
 **Build**
 
-- **The release build stops in Android lint here.** `assembleRelease` fails in `lintVitalRelease` ("MainActivity must extend
-  android.app.Activity", the same for `DepotWidgetSmall`), with and without the changes above. With the lint tasks left out it
-  builds. Cause unknown; it may be this computer only. It has to be solved before the first release, because `release.yml`
-  runs the same task.
+- **Android lint once stopped the release build.** On one computer `lintVitalRelease` failed one time ("MainActivity must extend
+  android.app.Activity", the same for `DepotWidgetSmall`), cause unknown. Later builds there passed, also from `clean` and
+  without a build cache. `release.yml` runs the same task, so watch its first run.
 - **iroh comes ready-built** from Maven Central (`computer.iroh:iroh-android`, MIT or Apache-2.0, with `libiroh_ffi.so`; source:
   [n0-computer/iroh-ffi](https://github.com/n0-computer/iroh-ffi)). JNA (Apache-2.0 or LGPL) does too. Does F-Droid accept that,
   or must iroh be built from Rust in the recipe?
