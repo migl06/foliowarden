@@ -8,7 +8,6 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.ViewGroup;
 import android.webkit.ServiceWorkerClient;
-import android.webkit.ServiceWorkerController;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -44,6 +43,7 @@ public class BrokerActivity extends Activity {
     TextView status;
     volatile String lastUrl = "";
     volatile boolean pageLoading = false;
+    private volatile String profile;      // null: shares the app's storage (old WebView)
 
     private volatile PageHosts named = new PageHosts(new ArrayList<>(), new ArrayList<>());
 
@@ -56,6 +56,7 @@ public class BrokerActivity extends Activity {
     /** Null lets a request pass, anything else is the answer instead of it. Android does not ask again for a redirect. */
     private WebResourceResponse gate(WebResourceRequest r, boolean page) {
         Uri u = r.getUrl();
+        if (profile == null) BrokerData.visited(this, u.getHost());
         boolean ok = page ? allowed(u.toString()) : named.part(u.getScheme(), u.getHost(), u.getPort(), u.getUserInfo());
         return ok ? null : refused();
     }
@@ -64,9 +65,9 @@ public class BrokerActivity extends Activity {
         return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
     }
 
-    /** Service workers outlive the window and belong to the whole app, which has none itself: without a window they reach nothing. */
-    private static void gateServiceWorkers() {
-        ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+    /** Service workers can outlive the window, the app has none itself: without a window they reach nothing. */
+    private static void gateServiceWorkers(String profile) {
+        BrokerData.serviceWorkers(profile).setServiceWorkerClient(new ServiceWorkerClient() {
             @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) {
                 BrokerActivity a = current;
                 return a == null ? refused() : a.gate(r, false);
@@ -99,7 +100,10 @@ public class BrokerActivity extends Activity {
         super.onCreate(b);
         List<String> hosts = extra("hosts"), resources = extra("resources");
         named = new PageHosts(hosts, resources);
+        BrokerData.start(this);
+        BrokerActivity before = current;
         current = this;
+        if (before != null) before.finish();      // a second open() replaces the window, as on the PC
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#020617"));
@@ -126,13 +130,15 @@ public class BrokerActivity extends Activity {
         root.addView(bar);
 
         web = new WebView(this);
+        profile = BrokerData.separate(web, hosts);
         WebSettings s = web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setSupportMultipleWindows(false);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        gateServiceWorkers();
+        s.setSaveFormData(false);
+        gateServiceWorkers(profile);
         guardPages(hosts, resources);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
@@ -156,9 +162,15 @@ public class BrokerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (current == this) current = null;
-        DepotNativePlugin.onBrokerClosed();
-        if (web != null) web.destroy();
+        if (current == this) {
+            current = null;
+            DepotNativePlugin.onBrokerClosed();
+        }
+        if (web != null) {
+            ((ViewGroup) web.getParent()).removeView(web);
+            BrokerData.close(this, web, profile);
+            web = null;
+        }
         super.onDestroy();
     }
 

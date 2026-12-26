@@ -9,5 +9,6 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(DepotNativePlugin.class);
         super.onCreate(savedInstanceState);
+        BrokerData.start(this);
     }
 }

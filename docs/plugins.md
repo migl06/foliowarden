@@ -67,6 +67,11 @@ On the phone the app only sees what Android's WebView reports. WebSocket, WebRTC
 limited there by a script inside the page. That is an obstacle, not a wall, and an old WebView (without "document start
 scripts") does not run it. The gaps in bold stay open on the phone.
 
+**What stays after a fetch:** nothing of the broker's page. On the PC its cookies, storage and cache only live in memory. On the
+phone the window has a WebView profile of its own, which is emptied when the window closes and deleted at the next start of the
+app. A WebView without profiles shares its storage with the app: there the app removes all cookies, the cache and the storage of
+the visited servers. So every `fw.page.open` starts logged out, also a second one in the same fetch.
+
 **The limit of this protection:** a plugin works inside the broker's page after you log in. The app has no step for orders, but
 it cannot rule out that a malicious plugin does something on that page or sends data through the servers it names. That is why every version is
 fixed by its checksum, and why the shop shows whether somebody looked at it:

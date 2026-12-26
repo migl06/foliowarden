@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.zip.GZIPInputStream;
 
-/** Plain native HTTP GET that shares cookies with the WebViews (android.webkit.CookieManager). */
+/** Plain native HTTP GET that shares cookies with the app's WebViews (android.webkit.CookieManager), not with the broker's window (BrokerData). */
 final class Net {
     private Net() {}
 

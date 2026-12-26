@@ -184,7 +184,12 @@ public class DepotNativePlugin extends Plugin {
         if (a == null) { call.reject("closed"); return; }
         String url = call.getString("url");
         if (!a.allowed(url)) { call.reject("host"); return; }
-        a.runOnUiThread(() -> { a.pageLoading = true; a.web.loadUrl(url); call.resolve(); });
+        a.runOnUiThread(() -> {
+            if (a.web == null) { call.reject("closed"); return; }
+            a.pageLoading = true;
+            a.web.loadUrl(url);
+            call.resolve();
+        });
     }
 
     @PluginMethod

@@ -2,6 +2,7 @@
 import asyncio
 import http.server
 import os
+import re
 import socket
 import threading
 import unittest
@@ -128,6 +129,30 @@ class Browser(Steps):
             with self.assertRaises(plugins.PluginError):
                 await do("load", url="http://localhost:1/x")
         self.run_steps(steps)
+
+    def test_nothing_of_the_page_is_kept(self):
+        write = """(async () => { document.cookie = 'login=erika; max-age=99999'; localStorage.setItem('login', 'erika'); sessionStorage.setItem('login', 'erika');
+            await caches.open('login'); await new Promise((ok) => { indexedDB.open('login').onsuccess = ok; }); })()"""
+        read = """(async () => [document.cookie, localStorage.length, sessionStorage.length, (await caches.keys()).length, (await indexedDB.databases()).length])()"""
+        temp = os.path.join(self._dir, "temp")
+        os.mkdir(temp)
+
+        async def first(do):
+            await do("open", url=self.url + "/depot")
+            await do("eval", script=write)
+            self.assertEqual(await do("eval", script=read), ["login=erika", 1, 1, 1, 1])
+            await do("open", url=self.url + "/depot")
+            self.assertEqual(await do("eval", script=read), ["", 0, 0, 0, 0])
+            await do("eval", script=write)
+
+        async def second(do):
+            await do("open", url=self.url + "/depot")
+            self.assertEqual(await do("eval", script=read), ["", 0, 0, 0, 0])
+        with mock.patch.dict(os.environ, {"TMPDIR": temp}):
+            self.run_steps(first)
+            self.assertEqual(os.listdir(temp), [])
+            self.run_steps(second)
+            self.assertEqual(os.listdir(temp), [])
 
     def test_an_error_never_quotes_what_was_typed(self):
         async def steps(do):
@@ -298,6 +323,19 @@ class PhoneGuard(unittest.TestCase):
         no = "SecurityError"
         self.assertEqual(got, ["open", "wss://broker.example/", True, no, no, no, no, "undefined", "undefined", "undefined"])
         self.assertEqual(refused, no)
+
+
+class PhoneStorage(unittest.TestCase):
+    def test_the_storage_of_the_app_is_never_cleared_as_a_whole(self):
+        """The app keeps its data in the shared WebStorage. Only the profile of a broker's window may be emptied."""
+        folder = os.path.join(ROOT, "android", "app", "src", "main", "java", "com", "depotlive", "app")
+        calls = []
+        for name in sorted(os.listdir(folder)):
+            with open(os.path.join(folder, name), encoding="utf-8") as f:
+                calls += [line.strip() for line in f if re.search(r"\.(deleteAllData|deleteBrowsingData\w*)\(", line)]
+        self.assertEqual(len(calls), 2, calls)
+        for line in calls:
+            self.assertRegex(line, r"own\.getWebStorage\(\)")
 
 
 if __name__ == "__main__":
