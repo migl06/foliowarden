@@ -630,7 +630,8 @@ def calculate(card, read, today=None):
                 agg = "last"
         value = _combine(rows, fields[0] if fields else None, agg, source) if rows else None
         kind_of = "int" if agg == "count" else spec(source, fields[0])[0]
-        out = [{"value": value}] if value is not None else []
+        no_trading = rows and fields[:1] in (["day_change"], ["day_pct"])   # nothing traded today: a "–", not "no data"
+        out = [{"value": value}] if value is not None or no_trading else []
         return {"columns": [{"key": "value", "label": shown("Anzahl" if agg == "count" else spec(source, fields[0])[1]), "type": kind_of}], "rows": out, "note": note(card, agg)}
 
     grouped = bool(label) and (agg != "none" or card["bucket"] != "none" or (kind != "table" and len({r.get(label) for r in rows}) < len(rows)))

@@ -19,6 +19,7 @@ import * as DM from './depotMarks';
 import { linePoints } from './compare';
 import * as TX from './tax';
 import * as L from './language';
+import { currentDay } from './simDay';
 import { t, tx } from '../i18n';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -171,7 +172,7 @@ const simPart = async (pick) => {
 };
 const bookOf = (q) => (q.get('book') === 'regel' ? 'regel' : q.get('book') === 'live' ? 'live' : 'ki');
 on('GET', '/api/sim', () => simPart((s) => s.status));
-on('GET', '/api/sim/account', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.account));
+on('GET', '/api/sim/account', async ({ q }) => currentDay(await simPart((s) => s.books?.[bookOf(q)]?.account)));
 on('GET', '/api/sim/account/analysis', ({ q }) => simPart((s) => s.books?.[bookOf(q)]?.analysis));
 on('GET', '/api/sim/ledger', () => simPart((s) => s.ledger));
 on('GET', '/api/sim/history', () => simPart((s) => s.history));

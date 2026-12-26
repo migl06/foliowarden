@@ -8,9 +8,11 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 
+import market_calendar as mcal
 import rulebook
 import sim_agent
 import simulation
+from trading_calendar import position_market_closed
 
 BROKER = "Sim-Depot"
 
@@ -29,34 +31,101 @@ def _earnings(symbol):
     return d if d and d >= date.today().isoformat() else None  # Yahoo sometimes still reports the last one
 
 
-def _portfolio(view):
+def _market_closed(symbol, day):
+    """Nothing trades in this symbol that day, neither Tradegate nor its home market (rule of the real depot)."""
+    ex = simulation._exchange(symbol)
+    if ex == "TG":  # listed on Tradegate: the home market follows from the ISIN
+        return position_market_closed(rulebook.tradegate_isin()[symbol], day)
+    return not (mcal.is_trading_day("TG", day) or mcal.is_trading_day(ex, day))
+
+
+def _prev_close(p, day):
+    """Close before `day` of a held position; its current price if the quote says nothing about that day."""
+    stale = "price_as_of" in p and str(p["price_as_of"] or "")[:10] < day.isoformat()
+    q = simulation._QUOTE_CACHE.get(p["symbol"])  # the view rounds day_pct, the quote it came from does not
+    pct = q["day_pct"] if q and abs(q["price"] - p["price"]) < 0.01 else p["day_pct"]
+    if stale or _market_closed(p["symbol"], day) or pct <= -100:
+        return p["price"]
+    return p["price"] / (1 + pct / 100)
+
+
+def _bought_on(entries, day):
+    """{symbol: [shares, money paid]} bought that day and still held. `entries` is newest first."""
+    out, sold = defaultdict(lambda: [0.0, 0.0]), set()
+    for e in entries:
+        if e["date"] != day.isoformat():
+            continue
+        if e["kind"] == "SELL":
+            sold.add(e["symbol"])
+        elif e["kind"] == "BUY" and e["symbol"] not in sold:
+            out[e["symbol"]][0] += e["shares"]
+            out[e["symbol"]][1] -= e["amount"]
+    return out
+
+
+def _day_change(view, entries, universe, day):
+    """Today's change of the whole account in EUR: value now minus the shares held this morning at the previous close,
+    minus today's cash flows. Independent of the value history, which can miss days. None if nothing trades today."""
+    today = [e for e in entries if e["date"] == day.isoformat() and e["kind"] in ("BUY", "SELL", "DIV")]
+    held = {p["symbol"]: p for p in view["positions"]}
+    morning = defaultdict(float, {sym: p["shares"] for sym, p in held.items()})
+    sell_price = {}
+    for e in today:
+        if e["kind"] == "BUY":
+            morning[e["symbol"]] -= e["shares"]
+        elif e["kind"] == "SELL":
+            morning[e["symbol"]] += e["shares"]
+            sell_price[e["symbol"]] = e["price"]
+    symbols = set(held) | {e["symbol"] for e in today if e["kind"] != "DIV"}
+    if all(_market_closed(s, day) for s in symbols) if symbols else not mcal.is_trading_day("TG", day):
+        return None
+    change = sum(p["shares"] * p["price"] for p in held.values()) + sum(e["amount"] for e in today)
+    ccys = {u["symbol"]: u.get("ccy", "USD") for u in universe}
+    for sym, shares in morning.items():
+        if shares <= 1e-9:
+            continue
+        if sym in held:
+            prev = _prev_close(held[sym], day)
+        else:
+            prev = (simulation._live(sym, ccys.get(sym, "USD")) or {}).get("prev_close") or sell_price[sym]
+        change -= shares * prev
+    return change
+
+
+def _portfolio(view, entries):
     s = view["summary"]
-    positions, day_total = [], 0.0
+    positions = []
     with ThreadPoolExecutor(max_workers=6) as ex:
         earnings = dict(zip([p["symbol"] for p in view["positions"]], ex.map(_earnings, [p["symbol"] for p in view["positions"]])))
-    today = simulation._today().isoformat()
+    today = simulation._today()
+    bought = _bought_on(entries, today)
     for p in view["positions"]:
         price, shares = p["price"], p["shares"]
-        if p["opened_date"] == today:  # bought today: today's change is the change since the purchase, not since yesterday
-            day_abs, day_pct = price - p["avg_price"], (price / p["avg_price"] - 1) * 100 if p["avg_price"] else 0.0
-        else:
-            day_pct = p["day_pct"]
-            day_abs = price - price / (1 + day_pct / 100) if day_pct > -100 else 0.0
+        closed = _market_closed(p["symbol"], today)
+        day_total = day_abs = day_pct = None
+        if closed:
+            p = {**p, "day_pct": None}  # a copy: the view itself stays untouched
+        else:  # shares bought today count from what they cost, the others from the previous close
+            new, paid = bought.get(p["symbol"], (0.0, 0.0))
+            new = min(new, shares)
+            old = shares - new
+            day_total = (old * (price - _prev_close(p, today)) if old > 1e-9 else 0.0) + (new * price - paid if new else 0.0)
+            before = shares * price - day_total
+            day_abs, day_pct = day_total / shares, day_total / before * 100 if before > 0 else 0.0
         value, cost = round(shares * price, 2), p["cost"]
-        day_total += shares * day_abs
         positions.append({
             "id": p["symbol"], "broker": BROKER, "symbol": p["symbol"], "isin": rulebook.tradegate_isin().get(p["symbol"], p["symbol"]),
             "name": p["name"], "shares": shares, "buy_price": p["avg_price"], "current_price": price,
-            "day_change_percent": round(day_pct, 2), "day_change_amount": round(day_abs, 4), "currency": "EUR",
+            "day_change_percent": None if closed else round(day_pct, 2),
+            "day_change_amount": None if closed else round(day_abs, 4), "currency": "EUR",
             "total_cost": cost, "total_value": value, "profit_loss_amount": round(value - cost, 2),
             "profit_loss_percent": round((value / cost - 1) * 100, 2) if cost else 0.0,
-            "day_change_total": round(shares * day_abs, 2), "weight": p["weight_pct"],
+            "day_change_total": None if closed else round(day_total, 2), "weight": p["weight_pct"],
             "earnings_date": earnings.get(p["symbol"]), "sector": p["sector"], "sim": p,
         })
     total = s["total_value"]
     cost = round(sum(p["total_cost"] for p in positions), 2)
     unreal = round(sum(p["profit_loss_amount"] for p in positions), 2)
-    base = total - day_total
     summary = {
         "account": "sim", "total_value": total, "cash": s["cash"], "invested_value": s["invested_value"],
         "start_capital": s["start_capital"], "total_cost": cost,
@@ -64,7 +133,7 @@ def _portfolio(view):
         "unrealized_profit": unreal, "realized_profit": s["realized"], "total_realized_profit": s["realized"],
         "all_time_profit": s["return_eur"], "all_time_profit_percent": s["return_pct"], "all_time_return_percent": s["return_pct"],
         "annual_dividends": None, "upcoming_dividends": [],
-        "day_change_amount": round(day_total, 2), "day_change_percent": round(day_total / base * 100, 2) if base > 0 else 0.0,
+        "day_change_amount": None, "day_change_percent": None,  # filled in by account()
         "benchmark_name": s["benchmark_name"], "benchmark_return_pct": s["benchmark_return_pct"], "vs_benchmark_pct": s["vs_benchmark_pct"],
         "by_broker": {BROKER: {"value": round(total, 2), "cost": cost, "profit_loss": unreal, "count": len(positions),
                                "profit_loss_percent": round(unreal / cost * 100, 2) if cost else 0.0}},
@@ -212,20 +281,18 @@ def account(run_id=None, with_tick=True):
         return {"sim": st, "portfolio": None}
     rid = st["run"]["run_id"]
     view = {"positions": st["positions"], "summary": st["summary"]}
-    portfolio = _portfolio(view)
     spread = st["run"]["rules"]["spread_pct"] / 100
     entries = simulation.ledger(rid)["entries"]
+    portfolio = _portfolio(view, entries)
     txs = _transactions(entries, spread)
     closed = _closed(st["closed"])
     history = _history(simulation.equity_curve(rid)["points"], st["closed"], st["summary"]["start_capital"])
-    # "today" of the whole account = value now vs. yesterday's close (start capital on the first day), so it
-    # includes buys and sells of today and matches the chart and the total gain
-    today = simulation._today().isoformat()
-    before = [p for p in history if p["date"] < today]
-    base = before[-1]["value"] if before else st["summary"]["start_capital"]
+    # "today" of the whole account includes buys, sells and dividends of today
     total = portfolio["summary"]["total_value"]
-    portfolio["summary"]["day_change_amount"] = round(total - base, 2)
-    portfolio["summary"]["day_change_percent"] = round((total / base - 1) * 100, 2) if base else 0.0
+    change = _day_change(view, entries, st["run"]["universe"], simulation._today())
+    if change is not None:
+        portfolio["summary"]["day_change_amount"] = round(change, 2)
+        portfolio["summary"]["day_change_percent"] = round(change / (total - change) * 100, 2) if total - change > 0 else 0.0
     return {
         "portfolio": portfolio,
         "compare": _compare(st),
@@ -233,7 +300,7 @@ def account(run_id=None, with_tick=True):
         "closed_trades": closed,
         "history": {"points": history},
         "stats": _stats(txs, closed["closed_trades"], history),
-        "sim": {**st, "ledger": entries, "rounds": simulation.rounds(rid), "next_round": sim_agent.next_round(), **({"bot_rules": __import__("sim_bot").rules_text(st["run"]["rules"])} if st.get("book") == "regel" else {})},
+        "sim": {**st, "positions": [p["sim"] for p in portfolio["positions"]], "ledger": entries, "rounds": simulation.rounds(rid), "next_round": sim_agent.next_round(), **({"bot_rules": __import__("sim_bot").rules_text(st["run"]["rules"])} if st.get("book") == "regel" else {})},
     }
 
 
@@ -242,4 +309,5 @@ def analysis(run_id=None):
     st = simulation.status(run_id)
     if not st.get("run"):
         return None
-    return _analysis(_portfolio({"positions": st["positions"], "summary": st["summary"]})["positions"])
+    entries = simulation.ledger(st["run"]["run_id"])["entries"]
+    return _analysis(_portfolio({"positions": st["positions"], "summary": st["summary"]}, entries)["positions"])
