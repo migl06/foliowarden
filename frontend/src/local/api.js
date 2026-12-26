@@ -51,6 +51,7 @@ on('GET', '/api/portfolio/benchmark', async ({ q }) => {
   const source = item && (item.line || item.source);
   return { id, label: item?.name || id, ...(source?.type === 'price' ? await linePoints(source) : { points: [] }) };
 });
+on('GET', '/api/portfolio/history/brokers', () => P.brokerHistories());
 on('GET', '/api/portfolio/history', ({ q }) => (['1D', '1W', '1M'].includes(q.get('range')) ? P.portfolioIntraday(q.get('range')) : P.portfolioHistory()));
 on('GET', '/api/portfolio/stats', () => P.portfolioStats());
 on('GET', '/api/portfolio/closed-trades', ({ q }) => P.closedTrades(q.get('broker')));

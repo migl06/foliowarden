@@ -45,6 +45,7 @@ function prefetchAll({ account, live, onPc, cards, history, positions }, list) {
     positionRequest(p, '1W'), compareRequest(h, 'MAX', list),
     ...cards.map((w) => {
       if (w.type === 'position_compare') return positionRequest(p, w.opts.range);
+      if (w.type === 'broker_compare') return ['/api/portfolio/history/brokers'];
       if (w.type === 'compare') return compareRequest(h, w.opts.range, list);
       if (w.type === 'depot_compare' && w.opts.view === 'assets') return compareRequest(h, w.opts.assetRange || 'MAX', list);
       return null;

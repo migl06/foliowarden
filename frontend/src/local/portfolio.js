@@ -441,14 +441,21 @@ function comparable(t, splits = []) {
 }
 
 let histCache = { key: null, time: 0, data: null };
+const brokerCaches = {};
 
-export async function portfolioHistory() {
+export async function portfolioHistory(broker = null) {
   let txs = await getTransactions(null, 5000);
-  const positions = await getPositions();
+  let positions = await getPositions();
   if (!txs.length) return { points: [] };
   txs = [...txs, ...(await baselineTransactions(txs, positions))].sort(chronological);
+  if (broker !== null) { // filtered only now: the baselines must see every broker
+    txs = txs.filter((t) => t.broker === broker);
+    positions = positions.filter((p) => p.broker === broker);
+    if (!txs.length) return { points: [] };
+  }
+  const cache = broker === null ? histCache : brokerCaches[broker] || {};
   const key = JSON.stringify([txs.length, txs[txs.length - 1].id, positions.map((p) => [p.isin, p.shares])]);
-  if (histCache.key === key && Date.now() - histCache.time < 600e3) return withLive(histCache.data, histCache.tail, positions);
+  if (cache.key === key && Date.now() - cache.time < 600e3) return withLive(cache.data, cache.tail, positions);
 
   const byIsin = Object.fromEntries(positions.map((p) => [p.isin, p]));
   const isins = [...new Set(txs.map((t) => t.isin))];
@@ -469,7 +476,7 @@ export async function portfolioHistory() {
   const txPrice = {};
   for (const t of txs) (txPrice[t.isin] ??= {})[dayKey(t.date)] = effectivePrice(t);
   const realizedBy = {};
-  for (const c of (await closedTrades()).closed_trades) if (c.realized_profit != null) realizedBy[dayKey(c.sell_date)] = (realizedBy[dayKey(c.sell_date)] || 0) + c.realized_profit;
+  for (const c of (await closedTrades(broker)).closed_trades) if (c.realized_profit != null) realizedBy[dayKey(c.sell_date)] = (realizedBy[dayKey(c.sell_date)] || 0) + c.realized_profit;
   const txBy = {};
   for (const t of txs) (txBy[dayKey(t.date)] ??= []).push(t);
 
@@ -510,13 +517,24 @@ export async function portfolioHistory() {
     net += pt.cf;
     if (i === points.length - 1) tail = { twr, prevValue: prev, cf: pt.cf, net }; // what the live last point is chained onto
     if (prev > 1e-6) twr *= (pt.value - pt.cf) / prev;
+    else if (broker !== null && pt.cf > 1e-6) twr *= pt.value / pt.cf; // per broker the first day counts too, or euros and percent can disagree
     pt.profit = r2(pt.value - net); pt.twr = round((twr - 1) * 100, 3); pt.net_invested = r2(net);
     prev = pt.value; pt.value = r2(pt.value); delete pt.cf;
   }
   const data = { points };
   const closeDays = Object.fromEntries(Object.entries(closes).map(([i, c]) => [i, new Set(Object.keys(c))]));
-  histCache = { key, time: Date.now(), data, days, symbols, tail, closeDays };
+  const entry = { key, time: Date.now(), data, days, symbols, tail, closeDays };
+  if (broker === null) histCache = entry; else brokerCaches[broker] = entry;
   return withLive(data, tail, positions);
+}
+
+/** The same course once per broker, each from its own first booking on. */
+export async function brokerHistories() {
+  const rows = [...(await getTransactions(null, 5000)), ...(await getPositions())];
+  const names = [...new Set(rows.map((r) => r.broker).filter(Boolean))].sort();
+  const found = [];
+  for (const broker of names) found.push({ broker, points: (await portfolioHistory(broker)).points }); // in turn: they share the price requests
+  return { brokers: found.filter((b) => b.points.length) };
 }
 
 /** Share of the depot's value on `day` (cached history) that rests on a close of the week up to then. */

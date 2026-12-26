@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { SignalsWidget, HoldingsCheckWidget, CandidatesWidget, ModelCheckWidget } from './Signals';
 import { LineChart, BarChart, Donut, HBars, Ring } from './charts';
-import { eur, num, signedEur, pct, share, tone, compactEur, shortDate, calcMonthlyPerformance, GAIN, LOSS } from './utils';
+import { eur, num, signedEur, pct, share, tone, compactEur, shortDate, calcMonthlyPerformance, GAIN, LOSS, PALETTE } from './utils';
 import { EarningsBadge, DividendBadge } from './Earnings';
 import { CountUp, GrowBar, Reveal } from './anim';
 import { analyzeStrategy } from './local/strategy';
@@ -1412,6 +1412,50 @@ function DepotsCompared({ ctx, opts, onOpts }) {
   );
 }
 
+const BROKER_MODES = [['eur', 'brokers.eur'], ['pct', 'brokers.pct']];
+
+/** Profit of each broker since its first booking, in euros or as return without deposits. */
+function BrokerCompare({ opts, onOpts }) {
+  const { data, error } = useData('/api/portfolio/history/brokers');
+  const [localMode, setLocalMode] = useState(opts.mode);
+  const mode = (onOpts ? opts.mode : localMode) === 'pct' ? 'pct' : 'eur';
+  const set = (v) => { setLocalMode(v); onOpts?.({ ...opts, mode: v }); };
+  const brokers = data?.brokers;
+  const rows = useMemo(() => {
+    const byDate = {};
+    (brokers || []).forEach((b, i) => b.points.forEach((p) => {
+      (byDate[p.date] ||= { date: p.date })[`b${i}`] = mode === 'pct' ? p.twr : p.profit;
+    }));
+    return Object.values(byDate).sort((a, b) => a.date.localeCompare(b.date));
+  }, [brokers, mode]);
+  if (!brokers) return error ? <Empty>{t('brokers.unavailable')}</Empty> : <Placeholder h={330}>{t('depots.loading')}</Placeholder>;
+  if (!brokers.length) return <Empty>{t('chart.too_little')}</Empty>;
+  const fmt = mode === 'pct' ? pct : signedEur;
+  const color = (i) => PALETTE[i % PALETTE.length];
+  return (
+    <div>
+      <div className="flex gap-1 mb-3">
+        {BROKER_MODES.map(([v, key]) => <button key={v} aria-pressed={mode === v} onClick={() => set(v)} className={`px-2.5 py-1 rounded-lg text-xs transition ${mode === v ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`}>{t(key)}</button>)}
+      </div>
+      <div className="flex flex-wrap gap-x-8 gap-y-2 mb-3">
+        {brokers.map((b, i) => {
+          const last = b.points[b.points.length - 1];
+          return (
+            <div key={b.broker}>
+              <div className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-slate-500"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: color(i) }} />{b.broker}</div>
+              <div className={`text-xl font-semibold tabular-nums mt-0.5 ${tone(last.profit)}`}>{signedEur(last.profit)}</div>
+              <div className="text-xs mt-0.5"><span className={tone(last.twr)}>{pct(last.twr)}</span> <span className="text-slate-500">{t('depots.from', { date: date(b.points[0].date) })}</span></div>
+            </div>
+          );
+        })}
+      </div>
+      <LineChart data={rows} series={brokers.map((b, i) => ({ key: `b${i}`, label: b.broker, color: color(i), pct: mode === 'pct', tipFormat: fmt }))}
+        xFormat={shortDate} yFormat={mode === 'pct' ? (v) => pct(v) : compactEur} tipFormat={fmt} zeroLine rangeMeasure={false} />
+      <Explain>{t('brokers.explain')}</Explain>
+    </div>
+  );
+}
+
 /* ---------- registry ---------- */
 
 const sel = (key, label, options) => ({ key, get label() { return t(label); }, type: 'select', options });   // label: text key
@@ -1434,6 +1478,8 @@ export const WIDGETS = {
     options: [multi('ranges', 'widget.periods', () => standardOf(choices(CMP_RANGES), CMP_STANDARD), { max: MAX_CMP, active: 'range' })], defaults: { range: 'MAX' } },
   depot_compare: { get title() { return t('phone.compare'); }, get desc() { return t('widget.depot_compare_desc'); }, icon: Scale, span: 1, Comp: DepotCompareWidget,
     options: [multi('ranges', 'widget.periods', () => standardOf(choices(DEPOT_RANGES), DEPOT_STANDARD), { max: MAX_DEPOT, active: 'range' })], defaults: { range: 'SIM', view: 'depots' } },
+  broker_compare: { get title() { return t('widget.broker_compare'); }, get desc() { return t('widget.broker_compare_desc'); }, icon: Scale, span: 4, Comp: BrokerCompare,
+    options: [sel('mode', 'widget.look', BROKER_MODES.map(([v, key]) => ({ v, get l() { return t(key); } })))], defaults: { mode: 'eur' }, realOnly: true },
   positions_glance: { get title() { return t('widget.positions_glance'); }, get desc() { return t('widget.positions_glance_desc'); }, icon: Table2, span: 2, Comp: PositionsGlance, options: [], defaults: {} },
   upcoming: { get title() { return t('widget.upcoming'); }, get desc() { return t('widget.upcoming_desc'); }, icon: CalendarDays, span: 1, Comp: Upcoming, options: [], defaults: {} },
   latest: { get title() { return t('widget.latest'); }, get simTitle() { return t('widget.latest_round'); }, get liveTitle() { return t('widget.latest_round'); }, get desc() { return t('widget.latest_desc'); }, icon: History, span: 1, Comp: LatestWidget, options: [], defaults: {} },

@@ -19,6 +19,7 @@ logger = logging.getLogger(__name__)
 _SYMBOL_CACHE = {}      # isin -> symbol
 _HISTORY_CACHE = {"key": None, "time": 0, "data": None}
 HISTORY_TTL = 600
+_BROKER_CACHE = {}       # broker -> same form as _HISTORY_CACHE
 
 
 def _symbol_for(isin, positions_by_isin):
@@ -183,18 +184,25 @@ def _baseline_transactions(txs, positions):
     return synthetic
 
 
-def get_portfolio_history():
+def get_portfolio_history(broker=None):
     txs = sorted(get_transactions(limit=5000), key=chronological)
     positions = get_positions()
     if not txs:
         return {"points": []}
     txs = sorted(txs + _baseline_transactions(txs, positions), key=chronological)
+    cache = _HISTORY_CACHE
+    if broker is not None:   # filtered only now: the baselines must see every broker
+        txs = [t for t in txs if t.get("broker") == broker]
+        positions = [p for p in positions if p.get("broker") == broker]
+        cache = _BROKER_CACHE.setdefault(broker, {"key": None, "time": 0, "data": None})
+        if not txs:
+            return {"points": []}
 
     cache_key = (len(txs), txs[-1]["id"], tuple((p["isin"], p["shares"]) for p in positions))
     now = time.time()
-    if _HISTORY_CACHE["key"] == cache_key and now - _HISTORY_CACHE["time"] < HISTORY_TTL:
-        _apply_live(_HISTORY_CACHE["data"]["points"], _HISTORY_CACHE.get("tail"), positions)
-        return _HISTORY_CACHE["data"]
+    if cache["key"] == cache_key and now - cache["time"] < HISTORY_TTL:
+        _apply_live(cache["data"]["points"], cache.get("tail"), positions)
+        return cache["data"]
 
     by_isin_pos = {p["isin"]: p for p in positions}
     isins = sorted({t["isin"] for t in txs})
@@ -208,7 +216,7 @@ def get_portfolio_history():
     for t in txs:
         tx_price[t["isin"]][parse_date(t["date"]).strftime("%Y-%m-%d")] = effective_price(t)
 
-    closed = calculate_closed_trades()["closed_trades"]
+    closed = calculate_closed_trades(broker)["closed_trades"]
     realized_by_day = defaultdict(float)
     for c in closed:
         if c.get("realized_profit") is not None:
@@ -277,6 +285,8 @@ def get_portfolio_history():
             tail = {"twr": twr, "prev_value": prev_value, "cf": pt["cf"], "net": net_cash}
         if prev_value > 1e-6:
             twr *= (pt["value"] - pt["cf"]) / prev_value
+        elif broker is not None and pt["cf"] > 1e-6:   # per broker the first day counts too, or euros and percent can disagree
+            twr *= pt["value"] / pt["cf"]
         pt["profit"] = round(pt["value"] - net_cash, 2)
         pt["twr"] = round((twr - 1) * 100, 3)
         pt["net_invested"] = round(net_cash, 2)
@@ -286,9 +296,16 @@ def get_portfolio_history():
 
     data = {"points": points}
     _apply_live(points, tail, positions)
-    _HISTORY_CACHE.update(key=cache_key, time=now, data=data, days=days, symbols=symbols, tail=tail,
+    cache.update(key=cache_key, time=now, data=data, days=days, symbols=symbols, tail=tail,
                           close_days={i: set(closes.get(s, {})) for i, s in symbols.items()})
     return data
+
+
+def get_broker_histories():
+    """The same course once per broker, each from its own first booking on."""
+    names = sorted({row["broker"] for row in get_transactions(limit=5000) + get_positions() if row.get("broker")})
+    found = [{"broker": name, "points": get_portfolio_history(name)["points"]} for name in names]
+    return {"brokers": [b for b in found if b["points"]]}
 
 
 def priced_share(day):

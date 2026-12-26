@@ -994,6 +994,11 @@ def alert_rules_check():
     return {"fired": alert_rules.evaluate()}
 
 
+@app.get("/api/portfolio/history/brokers")
+def portfolio_history_brokers():
+    from history import get_broker_histories
+    return get_broker_histories()
+
 @app.get("/api/portfolio/history")
 def portfolio_history(range: Optional[str] = None):
     """Daily history; range=1D|1W|1M returns intraday points (5 min / 15 min / hourly)."""

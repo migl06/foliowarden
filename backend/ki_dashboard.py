@@ -218,6 +218,7 @@ WIDGETS = {  # i18n-ok
     "compare": ("Vergleich", "Depot gegen Aktien und Indizes", {"range": (("3M", "6M", "YTD", "1Y", "MAX"), "MAX")}),  # i18n-ok
     "depot_compare": ("Depotvergleich", "Alle Depots nebeneinander; SIM = gemeinsamer Zeitraum", {"range": (("1W", "2W", "1M", "3M", "SIM"), "SIM"),  # i18n-ok
                       "view": (("depots", "assets"), "depots")}),
+    "broker_compare": ("Brokervergleich", "Verlauf des Gewinns je Broker seit der ersten Einzahlung, in Euro oder Prozent", {"mode": (("eur", "pct"), "eur")}),  # i18n-ok
     "positions_glance": ("Positionen kurz", "die größten Positionen", {}),  # i18n-ok
     "upcoming": ("Termine", "nächste Quartalszahlen und Ex-Tage", {}),  # i18n-ok
     "latest": ("Zuletzt", "letzter Kauf oder Verkauf, in einem Sim-Depot die letzte Runde", {}),  # i18n-ok
@@ -241,7 +242,7 @@ WIDGETS = {  # i18n-ok
     "strategy": ("Strategie", "die Regeln des Depots", {}),  # i18n-ok
     "goal": ("Sparziel", "Fortschritt zu einem Betrag", {"target": (int, None)}),  # i18n-ok
 }  # i18n-ok
-REAL_ONLY = ("dividends", "signals", "holdings_check", "candidates", "model_check", "goal")   # not in a Sim depot
+REAL_ONLY = ("broker_compare", "dividends", "signals", "holdings_check", "candidates", "model_check", "goal")   # not in a Sim depot
 DEPOT_NAMES = {"real": "Echtgeld-Depot", "sim": "Sim-Depot des KI-Agenten", "regel": "Sim-Depot des Algorithmus", "live": "Live-Depot des KI-Agenten"}  # i18n-ok
 MAX_WIDGETS = 40   # the model adds no normal card beyond this
 HEIGHTS = (120, 1200)   # pixels, as the corner of a card allows

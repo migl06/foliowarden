@@ -2,6 +2,7 @@ import sqlite3
 from unittest import mock
 
 import database
+import history
 import main
 from tests.support import TempDb
 
@@ -37,6 +38,24 @@ class RepeatedSync(TempDb):
         database.add_transaction({**tx, "shares": 2.0, "total_amount": 200.0})
         database.add_transaction({**tx, "shares": 4.0, "total_amount": 400.0})
         self.assertEqual([(t["shares"], t["total_amount"]) for t in database.get_transactions()], [(4.0, 400.0)])
+
+
+class CoursePerBroker(TempDb):
+    def test_each_broker_has_its_own_course_from_its_first_booking(self):
+        for broker, day, shares, now in (("Beispielbank", "2026-03-02", 10, 12.0), ("Musterbroker", "2026-04-01", 5, 8.0)):
+            isin = f"X-{broker}"
+            database.replace_positions(broker, [{**POS, "isin": isin, "shares": shares, "current_price": now}])
+            database.add_transaction({"broker": broker, "isin": isin, "name": "Test", "type": "BUY", "shares": shares, "price": 10.0,
+                                      "total_amount": shares * 10.0 + 1, "date": day,
+                                      "fees": 1.0, "taxes": 0.0, "order_no": isin, "source_file": "test"})
+        history._BROKER_CACHE.clear()
+        history._HISTORY_CACHE.update(key=None, data=None)
+        with mock.patch.object(history, "_symbol_for", return_value=None):
+            got = {b["broker"]: b["points"] for b in history.get_broker_histories()["brokers"]}
+            total = history.get_portfolio_history()["points"]
+        self.assertEqual({name: (p[0]["date"], p[-1]["profit"], p[-1]["twr"]) for name, p in got.items()},
+                         {"Beispielbank": ("2026-03-02", 19.0, 18.812), "Musterbroker": ("2026-04-01", -11.0, -21.569)})
+        self.assertEqual(total[-1]["profit"], 8.0)
 
 
 class TaxSimulation(TempDb):

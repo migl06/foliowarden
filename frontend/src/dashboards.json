@@ -1,5 +1,5 @@
 {
-  "types": {"kpis": 4, "value_chart": 4, "compare": 4, "depot_compare": 1, "positions_glance": 2, "upcoming": 1, "latest": 1,
+  "types": {"kpis": 4, "value_chart": 4, "compare": 4, "depot_compare": 1, "broker_compare": 4, "positions_glance": 2, "upcoming": 1, "latest": 1,
     "position_compare": 4, "allocation": 2, "movers": 2, "monthly": 2, "monthly_returns": 4, "positions": 4, "stock_pnl": 2,
     "trade_stats": 2, "costs": 2, "dividends": 2, "risk": 2, "activity": 2, "signals": 2, "holdings_check": 2, "candidates": 2,
     "model_check": 2, "strategy": 2, "goal": 2},
@@ -23,7 +23,7 @@
   },
   "topics": {
     "Depot": ["kpis", "value_chart", "positions_glance", "positions", "allocation", "movers", "risk", "upcoming", "goal"],
-    "Vergleich": ["compare", "depot_compare", "position_compare"],
+    "Vergleich": ["compare", "depot_compare", "broker_compare", "position_compare"],
     "Handel": ["latest", "activity", "monthly", "monthly_returns", "stock_pnl", "trade_stats", "costs"],
     "Dividenden": ["dividends"],
     "Strategie": ["signals", "holdings_check", "candidates", "model_check", "strategy"]
