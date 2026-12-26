@@ -3,16 +3,36 @@ package com.depotlive.app;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.view.ViewGroup;
+import android.webkit.ServiceWorkerClient;
+import android.webkit.ServiceWorkerController;
 import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import androidx.webkit.WebViewCompat;
+import androidx.webkit.WebViewFeature;
+
+import org.json.JSONArray;
+
+import java.io.BufferedReader;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.List;
 
 /**
  * Visible in-app browser for the broker portals. The user logs in personally (PIN, SMS-TAN, app approval);
@@ -25,24 +45,61 @@ public class BrokerActivity extends Activity {
     volatile String lastUrl = "";
     volatile boolean pageLoading = false;
 
-    private java.util.List<String> hosts = new java.util.ArrayList<>();
+    private volatile PageHosts named = new PageHosts(new ArrayList<>(), new ArrayList<>());
 
-    /** Only https to a host the plugin named in its manifest, or below it. */
     boolean allowed(String url) {
         if (url == null || url.equals("about:blank")) return true;
-        android.net.Uri u = android.net.Uri.parse(url);
-        String host = u.getHost() == null ? "" : u.getHost().toLowerCase(java.util.Locale.ROOT);
-        if (!"https".equals(u.getScheme()) || (u.getPort() != -1 && u.getPort() != 443) || u.getUserInfo() != null) return false;
-        for (String h : hosts) if (host.equals(h) || host.endsWith("." + h)) return true;
-        return false;
+        Uri u = Uri.parse(url);
+        return named.page(u.getScheme(), u.getHost(), u.getPort(), u.getUserInfo());
+    }
+
+    /** Null lets a request pass, anything else is the answer instead of it. Android does not ask again for a redirect. */
+    private WebResourceResponse gate(WebResourceRequest r, boolean page) {
+        Uri u = r.getUrl();
+        boolean ok = page ? allowed(u.toString()) : named.part(u.getScheme(), u.getHost(), u.getPort(), u.getUserInfo());
+        return ok ? null : refused();
+    }
+
+    private static WebResourceResponse refused() {
+        return new WebResourceResponse("text/plain", "utf-8", 403, "Forbidden", new HashMap<>(), new ByteArrayInputStream(new byte[0]));
+    }
+
+    /** Service workers outlive the window and belong to the whole app, which has none itself: without a window they reach nothing. */
+    private static void gateServiceWorkers() {
+        ServiceWorkerController.getInstance().setServiceWorkerClient(new ServiceWorkerClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebResourceRequest r) {
+                BrokerActivity a = current;
+                return a == null ? refused() : a.gate(r, false);
+            }
+        });
+    }
+
+    /** WebSockets and WebRTC never reach gate(): res/raw/page_guard.js limits them inside the page. */
+    private void guardPages(List<String> hosts, List<String> resources) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
+        List<String> all = new ArrayList<>(hosts);
+        all.addAll(resources);
+        StringBuilder script = new StringBuilder();
+        try (BufferedReader in = new BufferedReader(new InputStreamReader(getResources().openRawResource(R.raw.page_guard), StandardCharsets.UTF_8))) {
+            for (String line; (line = in.readLine()) != null; ) script.append(line).append('\n');
+        } catch (IOException e) {
+            throw new IllegalStateException(e);
+        }
+        WebViewCompat.addDocumentStartJavaScript(web, script + "(" + new JSONArray(all) + ");", Collections.singleton("*"));
+    }
+
+    private List<String> extra(String key) {
+        List<String> list = getIntent().getStringArrayListExtra(key);
+        return list == null ? new ArrayList<>() : list;
     }
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        List<String> hosts = extra("hosts"), resources = extra("resources");
+        named = new PageHosts(hosts, resources);
         current = this;
-        if (getIntent().getStringArrayListExtra("hosts") != null) hosts = getIntent().getStringArrayListExtra("hosts");
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.parseColor("#020617"));
@@ -73,11 +130,16 @@ public class BrokerActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setSupportMultipleWindows(false);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        gateServiceWorkers();
+        guardPages(hosts, resources);
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
-            @Override public boolean shouldOverrideUrlLoading(WebView v, android.webkit.WebResourceRequest r) {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 return r.isForMainFrame() && !allowed(r.getUrl().toString());
             }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) { return gate(r, r.isForMainFrame()); }
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap f) {
                 if (!allowed(url)) { v.stopLoading(); v.loadUrl("about:blank"); return; }   // a form can lead away without being asked above
                 pageLoading = true; lastUrl = url;

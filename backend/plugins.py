@@ -64,6 +64,7 @@ def usable(entry):
     try:
         return bool(ID.fullmatch(entry["id"]) and entry["name"] and entry["api"] <= API and re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
                     and re.fullmatch(r"\d+\.\d+\.\d+", entry["version"]) and entry["hosts"] and all(HOST.fullmatch(h) for h in entry["hosts"])
+                    and isinstance(entry.get("resources", []), list) and all(HOST.fullmatch(h) for h in entry.get("resources", []))
                     and isinstance(entry["description"], dict) and entry["status"] in ("verified", "unverified"))
     except (KeyError, TypeError):
         return False

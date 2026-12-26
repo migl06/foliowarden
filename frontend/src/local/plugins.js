@@ -1,5 +1,5 @@
 // The plugin shop and the fetches on the phone (port: backend/plugins.py and backend/plugin_run.py - keep both in sync).
-// The browser window is Android's own (BrokerActivity): the user logs in there, and it only opens the hosts of the manifest.
+// The browser window is Android's own (BrokerActivity): the user logs in there, and it only reaches the hosts of the manifest.
 import * as db from './db';
 import { Native, isNative, httpGet, realFetch } from './net';
 import { resolveSymbol, updateAllQuotes, searchStocks } from './market';
@@ -17,7 +17,8 @@ const KEY = 'plugins';               // { id: { manifest, code } }
 /* ---------------------------------------------------------------- the shop */
 
 const usable = (e) => ID.test(e?.id) && !!e.name && e.api <= API && /^[0-9a-f]{64}$/.test(e.sha256) && /^\d+\.\d+\.\d+$/.test(e.version)
-  && Array.isArray(e.hosts) && e.hosts.length > 0 && e.hosts.every((h) => HOST.test(h)) && typeof e.description === 'object' && ['verified', 'unverified'].includes(e.status);
+  && Array.isArray(e.hosts) && e.hosts.length > 0 && e.hosts.every((h) => HOST.test(h))
+  && (e.resources === undefined || (Array.isArray(e.resources) && e.resources.every((h) => HOST.test(h)))) && typeof e.description === 'object' && ['verified', 'unverified'].includes(e.status);
 
 async function text(url) {
   const r = await httpGet(url, { timeoutMs: 15000 });
@@ -147,7 +148,7 @@ const STEPS = {
     const s = session;
     check(url);
     s.listeners.push(await Native.addListener('brokerClosed', () => { s.closed = true; }), await Native.addListener('brokerCapture', () => { s.pressed = true; }));
-    await Native.brokerOpen({ url, title: title || s.manifest.name, capture: !!button, hosts: s.manifest.hosts });
+    await Native.brokerOpen({ url, title: title || s.manifest.name, capture: !!button, hosts: s.manifest.hosts, resources: s.manifest.resources || [] });
     await new Promise((r) => setTimeout(r, 800));
   },
   load: ({ url }) => Native.brokerLoad({ url: check(url) }).then(() => null),

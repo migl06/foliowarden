@@ -104,6 +104,14 @@ function Detail({ plugin, state, error, onInstall, onRemove, onClose }) {
         <ul className="mt-2 space-y-2 text-sm text-slate-300">
           {plugin.hosts.map((h) => <li key={h} className="flex items-center gap-2.5"><Globe size={16} className="text-sky-400" />{h}</li>)}
         </ul>
+        {plugin.resources?.length > 0 && (
+          <>
+            <h3 className="mt-5 text-sm font-semibold text-slate-100">{t('plug.resources')}</h3>
+            <ul data-resources className="mt-2 space-y-2 text-sm text-slate-300">
+              {plugin.resources.map((h) => <li key={h} className="flex items-center gap-2.5"><Globe size={16} className="text-slate-500" />{h}</li>)}
+            </ul>
+          </>
+        )}
         <p className="mt-5 rounded-2xl bg-slate-950/60 p-3.5 text-xs leading-relaxed text-slate-400">{t(plugin.status === 'verified' ? 'plug.verified_note' : 'plug.unverified_note')}</p>
         {error && <p role="alert" className="mt-4 text-sm text-rose-300">{error}</p>}
         <div className="mt-5"><InstallButton plugin={plugin} state={state} onInstall={onInstall} wide /></div>

@@ -72,9 +72,14 @@ class Shop(Base):
             plugins.code("musterbroker")
 
     def test_broken_entries_and_newer_interfaces_are_not_offered(self):
-        for change in ({"api": 99}, {"hosts": []}, {"hosts": ["*"]}, {"sha256": "x"}, {"status": "great"}, {"id": "../x"}, {"version": "../1"}):
+        for change in ({"api": 99}, {"hosts": []}, {"hosts": ["*"]}, {"resources": ["*"]}, {"resources": "cdn.example"}, {"resources": None}, {"sha256": "x"}, {"status": "great"}, {"id": "../x"}, {"version": "../1"}):
             self.publish(**change)
             self.assertEqual(plugins.catalogue(fresh=True), [], change)
+
+    def test_resources_are_optional_and_kept_with_the_plugin(self):
+        self.publish(resources=["cdn.example"])
+        self.assertEqual(plugins.install("musterbroker")["resources"], ["cdn.example"])
+        self.assertEqual(plugins.manifest("musterbroker")["resources"], ["cdn.example"])
 
     def test_no_name_leads_out_of_the_folder(self):
         for bad in ("../x", "", ".", "a/b"):

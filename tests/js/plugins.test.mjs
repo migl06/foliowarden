@@ -82,6 +82,19 @@ test('only https to the named hosts', () => {
   for (const [url, ok] of [['https://broker.example/x', true], ['https://www.broker.example/', true], ['http://broker.example/', false], ['https://evilbroker.example/', false],
     ['https://broker.example@evil.example/', false], ['https://broker.example:8443/', false], ['javascript:1', false], ['', false]]) assert.equal(PL.allowed(url, ENTRY.hosts), ok, url);
 });
+test('resources are checked, kept and handed to the window, but open no page', async () => {
+  const net = globalThis.net;
+  const offer = (resources) => { globalThis.net = (url) => (url.endsWith('index.json') ? { status: 200, body: JSON.stringify({ plugins: [{ ...ENTRY, resources }] }) } : net(url)); };
+  for (const bad of [['*'], 'cdn.example', null]) { offer(bad); await assert.rejects(PL.install('musterbroker'), /plug.unknown/); }
+  offer(['cdn.example']);
+  await PL.install('musterbroker');
+  const { token } = await PL.start('musterbroker');
+  await assert.rejects(PL.step(token, 'open', { url: 'https://cdn.example/' }), /plug.host/);
+  await PL.step(token, 'open', { url: 'https://broker.example/' });
+  const [, args] = calls.find(([name]) => name === 'brokerOpen');
+  assert.deepEqual([args.hosts, args.resources], [['broker.example'], ['cdn.example']]);
+  await PL.end(token);
+});
 test('nothing runs on a page of another host', async () => {
   await PL.install('musterbroker');
   const { token } = await PL.start('musterbroker');

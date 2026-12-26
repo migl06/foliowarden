@@ -2924,6 +2924,7 @@
   "plug.by": "by {name}",
   "plug.version": "Version {x}",
   "plug.connects": "Connects to",
+  "plug.resources": "Loads parts of the page from",
   "plug.part_positions": "Positions",
   "plug.part_transactions": "Purchases and sales",
   "plug.part_documents": "Documents from the mailbox (on the PC)",

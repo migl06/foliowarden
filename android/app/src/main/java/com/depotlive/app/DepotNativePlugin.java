@@ -141,10 +141,12 @@ public class DepotNativePlugin extends Plugin {
         i.putExtra("url", call.getString("url"));
         i.putExtra("title", call.getString("title", Texts.get(getContext(), "sign_in", R.string.native_sign_in)));
         i.putExtra("capture", call.getBoolean("capture", false));
-        java.util.ArrayList<String> hosts = new java.util.ArrayList<>();
-        com.getcapacitor.JSArray named = call.getArray("hosts", new com.getcapacitor.JSArray());
-        for (int n = 0; n < named.length(); n++) hosts.add(named.optString(n));
-        i.putStringArrayListExtra("hosts", hosts);
+        for (String key : new String[]{"hosts", "resources"}) {
+            java.util.ArrayList<String> list = new java.util.ArrayList<>();
+            com.getcapacitor.JSArray named = call.getArray(key, new com.getcapacitor.JSArray());
+            for (int n = 0; n < named.length(); n++) list.add(named.optString(n));
+            i.putStringArrayListExtra(key, list);
+        }
         getActivity().startActivity(i);
         call.resolve();
     }

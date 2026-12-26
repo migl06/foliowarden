@@ -41,10 +41,34 @@ A plugin is one JavaScript file. It runs in a worker without network, storage or
 | `fw.page.document(url, name)` | PC: keep a PDF of the broker in the document folder |
 | `fw.fints({url, blz, bic, user, pin})` | PC: holdings over FinTS, the interface of German banks. The app waits for the approval or asks for the TAN |
 
-The app opens only `https` pages of the `hosts` in the manifest.
+### Which servers it reaches
+
+The manifest names them, and the shop shows them before the install:
+
+```json
+"hosts": ["broker.example"], "resources": ["cdn.example"]
+```
+
+`hosts` are the servers whose pages the app opens. `resources` is optional: further servers the broker's page loads parts from
+(scripts, pictures, frames, data), never a page of its own. Both include the names below them, and only `https` on port 443
+counts. Everything else is refused, so a page that needs a CDN which is not listed may stay incomplete.
+
+| Way out | PC | Phone |
+|---|---|---|
+| Requests of the page: fetch, pictures, scripts, frames, `sendBeacon` | refused | refused |
+| Redirect by a named server to another one | refused | **not seen**, except when the page itself changes |
+| WebSocket | refused | refused in the page, **not in a worker** |
+| Service worker | switched off | none can be registered; requests of older ones are checked |
+| WebRTC, WebTransport | nothing passes | switched off in the page by a script |
+| DNS (a name that carries data) | only named hosts are looked up | **not seen** (`dns-prefetch`, `preconnect`) |
+
+On the PC all traffic of the browser runs through a small proxy of the app, which opens connections to the named servers only.
+On the phone the app only sees what Android's WebView reports. WebSocket, WebRTC and the registration of service workers are
+limited there by a script inside the page. That is an obstacle, not a wall, and an old WebView (without "document start
+scripts") does not run it. The gaps in bold stay open on the phone.
 
 **The limit of this protection:** a plugin works inside the broker's page after you log in. The app has no step for orders, but
-it cannot rule out that a malicious plugin does something on that page or sends data through it. That is why every version is
+it cannot rule out that a malicious plugin does something on that page or sends data through the servers it names. That is why every version is
 fixed by its checksum, and why the shop shows whether somebody looked at it:
 
 - **Verified**: a maintainer read exactly this version. This is not a guarantee.

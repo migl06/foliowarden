@@ -2924,6 +2924,7 @@
   "plug.by": "de {name}",
   "plug.version": "Versión {x}",
   "plug.connects": "Se conecta con",
+  "plug.resources": "Carga partes de la página desde",
   "plug.part_positions": "Posiciones",
   "plug.part_transactions": "Compras y ventas",
   "plug.part_documents": "Documentos del buzón (en el PC)",

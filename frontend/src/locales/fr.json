@@ -2924,6 +2924,7 @@
   "plug.by": "par {name}",
   "plug.version": "Version {x}",
   "plug.connects": "Se connecte à",
+  "plug.resources": "Charge des parties de la page depuis",
   "plug.part_positions": "Positions",
   "plug.part_transactions": "Achats et ventes",
   "plug.part_documents": "Documents de la messagerie (sur le PC)",
