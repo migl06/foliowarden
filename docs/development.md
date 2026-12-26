@@ -13,6 +13,8 @@ npx cap sync android
 cd android && ./gradlew assembleDebug    # app/build/outputs/apk/debug/app-debug.apk
 ```
 
+Preparation for F-Droid: [fdroid.md](fdroid.md).
+
 ## Name of the app
 
 The visible name is in `frontend/src/appname.json`. To change it:

@@ -4,7 +4,7 @@
     cd frontend && npm run build && cd ..
     DEPOTLIVE_PORT=8650 .venv/bin/python tools/site_images.py
 
-Writes site/img/. Needs ffmpeg (for the short film) and no internet: the app runs on a fixed trading day with made-up
+Writes site/img/ and the phone screenshots of the store listing (fastlane/metadata/android/). Needs ffmpeg (for the short film) and no internet: the app runs on a fixed trading day with made-up
 prices (tools/demo_world.py), so "Today" is filled and nothing of yours is used.
 Run it again after tools/rename_app.py, the pictures show the name.
 """
@@ -22,6 +22,8 @@ import ui_check  # noqa: E402
 
 ROOT = ui_check.ROOT
 OUT = os.path.join(ROOT, "site", "img")
+STORE = os.path.join(ROOT, "fastlane", "metadata", "android")
+STORE_LANGS = {"en": "en-US", "de": "de-DE"}
 TAGLINE = "Portfolio tracker for stocks and ETFs. Local. AI agents with limits."
 NOW = "2026-12-22T16:30:00"      # a Tuesday, the last day of the demo's prices
 FILM = (1280, 800)
@@ -191,6 +193,20 @@ def views(page, lang):
     account(page, "real")
 
 
+def store(page, lang):
+    """The phone screenshots of the store listing, which shows them in the order of their names."""
+    out = os.path.join(STORE, STORE_LANGS[lang], "images", "phoneScreenshots")
+    os.makedirs(out, exist_ok=True)
+    page.add_style_tag(content="[data-ki-chat] { display: none !important; }")    # the phone app has no AI field
+    for name, number in (("1_dashboard", 0), ("2_positions", 1), ("3_trades", 2)):
+        if number:
+            page.locator("body nav.fixed button").nth(number).click()    # the bar at the bottom
+            page.wait_for_timeout(2500)
+        page.mouse.move(0, 0)
+        page.wait_for_timeout(300)
+        page.screenshot(path=os.path.join(out, f"{name}.png"))
+
+
 def film(browser, lang, tmp):
     """Dashboard, a card is moved, positions, simulation: recorded and turned into an animated WebP."""
     context = context_for(browser, FILM, record_video_dir=os.path.join(tmp, f"film-{lang}"), record_video_size={"width": FILM[0], "height": FILM[1]})
@@ -290,6 +306,7 @@ def main():
                         else:
                             account(page, "real")
                             shot(page, lang, "phone")
+                            store(page, lang)
                         context.close()
                     film(browser, lang, tmp)
                 preview(browser)
