@@ -1,4 +1,4 @@
-package com.depotlive.app;
+package io.github.migl06.foliowarden;
 
 import android.content.Context;
 import android.content.SharedPreferences;

@@ -1,4 +1,4 @@
-package com.depotlive.app;
+package io.github.migl06.foliowarden;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;

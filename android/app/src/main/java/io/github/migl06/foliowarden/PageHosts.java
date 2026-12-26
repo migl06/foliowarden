@@ -1,4 +1,4 @@
-package com.depotlive.app;
+package io.github.migl06.foliowarden;
 
 import java.util.List;
 import java.util.Locale;

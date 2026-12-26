@@ -1,4 +1,4 @@
-package com.depotlive.app;
+package io.github.migl06.foliowarden;
 
 import android.app.AlarmManager;
 import android.app.PendingIntent;
@@ -39,7 +39,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class DepotWidget extends AppWidgetProvider {
     static final String PREFS = "depot_widget";
-    private static final String ACTION_TICK = "com.depotlive.app.WIDGET_TICK";
+    private static final String ACTION_TICK = "io.github.migl06.foliowarden.WIDGET_TICK";
     private static final long TICK_MS = 2 * 60_000L;
     private static final int GREEN = 0xFF34D399, RED = 0xFFFB7185, GREY = 0xFF94A3B8;
 

@@ -335,7 +335,7 @@ class PhoneGuard(unittest.TestCase):
 class PhoneStorage(unittest.TestCase):
     def test_the_storage_of_the_app_is_never_cleared_as_a_whole(self):
         """The app keeps its data in the shared WebStorage. Only the profile of a broker's window may be emptied."""
-        folder = os.path.join(ROOT, "android", "app", "src", "main", "java", "com", "depotlive", "app")
+        folder = os.path.join(ROOT, "android", "app", "src", "main", "java", "io", "github", "migl06", "foliowarden")
         calls = []
         for name in sorted(os.listdir(folder)):
             with open(os.path.join(folder, name), encoding="utf-8") as f:

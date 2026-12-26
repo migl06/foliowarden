@@ -6,7 +6,7 @@ import unittest
 
 from tests import ROOT
 
-JAVA = os.path.join(ROOT, "android", "app", "src", "main", "java", "com", "depotlive", "app")
+JAVA = os.path.join(ROOT, "android", "app", "src", "main", "java", "io", "github", "migl06", "foliowarden")
 
 
 class PhoneVault(unittest.TestCase):

@@ -1,4 +1,4 @@
-package com.depotlive.app;
+package io.github.migl06.foliowarden;
 
 import android.Manifest;
 import android.app.Activity;

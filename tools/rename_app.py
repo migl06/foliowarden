@@ -23,8 +23,9 @@ FILES = (SOURCE, "frontend/index.html", "frontend/public/manifest.json", "capaci
 PRIVATE = ("VEROEFFENTLICHUNG.md", "AUFGABEN.md")     # planning notes, they talk about names
 NAME = r"(?=.{2,30}$)[A-Za-z][A-Za-z0-9]*([ -][A-Za-z0-9]+)*"
 SLUG = r"(?=.{2,30}$)[a-z][a-z0-9]*(-[a-z0-9]+)*"
+APP_ID_PREFIX = "io.github.migl06."     # the Android app ID ends in the slug, but is fixed for good
 STAYS = """Stays as it is, or installations and paired phones would be lost:
-  Android appId, namespace and URL scheme (com.depotlive.app)
+  Android appId, namespace and URL scheme (io.github.migl06.foliowarden)
   data folder ~/.local/share/depotlive and ~/.local/state/depotlive-install, database names, the phone's database "depotlive"
   services depotlive*.service and *.timer, depotlive.sh, depotlive.desktop and its icon
   variables DEPOTLIVE_*, browser keys depot.* and depotlive_*, MCP server names "depotlive" and "depot"
@@ -43,7 +44,7 @@ def changes(root, name, slug):
     with open(os.path.join(root, SOURCE), encoding="utf-8") as f:
         now = json.load(f)
     new = {now["name"]: name, now["slug"]: slug}
-    pattern = re.compile(r"(?<![A-Za-z0-9])(" + "|".join(map(re.escape, new)) + r")(?![a-z0-9])")
+    pattern = re.compile(r"(?<![A-Za-z0-9])(?<!" + re.escape(APP_ID_PREFIX) + r")(" + "|".join(map(re.escape, new)) + r")(?![a-z0-9])")
     out = {}
     for file in files(root):
         try:

@@ -7,7 +7,7 @@ database, encrypted like it (sealed.py) and only readable by the user.
 Protocol (one bidirectional stream): the phone sends one JSON request and finishes, the PC answers with one JSON object:
 {"ok": true, "data": ..., "stamp": ..., "changed_at": ...}. A request with "have": <stamp> gets "unchanged": true instead
 of "data" while nothing changed.
-Counterpart: android/app/src/main/java/com/depotlive/app/IrohSync.kt and frontend/src/local/backup.js.
+Counterpart: android/app/src/main/java/io/github/migl06/foliowarden/IrohSync.kt and frontend/src/local/backup.js.
 """
 import asyncio
 import ipaddress

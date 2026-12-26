@@ -10,6 +10,23 @@
    - Handy: **Mehr → Sync → QR-Code scannen**.
    - PC: **Koppeln** klicken (innerhalb von 90 Sekunden).
 
+## Umstieg von der App mit der alten Kennung
+
+Die Handy-App heißt für Android jetzt `io.github.migl06.foliowarden` (früher `com.depotlive.app`). Android hält sie für eine
+andere App: Die neue wird **neben** die alte installiert, ist leer und muss neu gekoppelt werden. Die Depotdaten kommen vom PC.
+
+1. **Vorher, in der alten App:** Unter **Mehr → Sync → Sicherung speichern**. Hast du am Handy selbst vom Broker abgerufen
+   oder ein PDF gelesen, hole das auch am PC nach. Die alte App noch nicht deinstallieren.
+2. Die neue App installieren und wie oben koppeln.
+3. Fehlt danach etwas, das nur auf dem Handy war: in der neuen App **Sicherung laden**. Das ersetzt Depot und Umsätze durch
+   den Stand der alten Handy-App, und **Jetzt abgleichen** nimmt später wieder den Stand vom PC.
+4. **Neu einrichten**, denn das steht weder am PC noch in der Sicherung: Broker-Plugins, Widget, Passwort und Fingerabdruck
+   der App, Sprache, „Automatisch abgleichen“ (falls du es aus hattest), Ansichtseinstellungen wie der Suchverlauf,
+   die Erlaubnis für Benachrichtigungen und die Ausnahme von der Akku-Beschränkung.
+5. Passt alles: die alte App deinstallieren (sonst melden sich beide), am PC unter **Sync** beim alten Gerät auf
+   **Entfernen** und die Sicherungsdatei löschen, sie ist unverschlüsselt. Vor Android 10 liegt sie im Speicher der alten
+   App: vor dem Deinstallieren herauskopieren, falls du sie noch brauchst.
+
 ## Danach
 
 Das Handy gleicht sich von selbst ab, solange FolioWarden am PC läuft: beim Öffnen der App, beim Zurückkehren in die App

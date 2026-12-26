@@ -2,10 +2,10 @@ apply plugin: 'com.android.application'
 apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
-    namespace = "com.depotlive.app"
+    namespace = "io.github.migl06.foliowarden"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.depotlive.app"
+        applicationId "io.github.migl06.foliowarden"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 6   // higher with every build that is handed out, never lower

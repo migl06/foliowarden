@@ -11,7 +11,7 @@ from unittest import mock
 import applock
 from tests import ROOT
 
-JAVA = os.path.join(ROOT, "android", "app", "src", "main", "java", "com", "depotlive", "app")
+JAVA = os.path.join(ROOT, "android", "app", "src", "main", "java", "io", "github", "migl06", "foliowarden")
 TEXTS = ("ca. 12 Stück (≈ 1.234,50 €), Anteil 12,5 %", "am 05.11. um 08:30, zuletzt 5.11.2026", "am 05.11.2026 und 2026-11-05", "Wert 12.30 5 %",
          "now €1,234.56 or -500 USD, up 3.4%", "cash 10.05.", "on 05/11", "vaut 1 234,56 € (+2,1 %)", "12\u202f345 €", "1'234.50 CHF", "ohne Zahl", "", "7")
 

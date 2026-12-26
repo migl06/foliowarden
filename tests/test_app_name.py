@@ -63,6 +63,28 @@ class OnePlace(unittest.TestCase):
         self.assertTrue(read("README.md").startswith(f"# {appinfo.NAME}\n"))
 
 
+class AppId(unittest.TestCase):
+    ID = "io.github.migl06.foliowarden"     # fixed with the first release: another one is another app to Android
+
+    def test_every_place_has_the_same(self):
+        gradle = read("android", "app", "build.gradle")
+        self.assertIn(f'namespace = "{self.ID}"', gradle)
+        self.assertIn(f'applicationId "{self.ID}"', gradle)
+        self.assertEqual(json.loads(read("capacitor.config.json"))["appId"], self.ID)
+        strings = ET.parse(os.path.join(ROOT, "android/app/src/main/res/values/strings.xml"))
+        for name in ("package_name", "custom_url_scheme"):
+            self.assertEqual(strings.find(f"string[@name='{name}']").text, self.ID)
+
+    def test_sources_lie_in_its_package(self):
+        for top in ("main", "test"):
+            base = os.path.join(ROOT, "android", "app", "src", top, "java")
+            own = os.path.join(base, *self.ID.split("."))
+            names = os.listdir(own)
+            self.assertTrue(names)
+            for name in names:
+                self.assertRegex(read(own, name), rf"(?m)^package {re.escape(self.ID)};?$", name)
+
+
 class Rename(TempDb):
     def copy(self):
         for file in [*rename_app.files(ROOT), "VEROEFFENTLICHUNG.md", "backend/mcp_server.py", "android/app/build.gradle"]:
@@ -101,8 +123,8 @@ class Rename(TempDb):
         for kept in ("VEROEFFENTLICHUNG.md", "backend/mcp_server.py", "android/app/build.gradle"):
             if kept in before:
                 self.assertEqual(after[kept], before[kept], kept)
-        for file, word in (("capacitor.config.json", b"com.depotlive.app"), ("depotlive.sh", b"depotlive.service"),
-                           ("android/app/src/main/res/values/strings.xml", b"com.depotlive.app")):
+        for file, word in (("capacitor.config.json", b"io.github.migl06.foliowarden"), ("depotlive.sh", b"depotlive.service"),
+                           ("android/app/src/main/res/values/strings.xml", b"io.github.migl06.foliowarden")):
             self.assertEqual(after[file].count(word), before[file].count(word), file)
 
     def test_names_that_would_break_something_are_refused(self):
