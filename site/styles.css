@@ -13,14 +13,7 @@ h3 { font-size: 1.1rem; margin: 1.5rem 0 0.25rem; }
 figure { margin: 1.75rem 0; }
 figcaption { color: #94a3b8; font-size: 0.9rem; margin-top: 0.4rem; }
 img { max-width: 100%; height: auto; }
-.cards { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1rem; }
-.cards figure { margin: 0.75rem 0; }
-.cards img { width: 100%; aspect-ratio: 8 / 5; object-fit: cover; object-position: top; }
 figure img, .shots img { display: block; border: 1px solid #1e293b; border-radius: 10px; }
-.shots { display: grid; grid-template-columns: 2fr 1fr; gap: 1rem; align-items: start; margin: 1.25rem 0; }
-.shots img:last-child { grid-column: 2; grid-row: 1 / span 2; }
+.cards figure img, .shots img { margin: 0 auto; }
+.shots img { margin-block: 1.25rem; }
 pre { background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 1rem; overflow-x: auto; font-size: 0.85rem; }
-@media (max-width: 640px) {
-  .shots, .cards { grid-template-columns: 1fr; }
-  .shots img:last-child { grid-column: 1; grid-row: auto; max-width: 60%; margin: 0 auto; }
-}

@@ -66,8 +66,8 @@ export function HoldingPeriod({ isin, broker }) {
   const { data } = useData('/api/tax/lots');
   const [choices, choose] = useChoices();
   const all = (data?.positions || []).filter((p) => !isin || (p.isin === isin && (!broker || p.broker === broker)));
-  if (!all.length) return null;
   const rows = all.map((p) => [p, holdingKind(p, choices)]).filter(([, kind]) => kind !== 'no');
+  if (!all.length || (!isin && !rows.length)) return null; // no card with a heading only
   return (
     <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
       <div className="flex items-center gap-2.5">

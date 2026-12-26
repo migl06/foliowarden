@@ -26,11 +26,14 @@ STORE = os.path.join(ROOT, "fastlane", "metadata", "android")
 STORE_LANGS = {"en": "en-US", "de": "de-DE"}
 TAGLINE = "Portfolio tracker for stocks and ETFs. Local. AI agents with limits."
 NOW = "2026-12-22T16:30:00"      # a Tuesday, the last day of the demo's prices
-FILM = (1280, 800)
+# narrow enough that the text stays readable where the READMEs show the pictures, taken at 2x so that it stays sharp
+WIDE = (1024, 768)
+FILM = (1024, 700)
+FILM_SCALE = 1.5
 
 # the two books of the simulation over three months, with the invented prices of demo_world
 SEED = """
-import sys
+import os, sys
 sys.path.insert(0, sys.argv[1])
 import demo_world, database, simulation
 simulation.init_sim_tables()
@@ -59,6 +62,31 @@ for book, plan in PLAN.items():
                     simulation.sell(symbol, reason="Invented sale for the pictures.")
             except simulation.SimError as e:
                 print(e, file=sys.stderr)
+            if day < "2026-12-15":      # earlier days are rounds of their own
+                simulation.note("Invented entry for the pictures.")
+
+# the agent's last round and earlier requests of the two AI accesses, so that no card stays empty
+import database, sealed, sim_agent
+demo_world.set_clock("2026-12-15T11:00:00")
+report = ("Sold Gamma SE after the weak trend and put the money into Theta AG, which is steadier. "
+          "All positions keep their stop-loss. Cash stays high enough for one more purchase. "
+          "(Invented report for the pictures.)\\n\\n"
+          "Beta Inc: below the purchase price after a weak day, but well above the stop-loss. Keep.\\n\\n"
+          "Eta Corp: at its target. The profit protection is moved up, so that most of the gain stays.\\n\\n"
+          "Theta AG: new position, small on purpose. Nothing else to do until the next round.")
+sim_agent._record({"date": "2026-12-15", "started": "2026-12-15T11:00:00", "finished": "2026-12-15T11:04:00", "running": False,
+                   "ok": True, "exit_code": 0, "trigger": None, "summary": report, "model": sim_agent.MODEL, "turns": 9, "duration_s": 240})
+sealed.write(os.path.join(sim_agent.log_dir("ki"), "2026-12-15_1100.log"),
+             f"# Sim-Runde 15.12.2026 11:00  (exit 0)  Modell: {sim_agent.MODEL}\\n\\n{report}\\n\\n--- stderr ---\\n",
+             sealed.log_purpose("ki"))
+"""
+
+USED = """
+import sys
+sys.path.insert(0, sys.argv[1])
+import mcp_access
+for share in mcp_access.shares():
+    mcp_access.log(share, "positions", "ok")
 """
 
 # invented brokers: none of these names belongs to a bank that is known to us
@@ -90,11 +118,13 @@ def plugin_shop(folder):
         json.dump({"plugins": entries}, f)
 
 
-def ai_shares():
-    """Two shares with different rights, made through the app itself."""
+def ai_shares(data):
+    """Two shares with different rights, made through the app itself, both used before."""
     for name, scopes, amounts in (("Assistant A (Demo)", ["positions", "performance", "watchlists"], False),
                                   ("Assistant B (Demo)", ["positions", "transactions"], True)):
         ui_check.post("/api/mcp/shares", {"name": name, "scopes": scopes, "amounts": amounts, "expires_on": "2027-03-22"})
+    subprocess.run([sys.executable, "-c", USED, os.path.join(ROOT, "backend")], check=True,
+                   env={**os.environ, "DEPOTLIVE_HOME": data, "DEPOTLIVE_PLAINTEXT": "1"})
 
 
 def texts(lang):
@@ -127,12 +157,21 @@ def context_for(browser, size, scale=1, **options):
 
 
 def shot(page, lang, name, element=None, **options):
-    """A still picture; on all but the dashboard the floating AI field would only cover content."""
-    if name not in ("dashboard", "phone"):
+    """A still picture without the floating AI field, which would only cover content."""
+    if name != "phone":
         page.add_style_tag(content="[data-ki-chat] { display: none !important; }")
     page.mouse.move(0, 0)
     page.wait_for_timeout(300)
     (element or page).screenshot(path=os.path.join(OUT, f"{lang}-{name}.png"), **options)
+
+
+def whole(page, lang, name, last=None):
+    """The page from the top down to the end of `last` (or of everything), so that no card is cut in half."""
+    page.set_viewport_size({"width": WIDE[0], "height": 2400})     # cards load when they come into view
+    page.wait_for_timeout(1500)
+    box = (last or page.locator("main > *").last).bounding_box()
+    shot(page, lang, name, clip={"x": 0, "y": 0, "width": WIDE[0], "height": box["y"] + box["height"] + 8})
+    page.set_viewport_size({"width": WIDE[0], "height": WIDE[1]})
 
 
 def account(page, name):
@@ -149,10 +188,12 @@ def tab(page, number):
 def views(page, lang):
     words = texts(lang)
     account(page, "real")          # the app remembers the last depot
-    shot(page, lang, "dashboard")
-    for name, number in (("positions", 1), ("structure", 3)):
-        tab(page, number)
-        shot(page, lang, name)
+    whole(page, lang, "dashboard", page.locator('main [data-ki="widget:value_chart"]'))
+    tab(page, 1)
+    whole(page, lang, "positions")
+    tab(page, 3)
+    whole(page, lang, "structure", page.get_by_text(words["structure.risk_title"], exact=True).locator(
+        "xpath=ancestor::div[contains(@class, 'rounded-')][last()]"))
 
     page.locator("header [data-settings]").click()
     page.wait_for_timeout(800)
@@ -163,10 +204,10 @@ def views(page, lang):
     for box in (0, 1):
         form.locator("input[type=checkbox]").nth(box).check()
     form.locator("input").first.fill("Assistant C (Demo)")
-    page.set_viewport_size({"width": 1280, "height": 1400})     # the whole section at once, nothing cut off
+    page.set_viewport_size({"width": WIDE[0], "height": 1400})     # the whole section at once, nothing cut off
     section = page.locator("main section", has=page.locator("form"))
     shot(page, lang, "ai-access", section.last)
-    page.set_viewport_size({"width": 1280, "height": 800})
+    page.set_viewport_size({"width": WIDE[0], "height": WIDE[1]})
 
     page.reload()
     page.wait_for_timeout(2500)
@@ -174,22 +215,18 @@ def views(page, lang):
     page.wait_for_timeout(1000)
     page.locator("[data-shop-open]").click()
     page.wait_for_timeout(2000)
-    shot(page, lang, "plugins")
+    whole(page, lang, "plugins")
 
     account(page, "sim")
-    page.set_viewport_size({"width": 1280, "height": 1400})     # the chart and the comparison beside it
     banner = page.locator("main button:has(svg.lucide-x)")      # the day's banner would push them down
     if banner.count():
         banner.first.click()
     line = page.get_by_role("button", name=words["line.sim_regel_long"], exact=True).first
     line.click()                                                    # the control group's line in the chart
     page.wait_for_timeout(2500)
-    card = page.locator('main [data-ki="widget:comparison"], main section', has_text=words["sim.short_ki"]).last
-    bottom = card.bounding_box()
-    shot(page, lang, "simulation", clip={"x": 0, "y": 0, "width": 1280, "height": bottom["y"] + bottom["height"] + 8})
+    whole(page, lang, "simulation", page.locator('main [data-ki="widget:depot_compare"]'))
     line.click()                                                    # the app remembers the choice: undo it
     page.wait_for_timeout(500)
-    page.set_viewport_size({"width": 1280, "height": 800})
     account(page, "real")
 
 
@@ -208,53 +245,72 @@ def store(page, lang):
 
 
 def film(browser, lang, tmp):
-    """Dashboard, a card is moved, positions, simulation: recorded and turned into an animated WebP."""
-    context = context_for(browser, FILM, record_video_dir=os.path.join(tmp, f"film-{lang}"), record_video_size={"width": FILM[0], "height": FILM[1]})
-    # the recording has no mouse pointer of its own
+    """Dashboard, a card is moved, positions, simulation: single screenshots, joined losslessly to an animated WebP."""
+    context = context_for(browser, FILM, FILM_SCALE, reduced_motion="reduce")
+    # screenshots have no mouse pointer of their own
     context.add_init_script("""addEventListener('DOMContentLoaded', () => {
   const dot = document.createElement('div');
   dot.style.cssText = 'position:fixed;left:-40px;top:0;width:20px;height:20px;margin:-10px;border-radius:50%;z-index:2147483647;pointer-events:none;background:#38bdf8aa;border:2px solid #fff';
   document.body.appendChild(dot);
   addEventListener('pointermove', (e) => { dot.style.left = e.clientX + 'px'; dot.style.top = e.clientY + 'px'; }, true);
 })""")
-    started = os.times().elapsed
     page = context.new_page()
     page.goto(ui_check.URL)
     account(page, "real")
-    skip = os.times().elapsed - started        # loading is cut off
+    folder = os.path.join(tmp, f"film-{lang}")
+    os.makedirs(folder)
+    frames, pointer = [], [FILM[0] / 2, FILM[1] / 2]
 
-    def click(locator, wait=1200):
+    def frame(seconds):
+        path = os.path.join(folder, f"{len(frames):04d}.png")
+        page.screenshot(path=path)
+        frames.append((path, seconds))
+
+    def hold(seconds, settle=800):
+        page.wait_for_timeout(settle)
+        frame(seconds)
+
+    def move(x, y, steps=8):
+        x0, y0 = pointer
+        for i in range(1, steps + 1):
+            page.mouse.move(x0 + (x - x0) * i / steps, y0 + (y - y0) * i / steps)
+            frame(0.06)
+        pointer[:] = x, y
+
+    def click(locator, seconds=1.2):
         box = locator.bounding_box()
-        page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2, steps=12)
+        move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
         locator.click()
-        page.wait_for_timeout(wait)
+        hold(seconds)
 
     before = ui_check.get("/api/dashboards")
-    page.wait_for_timeout(800)
-    click(page.locator("[data-edit]"), 700)
+    hold(1.5)
+    click(page.locator("[data-edit]"), 0.8)
     grips = page.locator("main [data-grip]")
     a, b = grips.nth(0).bounding_box(), grips.nth(1).bounding_box()
-    page.mouse.move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2, steps=10)
+    move(a["x"] + a["width"] / 2, a["y"] + a["height"] / 2)
     page.mouse.down()
-    page.mouse.move(b["x"] + 500, min(b["y"] + 260, FILM[1] - 120), steps=40)     # well into the second card
-    page.wait_for_timeout(400)
+    move(b["x"] + 400, min(b["y"] + 260, FILM[1] - 120), steps=24)     # well into the second card
+    hold(0.4, 400)
     page.mouse.up()
-    page.wait_for_timeout(1000)
+    hold(1.0)
     page.keyboard.press("Escape")
-    page.wait_for_timeout(600)
-    click(page.locator("header nav button").nth(1), 2000)
-    click(page.locator("header button[aria-haspopup=listbox]").first, 600)
-    click(page.get_by_role("option").nth(1), 700)
-    click(page.locator("header nav button").nth(0), 2500)
-    length = os.times().elapsed - started - skip
-    video = page.video
+    hold(0.6)
+    click(page.locator("header nav button").nth(1), 2.0)
+    click(page.locator("header button[aria-haspopup=listbox]").first, 0.8)
+    click(page.get_by_role("option").nth(1), 0.8)
+    click(page.locator("header nav button").nth(0), 2.5)
     context.close()
-    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-ss", f"{skip:.2f}", "-i", video.path(), "-t", f"{length:.2f}",
-                    "-vf", f"setpts=PTS*{min(1.0, 14 / length):.4f},fps=10,scale=960:-1:flags=lanczos", "-loop", "0", "-c:v", "libwebp_anim", "-quality", "70",
-                    "-compression_level", "6", os.path.join(OUT, f"{lang}-tour.webp")], check=True)
+    listing = os.path.join(folder, "frames.txt")
+    with open(listing, "w") as f:
+        f.writelines(f"file '{path}'\nduration {seconds}\n" for path, seconds in frames)
+        f.write(f"file '{frames[-1][0]}'\n")     # the concat demuxer ignores the last duration without it
+    out = os.path.join(OUT, f"{lang}-tour.webp")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "concat", "-safe", "0", "-i", listing, "-fps_mode", "vfr",
+                    "-loop", "0", "-c:v", "libwebp_anim", "-lossless", "1", "-compression_level", "6", out], check=True)
     for depot, boards in before["depots"].items():      # the moved card must not show up in later pictures
         ui_check.post("/api/dashboards", {"depot": depot, "dashboards": boards})
-    print(f"{lang}-tour.webp: {min(length, 14):.1f} s, {os.path.getsize(os.path.join(OUT, f'{lang}-tour.webp')) / 1e6:.1f} MB")
+    print(f"{lang}-tour.webp: {sum(s for _, s in frames):.1f} s, {os.path.getsize(out) / 1e6:.1f} MB")
 
 
 def preview(browser):
@@ -292,12 +348,12 @@ def main():
         os.environ.pop("DEPOTLIVE_PLUGIN_SOURCE", None)
         server = ui_check.start(os.path.join(tmp, "app"), seed=SEED, extra={"DEPOTLIVE_PLUGIN_SOURCE": shop})
         try:
-            ai_shares()
+            ai_shares(os.path.join(tmp, "app", "data"))
             with sync_playwright() as p:
                 browser = p.chromium.launch()
                 for lang in ("en", "de"):
                     ui_check.post("/api/language", {"choice": lang})
-                    for device, size, scale in (("wide", (1280, 800), 1), ("phone", (390, 800), 2)):
+                    for device, size, scale in (("wide", WIDE, 2), ("phone", (390, 800), 2)):
                         context = context_for(browser, size, scale, reduced_motion="reduce")
                         page = context.new_page()
                         page.goto(ui_check.URL)

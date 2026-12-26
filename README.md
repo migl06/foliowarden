@@ -4,7 +4,7 @@ FolioWarden is an open-source portfolio tracker for stocks and ETFs on your own 
 
 English · [Deutsch](README.de.md) · [Privacy](#privacy-where-is-your-data-and-who-can-read-it) · [Install](#install-the-portfolio-tracker-on-linux)
 
-![Short film of FolioWarden with invented data: the dashboard, a card being moved, the list of positions and the simulation](site/img/en-tour.webp)
+<img src="site/img/en-tour.webp" alt="Short film of FolioWarden with invented data: the dashboard, a card being moved, the list of positions and the simulation" width="800">
 
 > [!WARNING]
 > **Not investment advice.** Nothing FolioWarden shows is a recommendation to rely on. If you use it with real money, you do so
@@ -15,15 +15,21 @@ English · [Deutsch](README.de.md) · [Privacy](#privacy-where-is-your-data-and-
 
 ## What can FolioWarden do?
 
-| [Track your portfolio](#how-do-i-track-my-portfolio) | [Let an AI read it, with rights](#what-may-an-ai-see) |
-|---|---|
-| ![Portfolio dashboard with value, gain, history chart and comparison with an index](site/img/en-dashboard.png) | ![Form that sets which areas a new AI may see, with or without amounts, and until when](site/img/en-ai-access.png) |
-| Positions, history, dividends and taxes in one place. | Off by default, read only, one token per AI. |
+**[Track your portfolio](#how-do-i-track-my-portfolio)**: Positions, history, dividends and taxes in one place.
 
-| [Test an AI agent with play money](#can-an-ai-trade-for-me) | [Connect your broker](#which-brokers-and-documents-are-supported) |
-|---|---|
-| ![Simulation comparing an AI agent with a rule depot without AI, your own depot and an index fund](site/img/en-simulation.png) | ![Plugin shop with six invented brokers, marked verified or not verified](site/img/en-plugins.png) |
-| Under your rules, next to a control group without AI. | With plugins, or upload PDF statements. |
+<img src="site/img/en-dashboard.png" alt="Portfolio dashboard with value, gain, history chart and comparison with an index" width="800">
+
+**[Let an AI read it, with rights](#what-may-an-ai-see)**: Off by default, read only, one token per AI.
+
+<img src="site/img/en-ai-access.png" alt="Form that sets which areas a new AI may see, with or without amounts, and until when" width="520">
+
+**[Test an AI agent with play money](#can-an-ai-trade-for-me)**: Under your rules, next to a control group without AI.
+
+<img src="site/img/en-simulation.png" alt="Simulation comparing an AI agent with a rule depot without AI, your own depot and an index fund" width="650">
+
+**[Connect your broker](#which-brokers-and-documents-are-supported)**: With plugins, or upload PDF statements.
+
+<img src="site/img/en-plugins.png" alt="Plugin shop with six invented brokers, marked verified or not verified" width="800">
 
 All pictures show invented data, including the brokers.
 
@@ -81,9 +87,17 @@ uninstall it first.
 
 ## How do I track my portfolio?
 
-| Positions | Allocation | Phone |
-|---|---|---|
-| ![List of stock positions with quantity, price and gain](site/img/en-positions.png) | ![Allocation of the portfolio by sector with a diversification check](site/img/en-structure.png) | <img src="site/img/en-phone.png" alt="Portfolio overview on a phone-sized screen" width="200"> |
+**Positions**
+
+<img src="site/img/en-positions.png" alt="List of stock positions with quantity, price and gain" width="800">
+
+**Allocation**
+
+<img src="site/img/en-structure.png" alt="Allocation of the portfolio by sector with a diversification check" width="800">
+
+**Phone**
+
+<img src="site/img/en-phone.png" alt="Portfolio overview on a phone-sized screen" width="280">
 
 - **Portfolio:** positions, transactions, history, allocation, dividends, taxes (German rules), watchlists and alarms.
 - **Your dashboard:** choose, move and resize cards. Compare your portfolio with any stock, ETF, index or a fixed rate.

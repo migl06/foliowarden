@@ -32,7 +32,7 @@ STOCKS = [
     ("SILB", "Silberbach Medizintechnik (Demo)", "Beispielbank", "Gesundheit", "Deutschland", 87.0, 0.15, 0.013, 1.10),
     ("TANN", "Tannenhof Logistik (Demo)", "Musterbroker", "Industrie", "Deutschland", 33.0, -0.12, 0.017, 0.70),
     ("SONN", "Sonnendeck Reisen (Demo)", "Musterbroker", "Konsum", "Frankreich", 26.0, -0.05, 0.022, 0.0),
-    ("WELT", "Demo Welt Aktien ETF", "Beispielbank", "ETF / Sonstige", "Welt", 92.0, 0.11, 0.007, 0.0),
+    ("WELT", "Demo Welt Aktien ETF", "Beispielbank", "ETF / Sonstige", "Welt", 92.0, 0.11, 0.007, 1.20),
 ]
 # day, symbol, BUY or SELL, amount in EUR (BUY) or share of the holding (SELL)
 BOOKINGS = [

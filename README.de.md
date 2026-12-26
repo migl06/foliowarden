@@ -4,7 +4,7 @@ FolioWarden ist ein quelloffener (Open Source) Depot-Tracker für Aktien und ETF
 
 [English](README.md) · Deutsch · [Datenschutz](#datenschutz-wo-liegen-deine-daten-und-wer-kann-sie-lesen) · [Installieren](#depot-tracker-unter-linux-installieren)
 
-![Kurzfilm von FolioWarden mit erfundenen Daten: das Dashboard, eine Karte wird verschoben, die Positionsliste und die Simulation](site/img/de-tour.webp)
+<img src="site/img/de-tour.webp" alt="Kurzfilm von FolioWarden mit erfundenen Daten: das Dashboard, eine Karte wird verschoben, die Positionsliste und die Simulation" width="800">
 
 > [!WARNING]
 > **Keine Anlageberatung.** Nichts, was FolioWarden zeigt, ist eine Empfehlung, auf die du dich verlassen solltest. Wer damit mit
@@ -15,15 +15,21 @@ FolioWarden ist ein quelloffener (Open Source) Depot-Tracker für Aktien und ETF
 
 ## Was kann FolioWarden?
 
-| [Dein Depot verfolgen](#wie-verfolge-ich-mein-depot) | [Eine KI mit Rechten lesen lassen](#was-darf-eine-ki-sehen) |
-|---|---|
-| ![Depot-Dashboard mit Wert, Gewinn, Verlauf und Vergleich mit einem Index](site/img/de-dashboard.png) | ![Formular, das festlegt, welche Bereiche eine neue KI sehen darf, mit oder ohne Beträge und bis wann](site/img/de-ai-access.png) |
-| Positionen, Verlauf, Dividenden und Steuern an einem Ort. | Von Haus aus aus, nur lesend, je KI ein Token. |
+**[Dein Depot verfolgen](#wie-verfolge-ich-mein-depot)**: Positionen, Verlauf, Dividenden und Steuern an einem Ort.
 
-| [Einen KI-Agenten mit Spielgeld testen](#kann-eine-ki-für-mich-handeln) | [Deinen Broker anbinden](#welche-broker-und-dokumente-werden-unterstützt) |
-|---|---|
-| ![Simulation, die einen KI-Agenten mit einem Regel-Depot ohne KI, dem eigenen Depot und einem Index-ETF vergleicht](site/img/de-simulation.png) | ![Plugin-Shop mit sechs erfundenen Brokern, als geprüft oder ungeprüft gekennzeichnet](site/img/de-plugins.png) |
-| Nach deinen Regeln, neben einer Vergleichsgruppe ohne KI. | Mit Plugins, oder PDF-Abrechnungen hochladen. |
+<img src="site/img/de-dashboard.png" alt="Depot-Dashboard mit Wert, Gewinn, Verlauf und Vergleich mit einem Index" width="800">
+
+**[Eine KI mit Rechten lesen lassen](#was-darf-eine-ki-sehen)**: Von Haus aus aus, nur lesend, je KI ein Token.
+
+<img src="site/img/de-ai-access.png" alt="Formular, das festlegt, welche Bereiche eine neue KI sehen darf, mit oder ohne Beträge und bis wann" width="520">
+
+**[Einen KI-Agenten mit Spielgeld testen](#kann-eine-ki-für-mich-handeln)**: Nach deinen Regeln, neben einer Vergleichsgruppe ohne KI.
+
+<img src="site/img/de-simulation.png" alt="Simulation, die einen KI-Agenten mit einem Regel-Depot ohne KI, dem eigenen Depot und einem Index-ETF vergleicht" width="650">
+
+**[Deinen Broker anbinden](#welche-broker-und-dokumente-werden-unterstützt)**: Mit Plugins, oder PDF-Abrechnungen hochladen.
+
+<img src="site/img/de-plugins.png" alt="Plugin-Shop mit sechs erfundenen Brokern, als geprüft oder ungeprüft gekennzeichnet" width="800">
 
 Alle Bilder zeigen erfundene Daten, auch die Broker.
 
@@ -82,9 +88,17 @@ sie vorher.
 
 ## Wie verfolge ich mein Depot?
 
-| Positionen | Verteilung | Handy |
-|---|---|---|
-| ![Liste der Aktienpositionen mit Stückzahl, Kurs und Gewinn](site/img/de-positions.png) | ![Verteilung des Depots nach Branchen mit Prüfung der Streuung](site/img/de-structure.png) | <img src="site/img/de-phone.png" alt="Depotübersicht in Handybreite" width="200"> |
+**Positionen**
+
+<img src="site/img/de-positions.png" alt="Liste der Aktienpositionen mit Stückzahl, Kurs und Gewinn" width="800">
+
+**Verteilung**
+
+<img src="site/img/de-structure.png" alt="Verteilung des Depots nach Branchen mit Prüfung der Streuung" width="800">
+
+**Handy**
+
+<img src="site/img/de-phone.png" alt="Depotübersicht in Handybreite" width="280">
 
 - **Depot:** Positionen, Umsätze, Verlauf, Verteilung, Dividenden, Steuern (deutsches Recht), Watchlisten und Alarme.
 - **Dein Dashboard:** Karten wählen, verschieben, in der Größe ändern. Vergleich mit jeder Aktie, jedem ETF, Index oder festem Zins.
