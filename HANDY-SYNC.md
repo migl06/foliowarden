@@ -6,7 +6,7 @@
 2. **Neue Handy-App installieren** (deine Daten auf dem Handy bleiben):
    die APK [selbst bauen](docs/entwicklung.md#android-app-bauen), per USB-Kabel aufs Handy kopieren und dort antippen.
 3. **Koppeln:**
-   - PC: **Sync → Handy koppeln**. Ein QR-Code erscheint.
+   - PC: **Sync → Gerät koppeln**. Ein QR-Code erscheint.
    - Handy: **Mehr → Sync → QR-Code scannen**.
    - PC: **Koppeln** klicken (innerhalb von 90 Sekunden).
 

@@ -4,6 +4,7 @@ import { Placeholder } from './Placeholder';
 import { Send, RefreshCw, Loader2 } from 'lucide-react';
 import { APP, t } from './i18n';
 import { Rich } from './lang';
+import { Switch } from './Views';
 
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 
@@ -12,6 +13,7 @@ const GROUPS = [
   ['notify.group_depot', [['buy'], ['sell'], ['weight'], ['earnings', 'notify.days_before'], ['move', 'notify.from_pct'], ['market'], ['broker', 'notify.after_days']]],
   ['notify.group_ai', [['alarms'], ['ki_done'], ['ki_failed'], ['safety']]],
 ];
+
 const WAYS = ['app', 'system', 'ntfy'];   // notify.way_<id>
 const ANALYSIS = ['buy', 'weight', 'earnings', 'move', 'market', 'broker'];
 const inp = 'bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1.5 text-sm text-slate-100';
@@ -19,15 +21,6 @@ const lbl = 'text-xs text-slate-400 flex flex-col gap-1';
 const box = 'rounded-2xl border border-slate-800 bg-slate-900/60 p-4 sm:p-5';
 const heading = 'text-[13px] font-semibold uppercase tracking-wider text-slate-400';
 const button = 'px-3 py-2 rounded-xl text-sm border border-slate-700 text-slate-300 hover:bg-slate-800 disabled:opacity-40 flex items-center gap-1.5';
-
-function Switch({ on, disabled, label, onClick }) {
-  return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onClick}
-      className={`relative shrink-0 w-11 h-6 rounded-full transition disabled:opacity-30 ${on ? 'bg-sky-500' : 'bg-slate-700'}`}>
-      <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${on ? 'translate-x-5' : ''}`} />
-    </button>
-  );
-}
 
 /** Saves on leaving the field; follows the stored value while nothing is typed. */
 function Field({ value, onSave, className = '', ...props }) {

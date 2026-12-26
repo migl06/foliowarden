@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
-import { Loader2, QrCode, Smartphone } from 'lucide-react';
+import { Loader2, QrCode, Smartphone, Tablet } from 'lucide-react';
 import { qrSvg as buildQr } from './qr';
 import { load as fetchNow, useData } from './cache';
-import { Card, btnPrimary, btnGhost } from './Views';
+import { Card, Switch, btnPrimary, btnGhost } from './Views';
 import { BrokersCard } from './plugins/Brokers';
 import { Shop } from './plugins/Shop';
 import { BackupCard } from './LocalCards';
@@ -14,6 +14,10 @@ const btnSmall = 'px-2.5 py-1.5 rounded-lg text-xs border border-slate-700 text-
 
 // The time is stored as "dd.mm.yyyy hh:mm", or "Nie" as long as there was none
 const when = (v) => (v && v !== 'Nie' ? date(v, 'full') : t('sync.never'));   // i18n-ok
+
+const OS = { android: 'Android', ios: 'iOS', ipados: 'iPadOS' };   // i18n-ok
+// Older app versions send neither name nor system
+const deviceName = (d) => `${d.name || t('sync.device')}${OS[d.os] ? ` (${OS[d.os]})` : ''}`;
 
 export function PhoneSyncCard() {
   const { data: status } = useData('/api/sync/device/status');
@@ -53,7 +57,7 @@ export function PhoneSyncCard() {
         {pending ? (
           <div className="p-4 rounded-xl bg-sky-500/10 border border-sky-500/30 space-y-3">
             <div className="text-sm text-slate-200">
-              <Rich k="sync.pair_ask" vars={{ name: pending.name }} />
+              <Rich k="sync.pair_ask" vars={{ name: deviceName(pending) }} />
             </div>
             <div className="text-[11px] text-slate-500 font-mono">{t('sync.device_id', { x: pending.id.slice(0, 10) })}</div>
             <div className="flex gap-2">
@@ -84,31 +88,32 @@ export function PhoneSyncCard() {
         )}
         {error && <div className="text-xs text-rose-400">{error}</div>}
         {status?.devices.length > 0 && (
-          <label className="flex items-start gap-2.5 cursor-pointer">
-            <input type="checkbox" className="w-4 h-4 mt-0.5 accent-sky-500" checked={status.keep_running} disabled={busy}
-              onChange={(e) => act(() => call('keep-running', { on: e.target.checked }))()} />
-            <span>
-              <span className="block text-sm text-slate-200">{t('sync.keep_running')}</span>
-              <span className="block text-[11px] text-slate-500">
-                {t('sync.keep_running_note')}
-              </span>
-            </span>
-          </label>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <div className="text-sm text-slate-200">{t('sync.keep_running')}</div>
+              <div className="text-[11px] text-slate-500">{t('sync.keep_running_note')}</div>
+            </div>
+            <Switch on={status.keep_running} disabled={busy} label={t('sync.keep_running')}
+              onClick={act(() => call('keep-running', { on: !status.keep_running }))} />
+          </div>
         )}
         {status?.devices.length > 0 && (
           <div className="divide-y divide-slate-800 border-t border-slate-800">
-            {status.devices.map((d) => (
+            {status.devices.map((d) => {
+              const Icon = d.form === 'tablet' ? Tablet : Smartphone;
+              return (
               <div key={d.id} className="flex items-center gap-3 py-2.5">
-                <Smartphone size={16} className="text-slate-500 shrink-0" />
+                <Icon size={16} className="text-slate-500 shrink-0" />
                 <div className="mr-auto">
-                  <div className="text-sm text-slate-200">{d.name}</div>
+                  <div className="text-sm text-slate-200">{deviceName(d)}</div>
                   <div className="text-[11px] text-slate-500">
                     {t('sync.last', { time: when(d.last_sync && d.last_sync * 1000) })}
                   </div>
                 </div>
                 <button onClick={act(() => call('remove', { id: d.id }))} disabled={busy} className={btnSmall}>{t('common.remove')}</button>
               </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

@@ -61,6 +61,18 @@ def _save(state):
     os.replace(tmp, path)
 
 
+def _device_info(request):
+    """What the device says about itself; only known values are kept."""
+    info = {}
+    if name := str(request.get("name") or "").strip()[:60]:
+        info["name"] = name
+    if request.get("os") in ("android", "ios", "ipados"):
+        info["os"] = request["os"]
+    if request.get("form") in ("phone", "tablet"):
+        info["form"] = request["form"]
+    return info
+
+
 def _pairing_active():
     return _pairing is not None and _pairing["expires"] > time.time()
 
@@ -158,16 +170,21 @@ async def _exchange(incoming):
 async def _authorise(peer, request):
     """None if `peer` may sync, else the reason for the user. A new phone needs the QR secret and a click on the PC."""
     global _pairing, _paired_at
-    if peer in _load()["devices"]:
+    info = _device_info(request)
+    state = _load()
+    known = state["devices"].get(peer)
+    if known is not None:
+        if any(known.get(k) != v for k, v in info.items()):   # renamed, or paired by an older app
+            known.update(info)
+            _save(state)
         return None
     offered = str(request.get("pair") or "")
     session = _pairing
     if not _pairing_active() or not session["key"] or not secrets.compare_digest(offered.encode(), session["key"].encode()):
         return t("device.not_paired")
     session["key"] = None   # one code, one phone
-    name = str(request.get("name") or "Handy")[:60]
     answer = asyncio.get_running_loop().create_future()
-    session["pending"] = {"id": peer, "name": name, "answer": answer}
+    session["pending"] = {"name": "", **info, "id": peer, "answer": answer}
     try:
         allowed = await asyncio.wait_for(answer, CONFIRM_TIMEOUT_S)
     except asyncio.TimeoutError:
@@ -177,7 +194,7 @@ async def _authorise(peer, request):
     if not allowed:
         return t("device.not_confirmed")
     state = _load()
-    state["devices"][peer] = {"name": name, "paired_at": time.time(), "last_sync": None}
+    state["devices"][peer] = {"name": "", **info, "paired_at": time.time(), "last_sync": None}
     _save(state)
     _paired_at = time.time()
     return None
@@ -271,7 +288,7 @@ def status():
     return {
         "pairing": _pairing_active(),
         "expires_in": max(0, int(_pairing["expires"] - time.time())) if _pairing_active() else 0,
-        "pending": {"id": pending["id"], "name": pending["name"]} if pending else None,
+        "pending": {k: v for k, v in pending.items() if k != "answer"} if pending else None,
         "paired_at": _paired_at,
         "keep_running": bool(_load().get("keep_running")),
         "devices": [{"id": i, **d} for i, d in _load()["devices"].items()],

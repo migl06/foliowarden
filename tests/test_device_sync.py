@@ -82,6 +82,15 @@ class DeviceSyncTest(unittest.IsolatedAsyncioTestCase):
         self.assertTrue(await device_sync.remove(device["id"]))
         self.assertIsNone(device_sync._endpoint)
 
+    async def test_the_pc_shows_what_the_device_is(self):
+        code = await self.code()
+        await asyncio.gather(self.phone.ask(code, pair=code["pair"]), click_on_pc(True))
+        self.assertEqual(device_sync.status()["devices"][0]["name"], "")   # an older app says nothing
+        await self.phone.ask(code, name="Test Tab", os="android", form="tablet")
+        await self.phone.ask(code, os="<b>", form=7)   # unknown values change nothing
+        device = device_sync.status()["devices"][0]
+        self.assertEqual((device["name"], device["os"], device["form"]), ("Test Tab", "android", "tablet"))
+
     async def test_reply_says_since_when_the_data_is_new(self):
         await device_sync.start(lambda request: {"data": {}, "stamp": request["stamp"]})
         first = device_sync._changed_at("a")

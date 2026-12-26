@@ -85,6 +85,15 @@ export const Card = ({ title, action, children, className = '' }) => (
 );
 
 export const inputCls = 'bg-slate-800 border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:outline-none focus:border-sky-500';
+export function Switch({ on, disabled, label, onClick }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} aria-label={label} disabled={disabled} onClick={onClick}
+      className={`relative shrink-0 w-11 h-6 rounded-full transition disabled:opacity-30 ${on ? 'bg-sky-500' : 'bg-slate-700'}`}>
+      <span className={`absolute top-0.5 left-0.5 w-5 h-5 rounded-full bg-white transition-transform ${on ? 'translate-x-5' : ''}`} />
+    </button>
+  );
+}
+
 export const btnPrimary = 'px-4 py-2 rounded-xl text-sm font-medium bg-sky-500 hover:bg-sky-400 text-slate-950 disabled:opacity-40';
 export const btnGhost = 'px-4 py-2 rounded-xl text-sm border border-slate-700 hover:bg-slate-800 text-slate-300';
 

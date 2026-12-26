@@ -172,8 +172,10 @@ async function exchange({ qr, auto = false, busy } = {}) {
   }
   if (!link) throw new Error(t('device.pair_first'));
   const state = qr ? {} : await syncState();
+  // only the app can ask; the background worker leaves what the PC already knows
+  const device = isNative ? await Native.deviceInfo?.().catch(() => null) : null;
   // the phone's watchlists + alarms go along, the PC merges them and answers with the result
-  const request = JSON.stringify({ pair, watchlists: await kvGet('watchlists', null), alert_rules: await kvGet('alert_rules', null),
+  const request = JSON.stringify({ ...device, pair, watchlists: await kvGet('watchlists', null), alert_rules: await kvGet('alert_rules', null),
     notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), banner_day: await S.bannerDay(), seen: await S.seenKeys(), depot_marks: await M.raw(),
     ...(auto && state.stamp ? { have: state.stamp } : {}) });
   const reply = JSON.parse((await pcSync({ ...link, request })).body);

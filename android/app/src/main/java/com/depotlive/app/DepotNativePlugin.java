@@ -53,6 +53,18 @@ public class DepotNativePlugin extends Plugin {
 
     /* ------------------------------------------------------------ sync with the PC (iroh, see IrohSync.kt) */
 
+    /** Shown in the PC's list of paired devices. */
+    @PluginMethod
+    public void deviceInfo(PluginCall call) {
+        String name = android.provider.Settings.Global.getString(getContext().getContentResolver(), "device_name");
+        if (name == null || name.isEmpty()) name = android.os.Build.MODEL;
+        JSObject ret = new JSObject();
+        ret.put("name", name);
+        ret.put("os", "android");
+        ret.put("form", getContext().getResources().getConfiguration().smallestScreenWidthDp >= 600 ? "tablet" : "phone");
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void pcSync(PluginCall call) {
         String id = call.getString("id");
