@@ -172,7 +172,7 @@ class Encrypting(Existing):
 
     def test_refused_while_somebody_uses_the_data(self):
         before = move_data.inventory(self._dir)
-        for target, value in ((move_data.server_answers, 8642), (move_data.users_of, ["1 (x)"]), (self.units, ["depotlive-simwatch.timer"])):
+        for target, value in ((move_data.server_answers, 8642), (move_data.users_of, ["1 (x)"]), (self.units, ["foliowarden-simwatch.timer"])):
             with self.subTest(value=value):
                 old, target.return_value = target.return_value, value
                 with self.assertRaises(encrypt_data.Stop):
@@ -182,7 +182,7 @@ class Encrypting(Existing):
 
     def test_a_job_that_starts_or_writes_meanwhile(self):
         before = {p: self.content(p) for p in self.main_files()}
-        for look in (lambda: setattr(self.units, "return_value", ["depotlive-sim.service"]), lambda: database.set_setting("x", "neu")):
+        for look in (lambda: setattr(self.units, "return_value", ["foliowarden-sim.service"]), lambda: database.set_setting("x", "neu")):
             def ask(question):
                 look()
                 return self.ask(question)
@@ -525,7 +525,7 @@ class Interface(Existing):
     def test_card(self):
         now = self.client.get("/api/encryption/state").json()
         self.assertEqual((now["kind"], now["recovery"], now["can_delete"]), ("plain", False, False))
-        self.assertTrue(now["commands"]["encrypt"].endswith("depotlive.sh encrypt"))
+        self.assertTrue(now["commands"]["encrypt"].endswith("foliowarden.sh encrypt"))
         self.assertEqual(self.client.post("/api/encryption/delete-plain", json={"files": now["copies"] and [now["copies"][0]["file"]]}).status_code, 409)
         self.change()
         now = self.client.get("/api/encryption/state").json()
@@ -560,10 +560,11 @@ class Interface(Existing):
                 self.change()
             out = io.StringIO()
             args = mock.Mock(dry_run=True, yes=False)
-            with mock.patch.dict(os.environ, DEPOTLIVE_HOME=self._dir, DEPOTLIVE_DB=self.db), contextlib.redirect_stdout(out), \
+            elsewhere = {k: os.path.join(self._dir, "x") for k in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR")}
+            with mock.patch.dict(os.environ, DEPOTLIVE_HOME=self._dir, DEPOTLIVE_DB=self.db, **elsewhere), contextlib.redirect_stdout(out), \
                  mock.patch.object(install, "setup_steps", return_value=[]), mock.patch.object(install, "missing_programs", return_value=([], [])):
                 install.install(args)
-            self.assertEqual("depotlive.sh encrypt" in out.getvalue(), not encrypted)
+            self.assertEqual("foliowarden.sh encrypt" in out.getvalue(), not encrypted)
 
 
 class CommandLine(Existing):

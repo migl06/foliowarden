@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- The start script is `foliowarden.sh` and the services are `foliowarden.service` and so on. `./foliowarden.sh install` takes over a
+  set-up made as `depotlive`: timers that were on stay on. `depotlive.sh` still works and passes on; data folder and `DEPOTLIVE_*` stay
+
 ## 0.1.0
 
 First public state.
@@ -17,7 +20,7 @@ First public state.
 - Interface in English, German, French and Spanish
 - One-command set-up on Linux with menu entry and own window
 - Encrypted databases, login data, PDFs and AI logs in new data folders, with the key in the system's keyring and a recovery code
-- `./depotlive.sh encrypt` encrypts an existing data folder, `decrypt` undoes it; backups of both kinds can be checked and restored
+- `./foliowarden.sh encrypt` encrypts an existing data folder, `decrypt` undoes it; backups of both kinds can be checked and restored
 - Optional password for the app on the PC, off by default, with automatic locking
 - The same on the phone, with a password of its own and fingerprint or face if you like
 - Encrypted data on the phone, with a key protected by the Android Keystore

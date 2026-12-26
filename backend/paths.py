@@ -84,7 +84,7 @@ def browser_store_path():
 
 
 def install_state_dir():
-    """What `depotlive.sh install` wrote and what was there before. Not part of the data."""
+    """What `foliowarden.sh install` wrote and what was there before. Not part of the data."""
     return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "depotlive-install")
 
 

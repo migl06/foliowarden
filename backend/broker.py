@@ -356,7 +356,7 @@ def _main(argv):
             return 1
         save_config({"adapter": name, "dry_run": True, "max_order_eur": _arg(argv, "--max-order", 500.0), "max_daily_eur": _arg(argv, "--max-daily", 1500.0),
                      "max_orders_per_day": int(_arg(argv, "--max-orders", 3, int)), "created_at": datetime.now().isoformat(timespec="seconds")})
-        print("Eingerichtet im TROCKENLAUF (nichts wird gesendet). Server neu starten (./depotlive.sh restart), dann erscheint das Echtgeld-Depot.\n"
+        print("Eingerichtet im TROCKENLAUF (nichts wird gesendet). Server neu starten (./foliowarden.sh restart), dann erscheint das Echtgeld-Depot.\n"
               "Erst wenn der Trockenlauf wie gewünscht läuft: python backend/broker.py go-live")
     elif cmd == "go-live":
         if not cfg:

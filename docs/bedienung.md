@@ -7,16 +7,18 @@ Zurück zur [Übersicht](../README.de.md).
 **Einrichten (ein Befehl):**
 
 ```bash
-./depotlive.sh install --dry-run   # zeigt alles, ändert nichts
-./depotlive.sh install             # zeigt, fragt und richtet ein
-./depotlive.sh uninstall           # nimmt genau das wieder zurück, nie Daten
+./foliowarden.sh install --dry-run   # zeigt alles, ändert nichts
+./foliowarden.sh install             # zeigt, fragt und richtet ein
+./foliowarden.sh uninstall           # nimmt genau das wieder zurück, nie Daten
 ```
 
 `install` legt bei Bedarf die Python-Umgebung an und baut die Oberfläche, schreibt die systemd-Benutzerdienste (Vorlagen in `systemd/`), den Menüeintrag und das Symbol. Fehlende Programme nennt es mit dem Installationsbefehl (nötig: Python ab 3.12, Node ab 22, `curl`, `xdg-open`, systemd). Eingeschaltet wird nichts, Vorhandenes wird vorher gesichert (`~/.local/state/depotlive-install/`). Nach dem Verschieben des Ordners oder einem Update einfach noch einmal ausführen.
 
+**Umstieg von `depotlive`:** Skript, Dienste, Menüeintrag und Symbol hießen früher `depotlive`. `./foliowarden.sh install` löst sie ab, `--dry-run` zeigt vorher jeden Schritt. Erst gehen alle alten Zeitpläne aus, dann die neuen an, und nur die, die vorher an waren. Läuft gerade eine KI-Runde, ändert `install` nichts und bittet dich, später wiederzukommen. Bis dahin arbeitet die alte Einrichtung weiter. Eigene Ergänzungen (`systemctl --user edit`) kommen mit. `depotlive.sh` leitet weiter, der Datenordner `~/.local/share/depotlive` und die Variablen `DEPOTLIVE_*` bleiben. Alte Meldungen findest du weiter mit `journalctl --user -u 'depotlive*'`. `uninstall` entfernt beides; Dateien, die nicht von `install` stammten, liegen danach wieder da, aber ausgeschaltet.
+
 **Ohne Terminal:** Im Anwendungsmenü auf **FolioWarden** klicken. Der Server startet im Hintergrund und die App öffnet sich unter **http://foliowarden.localhost:8642**, in einem eigenen Fenster ohne Adressleiste, wenn ein Chromium-artiger Browser da ist, sonst im Standardbrowser. Ist das Fenster bzw. der letzte Tab zu, beendet sich der Server nach ca. 20 Sekunden von selbst (Rechtsklick → „Beenden“ geht sofort).
 
-**Adresse und Fenster** stellst du unter „Einstellungen → Adresse und Fenster“ ein oder mit `./depotlive.sh address meins.localhost` und `./depotlive.sh window app|browser`.
+**Adresse und Fenster** stellst du unter „Einstellungen → Adresse und Fenster“ ein oder mit `./foliowarden.sh address meins.localhost` und `./foliowarden.sh window app|browser`.
 
 * Namen auf `.localhost` zeigen ohne Einrichtung auf den eigenen Rechner. Jeder andere Name braucht zuerst die Zeile `127.0.0.1 name` in `/etc/hosts` (Administratorrechte), sonst nimmt die App ihn nicht an.
 * Der Port bleibt in der Adresse; Port 80 gäbe es nur mit Administratorrechten.
@@ -24,7 +26,7 @@ Zurück zur [Übersicht](../README.de.md).
 * Wer die Seite unter `localhost` oder `127.0.0.1` öffnet, landet beim eingestellten Namen. Wurden die Ansichten noch nicht kopiert, geschieht das vorher.
 * Der Browser speichert Ansichten je Adresse. Eine Kopie davon liegt im Datenordner (`browser.json`), darum gehen sie bei neuem Namen oder Browser nicht verloren. Beim ersten Start nach dem Update öffnet sich dafür einmal der Standardbrowser unter `localhost` und wechselt dann zur neuen Adresse.
 
-Per Kommandozeile: `./depotlive.sh [open|start|stop|restart|status]`, zum Entwickeln mit Auto-Reload: `./start.sh`.
+Per Kommandozeile: `./foliowarden.sh [open|start|stop|restart|status]`, zum Entwickeln mit Auto-Reload: `./start.sh`.
 
 Alternativ manuell:
 ```bash

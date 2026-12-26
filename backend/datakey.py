@@ -7,7 +7,7 @@ The key is never in the environment, on a command line, in a log or in an answer
 Only the Secret Service of the desktop counts (GNOME Keyring, KWallet, KeePassXC), never a keyring that keeps plain text.
 Without the key nothing falls back to an unencrypted database: Unavailable says what to do.
 
-DEPOTLIVE_PLAINTEXT=1 leaves NEW data folders unencrypted, for tests and the import check of depotlive.sh. A demo folder
+DEPOTLIVE_PLAINTEXT=1 leaves NEW data folders unencrypted, for tests and the import check of foliowarden.sh. A demo folder
 (demo.py) is not encrypted either. Neither has any effect on a folder that has a key.
 """
 import contextlib

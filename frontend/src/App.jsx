@@ -220,7 +220,7 @@ function HealthBanner({ h }) {
             <div>
               <b>{t('banner.check_failed')}</b>{' '}{t('banner.check_paused')}
               <ul className="list-disc ml-5 mt-1 text-rose-200/90">{h.problems.map((p) => <li key={p}>{p}</li>)}</ul>
-              <div className="text-xs text-rose-300/80 mt-1">{t('banner.check_backups')}{' '}<code>./depotlive.sh check</code></div>
+              <div className="text-xs text-rose-300/80 mt-1">{t('banner.check_backups')}{' '}<code>./foliowarden.sh check</code></div>
             </div>
           </div>
         </div>

@@ -22,8 +22,8 @@ python3 tools/rename_app.py "Neuer Name"            # Vorschau
 python3 tools/rename_app.py "Neuer Name" --apply
 ```
 
-Das ändert auch Manifeste, Dienst-Beschreibungen, Dokumente und die Projektseite. Technische Kennungen (`depotlive`,
-Android-`appId`, `DEPOTLIVE_*`) bleiben, sonst gingen Installationen und Handy-Kopplungen verloren. Danach Bilder neu erzeugen,
+Das ändert auch Manifeste, Dienst-Beschreibungen, Dokumente und die Projektseite. Technische Kennungen (`foliowarden.sh`, die
+Dienste, `depotlive`, Android-`appId`, `DEPOTLIVE_*`) bleiben, sonst gingen Installationen und Handy-Kopplungen verloren. Danach Bilder neu erzeugen,
 bauen und testen.
 
 ## Tests und Prüfungen
@@ -73,7 +73,7 @@ foliowarden/
 │   ├── demo.py          # Erfundenes Depot zum Ausprobieren
 │   ├── paths.py         # Einzige Stelle für alle Datenpfade; move_data.py zieht data/ um
 │   ├── sealed.py        # Verschlüsselte Dateien neben der Datenbank: Zugangsdaten, PDFs, KI-Protokolle
-│   ├── encrypt_data.py  # vorhandene Daten verschlüsseln und zurück (depotlive.sh encrypt|decrypt|encryption)
+│   ├── encrypt_data.py  # vorhandene Daten verschlüsseln und zurück (foliowarden.sh encrypt|decrypt|encryption)
 │   ├── safety.py        # Sicherungen, Datenprüfung, Referenz-Replay (CLI: backup|check|list|restore|golden-update)
 │   ├── broker.py        # Ausführung: Durchreich-Broker (Sim) und Echtgeld-Broker mit Schutz; broker_adapters/ für die Bank
 │   ├── dashboards.py    # Dashboards je Depot: Format, Grenzen, Umzug vom alten Layout
@@ -97,8 +97,9 @@ foliowarden/
 │   ├── backups/         # automatische Sicherungen
 │   └── sim_golden.json  # Referenz-Replay des Sim-Protokolls
 ├── pdf_uploads/postbox/ # Heruntergeladene Postbox-Dokumente
-├── systemd/             # Vorlagen der Dienste für ./depotlive.sh install
+├── systemd/             # Vorlagen der Dienste für ./foliowarden.sh install
 ├── site/                # Projektseite (GitHub Pages, nur von Hand gestartet); Bilder aus tools/site_images.py
+├── foliowarden.sh       # Starten, Stoppen, Prüfen, Einrichten; depotlive.sh leitet nur weiter
 ├── start.sh             # Schnellstart-Skript
 └── requirements.txt     # Python Abhängigkeiten
 ```

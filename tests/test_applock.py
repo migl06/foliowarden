@@ -411,7 +411,7 @@ class GoesOn(Lock):
                         self.assertIn("05.11. um 08:30", applock.hide_amounts(text))
 
     def test_command_exists(self):
-        sh = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "depotlive.sh")
+        sh = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "foliowarden.sh")
         with open(sh, encoding="utf-8") as f:
             self.assertIn('backend/applock.py" "${@:2}"', f.read())
         self.assertEqual(subprocess.run(["bash", "-n", sh]).returncode, 0)

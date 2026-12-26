@@ -65,6 +65,6 @@ keine PIN, keine IP-Adresse. Unter **Mehr → Sync** steht „Stand von …“; 
 ## Schutz der Daten
 
 Am Handy sind die Daten der App verschlüsselt, der Schlüssel dafür liegt geschützt im Android Keystore. Am PC sind neue
-Datenordner verschlüsselt, vorhandene erst nach `./depotlive.sh encrypt`. Mehr dazu: [docs/daten.md](docs/daten.md#verschlüsselung).
+Datenordner verschlüsselt, vorhandene erst nach `./foliowarden.sh encrypt`. Mehr dazu: [docs/daten.md](docs/daten.md#verschlüsselung).
 
 Ein Passwort für die Handy-App ist freiwillig („Einstellungen → Sicherheit“). Es gilt nur auf dem Handy und wird nicht abgeglichen.

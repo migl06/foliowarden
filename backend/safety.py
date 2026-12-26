@@ -265,7 +265,7 @@ def restore(file, force=False, ask=None):
         with socket.socket() as s:
             s.settimeout(0.5)
             if s.connect_ex(("127.0.0.1", int(os.environ.get("DEPOTLIVE_PORT", "8642")))) == 0:
-                raise RuntimeError(f"Der {appinfo.NAME}-Server läuft noch. Erst beenden: ./depotlive.sh stop")
+                raise RuntimeError(f"Der {appinfo.NAME}-Server läuft noch. Erst beenden: ./foliowarden.sh stop")
     live = database.DB_PATH
     _unlock(path, ask)
     probe = dbaccess.connect(urllib.parse.quote(path), readonly=True)

@@ -1,4 +1,4 @@
-"""Opens the running app and changes its address and window from the command line (used by depotlive.sh).
+"""Opens the running app and changes its address and window from the command line (used by foliowarden.sh).
 
     python backend/launcher.py open                      opens the app
     python backend/launcher.py url                       prints the address in use

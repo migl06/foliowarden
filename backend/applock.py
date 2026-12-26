@@ -10,7 +10,7 @@ the interface. A session is a random cookie; what it may still do is only known 
 What does not come in over HTTP goes on: AI rounds, stops, phone sync, notifications (without amounts, see hide_amounts). The accesses
 of other AIs bring tokens of their own. It keeps people at an open computer out, not programs of the same user.
 
-    ./depotlive.sh password [status|reset|off]      reset: a new password with the recovery code
+    ./foliowarden.sh password [status|reset|off]      reset: a new password with the recovery code
 """
 import asyncio
 import getpass

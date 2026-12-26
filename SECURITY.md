@@ -22,10 +22,10 @@ The data folder is `~/.local/share/depotlive` (older set-ups: `data/` in the pro
 
 | File or folder | Content | Protection |
 |---|---|---|
-| `depot.db`, `depot-kopie.db`, `backups/` | positions, transactions, settings (among them the ntfy topic), simulation | encrypted in new data folders, in older ones after `./depotlive.sh encrypt` (backups from before stay unencrypted until you delete them); new files readable by your user only |
+| `depot.db`, `depot-kopie.db`, `backups/` | positions, transactions, settings (among them the ntfy topic), simulation | encrypted in new data folders, in older ones after `./foliowarden.sh encrypt` (backups from before stay unencrypted until you delete them); new files readable by your user only |
 | `datakey.json` | names the key in the system's keyring; a copy of the key that only the recovery code opens | the key itself is only in the keyring |
 | `profil/` | your trading rules, stock list, agent instructions | **never encrypted**, because you edit these files by hand |
-| `pdf_uploads/` (old set-ups: beside `data/`) | uploaded statements and postbox documents | PDFs encrypted (see below); their names stay visible, and PDFs you put there yourself stay as they are until `./depotlive.sh encrypt` |
+| `pdf_uploads/` (old set-ups: beside `data/`) | uploaded statements and postbox documents | PDFs encrypted (see below); their names stay visible, and PDFs you put there yourself stay as they are until `./foliowarden.sh encrypt` |
 | `sim_agent/`, `sim_agent_live/` | logs of AI rounds | logs encrypted (see below); `mcp.json`, the start command for Claude Code, is not |
 | `device_sync.json` | the secret key of the PC for the phone sync, paired phones | encrypted (see below) |
 | `mcp_access.db` | permissions of AIs and which tool they used when | encrypted like `depot.db`; tokens stored as checksums only |
@@ -37,9 +37,9 @@ The data folder is `~/.local/share/depotlive` (older set-ups: `data/` in the pro
 | `sim_golden.json`, `backups/*.json`, `cache/`, `plugins/` | reference results of the simulation, row counts of backups, stored prices (they show which stocks were looked at), installed plugins | not encrypted |
 | `tp_*`, `ing_*`, `postbox_debug/` | copies of broker pages for troubleshooting, **only with `DEPOTLIVE_DEBUG_PORTAL=1`**; they contain portfolio data | not encrypted, delete them after use |
 
-"Encrypted" means: in new data folders, and in older ones after `./depotlive.sh encrypt`. The files beside the databases use
+"Encrypted" means: in new data folders, and in older ones after `./foliowarden.sh encrypt`. The files beside the databases use
 AES-256-GCM. Each purpose has its own key, derived from the key of the data folder, and the name of a file is bound to its content:
-a renamed or exchanged file does not open. The app shows the PDFs under "Sync"; `./depotlive.sh encryption show <file>` writes a
+a renamed or exchanged file does not open. The app shows the PDFs under "Sync"; `./foliowarden.sh encryption show <file>` writes a
 file unencrypted to the output. Without the key nothing is written unencrypted instead.
 
 The Android app keeps its own copy of the data on the phone, encrypted with AES-256-GCM: the app's database, its secret key for the
@@ -62,7 +62,7 @@ two entrances with tokens of their own, `/mcp` and the tool call of a running AI
 - These go on while the app is locked: AI rounds, stops, phone sync, MCP access with its token, and notifications. As long as a
   password is set, notifications outside the app name no amounts.
 - View settings stay in the browser's storage, among them the search history and the names and cards of your dashboards.
-- Forgotten: set a new one with the recovery code, in the app or with `./depotlive.sh password reset`. Without a confirmed recovery
+- Forgotten: set a new one with the recovery code, in the app or with `./foliowarden.sh password reset`. Without a confirmed recovery
   code this command works without any proof.
 
 ## The optional password on the phone
@@ -96,7 +96,7 @@ without use, also in the background. It covers the screen of the app; it is not 
 
 These are by design for now and need no report:
 
-- Data folders from before the encryption stay unencrypted until you run `./depotlive.sh encrypt`, exports always are, and so are the
+- Data folders from before the encryption stay unencrypted until you run `./foliowarden.sh encrypt`, exports always are, and so are the
   files marked "not encrypted" above, among them your trading profile. Encryption does not protect against a program running as your user: it can ask the unlocked keyring or the running app.
 - Without a password (the default) the local address of the app answers any program on your computer, and a page served on
   `localhost:5173` (the development server) may use it too. Do not run other projects there while the app is running.

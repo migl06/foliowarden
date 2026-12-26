@@ -75,7 +75,7 @@ def users_of(root, data=None):
 def require_idle(root):
     port = server_answers()
     if port:
-        raise MoveError(f"Auf Port {port} läuft noch ein Server. Erst beenden: ./depotlive.sh stop")
+        raise MoveError(f"Auf Port {port} läuft noch ein Server. Erst beenden: ./foliowarden.sh stop")
     busy = users_of(root)
     if busy:
         raise MoveError(f"Diese Programme benutzen {appinfo.NAME} noch, bitte beenden oder abwarten: " + ", ".join(busy))

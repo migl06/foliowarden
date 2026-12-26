@@ -30,15 +30,15 @@ On Debian and Ubuntu also `python3-venv`.
 ```bash
 git clone https://github.com/migl06/foliowarden.git
 cd foliowarden
-./depotlive.sh install --dry-run   # shows everything, changes nothing
-./depotlive.sh install             # shows, asks, sets up
+./foliowarden.sh install --dry-run   # shows everything, changes nothing
+./foliowarden.sh install             # shows, asks, sets up
 ```
 
 `install` creates a Python environment, builds the interface and writes user services, a menu entry and an icon. It enables no
-timer and needs no administrator rights. Then open **FolioWarden** from your application menu, or run `./depotlive.sh`. The app
+timer and needs no administrator rights. Then open **FolioWarden** from your application menu, or run `./foliowarden.sh`. The app
 runs at `http://foliowarden.localhost:8642`, in its own window if a Chromium-like browser is installed.
-`./depotlive.sh uninstall` takes it back and never touches your data. Technical names (the script `depotlive.sh`, the data
-folder, the services) say `depotlive`.
+`./foliowarden.sh uninstall` takes it back and never touches your data. The data folder and some other
+technical names still say `depotlive`, the app's former name. `install` also takes over a set-up made under that name.
 
 **Try it with an invented portfolio** (no account, nothing of yours):
 
@@ -91,7 +91,7 @@ Security statements can also be read as PDF. The text is recognised by German wo
 - Your portfolio is stored on your computer (and your phone). There is no FolioWarden server and no account.
 - The server listens on `localhost` only. PINs and TANs are not stored.
 - In a new data folder the databases, login data, PDFs and AI logs are encrypted, with the key in your system's keyring (Secret
-  Service). An older data folder stays as it is until you run `./depotlive.sh encrypt`. Your trading profile is not encrypted.
+  Service). An older data folder stays as it is until you run `./foliowarden.sh encrypt`. Your trading profile is not encrypted.
 - The phone app encrypts its data with a key protected by the Android Keystore.
 - A password for the app on the PC is optional and off by default ("Settings → Security"). It protects against people at your open
   computer, not against programs: **any program running as your user**, including an AI that may read files or run commands, can

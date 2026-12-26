@@ -1,10 +1,10 @@
 """Encrypts an existing data folder, its databases and the files beside them (sealed.py), or undoes that.
 Nothing ever starts this but the user.
 
-    ./depotlive.sh encrypt                     stops the app and its timers, encrypts, starts them again
-    ./depotlive.sh decrypt                     the way back
-    ./depotlive.sh encryption [status|delete-plain|new-code]
-    ./depotlive.sh encryption show <file>      writes one encrypted file (log, PDF) unencrypted to the output
+    ./foliowarden.sh encrypt                     stops the app and its timers, encrypts, starts them again
+    ./foliowarden.sh decrypt                     the way back
+    ./foliowarden.sh encryption [status|delete-plain|new-code]
+    ./foliowarden.sh encryption show <file>      writes one encrypted file (log, PDF) unencrypted to the output
 
 What happens: a new backup, then every database is written anew beside the old one (folder umstellung), compared table by table with
 the original, and the recovery code is typed in once. Only then the new files take the place of the old ones, depot.db first.
@@ -71,7 +71,7 @@ def command(action):
     env = [f"{k}={shlex.quote(v)}" for k, v in paths.moved_by_env().items()]
     port = os.environ.get("DEPOTLIVE_PORT", "8642")
     env += [f"DEPOTLIVE_PORT={shlex.quote(port)}"] if port != "8642" else []
-    return " ".join([*env, shlex.quote(os.path.join(paths.ROOT, "depotlive.sh")), action])
+    return " ".join([*env, shlex.quote(os.path.join(paths.ROOT, "foliowarden.sh")), action])
 
 
 def state(db):
@@ -94,7 +94,7 @@ def state(db):
 def active_units():
     """Services and timers of the app that run now."""
     try:
-        res = subprocess.run(["systemctl", "--user", "list-units", "--plain", "--no-legend", "--state=active,activating", "depotlive*"],
+        res = subprocess.run(["systemctl", "--user", "list-units", "--plain", "--no-legend", "--state=active,activating", "foliowarden*", "depotlive*"],
                              capture_output=True, text=True, timeout=20)
     except (OSError, subprocess.TimeoutExpired):
         return []

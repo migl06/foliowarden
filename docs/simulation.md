@@ -17,12 +17,12 @@ Die App bringt keine eigene Handelsstrategie mit. Regeln, Aktienliste und die An
 * **In der App anlegen:** Gibt es noch kein Profil, zeigt das Konto „Simulation“ ein Formular: ein Feld je Regel mit erlaubtem Bereich, Aktien über die Suche, keine voreingestellten Werte. Die Anweisung an den KI-Agenten beginnt als neutraler Text aus `example_profile/`. Die App ändert ein vorhandenes Profil nie, spätere Änderungen machst du in den Dateien. Aktien aus dem Formular haben keine Tradegate-ISIN, US-Werte werden deshalb nur zu US-Börsenzeiten gehandelt.
 * **Vorlage:** `tests/profil/` ist ein vollständiges, erfundenes Beispiel (keine Empfehlung). Was jedes Feld bedeutet, steht oben in `backend/rulebook.py`.
 * **Prüfen:** `.venv/bin/python backend/rulebook.py`
-* Läuft eine Simulation und fehlt das Profil, startet `./depotlive.sh restart` nicht neu.
+* Läuft eine Simulation und fehlt das Profil, startet `./foliowarden.sh restart` nicht neu.
 * **Timer der täglichen Runde** (die Uhrzeit kommt aus dem Profil, nach einer Änderung noch einmal ausführen):
 
 ```bash
-./depotlive.sh install
-systemctl --user enable --now depotlive-sim.timer
+./foliowarden.sh install
+systemctl --user enable --now foliowarden-sim.timer
 ```
 
 Ein laufender Lauf behält die Regeln, mit denen er gestartet wurde. Neue Werte im Abschnitt `run` gelten ab dem nächsten Lauf. Die Sicherungen der App enthalten nur die Datenbank, sichere den Ordner `profil/` selbst mit.
@@ -31,17 +31,17 @@ Ein laufender Lauf behält die Regeln, mit denen er gestartet wurde. Neue Werte 
 
 `backend/sim_wake.py` weckt den Laptop zwei Minuten vor der KI-Runde aus dem Schlafmodus, auch zugeklappt, hält ihn wach, bis sie fertig ist, und legt ihn wieder schlafen, außer jemand benutzt ihn inzwischen.
 
-* **Nur wenn nötig:** `depotlive-wake.timer` prüft stündlich, wann die nächste Runde wirklich stattfindet (Simulation läuft, Börse offen), und stellt genau dafür einen Wecker. An Feiertagen wird nicht geweckt.
+* **Nur wenn nötig:** `foliowarden-wake.timer` prüft stündlich, wann die nächste Runde wirklich stattfindet (Simulation läuft, Börse offen), und stellt genau dafür einen Wecker. An Feiertagen wird nicht geweckt.
 * **Ist der Laptop schon an**, passiert nichts.
 * **Ohne Internet oder bei fast leerem Akku** schläft er gleich wieder. Eine verpasste Runde läuft nach, sobald der Laptop benutzt wird und noch gehandelt wird.
 * **Nach einem Claude-Limit** wird er zur Wiederholung noch einmal geweckt.
 * **Ganz ausgeschaltet geht es nicht:** Die Festplattenverschlüsselung fragt beim Start nach dem Passwort.
 
 ```bash
-./depotlive.sh install && systemctl --user enable --now depotlive-wake.timer
-systemctl --user list-timers 'depotlive-wake*'   # wann das nächste Mal geweckt wird
-journalctl --user -u 'depotlive-wake*'          # was beim Wecken passiert ist
-systemctl --user disable --now depotlive-wake.timer && systemctl --user stop 'depotlive-wake-*.timer'    # ausschalten
+./foliowarden.sh install && systemctl --user enable --now foliowarden-wake.timer
+systemctl --user list-timers 'foliowarden-wake*'   # wann das nächste Mal geweckt wird
+journalctl --user -u 'foliowarden-wake*'          # was beim Wecken passiert ist
+systemctl --user disable --now foliowarden-wake.timer && systemctl --user stop 'foliowarden-wake-*.timer'    # ausschalten
 ```
 
 ## Echtgeld-Anbindung (vorbereitet, noch ohne Bank)
@@ -57,7 +57,7 @@ systemctl --user disable --now depotlive-wake.timer && systemctl --user stop 'de
 
 ```bash
 python backend/broker.py setup --adapter <name> --max-order <€> --max-daily <€> --max-orders <Anzahl>   # Trockenlauf
-./depotlive.sh restart                       # Konto „Echtgeld · KI-Agent“ zeigt dann „Echtgeld-Lauf starten“
+./foliowarden.sh restart                       # Konto „Echtgeld · KI-Agent“ zeigt dann „Echtgeld-Lauf starten“
 python backend/broker.py go-live             # erst nach erfolgreichem Trockenlauf; verlangt eine Bestätigungsphrase
 python backend/broker.py kill | resume | status | orders | back-to-dry | remove
 ```

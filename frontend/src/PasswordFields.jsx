@@ -31,7 +31,7 @@ export function PasswordFields({ withOld, busy, label, onSubmit, children }) {
   );
 }
 
-const RESET = './depotlive.sh password reset';
+const RESET = './foliowarden.sh password reset';
 
 export const CommandLine = () => (
   <p className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-xs text-slate-200 select-all">{RESET}</p>

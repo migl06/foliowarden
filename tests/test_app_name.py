@@ -46,7 +46,7 @@ def code_with(word):
 class OnePlace(unittest.TestCase):
     def test_server_and_start_script_read_the_file(self):
         self.assertEqual(appinfo.NAME, json.loads(read("frontend", "src", "appname.json"))["name"])
-        line = next(l for l in read("depotlive.sh").splitlines() if l.startswith("APP="))
+        line = next(l for l in read("foliowarden.sh").splitlines() if l.startswith("APP="))
         res = subprocess.run(["bash", "-c", f'ROOT="$1"; {line}; printf %s "$APP"', "-", ROOT], capture_output=True, text=True)
         self.assertEqual(res.stdout, appinfo.NAME)
 
@@ -123,7 +123,7 @@ class Rename(TempDb):
         for kept in ("VEROEFFENTLICHUNG.md", "backend/mcp_server.py", "android/app/build.gradle"):
             if kept in before:
                 self.assertEqual(after[kept], before[kept], kept)
-        for file, word in (("capacitor.config.json", b"io.github.migl06.foliowarden"), ("depotlive.sh", b"depotlive.service"),
+        for file, word in (("capacitor.config.json", b"io.github.migl06.foliowarden"), ("foliowarden.sh", b"foliowarden.service"), ("docs/simulation.md", b"foliowarden-sim.timer"), ("README.md", b"foliowarden.sh"),
                            ("android/app/src/main/res/values/strings.xml", b"io.github.migl06.foliowarden")):
             self.assertEqual(after[file].count(word), before[file].count(word), file)
 

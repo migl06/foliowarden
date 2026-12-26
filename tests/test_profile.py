@@ -108,7 +108,7 @@ class Missing(ProfileCase):
         os.makedirs(bin_)
         os.makedirs(os.path.join(self._dir, ".venv", "bin"))
         os.symlink(os.path.join(ROOT, "backend"), os.path.join(self._dir, "backend"))
-        shutil.copy(os.path.join(ROOT, "depotlive.sh"), self._dir)
+        shutil.copy(os.path.join(ROOT, "foliowarden.sh"), self._dir)
         # only safety.py really runs; whatever else the script starts is written down and fails
         fake = f'#!/bin/sh\necho "$0 $*" >> "{calls}"\n'
         for path, text in ((os.path.join(bin_, "systemctl"), fake + "exit 1\n"), (os.path.join(bin_, "notify-send"), "#!/bin/sh\n"),
@@ -121,7 +121,7 @@ class Missing(ProfileCase):
 
         def restart():
             open(calls, "w").close()
-            res = _run([os.path.join(self._dir, "depotlive.sh"), "restart"], env)
+            res = _run([os.path.join(self._dir, "foliowarden.sh"), "restart"], env)
             self.assertEqual(res.returncode, 1, res.stdout)
             with open(calls, encoding="utf-8") as f:
                 return res.stdout, f.read()

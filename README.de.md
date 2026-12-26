@@ -30,15 +30,15 @@ Unter Debian und Ubuntu zusätzlich `python3-venv`.
 ```bash
 git clone https://github.com/migl06/foliowarden.git
 cd foliowarden
-./depotlive.sh install --dry-run   # zeigt alles, ändert nichts
-./depotlive.sh install             # zeigt, fragt und richtet ein
+./foliowarden.sh install --dry-run   # zeigt alles, ändert nichts
+./foliowarden.sh install             # zeigt, fragt und richtet ein
 ```
 
 `install` legt die Python-Umgebung an, baut die Oberfläche und schreibt Benutzerdienste, Menüeintrag und Symbol. Es schaltet
-keinen Zeitplan ein und braucht keine Administratorrechte. Danach **FolioWarden** im Anwendungsmenü öffnen oder `./depotlive.sh`
+keinen Zeitplan ein und braucht keine Administratorrechte. Danach **FolioWarden** im Anwendungsmenü öffnen oder `./foliowarden.sh`
 ausführen. Die App läuft unter `http://foliowarden.localhost:8642`, mit einem Chromium-artigen Browser in einem eigenen Fenster.
-`./depotlive.sh uninstall` nimmt alles zurück und fasst deine Daten nie an. Technische Namen (das Skript `depotlive.sh`,
-Datenordner, Dienste) heißen `depotlive`.
+`./foliowarden.sh uninstall` nimmt alles zurück und fasst deine Daten nie an. Der Datenordner und einige
+andere technische Namen heißen weiter `depotlive`, wie die App früher. `install` übernimmt auch eine Einrichtung unter diesem Namen.
 
 **Ausprobieren mit erfundenem Depot** (kein Konto, nichts von dir):
 
@@ -90,7 +90,7 @@ Wertpapierabrechnungen lassen sich auch als PDF einlesen. Vergleiche das Ergebni
 - Dein Depot liegt auf deinem Rechner (und Handy). Es gibt keinen FolioWarden-Server und kein Konto.
 - Der Server lauscht nur auf `localhost`. PIN und TAN werden nicht gespeichert.
 - In einem neuen Datenordner sind Datenbanken, Zugangsdaten, PDFs und KI-Protokolle verschlüsselt, der Schlüssel liegt im
-  Schlüsselbund des Systems (Secret Service). Ein älterer Datenordner bleibt, wie er ist, bis du `./depotlive.sh encrypt` ausführst.
+  Schlüsselbund des Systems (Secret Service). Ein älterer Datenordner bleibt, wie er ist, bis du `./foliowarden.sh encrypt` ausführst.
   Dein Handelsprofil ist nicht verschlüsselt.
 - Die Handy-App verschlüsselt ihre Daten, den Schlüssel schützt der Android Keystore.
 - Ein Passwort für die App am PC ist freiwillig und von Haus aus aus („Einstellungen → Sicherheit“). Es schützt vor Leuten am offenen

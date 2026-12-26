@@ -2,7 +2,7 @@
 Daily AI round for the Sim-Depot: runs a headless Claude Code session that manages the paper-trading
 simulation through the DepotLive MCP tools (sim_status, sim_candidates, sim_buy, ...).
 
-Started by the systemd user timer depotlive-sim.timer (Mon-Fri, while US and European exchanges
+Started by the systemd user timer foliowarden-sim.timer (Mon-Fri, while US and European exchanges
 are open). Manually:  .venv/bin/python backend/sim_agent.py [--force] [--manual] [--trigger "<Anlass>"]
 
 The session may only use the DepotLive tools listed in TOOLS plus web search; it cannot run commands or
