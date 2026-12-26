@@ -116,7 +116,7 @@ def post(path, body):
         return r.read()
 
 
-def start(tmp, online=False):
+def start(tmp, online=False, seed=SEED, extra=None):
     home, data, stubs = (os.path.join(tmp, x) for x in ("home", "data", "bin"))
     os.makedirs(home)
     os.makedirs(stubs)
@@ -125,7 +125,7 @@ def start(tmp, online=False):
             f.write("#!/bin/sh\nexit 1\n")
         os.chmod(os.path.join(stubs, name), 0o755)
     env = {k: v for k, v in os.environ.items() if not k.startswith(("DEPOTLIVE_", "XDG_"))}
-    env.update(HOME=home, PATH=f"{stubs}:{env['PATH']}", DEPOTLIVE_HOME=data, DEPOTLIVE_PORT=str(PORT), DEPOTLIVE_PLAINTEXT="1")
+    env.update(HOME=home, PATH=f"{stubs}:{env['PATH']}", DEPOTLIVE_HOME=data, DEPOTLIVE_PORT=str(PORT), DEPOTLIVE_PLAINTEXT="1", **(extra or {}))
     if not online:   # prices of the comparisons are the only thing the demo would ask for
         env.update(http_proxy="http://127.0.0.1:9", https_proxy="http://127.0.0.1:9", HTTP_PROXY="http://127.0.0.1:9",
                    HTTPS_PROXY="http://127.0.0.1:9", no_proxy="127.0.0.1,localhost")
@@ -134,7 +134,7 @@ def start(tmp, online=False):
     shutil.copytree(os.path.join(ROOT, "tests", "profil"), os.path.join(data, "profil"))
     with open(os.path.join(data, "app.json"), "w") as f:
         json.dump({"host": "localhost"}, f)   # the pages stay at 127.0.0.1 instead of moving to the app's own name
-    subprocess.run([sys.executable, "-c", SEED, backend], env=env, check=True)
+    subprocess.run([sys.executable, "-c", seed, backend], env=env, check=True)
     log = open(os.path.join(tmp, "server.log"), "w")
     server = subprocess.Popen([sys.executable, "-m", "uvicorn", "main:app", "--host", "127.0.0.1", "--port", str(PORT)],
                               cwd=backend, env=env, stdout=log, stderr=log)
