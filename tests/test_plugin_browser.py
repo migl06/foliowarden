@@ -119,6 +119,13 @@ class Browser(Steps):
         self.run_steps(steps)
         self.assertEqual(os.listdir(os.path.join(self._dir, "postbox")), ["a_b.pdf"])
 
+    def test_the_browser_is_not_disguised(self):
+        async def steps(do):
+            await do("open", url=self.url + "/login")
+            self.assertTrue(await do("eval", script="navigator.webdriver"))
+            self.assertIn("HeadlessChrome", await do("eval", script="navigator.userAgent"))
+        self.run_steps(steps)
+
     def test_a_page_cannot_lead_the_browser_to_another_host(self):
         async def steps(do):
             await do("open", url=self.url + "/away")

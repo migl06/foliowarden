@@ -27,7 +27,6 @@ from plugins import PluginError
 logger = logging.getLogger(__name__)
 IDLE_S = 900
 ISIN = re.compile(r"[A-Z]{2}[A-Z0-9]{9}\d")
-AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
 _session = None     # one fetch at a time
 
 
@@ -60,11 +59,12 @@ class Session:
         server = await self.proxy.start()
         try:
             self.browser = await self.pw.chromium.launch(headless=not visible, proxy={"server": server},
-                                                         args=["--disable-blink-features=AutomationControlled", *BROWSER_ARGS])
+                                                         args=BROWSER_ARGS)
         except Exception:
             raise PluginError(t("plug.no_browser"))
+        # No disguise: the browser says what it is and that it is automated (docs/plugins.md)
         # a context without a folder: cookies, storage and cache stay in memory and end with the browser
-        self.context = await self.browser.new_context(user_agent=AGENT, viewport={"width": 1280, "height": 800}, service_workers="block", accept_downloads=False)
+        self.context = await self.browser.new_context(viewport={"width": 1280, "height": 800}, service_workers="block", accept_downloads=False)
         self.context.set_default_timeout(15000)
 
         # The proxy stops what these two do not see. They know what the proxy does not: which request is a change of page.

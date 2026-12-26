@@ -79,6 +79,16 @@ fixed by its checksum, and why the shop shows whether somebody looked at it:
 - **Verified**: a maintainer read exactly this version. This is not a guarantee.
 - **Not verified**: nobody did. Install it only if you trust the author.
 
+## Open automation and the broker's terms
+
+A plugin does not disguise itself. On the PC the browser keeps its own user agent (`HeadlessChrome` while it is hidden) and
+tells the page that it is automated (`navigator.webdriver`). On the phone the window is Android's WebView with the identity
+Android gives it; the app changes nothing about it, but a WebView carries no automation flag.
+
+A plugin has to keep to the broker's terms of use. Read them before you write, publish or install one: if they forbid automated
+access, do not use a plugin for that broker. A broker may refuse or block an automated browser. That is not to be worked
+around: a plugin or a change that hides the automation is not accepted.
+
 ## Writing one
 
 ```js
