@@ -2523,6 +2523,11 @@
   "kid.n239": "Distancia a la media de 50 días",
   "kid.n240": "Distancia al máximo de 52 semanas",
   "kid.n241": "Volumen frente a la media",
+  "kid.own_query": "Consulta propia",
+  "kid.sql_error": "La consulta ha fallado: {why}",
+  "kid.sql_shape": "La consulta no encaja con el gráfico.",
+  "kid.n_bh": "Evolución por bróker",
+  "kid.n_sh": "Evolución por acción",
 
   "kidash.new_group": "Grupo nuevo",
   "kidash.delete_board": "¿Eliminar «{name}» con todas sus tarjetas?",

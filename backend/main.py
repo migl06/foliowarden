@@ -40,6 +40,7 @@ from analytics import (
     calculate_all_time_profit
 )
 from known_stocks import KNOWN_SYMBOLS
+import history
 from history import get_portfolio_history, get_portfolio_stats
 from scheduler import background_sync_worker, advisor_worker, next_advisor_run, alert_rules_worker
 import advisor
@@ -1063,7 +1064,8 @@ ki_dashboard.LOADERS.update(
     tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: get_costs_yearly(),
     alerts=lambda: notifications.visible(advisor.list_alerts(active_only=False, limit=500)), alert_rules=lambda: alert_rules.load()["rules"],
     metric=lambda key: alert_rules.METRICS.get(key, (key,))[0], health=lambda: get_portfolio_health_check(), backtest=lambda: backtest.get_stats(),
-    radar=lambda: get_analyst_radar(), swings=lambda: get_swing_trades_radar(), book=_sim_look)
+    radar=lambda: get_analyst_radar(), swings=lambda: get_swing_trades_radar(), book=_sim_look,
+    broker_history=lambda: portfolio_history_brokers(), stock_history=lambda: history.get_stock_history())
 
 
 class KiCards(BaseModel):

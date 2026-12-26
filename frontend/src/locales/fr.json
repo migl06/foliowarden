@@ -2523,6 +2523,11 @@
   "kid.n239": "Écart à la moyenne 50 jours",
   "kid.n240": "Écart au plus haut de 52 semaines",
   "kid.n241": "Volume par rapport à la moyenne",
+  "kid.own_query": "Analyse sur mesure",
+  "kid.sql_error": "L'analyse a échoué : {why}",
+  "kid.sql_shape": "L'analyse ne convient pas au graphique.",
+  "kid.n_bh": "Évolution par courtier",
+  "kid.n_sh": "Évolution par action",
 
   "kidash.new_group": "Nouveau groupe",
   "kidash.delete_board": "Supprimer « {name} » avec toutes ses cartes ?",

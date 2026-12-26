@@ -308,6 +308,17 @@ def get_broker_histories():
     return {"brokers": [b for b in found if b["points"]]}
 
 
+def get_stock_history():
+    """What each held share was worth on every day of the course."""
+    points = get_portfolio_history()["points"]
+    days = _HISTORY_CACHE.get("days") or {}
+    names = {row["isin"]: row["name"] for row in get_transactions(limit=5000) + get_positions()}   # a position's name wins
+    return [{"date": p["date"], "name": names.get(isin, isin), "shares": shares, "price": price, "value": round(shares * price, 2)}
+            for p in points if p["date"] in days
+            for isin, shares in days[p["date"]]["holdings"].items()
+            for price in [days[p["date"]]["prices"].get(isin)] if price is not None]
+
+
 def priced_share(day):
     """Share of the depot's value on `day` (cached history) that rests on a close of the week up to then."""
     held = (_HISTORY_CACHE.get("days") or {}).get(day)

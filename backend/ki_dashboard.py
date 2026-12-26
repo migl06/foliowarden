@@ -27,6 +27,7 @@ import ai_models
 import ai_provider
 import i18n
 import ki_sources
+import ki_sql
 import market_calendar as mcal
 from ai_provider import AskError
 from i18n import t
@@ -426,6 +427,11 @@ READERS = {
 
 
 READERS.update(ki_sources.readers(sys.modules[__name__]))
+QUERY_READERS = {   # the tables of ki_sql.EXTRA
+    "broker_history": lambda: [{**p, "broker": b["broker"]} for b in LOADERS["broker_history"]()["brokers"] for p in b["points"]],
+    "stock_history": lambda: LOADERS["stock_history"](),
+}
+TABLES = ki_sql.tables(CATALOG)   # what a query of its own may read
 
 
 # ---------------------------------------------------------------- checking a card
@@ -437,6 +443,8 @@ def _str(v, limit=80):
 def check(card):
     """Returns the card with only known, sensible settings, or raises AskError with the reason."""
     kind, source = card.get("kind"), card.get("source")
+    if source == "sql":
+        return _check_sql(card)
     if kind not in KINDS:
         raise AskError(t("kid.no_kind"))
     if source not in CATALOG:
@@ -499,14 +507,26 @@ def check(card):
     sort_by = card.get("sort_by") or ""
     if sort_by and sort_by not in fields:
         sort_by = ""
+    width, height, group = _frame(card, kind)
+    return {**({"group": group} if group else {}), "id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or CATALOG[source]["label"], "kind": kind, "source": source,
+            "label": label, "fields": values, "aggregate": agg, "bucket": bucket, "period": period, "filters": filters, "sort_by": sort_by,
+            "order": "asc" if card.get("order") == "asc" else "desc", "limit": min(max(int(limit), 0), 100), "width": width, "height": height}
+
+
+def _frame(card, kind):
+    """(width, height, group) of a card."""
     width = card.get("width")   # quarters of the window; dragging by hand gives values in between
     width = min(max(round(width, 3), 0.7), 4) if isinstance(width, (int, float)) and width > 0 else 1 if kind == "number" else 2
     height = card.get("height")   # pixels; 0 = as tall as the content
     height = min(max(int(height), 120), 800) if isinstance(height, (int, float)) and height > 0 else 0
-    group = _str(card.get("group"), 20)   # set by hand, the model does not know groups
-    return {**({"group": group} if group else {}), "id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or CATALOG[source]["label"], "kind": kind, "source": source,
-            "label": label, "fields": values, "aggregate": agg, "bucket": bucket, "period": period, "filters": filters, "sort_by": sort_by,
-            "order": "asc" if card.get("order") == "asc" else "desc", "limit": min(max(int(limit), 0), 100), "width": width, "height": height}
+    return width, height, _str(card.get("group"), 20)   # the group is set by hand, the model does not know it
+
+
+def _check_sql(card):
+    views, used = ki_sql.check(card, TABLES)
+    width, height, group = _frame(card, card["kind"])
+    return {**({"group": group} if group else {}), "id": _str(card.get("id"), 20) or uuid.uuid4().hex[:8], "title": _str(card.get("title")) or t("kid.own_query"),
+            "kind": card["kind"], "source": "sql", "views": views, "tables": used, "width": width, "height": height}
 
 
 def _number(text):
@@ -603,6 +623,9 @@ def _rebase(rows, card, before):
 def calculate(card, read, today=None):
     """{columns, rows, note} for a checked card. `read(source)` delivers the raw rows."""
     source, today = card["source"], today or date.today()
+    if source == "sql":
+        views = ki_sql.calculate(card, TABLES, read)
+        return {"columns": views[0]["columns"], "rows": views[0]["rows"], "views": views, "note": note(card)}
     rows, before = list(read(source)), None
     when = date_field(source)
     if when:
@@ -680,6 +703,8 @@ def _sorted(rows, card, columns, kind):
 
 def note(card, agg=None):
     """One line under the title, written by the app: what the card really shows."""
+    if card["source"] == "sql":
+        return " · ".join([t("kid.own_query")] + [shown(CATALOG[x]["label"] if x in CATALOG else ki_sql.EXTRA[x][0]) for x in card["tables"]])
     source, agg = card["source"], agg or card["aggregate"]
     parts = [shown(CATALOG[source]["label"])]
     names = lambda v: shown(spec(source, v)[1])
@@ -698,7 +723,7 @@ def note(card, agg=None):
 
 FRESH_S = 45
 _cache = {}                                            # source -> (loaded at, rows)
-_locks = {source: threading.Lock() for source in CATALOG}
+_locks = {source: threading.Lock() for source in TABLES}
 
 
 def _read(source):
@@ -706,8 +731,15 @@ def _read(source):
     with _locks[source]:   # the same source is never loaded twice at once
         hit = _cache.get(source)
         if not hit or time.monotonic() - hit[0] > FRESH_S:
-            hit = _cache[source] = (time.monotonic(), READERS[source]())
+            hit = _cache[source] = (time.monotonic(), (READERS.get(source) or QUERY_READERS[source])())
         return hit[1]
+
+
+def _sources(card):
+    """The data a card needs."""
+    if card.get("source") == "sql":
+        return set(card.get("tables") or [])
+    return {card["source"]} if card.get("source") in CATALOG else set()
 
 
 def _load(sources, read):
@@ -739,7 +771,7 @@ def data(cards):
             checked[c.get("id")] = check(c)
         except (AskError, KeyError, TypeError, ValueError) as e:
             out[c.get("id")] = {"error": str(e) if isinstance(e, AskError) else t("kid.broken")}
-    _load({c["source"] for c in checked.values()}, read)
+    _load(set().union(*map(_sources, checked.values())), read)
     for cid, c in checked.items():
         try:
             out[cid] = calculate(c, read)
@@ -777,7 +809,10 @@ def _array(items):
 
 
 _TEXT, _INT = {"type": "string"}, {"type": "integer"}
-SCHEMA = _object(blocks=_array(_enum(BLOCKS)), add=_array(_CARD), replace=_array(_object(id=_TEXT, card=_CARD)),
+_COLUMN = _object(label=_TEXT, type=_enum(ki_sql.TYPES), signed={"type": "boolean"})
+_CUSTOM = _object(id=_TEXT, title=_TEXT, kind=_enum(ki_sql.KINDS), width={"type": "integer", "enum": [1, 2, 4]},
+                  views=_array(_object(name=_TEXT, sql=_TEXT, columns=_array(_COLUMN))))
+SCHEMA = _object(custom=_array(_CUSTOM), blocks=_array(_enum(BLOCKS)), add=_array(_CARD), replace=_array(_object(id=_TEXT, card=_CARD)),
                  widgets=_array(_object(type=_enum(WIDGETS), width=_INT, height=_INT, options=_OPTIONS)),
                  change=_array(_object(id=_TEXT, width=_INT, height=_INT, options=_OPTIONS)),
                  remove=_array(_TEXT), order=_array(_TEXT), groups=_array(_object(title=_TEXT, cards=_array(_TEXT))),
@@ -806,6 +841,11 @@ def _catalog_text(sources=None):
             hint = " (nicht summierbar)" if extra.get("level") else " (läuft auf, der Zeitraum startet bei 0)" if extra.get("run") else " (sum ergibt je Gruppe den richtigen Prozentwert)" if extra.get("ratio") or extra.get("chain") else ""  # i18n-ok
             out.append(f"  - {name} [{t}] {label}{hint}")
     return "\n".join(out)
+
+
+def _query_tables_text():
+    return "\n".join(f"  {name}: {label}. {desc}. Spalten: {', '.join(f'{c} [{kind}]' for c, kind in cols.items())}"  # i18n-ok
+                     for name, (label, desc, cols) in ki_sql.EXTRA.items())
 
 
 def system_prompt():
@@ -838,14 +878,24 @@ Eigene Karte:
 
 Eigene Karten lesen immer ihre Quelle, nicht das offene Dashboard. Auf dem Dashboard eines Sim-Depots nimm Echtgeld-Quellen nur, wenn der Nutzer ausdrücklich das Echtgeld meint: sonst normale Karten oder beim KI-Agenten die sim_*-Quellen.
 
+Eigene Auswertung (custom): Reicht keine normale Karte, kein Baustein und keine eigene Karte, schreib selbst eine Abfrage (SQLite, ein SELECT, WITH ist erlaubt).
+- Tabellen: jede Quelle oben ist eine Tabelle mit ihrer Kennung und ihren Feldern als Spalten; die Felder der Quellen aus dem Verzeichnis bekommst du über need. Dazu:
+{_query_tables_text()}
+- Daten stehen als JJJJ-MM-TT, Monate als JJJJ-MM, Prozent als Zahl (12.5 = 12,5 %). type in trades ist Kauf oder Verkauf. Heute ist date('now').
+- columns beschreibt die Spalten des Ergebnisses der Reihe nach: label, type, signed (true bei Gewinn und Verlust).
+- kind number: eine Spalte, eine Zeile. bar, column, donut: Beschriftung und Zahl. table: bis acht Spalten. line: Datum oder Monat, dann bis fünf Zahlen; oder genau Datum, Name (type text), Zahl für eine Linie je Name.
+- views: meist eine, name dann leer. Mehrere (bis vier) sind Umschalter auf der Karte, z. B. "Euro" und "Prozent".
+- Werte und Namen wie die der Broker kennst du nicht: gruppiere danach statt sie hinzuschreiben, oder filtere mit LIKE nach dem Wort des Nutzers.
+- id: leer für eine neue Karte, sonst die Kennung der eigenen Auswertung, die du ersetzt.
+
 Antwort:
 - widgets: normale Karten, die dazukommen. Nimm sie vor eigenen Karten, wenn eine den Wunsch trifft. width 1 bis 4 Viertel, 0 für die übliche Breite; height in Pixeln (120 bis 1200), 0 für die Höhe des Inhalts.
 - blocks: Kennungen fertiger Bausteine, die dazukommen. Nimm sie, wo sie den Wunsch genau treffen, das geht am schnellsten.
 - add: neue eigene Karten für alles, was keine normale Karte und kein Baustein genau trifft (anderer Zeitraum, Filter, andere Darstellung). replace: bestehende eigene Karte vollständig neu beschreiben, nicht für normale Karten.
 - change: Größe jeder bestehenden Karte und Optionen normaler Karten. width 0 und height 0 heißen unverändert, height -1 heißt wieder so hoch wie der Inhalt. options nur die, die sich ändern.
 - remove: Kennungen zum Löschen. Ändere nur, was der Nutzer meint.
-- order: nur wenn Karten verschoben werden oder neue nicht ans Ende sollen: die neue Reihenfolge aller Karten. Vorhandene mit ihrer Kennung, neue Bausteine mit der Baustein-Kennung, die Einträge aus add mit neu1, neu2 …, die aus widgets mit w1, w2 … in ihrer Reihenfolge. Sonst leer.
-- cannot: was sich mit dem Katalog nicht zeigen lässt und welche Daten dafür fehlen, ein kurzer Satz in Du-Form; sonst leer. Zeig in diesem Fall nichts Ähnliches als Ersatz. Ist nur ein Teil unmöglich, liefere den möglichen Teil als Karte und nenne den Rest hier.
+- order: nur wenn Karten verschoben werden oder neue nicht ans Ende sollen: die neue Reihenfolge aller Karten. Vorhandene mit ihrer Kennung, neue Bausteine mit der Baustein-Kennung, die Einträge aus add mit neu1, neu2 …, neue aus custom mit q1, q2 …, die aus widgets mit w1, w2 … in ihrer Reihenfolge. Sonst leer.
+- cannot: was sich auch mit einer eigenen Auswertung nicht zeigen lässt und welche Daten dafür fehlen, ein kurzer Satz in Du-Form; sonst leer. Zeig in diesem Fall nichts Ähnliches als Ersatz. Ist nur ein Teil unmöglich, liefere den möglichen Teil als Karte und nenne den Rest hier.
 - groups: Karten, die thematisch zusammengehören, als Gruppe mit kurzem Titel. cards nennt die Karten wie in order. Passt eine Karte in eine bestehende Gruppe, nimm genau deren Titel. Nur was wirklich zusammengehört oder der Nutzer ordnen will, sonst leer.
 Der Nutzer sieht deine Änderungen zuerst als Vorschau und übernimmt sie selbst.
 - message: ein kurzer Satz, was du getan hast, ohne Zahlenwerte; leer, wenn du nichts getan hast. Ist der Wunsch unverständlich, ändere nichts und stell hier eine kurze Rückfrage.
@@ -1010,9 +1060,25 @@ def _apply(answer, cards, read, depot="real", refs=None):
         changed.append(card["id"])
         refs[f"w{i}"] = card["id"]
 
+    own = []
+    for i, entry in enumerate(answer.get("custom") or [], 1):
+        spec = {**entry, "source": "sql"}
+        cid = spec.pop("id", "")
+        if not cid:
+            own.append((f"q{i}", spec))
+            continue
+        at = by_id(cid)
+        if at is None or (cards[at].get("ki") or {}).get("source") != "sql":
+            problems.append(t("kid.no_such_card"))
+            continue
+        new = usable({**spec, "width": cards[at].get("span"), "height": cards[at].get("height"), "group": cards[at].get("group")}, cid)
+        if new:
+            cards[at] = _stored(new)
+
     wanted = [(b, _block_card(b)) for b in dict.fromkeys(answer.get("blocks") or []) if b in BLOCKS]
     wanted += [(f"neu{i}", a) for i, a in enumerate(answer.get("add") or [], 1)]
-    _load({a.get("source") for _, a in wanted if a.get("source") in CATALOG}, read)
+    wanted += own
+    _load(set().union(*(_sources(a) for _, a in wanted if a.get("source") != "sql")), read)
     for ref, a in wanted:
         if sum(c.get("type") == "ki" for c in cards) >= MAX_CARDS:
             problems.append(t("kid.too_many_cards", n=MAX_CARDS))
@@ -1113,7 +1179,7 @@ def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", requ
         refs = {}
         new, problems, changed, removed, values = _apply(answer, cards, read, depot, refs)
         if problems and not changed and not removed and not answer.get("cannot"):   # one chance to correct itself
-            answer = _run_model(f"{prompt}\n\nDein erster Vorschlag ging nicht:\n" + "\n".join(problems) + "\nKorrigiere ihn. Geht es mit dem Katalog nicht, dann nur cannot.")  # i18n-ok
+            answer = _run_model(f"{prompt}\n\nDein erster Vorschlag ging nicht:\n" + "\n".join(problems) + "\nKorrigiere ihn. Geht es auch mit einer eigenen Auswertung nicht, dann nur cannot.")  # i18n-ok
             refs = {}
             new, problems, changed, removed, values = _apply(answer, cards, read, depot, refs)
         new = _order(new, answer.get("order"), refs)

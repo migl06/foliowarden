@@ -57,6 +57,8 @@ Gespeichert wird bei „Fertig“. Wer währenddessen das Depot oder den Reiter 
 
 Echtgeld behält das bisherige Layout; die früheren KI-Dashboards sind dort weitere Tabs. Die anderen Depots beginnen mit ihrem eigenen Standard. Am Handy zeigt das erste Dashboard die gewohnte Startseite, weitere wählst du oben; KI-Karten gibt es nur am PC. Nach einem Abgleich gilt am Handy der Stand vom PC.
 
+Reicht keine fertige Karte, schreibt die KI im KI-Dashboard eine eigene Abfrage (SQL) über deine Depotdaten, auch mit Umschaltern wie Euro und Prozent. Die Abfrage darf nur lesen, in einer Kopie im Arbeitsspeicher ohne Zugangsdaten und Einstellungen. Werte sieht das Modell dabei nicht.
+
 ## Vergleiche
 
 Womit das Depot verglichen wird, ist eine Liste, die du in der App unter „Vergleich hinzufügen“ änderst: Aktie, ETF oder Index über die Suche, ein fester Zinssatz oder eine Vorlage (Tagesgeld, Inflation, Immobilien, Gold …). Umbenennen, sortieren, ausblenden, entfernen. PC und Handy gleichen die Liste ab.

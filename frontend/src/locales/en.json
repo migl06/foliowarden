@@ -2523,6 +2523,11 @@
   "kid.n239": "Distance to 50-day average",
   "kid.n240": "Distance to 52-week high",
   "kid.n241": "Volume vs. average",
+  "kid.own_query": "Own query",
+  "kid.sql_error": "The query failed: {why}",
+  "kid.sql_shape": "The query does not fit the chart.",
+  "kid.n_bh": "Course per broker",
+  "kid.n_sh": "Course per stock",
 
   "kidash.new_group": "New group",
   "kidash.delete_board": "Delete “{name}” with all its cards?",

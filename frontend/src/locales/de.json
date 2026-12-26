@@ -2523,6 +2523,11 @@
   "kid.n239": "Abstand 50-Tage-Linie",
   "kid.n240": "Abstand zum 52-Wochen-Hoch",
   "kid.n241": "Handelsvolumen vs. Ø",
+  "kid.own_query": "Eigene Auswertung",
+  "kid.sql_error": "Die Auswertung ging nicht: {why}",
+  "kid.sql_shape": "Die Auswertung passt nicht zur Darstellung.",
+  "kid.n_bh": "Verlauf je Broker",
+  "kid.n_sh": "Verlauf je Aktie",
 
   "kidash.new_group": "Neue Gruppe",
   "kidash.delete_board": "„{name}“ mit allen Karten löschen?",
