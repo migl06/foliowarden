@@ -30,6 +30,7 @@ The data folder is `~/.local/share/depotlive` (older set-ups: `data/` in the pro
 | `device_sync.json` | the secret key of the PC for the phone sync, paired phones | encrypted (see below) |
 | `mcp_access.db` | permissions of AIs and which tool they used when | encrypted like `depot.db`; tokens stored as checksums only |
 | `ai_provider.json` | your own AI provider and its API key, only if set up | encrypted (see below); not part of backups made by the app |
+| `ai_command.json` | your own AI command, only if you write one | not encrypted, because you write it by hand: put no keys in it. The app refuses it if others may read it |
 | `broker_live.json` | set-up of real-money orders, only if set up | encrypted (see below) |
 | `broker_orders.db` | log of real-money orders, only if set up | encrypted like `depot.db` |
 | `KILL_LIVE` | the emergency stop for real-money orders, an empty file | not encrypted: it works without the key |
@@ -90,6 +91,7 @@ without use, also in the background. It covers the screen of the app; it is not 
 | ntfy.sh or your ntfy server | notification texts | only if you turn it on |
 | Anthropic, through Claude Code | questions, AI dashboard, agent rounds, with the data they need | only if you use these functions |
 | the AI provider you enter (e.g. OpenRouter) | questions with the data they need, AI dashboard without amounts | instead of Claude Code, only if you set one up |
+| the provider behind Codex CLI, Gemini CLI or your own command | the same | instead of Claude Code, only if you switch one on |
 | Package sources (PyPI, npm, Playwright, Gradle, Maven) | downloading the parts of the program | when you install or build |
 
 ## Known limits
@@ -103,6 +105,9 @@ These are by design for now and need no report:
 - The optional password protects against people at your open computer, not against programs that run as your user, and not against
   someone who uses a terminal here: they can read the session of the browser, ask the keyring, or change the data directly.
 - An AI that may read files or run commands on your computer can reach all data, whatever you allowed over MCP.
+- Codex CLI, Gemini CLI or your own command for questions and the AI dashboard run as your user. For Codex and Gemini the app turns off
+  shell and file tools as far as they offer it, but this was never checked against the real programs; your own command is not
+  restricted at all. The command itself is only read from `ai_command.json`, never set over the app's web interface.
 - Do not open the port to your network or the internet.
 
 ## Secrets in the repository

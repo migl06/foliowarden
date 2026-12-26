@@ -17,7 +17,7 @@ EFFORT = "low"
 PATIENCE = {"high": 2, "xhigh": 3, "max": 3}   # more thinking takes longer: times the usual time limit
 
 
-def _own_id(model):
+def own_id(model):
     """It becomes an argument of the command line, so it must not look like an option."""
     return bool(MODEL_ID.fullmatch(model)) and not model.startswith("-")
 
@@ -27,7 +27,7 @@ def chosen(task):
     import database
     model = str(database.get_setting(f"model_{task}") or "")
     own = model.removeprefix(OWN)
-    return own if model in CHOICES or (own != model and _own_id(own)) else TASKS[task]
+    return own if model in CHOICES or (own != model and own_id(own)) else TASKS[task]
 
 
 def effort(task):
@@ -42,7 +42,7 @@ def choose(task, model=None, effort=None):
     import database
     if task not in TASKS or (model is None and effort is None):
         return False
-    if (model is not None and model not in CHOICES and not _own_id(model)) or (effort is not None and effort not in EFFORTS):
+    if (model is not None and model not in CHOICES and not own_id(model)) or (effort is not None and effort not in EFFORTS):
         return False
     if model is not None:
         database.set_setting(f"model_{task}", model if model in CHOICES else OWN + model)

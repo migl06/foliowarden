@@ -124,7 +124,7 @@ On a dashboard, choose **Change dashboard** in the AI window and say what should
 * **All data:** besides depot, history and watchlist the AI can also put taxes and costs, notes and alarms, the check of holdings, buy candidates, backtest, analyst and swing radar and all sim depots on cards. It asks for their fields only when needed, so the answer takes a little longer.
 * **Fast:** ready-made building blocks and templates appear at once without AI. The AI only names the fitting block or describes a new card instead of programming something.
 * **Nothing invented:** the AI sees no amounts and writes none. `backend/ki_dashboard.py` checks every card against the data catalogue and computes the values itself. If data for a wish is missing, the AI window says so.
-* **Needs:** Claude Code signed in on the PC, or your own provider. The AI cards have nothing to do with the simulation, they only read.
+* **Needs:** Claude Code signed in on the PC, your own provider or another program. The AI cards have nothing to do with the simulation, they only read.
 
 ## Choosing model and provider (PC only)
 
@@ -132,15 +132,45 @@ On a dashboard, choose **Change dashboard** in the AI window and say what should
 
 * **Claude Code:** with a Claude model per task. "Other model ID …" takes any ID Claude Code knows (letters, digits and `. : / @ + ~ _ -`, no hyphen at the start). If no answer comes with such an ID, the error message names it.
 * **Own API key:** any provider with the OpenAI format. OpenRouter is filled in; OpenAI (`https://api.openai.com/v1`), Gemini (`https://generativelanguage.googleapis.com/v1beta/openai`) or a local model with Ollama (`http://localhost:11434/v1`, no key) work too. For each task you enter the model ID as the provider writes it.
+* **Codex CLI, Gemini CLI, Own command:** another program on this PC, see [below](#other-programs-codex-gemini-own-command).
 
 **Effort** sets per task how thoroughly the model thinks. More effort takes longer and uses more of your limit or credit; from `high` on the app also waits longer for the answer.
 
 * **Claude Code:** `low` (default), `medium`, `high`, `xhigh` or `max`.
 * **Own API key:** "Not set" by default, then nothing is sent and the provider decides. Otherwise the level is sent as `reasoning_effort`. Not every model knows every level; if the provider refuses it, the error message says so. Some providers may ignore it silently.
+* **Codex CLI:** the program's default, `low`, `medium`, `high` or `xhigh`. **Gemini CLI** has no such option. **Own command:** if it contains `{effort}`.
 
 **Test** checks address, key and both models with invented data. For questions the model must be able to use tools, for both tasks it must keep a fixed answer format; not every model can.
 
 With questions, depot values go to the chosen provider. The key lies in `ai_provider.json` in the data folder, readable by your user only and [encrypted if the folder is](data.md#encryption). It is not part of the app's backups and does not reach the phone. If you change the address to another server, you have to enter it again. The simulation always stays with Claude and its fixed model; nothing here changes it.
+
+### Other programs: Codex, Gemini, own command
+
+The program must be installed and signed in on the PC. The app starts it once per request, without a shell and in a new, empty folder. The whole request goes in on stdin, the answer is the JSON object on stdout. For questions the program gets the app's read-only MCP server, for the AI dashboard no tools. Leave the model empty to use the program's default. "Test" runs both tasks with invented data.
+
+**Not tried with the real programs.** All of this was only tested with imitated programs. The options for Codex come from `codex exec --help` of version 0.180.0 and names found in the program, those for Gemini from its online documentation. Never checked: whether sign-in, model, effort, answer format and the MCP connection work, and whether the limits below really hold.
+
+**What the program may do on your PC:**
+
+* **Codex CLI:** the app turns off shell, image viewing, web search, apps and plugins, ignores your `config.toml` and sets the sandbox to read-only. Whether Codex can then no longer read files is not certain.
+* **Gemini CLI:** the app turns off all built-in tools it knows, extensions and hooks. A newer version may bring tools it does not know.
+* **Own command:** the app cannot restrict it. Turn off shell and file access in the command itself.
+
+If that is too uncertain for you, stay with Claude Code or an own API key.
+
+**Own command:** write it into `ai_command.json` in the [data folder](data.md) (the settings show the full path) and run `chmod 600` on it; the app refuses a file others can read. It can only be set in this file, never in the app, because otherwise anyone who reaches the app could start programs. Put no keys in it.
+
+```json
+{"command": ["my-ai", "--model", "{model}", "--effort", "{effort}", "--mcp-config", "{mcp_config}"]}
+```
+
+Each part is one argument, the first is the program (name or full path). These placeholders are filled in, all are optional:
+
+| Placeholder | Meaning |
+|---|---|
+| `{model}`, `{effort}` | what you pick in the settings for the task |
+| `{mcp_config}` | path of a JSON file with `mcpServers`; needed for questions, empty for the AI dashboard |
+| `{schema}` | path of the JSON schema of the answer |
 
 ## Syncing with a phone (Android)
 

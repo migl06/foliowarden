@@ -23,6 +23,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 
+import ai_cli
 import ai_models
 import ai_provider
 import i18n
@@ -859,6 +860,11 @@ def no_answer(task):
 
 
 def _run_model(prompt):
+    if ai_cli.active():
+        run = _running["proc"] = ai_cli.Run()
+        if _running.get("cancelled"):
+            run.kill()
+        return ai_cli.complete("dashboard", system_prompt(), prompt, SCHEMA, TIMEOUT_S, run=run)
     if ai_provider.active():
         call = _running["proc"] = ai_provider.Cancel()
         if _running.get("cancelled"):
@@ -1143,7 +1149,8 @@ def ask(text, cards, card_id=None, earlier=None, groups=None, depot="real", requ
 
 def test_provider():
     """Does the chosen model take the real request and keep to its form? The request holds no values, see the top of this file."""
-    ai_provider.complete("dashboard", system_prompt(), "Funktionstest: Zeig den Gewinn nach Branche als Balken.", SCHEMA, TIMEOUT_S)  # i18n-ok
+    complete = ai_cli.complete if ai_cli.active() else ai_provider.complete
+    complete("dashboard", system_prompt(), "Funktionstest: Zeig den Gewinn nach Branche als Balken.", SCHEMA, TIMEOUT_S)  # i18n-ok
 
 
 def cancel(request):

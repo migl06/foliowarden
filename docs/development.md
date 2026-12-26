@@ -85,6 +85,7 @@ foliowarden/
 │   ├── dashboards.py    # dashboards per depot: format, limits, move from the old layout
 │   ├── ki_dashboard.py  # AI dashboard: data catalogue, check and computation of the cards
 │   ├── ai_provider.py   # own AI provider in OpenAI format for questions and AI dashboard, with key
+│   ├── ai_cli.py        # Codex CLI, Gemini CLI or an own command for the same two tasks
 │   ├── mcp_share.py     # AI access: MCP server for other AIs; mcp_access.py manages grants, mcp_data.py delivers the numbers
 │   ├── smoke.py         # smoke test of all GET endpoints of the running server
 │   └── scheduler.py     # background worker for price intervals

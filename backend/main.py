@@ -14,6 +14,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, SecretStr
 from starlette.routing import Route
 
+import ai_cli
 import ai_models
 import ai_provider
 import appconfig
@@ -620,7 +621,7 @@ class ModelChoice(BaseModel):
 
 @app.get("/api/ai-models")
 def ai_models_get():
-    return {**ai_models.view(), "provider": ai_provider.view()}
+    return {**ai_models.view(), "provider": ai_provider.view(), "programs": ai_cli.view()}
 
 
 @app.post("/api/ai-models")
@@ -645,6 +646,7 @@ def ai_provider_set(body: Provider):
             ai_provider.save(body.url, body.models, body.key.get_secret_value() if body.key else None, body.efforts)
         else:
             ai_provider.use_claude()
+        ai_cli.stop()
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     return ai_models_get()
@@ -656,12 +658,7 @@ def ai_provider_forget_key():
     return ai_models_get()
 
 
-@app.post("/api/ai-models/provider/test")
-def ai_provider_test():
-    """Tries both models with the stored settings -> {task: null or what is wrong}. No depot data are sent."""
-    if not ai_provider.active():
-        raise HTTPException(status_code=400, detail=t("provider.save_first"))
-
+def _try_both(dashboard, chat):
     def attempt(check):
         try:
             check()
@@ -669,8 +666,42 @@ def ai_provider_test():
             return str(e)
 
     with ThreadPoolExecutor(2) as pool:
-        runs = {"dashboard": pool.submit(attempt, ki_dashboard.test_provider), "chat": pool.submit(attempt, ki_chat.test_provider)}
+        runs = {"dashboard": pool.submit(attempt, dashboard), "chat": pool.submit(attempt, chat)}
         return {task: run.result() for task, run in runs.items()}
+
+
+@app.post("/api/ai-models/provider/test")
+def ai_provider_test():
+    """Tries both models with the stored settings -> {task: null or what is wrong}. No depot data are sent."""
+    if not ai_provider.active():
+        raise HTTPException(status_code=400, detail=t("provider.save_first"))
+
+    return _try_both(ki_dashboard.test_provider, ki_chat.test_provider)
+
+
+class Program(BaseModel):
+    """What to start is not among the fields on purpose, see ai_cli.py."""
+    program: str
+    models: dict[str, str] = {}
+    efforts: dict[str, str] = {}
+
+
+@app.post("/api/ai-models/program")
+def ai_program_set(body: Program):
+    try:
+        ai_cli.use(body.program, body.models, body.efforts)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    ai_provider.use_claude()
+    return ai_models_get()
+
+
+@app.post("/api/ai-models/program/test")
+def ai_program_test():
+    """As the test of the provider, for the program switched on."""
+    if not ai_cli.active():
+        raise HTTPException(status_code=400, detail=t("cli.save_first"))
+    return _try_both(ki_dashboard.test_provider, lambda: ki_chat.test_program(PORT))
 
 
 # ---------------------------------------------------------------- address, window and browser storage (PC only)

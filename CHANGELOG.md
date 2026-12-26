@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Questions and the AI dashboard take any Claude model ID and an effort per task, the effort also with your own API provider
+- Questions and the AI dashboard also run with Codex CLI, Gemini CLI or a command of your own instead of Claude Code (not yet tried
+  with the real programs)
 - The start script is `foliowarden.sh` and the services are `foliowarden.service` and so on. `./foliowarden.sh install` takes over a
   set-up made as `depotlive`: timers that were on stay on. `depotlive.sh` still works and passes on; data folder and `DEPOTLIVE_*` stay
 

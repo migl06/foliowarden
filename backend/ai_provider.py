@@ -255,7 +255,7 @@ def _send(cfg, body, deadline, cancel):
 
 # ---------------------------------------------------------------- a whole task
 
-def _parse(content, schema):
+def parse(content, schema):
     """The JSON object in the model's text, or None if it is not one of the wanted form."""
     if isinstance(content, list):      # some providers send parts
         content = "".join(p.get("text") or "" for p in content if isinstance(p, dict))
@@ -314,7 +314,7 @@ def complete(task, system, prompt, schema, timeout, tools=None, call=None, cance
             messages += [{"role": "tool", "tool_call_id": c.get("id"), "content": json.dumps(_run_tool(c, call), ensure_ascii=False, default=str)}
                          for c in wanted]
             continue
-        answer = _parse(message.get("content"), schema)
+        answer = parse(message.get("content"), schema)
         if answer is not None:
             return answer
         if corrected:

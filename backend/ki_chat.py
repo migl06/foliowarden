@@ -19,6 +19,7 @@ import tempfile
 import threading
 from datetime import date
 
+import ai_cli
 import ai_models
 import ai_provider
 import i18n
@@ -358,12 +359,18 @@ def _tools():
     return [{"name": f.name, "description": f.description, "parameters": f.input_schema} for f in asyncio.run(kichat_mcp.mcp.list_tools())]
 
 
+def _server(token, port):
+    return {"command": sys.executable, "args": [os.path.join(BACKEND, "kichat_mcp.py")],
+            "env": {"KICHAT_URL": f"http://127.0.0.1:{port}/api/ki/chat/tool", "KICHAT_TOKEN": token}}
+
+
 def _run_model(prompt, token, port):
+    if ai_cli.active():
+        return ai_cli.complete("chat", system_prompt(), prompt, SCHEMA, TIMEOUT_S, _server(token, port))
     if ai_provider.active():
         return ai_provider.complete("chat", system_prompt(), prompt, SCHEMA, TIMEOUT_S, _tools(), lambda name, args: tool(token, name, args))
     exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
-    server = {"command": sys.executable, "args": [os.path.join(BACKEND, "kichat_mcp.py")],
-              "env": {"KICHAT_URL": f"http://127.0.0.1:{port}/api/ki/chat/tool", "KICHAT_TOKEN": token}}
+    server = _server(token, port)
     cmd = [exe, "-p", *ai_models.claude_args("chat"), "--output-format", "json", "--no-session-persistence", "--tools", "",
            "--mcp-config", json.dumps({"mcpServers": {"depot": server}}), "--strict-mcp-config",
            "--allowedTools", "mcp__depot__daten,mcp__depot__ueberblick,mcp__depot__anweisungen",
@@ -403,6 +410,32 @@ def test_provider():
                                   "belege und zeig bleiben leer, hin ist false.", SCHEMA, 60, tools, call)  # i18n-ok
     if not used or str(number) not in answer["antwort"]:
         raise ki.AskError(t("provider.no_tools"))
+
+
+class _Probe:
+    """Stands in for the depots during a test: every tool gives the same invented number."""
+
+    def __init__(self, number):
+        self.number, self.used = number, False
+
+    def query(self, **_):
+        self.used = True
+        return {"wert": self.number}
+
+    overview = instructions = query
+
+
+def test_program(port):
+    """As test_provider, for a program: does it reach the tools through the MCP server?"""
+    probe, token = _Probe(secrets.randbelow(9000) + 1000), secrets.token_urlsafe(24)
+    _sessions[token] = probe
+    try:
+        answer = ai_cli.complete("chat", "Das ist ein Funktionstest.", "Rufe das Werkzeug ueberblick mit depot \"echtgeld\" auf. Schreib seinen Wert als Ziffern ohne "  # i18n-ok
+                                 "Trennzeichen in antwort. belege und zeig bleiben leer, hin ist false.", SCHEMA, 60, _server(token, port))  # i18n-ok
+    finally:
+        _sessions.pop(token, None)
+    if not probe.used or str(probe.number) not in answer["antwort"]:
+        raise ki.AskError(t("cli.no_tools"))
 
 
 def ask(text, account="real", tab="", earlier=None, port=8642):

@@ -164,6 +164,11 @@ def ai_provider_path(db):
     return _beside(db, "ai_provider.json")
 
 
+def ai_command_path(db):
+    """The user's own AI command. Only the user writes this file, never the app, see ai_cli.py."""
+    return _beside(db, "ai_command.json")
+
+
 def kill_path(db):
     return _beside(db, "KILL_LIVE")
 

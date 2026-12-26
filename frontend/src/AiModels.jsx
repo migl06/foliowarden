@@ -78,6 +78,14 @@ function ClaudeModels({ data, act, busy }) {
   );
 }
 
+function TestResult({ result }) {
+  return result && (
+    <ul role="status" className="text-sm space-y-1">
+      {TASKS.map((task) => <li key={task} className={result[task] ? 'text-rose-300' : 'text-emerald-300'}>{taskName(task)}: {result[task] || t('provider.works')}</li>)}
+    </ul>
+  );
+}
+
 function OwnProvider({ provider, act, busy }) {
   const [url, setUrl] = useState(provider.url);
   const [models, setModels] = useState(provider.models);
@@ -142,26 +150,84 @@ function OwnProvider({ provider, act, busy }) {
         <button type="button" disabled={busy || changed} onClick={test} className={ghost}>{busy && !changed ? t('provider.testing') : t('provider.test')}</button>
         {provider.has_key && <button type="button" disabled={busy} onClick={forget} className={`${ghost} text-rose-300`}>{t('provider.forget')}</button>}
       </div>
-      {result && (
-        <ul role="status" className="text-sm space-y-1">
-          {TASKS.map((task) => <li key={task} className={result[task] ? 'text-rose-300' : 'text-emerald-300'}>{taskName(task)}: {result[task] || t('provider.works')}</li>)}
-        </ul>
-      )}
+      <TestResult result={result} />
       <p className="text-[11px] text-slate-500 leading-relaxed">{t('provider.test_note')}</p>
     </form>
   );
 }
 
-/** Who answers which task in the app: Claude Code or an own provider. The simulation's agent is fixed and not offered here. */
+const CAUTION = { codex: 'cli.caution_codex', gemini: 'cli.caution_gemini', own: 'cli.caution_own' };
+const programName = (program) => program.name || t('cli.own');
+
+function ProgramForm({ program, file, active, act, busy }) {
+  const [models, setModels] = useState(program.models);
+  const [efforts, setEfforts] = useState(program.efforts);
+  const [result, setResult] = useState(null);
+  const changed = !active || TASKS.some((task) => models[task] !== program.models[task] || efforts[task] !== program.efforts[task]);
+  const incomplete = program.needs_values && TASKS.some((task) => (program.takes_model && !models[task].trim())
+    || (program.effort_choices.length > 0 && !efforts[task]));
+
+  const save = async (e) => {
+    e.preventDefault();
+    if (!active && !await confirmDialog(`${t('cli.switch_on_ask', { program: programName(program) })}\n\n${t(CAUTION[program.id])}`, { confirmLabel: t('cli.switch_on'), danger: true })) return;
+    setResult(null);
+    act(() => send(`${KEY}/program`, 'POST', { program: program.id, models, efforts }));
+  };
+  const test = () => {
+    setResult(null);
+    act(async () => { setResult(await send(`${KEY}/program/test`, 'POST')); });
+  };
+
+  return (
+    <form onSubmit={save} className="space-y-3" autoComplete="off">
+      <p className="text-xs text-amber-300 leading-relaxed">{t(CAUTION[program.id])}</p>
+      <p className="text-xs text-amber-300 leading-relaxed">{t('cli.values_note')}</p>
+      {program.id === 'own' && <p className="text-xs text-slate-400 leading-relaxed break-words">{t('cli.own_note', { file })}</p>}
+      {program.problem && <p className="text-sm text-rose-300 break-words">{program.problem}</p>}
+      {!program.problem && !program.reads_depot && <p className="text-xs text-amber-300">{t('cli.no_mcp')}</p>}
+      {(program.takes_model || program.effort_choices.length > 0) && TASKS.map((task) => (
+        <div key={task} className="flex flex-wrap items-end gap-2 text-xs text-slate-400">
+          {program.takes_model ? (
+            <label className="flex-1 min-w-48">{t('provider.model_for', { task: taskName(task) })}
+              <input className={`${inputCls} w-full mt-1`} value={models[task]} maxLength={160} spellCheck={false}
+                placeholder={program.needs_values ? '' : t('cli.model_for_empty')} onChange={(e) => setModels({ ...models, [task]: e.target.value })} />
+            </label>
+          ) : <span className="flex-1 min-w-48">{taskName(task)}</span>}
+          {program.effort_choices.length > 0 && (
+            <label>{t('models.effort')}
+              <select aria-label={t('models.effort_for', { task: taskName(task) })} className={`${inputCls} block mt-1`} value={efforts[task]}
+                onChange={(e) => setEfforts({ ...efforts, [task]: e.target.value })}>
+                <option value="">{program.needs_values ? '–' : t('cli.effort_unset')}</option>
+                {program.effort_choices.map((level) => <option key={level} value={level}>{level}</option>)}
+              </select>
+            </label>
+          )}
+        </div>
+      ))}
+      {!program.problem && <p className="text-[11px] text-slate-500 leading-relaxed">{program.effort_choices.length ? t('models.effort_note') : t('cli.no_effort')}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button disabled={busy || !changed || incomplete || !!program.problem} className={primary}>{active ? t('common.save') : t('cli.switch_on')}</button>
+        <button type="button" disabled={busy || changed} onClick={test} className={ghost}>{busy && !changed ? t('provider.testing') : t('provider.test')}</button>
+      </div>
+      <TestResult result={result} />
+      <p className="text-[11px] text-slate-500 leading-relaxed">{t('cli.test_note')}</p>
+    </form>
+  );
+}
+
+/** Who answers which task in the app: Claude Code, an own provider or another program on the PC. The simulation's agent is fixed and not offered here. */
 export default function AiModels() {
   const { data, error } = useData(KEY);
-  const [form, setForm] = useState(false);   // the form is open, but nothing is stored yet
+  const [open, setOpen] = useState(null);   // the way whose form is open, stored or not
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
 
   if (!data && error) return null;
   const provider = data?.provider;
-  const own = !!provider?.active || form;
+  const programs = data?.programs;
+  const stored = programs?.active || (provider?.active ? 'api' : 'claude');
+  const shown = open || stored;
+  const program = programs?.choices.find((p) => p.id === shown);
   const act = async (fn) => {
     setProblem('');
     setBusy(true);
@@ -172,8 +238,8 @@ export default function AiModels() {
     setBusy(false);
   };
   const useClaude = () => {
-    setForm(false);
-    if (provider.active) act(() => send(`${KEY}/provider`, 'POST', { active: false }));
+    setOpen('claude');
+    if (stored !== 'claude') act(() => send(`${KEY}/provider`, 'POST', { active: false }));
   };
 
   return (
@@ -182,11 +248,16 @@ export default function AiModels() {
         <div className="space-y-4">
           {provider && (
             <div role="group" aria-label={t('provider.title')} className="flex flex-wrap gap-1.5">
-              <button type="button" disabled={busy} aria-pressed={!own} onClick={useClaude} className={chip(!own)}>Claude Code</button>
-              <button type="button" disabled={busy} aria-pressed={own} onClick={() => setForm(true)} className={chip(own)}>{t('provider.own')}</button>
+              <button type="button" disabled={busy} aria-pressed={shown === 'claude'} onClick={useClaude} className={chip(shown === 'claude')}>Claude Code</button>
+              <button type="button" disabled={busy} aria-pressed={shown === 'api'} onClick={() => setOpen('api')} className={chip(shown === 'api')}>{t('provider.own')}</button>
+              {programs?.choices.map((p) => (
+                <button key={p.id} type="button" disabled={busy} aria-pressed={shown === p.id} onClick={() => setOpen(p.id)} className={chip(shown === p.id)}>{programName(p)}</button>
+              ))}
             </div>
           )}
-          {own ? <OwnProvider provider={provider} act={act} busy={busy} /> : <ClaudeModels data={data} act={act} busy={busy} />}
+          {program ? <ProgramForm key={program.id} program={program} file={programs.file} active={programs.active === program.id} act={act} busy={busy} />
+            : shown === 'api' ? <OwnProvider provider={{ ...provider, active: stored === 'api' }} act={act} busy={busy} />
+              : <ClaudeModels data={data} act={act} busy={busy} />}
           <p className="text-[11px] text-slate-500">{t('provider.sim_note')}</p>
         </div>
       )}
