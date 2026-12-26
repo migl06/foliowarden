@@ -163,6 +163,13 @@ class Files(unittest.TestCase):
         self.assertEqual(text.count("permissions:"), 1)
         self.assertNotIn("secrets.", text)
 
+    def test_dependabot_leaves_held_back_packages_alone(self):
+        self.assertIn("\nenum-tools==0.12.", read("requirements.txt"))
+        self.assertIn('{dependency-name: enum-tools, versions: [">=0.13"]}', read(".github/dependabot.yml"))
+        for name in ("mcp", "mcp-types"):
+            self.assertIn("\n%s==2.3." % name, read("requirements.txt"))
+            self.assertIn('{dependency-name: %s, versions: [">=2.4"]}' % name, read(".github/dependabot.yml"))
+
     def test_a_release_is_started_by_hand_and_stays_a_draft(self):
         text = read(".github/workflows/release.yml")
         triggers = text.split("\non:\n")[1].split("\npermissions:\n")[0]

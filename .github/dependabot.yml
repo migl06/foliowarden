@@ -7,6 +7,12 @@ updates:
     commit-message: {prefix: "chore"}
     groups:
       python: {patterns: ["*"]}
+    ignore:
+      # fints pins enum-tools to 0.12; drop this once it allows a newer one
+      - {dependency-name: enum-tools, versions: [">=0.13"]}
+      # mcp 2.4 changes the tool schemas the simulation's AI receives, which are frozen
+      - {dependency-name: mcp, versions: [">=2.4"]}
+      - {dependency-name: mcp-types, versions: [">=2.4"]}
   - package-ecosystem: npm
     directories: [/, /frontend]
     schedule: {interval: weekly}
