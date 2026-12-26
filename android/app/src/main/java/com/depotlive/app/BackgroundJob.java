@@ -161,6 +161,10 @@ public class BackgroundJob extends Worker {
                 }).start();
             }
 
+            /** As the plugin call of the same name. */
+            @JavascriptInterface
+            public String dataKey() { return DepotNativePlugin.keyAnswer(ctx).toString(); }
+
             @JavascriptInterface
             public void notify(int id, String title, String body, boolean important) {
                 Notifier.show(ctx, id, title, body, important);

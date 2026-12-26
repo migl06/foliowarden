@@ -74,6 +74,42 @@ public class DepotNativePlugin extends Plugin {
         });
     }
 
+    /* ------------------------------------------------------------ key for the data on this phone (see DataKey.java) */
+
+    /** {key, id} for frontend/src/local/vault.js, or {problem: "lost" | "unavailable"}. */
+    static JSObject keyAnswer(android.content.Context ctx) {
+        JSObject ret = new JSObject();
+        try {
+            byte[] key = DataKey.of(ctx).getNow();
+            ret.put("id", DataKey.id(key));
+            ret.put("key", android.util.Base64.encodeToString(key, android.util.Base64.NO_WRAP));
+        } catch (DataKey.Problem e) {
+            android.util.Log.w("DataKey", e);
+            ret.put("problem", e.code());
+        }
+        return ret;
+    }
+
+    @PluginMethod
+    public void dataKey(PluginCall call) { io.execute(() -> call.resolve(keyAnswer(getContext()))); }
+
+    /** The user starts over because the old key is gone: new key, new identity for the PC, empty widget. */
+    @PluginMethod
+    public void resetDataKey(PluginCall call) {
+        io.execute(() -> {
+            try {
+                DataKey.of(getContext()).reset();
+                PhoneIdentity.forget(IrohSync.keyFile(getContext()));
+                WidgetData.forget(getContext());
+                DepotWidget.renderAll(getContext());
+                call.resolve();
+            } catch (Exception e) {
+                android.util.Log.w("DataKey", e);
+                call.reject(String.valueOf(e.getMessage()));
+            }
+        });
+    }
+
     /* ------------------------------------------------------------ files */
 
     @PluginMethod

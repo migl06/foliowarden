@@ -44,7 +44,7 @@ public class DepotWidget extends AppWidgetProvider {
     private static final int GREEN = 0xFF34D399, RED = 0xFFFB7185, GREY = 0xFF94A3B8;
 
     static void save(Context ctx, String json) {
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("data", json).apply();
+        WidgetData.write(ctx, json);
         renderAll(ctx);
         schedule(ctx);
     }
@@ -146,7 +146,7 @@ public class DepotWidget extends AppWidgetProvider {
     }
 
     private static void refreshQuotes(Context ctx) throws Exception {
-        JSONObject d = new JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("data", "{}"));
+        JSONObject d = new JSONObject(WidgetData.read(ctx));
         JSONArray hold = d.optJSONArray("holdings");
         if (hold == null || hold.length() == 0) return;
         // On a holiday Tradegate still answers with the last trading day's change: keep what the app saved
@@ -172,7 +172,7 @@ public class DepotWidget extends AppWidgetProvider {
         }
         if (!any) return;
         d.put("holdings", hold).put("time", new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date()));
-        ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("data", d.toString()).apply();
+        WidgetData.write(ctx, d.toString());
         renderAll(ctx);
     }
 
@@ -208,7 +208,7 @@ public class DepotWidget extends AppWidgetProvider {
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(ctx, 7, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         try {
-            JSONObject d = new JSONObject(ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("data", "{}"));
+            JSONObject d = new JSONObject(WidgetData.read(ctx));
             JSONArray hold = d.optJSONArray("holdings");
             if (hold == null || hold.length() == 0) throw new IllegalStateException("no data");
             double value = 0, cost = 0, day = 0;

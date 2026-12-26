@@ -3055,5 +3055,14 @@
   "crypt.others_state": "Zugangsdaten, PDFs und KI-Protokolle: {done} von {n} Dateien verschlüsselt",
   "docs.title": "Dokumente",
   "docs.note": "Eingelesene Abrechnungen und Dokumente deines Brokers. Ein Klick öffnet das PDF in einem neuen Fenster.",
-  "docs.gone": "Dieses Dokument gibt es nicht mehr."
+  "docs.gone": "Dieses Dokument gibt es nicht mehr.",
+  "phone_key.lost_title": "Die Daten auf diesem Handy lassen sich nicht öffnen",
+  "phone_key.lost": "Android hat den Schlüssel dafür nicht mehr. Starte zuerst das Handy neu und versuche es noch einmal. Hilft das nicht, fang neu an und kopple das Handy wieder mit dem PC.",
+  "phone_key.unavailable_title": "Der Schlüsselspeicher antwortet nicht",
+  "phone_key.unavailable": "{app} braucht ihn, um deine Daten zu öffnen. Es ist nichts gelöscht. Versuche es noch einmal oder starte das Handy neu.",
+  "phone_key.retry": "Noch einmal versuchen",
+  "phone_key.start_over": "Neu anfangen",
+  "phone_key.confirm": "Das löscht die nicht mehr lesbaren Daten auf diesem Handy, auch Einstellungen und Plugins. Danach koppelst du neu: am PC „Sync → Handy koppeln“, am Handy den QR-Code scannen. Was nur auf dem Handy war, kommt nicht zurück.",
+  "phone_key.confirm_button": "Löschen und neu anfangen",
+  "phone_key.failed": "Das hat nicht geklappt. Starte das Handy neu und versuche es noch einmal."
 }

@@ -3055,5 +3055,14 @@
   "crypt.others_state": "Identifiants, PDF et journaux de l'IA : {done} fichiers chiffrés sur {n}",
   "docs.title": "Documents",
   "docs.note": "Relevés importés et documents de votre courtier. Un clic ouvre le PDF dans une nouvelle fenêtre.",
-  "docs.gone": "Ce document n'existe plus."
+  "docs.gone": "Ce document n'existe plus.",
+  "phone_key.lost_title": "Impossible d’ouvrir les données de ce téléphone",
+  "phone_key.lost": "Android n’a plus la clé correspondante. Redémarrez d’abord le téléphone et réessayez. Si cela ne suffit pas, recommencez à zéro et associez de nouveau le téléphone à votre PC.",
+  "phone_key.unavailable_title": "Le magasin de clés ne répond pas",
+  "phone_key.unavailable": "{app} en a besoin pour ouvrir vos données. Rien n’a été supprimé. Réessayez ou redémarrez le téléphone.",
+  "phone_key.retry": "Réessayer",
+  "phone_key.start_over": "Recommencer à zéro",
+  "phone_key.confirm": "Cela supprime les données illisibles de ce téléphone, y compris les réglages et les plugins. Ensuite, associez-le de nouveau : « Sync → Associer un téléphone » sur le PC, puis scannez le QR code avec le téléphone. Ce qui n’était que sur le téléphone est perdu.",
+  "phone_key.confirm_button": "Supprimer et recommencer",
+  "phone_key.failed": "Cela n’a pas fonctionné. Redémarrez le téléphone et réessayez."
 }

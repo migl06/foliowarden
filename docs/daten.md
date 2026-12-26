@@ -34,6 +34,15 @@ Das Skript bricht ab, solange noch ein Programm die Daten benutzt (auch ein MCP-
 * **PDFs und Protokolle ansehen:** PDFs öffnest du in der App unter „Sync → Dokumente“, die Protokolle stehen bei den Runden. Andere Programme können die Dateien nicht lesen. `./depotlive.sh encryption show <Datei> > klartext.pdf` schreibt eine unverschlüsselte Kopie. Benenne die Dateien nicht um und verschiebe sie nicht, sonst lassen sie sich nicht mehr öffnen (der alte Name hilft). PDFs, die du selbst in den Ordner legst, bleiben unverschlüsselt, bis du `encrypt` noch einmal ausführst.
 * **Export** (`/api/backup/export` und „Sicherung speichern“ am Handy): immer unverschlüsselt, die Datei bzw. die App sagt das dazu.
 
+### Am Handy
+
+Die Android-App verschlüsselt ihre Datenbank, ihren Schlüssel für den Abgleich und den Stand des Widgets (AES-256-GCM). Den Datenschlüssel schützt ein nicht auslesbarer Schlüssel im Android Keystore. Einen Wiederherstellungscode gibt es dort nicht, denn der PC hat die Daten.
+
+* **Daten früherer Versionen** bleiben lesbar und werden beim nächsten Speichern verschlüsselt, jeder Wert für sich.
+* **Gesperrter Bildschirm:** Widget, Abgleich und Alarme laufen weiter.
+* **Schlüssel weg:** Die App sagt es beim Öffnen und löscht von sich aus nichts. Erst das Handy neu starten. Hilft das nicht, „Neu anfangen“ wählen und neu koppeln. Verloren ist, was nur auf dem Handy war.
+* **Unverschlüsselt** bleiben Ansichtseinstellungen wie der Suchverlauf und gespeicherte Exporte.
+
 ### Vorhandene Daten verschlüsseln
 
 ```bash

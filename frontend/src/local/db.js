@@ -1,4 +1,6 @@
 // On-device storage (IndexedDB key/value) plus the data-access functions the old SQLite layer offered.
+import { onPhone, dataKey, newDataKey, isSealed, seal, unseal, DataKeyError } from './vault';
+
 const DB_NAME = 'depotlive';
 const STORE = 'kv';
 let dbPromise = null;
@@ -17,25 +19,87 @@ function run(mode, fn) {
   return openDb().then((db) => new Promise((resolve, reject) => {
     const t = db.transaction(STORE, mode);
     const s = t.objectStore(STORE);
-    let out;
-    Promise.resolve(fn(s)).then((v) => { out = v; });
-    t.oncomplete = () => resolve(out);
-    t.onerror = () => reject(t.error);
-    t.onabort = () => reject(t.error);
+    let out, failed;
+    Promise.resolve(fn(s)).then((v) => { out = v; }, (e) => { failed = e; try { t.abort(); } catch { reject(e); } });
+    t.oncomplete = () => (failed ? reject(failed) : resolve(out));
+    t.onerror = () => reject(failed || t.error);
+    t.onabort = () => reject(failed || t.error);
   }));
 }
 const reqP = (r) => new Promise((resolve, reject) => { r.onsuccess = () => resolve(r.result); r.onerror = () => reject(r.error); });
 
+// On the phone every value is written encrypted (vault.js); values of earlier versions are read as they are. MARK names the key in use:
+// with another one nothing is written, so that data of a lost key is not mixed with new data unnoticed.
+const MARK = 'data_key';
+async function ownKey(s, id) {
+  const mark = await reqP(s.get(MARK));
+  if (mark && mark.id !== id) throw new DataKeyError('lost');
+  if (!mark) await reqP(s.put({ id }, MARK));
+}
+
+// Encrypting takes a moment: writes of one key stay in their order, and a read waits for the writes before it
+const writes = new Map();
+function inOrder(key, job) {
+  const before = writes.get(key);
+  const next = (async () => { await before?.catch(() => {}); return job(); })();
+  writes.set(key, next);
+  const over = () => { if (writes.get(key) === next) writes.delete(key); };
+  next.then(over, over);
+  return next;
+}
+
 export const kvGet = async (key, def = null) => {
-  const v = await run('readonly', (s) => reqP(s.get(key)));
+  await writes.get(key)?.catch(() => {});
+  let v = await run('readonly', (s) => reqP(s.get(key)));
+  if (isSealed(v)) v = await unseal(key, v);
   return v === undefined ? def : v;
 };
-export const kvSet = (key, value) => run('readwrite', (s) => reqP(s.put(value, key)));
-export const kvDel = (key) => run('readwrite', (s) => reqP(s.delete(key)));
+export async function kvSet(key, value) {
+  if (!onPhone()) return run('readwrite', (s) => reqP(s.put(value, key)));
+  const box = seal(key, value);
+  box.catch(() => {});      // reported by the write below
+  return inOrder(key, async () => {
+    const b = await box;
+    return run('readwrite', async (s) => { await ownKey(s, b.id); return reqP(s.put(b, key)); });
+  });
+}
+const del = (key) => run('readwrite', (s) => reqP(s.delete(key)));
+export const kvDel = (key) => (onPhone() ? inOrder(key, () => del(key)) : del(key));
 export const kvKeys = async (prefix = '') => {
   const keys = await run('readonly', (s) => reqP(s.getAllKeys()));
-  return keys.filter((k) => String(k).startsWith(prefix));
+  return keys.filter((k) => k !== MARK && String(k).startsWith(prefix));
 };
+
+/** Before anything else on the phone: null, or why the data cannot be read ('lost' or 'unavailable', see vault.js). */
+export async function dataProblem() {
+  if (!onPhone()) return null;
+  try {
+    const { id } = await dataKey();
+    const mark = await run('readonly', (s) => reqP(s.get(MARK)));
+    return mark && mark.id !== id ? 'lost' : null;
+  } catch (e) {
+    return e.problem || null;      // a storage that does not open is not a matter of the key
+  }
+}
+
+/** Only on the user's word, after a lost key: removes what can no longer be read and the pairing. Unencrypted older values stay. */
+export async function startOver() {
+  await newDataKey();
+  await run('readwrite', async (s) => {
+    const left = {};
+    for (const key of await reqP(s.getAllKeys())) {
+      const v = await reqP(s.get(key));
+      if (isSealed(v) || [MARK, 'pc_link', 'pc_sync_state'].includes(key)) await reqP(s.delete(key));
+      else left[key] = v;
+    }
+    // the counter may be gone while its lists are still there: new ids must not collide with them
+    const seq = { ...left.seq };
+    for (const [name, list] of [['positions', left.positions], ['transactions', left.transactions], ['logs', left.sync_logs]]) {
+      if (Array.isArray(list)) seq[name] = Math.max(seq[name] || 0, ...list.map((x) => Number(x.id) || 0));
+    }
+    if (Object.keys(seq).length) await reqP(s.put(seq, 'seq'));
+  });
+}
 
 // Serialise read-modify-write updates per key inside this JS context
 const locks = new Map();

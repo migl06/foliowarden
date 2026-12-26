@@ -42,7 +42,12 @@ AES-256-GCM. Each purpose has its own key, derived from the key of the data fold
 a renamed or exchanged file does not open. The app shows the PDFs under "Sync"; `./depotlive.sh encryption show <file>` writes a
 file unencrypted to the output. Without the key nothing is written unencrypted instead.
 
-The Android app keeps its own copy of the data on the phone. PINs and TANs are not stored.
+The Android app keeps its own copy of the data on the phone, encrypted with AES-256-GCM: the app's database, its secret key for the
+sync and the snapshot of the widget. A random data key does this; it is stored only wrapped by a key in the Android Keystore that
+cannot be read out. It works without a fingerprint and with a locked screen, because widget, sync and alarms run in the background.
+Data of earlier versions is encrypted when it is next saved. Not encrypted on the phone: view settings such as the search history,
+and files you export. If the Keystore loses its key, the data cannot be read; the app says so and you pair the phone again. PINs
+and TANs are not stored.
 
 ## What goes out
 

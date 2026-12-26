@@ -19,7 +19,7 @@ final class Texts {
         this.ctx = ctx;
         JSONObject t = null;
         try {
-            t = new JSONObject(ctx.getSharedPreferences(DepotWidget.PREFS, Context.MODE_PRIVATE).getString("data", "{}")).optJSONObject("texts");
+            t = new JSONObject(WidgetData.read(ctx)).optJSONObject("texts");
         } catch (Exception ignored) { /* nothing sent yet */ }
         sent = t == null ? new JSONObject() : t;
     }

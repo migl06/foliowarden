@@ -29,14 +29,11 @@ object IrohSync {
         contextInstalled = true
     }
 
-    /** This phone's identity, which the PC remembers. Kept out of Android backups on purpose. */
-    private fun secretKey(context: Context): ByteArray {
-        val file = File(context.noBackupFilesDir, "iroh.key")
-        if (file.length() == 32L) return file.readBytes()
-        val key = SecretKey.generate().toBytes()
-        file.writeBytes(key)
-        return key
-    }
+    @JvmStatic
+    fun keyFile(context: Context) = File(context.noBackupFilesDir, "iroh.key")
+
+    private fun secretKey(context: Context): ByteArray =
+        PhoneIdentity.load(keyFile(context), DataKey.of(context).getNow()) { SecretKey.generate().toBytes() }
 
     @JvmStatic
     fun exchange(context: Context, id: String, relay: String, addrs: List<String>, request: String): String = runBlocking {

@@ -3055,5 +3055,14 @@
   "crypt.others_state": "Login data, PDFs and AI logs: {done} of {n} files encrypted",
   "docs.title": "Documents",
   "docs.note": "Imported statements and documents from your broker. A click opens the PDF in a new window.",
-  "docs.gone": "This document no longer exists."
+  "docs.gone": "This document no longer exists.",
+  "phone_key.lost_title": "The data on this phone cannot be opened",
+  "phone_key.lost": "Android no longer has the key for it. First restart the phone and try again. If that does not help, start over and pair the phone with your PC again.",
+  "phone_key.unavailable_title": "The key store does not answer",
+  "phone_key.unavailable": "{app} needs it to open your data. Nothing has been deleted. Try again or restart the phone.",
+  "phone_key.retry": "Try again",
+  "phone_key.start_over": "Start over",
+  "phone_key.confirm": "This deletes the unreadable data on this phone, including settings and plugins. Then pair again: “Sync → Pair phone” on the PC, and scan the QR code with the phone. What was only on the phone does not come back.",
+  "phone_key.confirm_button": "Delete and start over",
+  "phone_key.failed": "That did not work. Restart the phone and try again."
 }

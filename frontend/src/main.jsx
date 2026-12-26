@@ -5,6 +5,8 @@ import App from './App.jsx'
 import { isNative } from './local/net'
 import { installLocalApi } from './local/api'
 import { startLocalServices } from './local/boot'
+import { dataProblem } from './local/db'
+import DataLocked from './DataLocked.jsx'
 import { watchChanges } from './cache'
 import { startLanguage } from './i18n'
 import { carryStorage, handOver } from './storage'
@@ -19,7 +21,6 @@ if (window.DepotBg) {
 } else {
   if (wantLocal) {
     installLocalApi()
-    startLocalServices()
   } else {
     // PC version: tell the server this tab is open, so it can stop itself after the last tab closes
     const tab = (crypto.randomUUID?.() || String(Math.random())).slice(0, 36)
@@ -29,17 +30,20 @@ if (window.DepotBg) {
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') beat() })
     window.addEventListener('pagehide', () => navigator.sendBeacon('/api/heartbeat', new Blob([JSON.stringify({ id: tab, bye: true })], { type: 'application/json' })))
   }
+  const render = (page) => createRoot(document.getElementById('root')).render(<StrictMode>{page}</StrictMode>)
   const show = () => {
     watchChanges() // after the local API: it wraps whatever fetch is then
-    createRoot(document.getElementById('root')).render(
-      <StrictMode>
-        <App />
-      </StrictMode>,
-    )
+    render(<App />)
   }
   // the language is known before the first picture
   const start = () => startLanguage().then(show)
-  if (wantLocal) start()
+  if (wantLocal) {
+    dataProblem().then((problem) => {
+      if (problem) return startLanguage().then(() => render(<DataLocked problem={problem} />))
+      startLocalServices()
+      return start()
+    })
+  }
   // views and filters saved under another address are there before the first render reads them
   else carryStorage().then(handOver).then((leaving) => leaving || start())
 }

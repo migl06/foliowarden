@@ -3055,5 +3055,14 @@
   "crypt.others_state": "Datos de acceso, PDF y registros de la IA: {done} de {n} archivos cifrados",
   "docs.title": "Documentos",
   "docs.note": "Extractos importados y documentos de su bróker. Un clic abre el PDF en una ventana nueva.",
-  "docs.gone": "Este documento ya no existe."
+  "docs.gone": "Este documento ya no existe.",
+  "phone_key.lost_title": "No se pueden abrir los datos de este teléfono",
+  "phone_key.lost": "Android ya no tiene la clave. Primero reinicie el teléfono e inténtelo de nuevo. Si no sirve, empiece de cero y vuelva a emparejar el teléfono con su PC.",
+  "phone_key.unavailable_title": "El almacén de claves no responde",
+  "phone_key.unavailable": "{app} lo necesita para abrir sus datos. No se ha borrado nada. Inténtelo de nuevo o reinicie el teléfono.",
+  "phone_key.retry": "Intentar de nuevo",
+  "phone_key.start_over": "Empezar de cero",
+  "phone_key.confirm": "Esto borra los datos ilegibles de este teléfono, también los ajustes y los plugins. Después vuelva a emparejarlo: «Sync → Emparejar teléfono» en el PC y escanee el código QR con el teléfono. Lo que solo estaba en el teléfono no se recupera.",
+  "phone_key.confirm_button": "Borrar y empezar de cero",
+  "phone_key.failed": "No ha funcionado. Reinicie el teléfono e inténtelo de nuevo."
 }
