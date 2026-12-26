@@ -111,7 +111,7 @@ gh api repos/$REPO/branches/main/protection
 gh label list -R $REPO
 ```
 
-Then open a test pull request and see that all four jobs run and that the merge button stays closed until they are green.
+Then open a test pull request and see that all five jobs run and that the merge button stays closed until they are green.
 
 Nothing publishes by itself: `pages.yml` and `release.yml` run only when started by hand, and `release.yml` leaves a draft.
 
