@@ -1,4 +1,5 @@
 import sqlite3
+import threading
 from unittest import mock
 
 import database
@@ -28,6 +29,44 @@ class TwoBrokers(TempDb):
         self.assertEqual(database.get_positions(), before)
         conn = database.get_connection()
         self.assertFalse(database._isin_alone_is_unique(conn))
+        conn.close()
+
+
+class ParallelStart(TempDb):
+    def test_two_starts_on_an_old_database_add_each_column_once(self):
+        conn = sqlite3.connect(database.DB_PATH)
+        for table, name in (("transactions", "taxes"), ("transactions", "order_no"), ("positions", "next_earnings_date")):
+            conn.execute(f"ALTER TABLE {table} DROP COLUMN {name}")
+        conn.commit()
+        conn.close()
+        both_have_looked = threading.Barrier(2, timeout=10)
+        real, errors = database.get_connection, []
+
+        def watched():
+            conn, waited = real(), []
+
+            def trace(sql):     # before the first statement that changes anything, both have seen the old tables
+                if not waited and sql.startswith(("ALTER", "BEGIN IMMEDIATE")):
+                    waited.append(True)
+                    both_have_looked.wait()
+            conn.set_trace_callback(trace)
+            return conn
+
+        def start():
+            try:
+                database.init_db()
+            except Exception as e:
+                errors.append(e)
+
+        with mock.patch.object(database, "get_connection", watched):
+            threads = [threading.Thread(target=start) for _ in range(2)]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+        self.assertEqual(errors, [])
+        conn = real()
+        self.assertEqual(database._missing_columns(conn), [])
         conn.close()
 
 

@@ -82,6 +82,30 @@ def _allow_isin_per_broker(conn):
         raise
 
 
+_ADDED_COLUMNS = (("transactions", "taxes", "REAL DEFAULT 0.0"), ("transactions", "order_no", "TEXT"),
+                  ("positions", "next_earnings_date", "TEXT"))
+
+
+def _missing_columns(conn):
+    return [(table, name, kind) for table, name, kind in _ADDED_COLUMNS
+            if name not in {r["name"] for r in conn.execute(f"PRAGMA table_info({table})").fetchall()}]
+
+
+def _add_missing_columns(conn):
+    """Columns that older databases lack. Several processes may start at once, so the look that counts is the one under the
+    write lock."""
+    if not _missing_columns(conn):
+        return
+    conn.execute("BEGIN IMMEDIATE")
+    try:
+        for table, name, kind in _missing_columns(conn):
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {name} {kind}")
+        conn.commit()
+    except BaseException:
+        conn.rollback()
+        raise
+
+
 def init_db():
     conn = get_connection()
     cursor = conn.cursor()
@@ -122,20 +146,8 @@ def init_db():
     )
     """)
 
-    # Migrations: taxes + order number on transactions
-    cursor.execute("PRAGMA table_info(transactions)")
-    tx_cols = {r[1] for r in cursor.fetchall()}
-    if "taxes" not in tx_cols:
-        cursor.execute("ALTER TABLE transactions ADD COLUMN taxes REAL DEFAULT 0.0")
-    if "order_no" not in tx_cols:
-        cursor.execute("ALTER TABLE transactions ADD COLUMN order_no TEXT")
-
-    # Migrations: next_earnings_date on positions
-    cursor.execute("PRAGMA table_info(positions)")
-    pos_cols = {r[1] for r in cursor.fetchall()}
-    if "next_earnings_date" not in pos_cols:
-        cursor.execute("ALTER TABLE positions ADD COLUMN next_earnings_date TEXT")
     conn.commit()
+    _add_missing_columns(conn)
     _allow_isin_per_broker(conn)
 
     # Default settings
