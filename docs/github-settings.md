@@ -45,6 +45,10 @@ gh label create "difficulty: 5" -R $REPO --force -c e99695 -d "Open question, di
 gh label create "needs-human" -R $REPO --force -c d93f0b -d "The rest needs a person"
 gh label create "bug" -R $REPO --force -c d73a4a -d "Something does not work"
 gh label create "enhancement" -R $REPO --force -c a2eeef -d "Feature or task"
+gh label create "documentation" -R $REPO --force -c 0075ca -d "Only docs, texts or pictures"
+gh label create "maintenance" -R $REPO --force -c c5def5 -d "CI, build, tooling, refactoring, releases"
+gh label create "dependencies" -R $REPO --force -c 0366d6 -d "Updates of packages and actions"
+gh label create "question" -R $REPO --force -c d876e3 -d "Decision or research before code"
 gh label create "broker" -R $REPO --force -c 5319e7 -d "Support for a broker or bank"
 gh label create "accessibility" -R $REPO --force -c 0e8a16 -d "Accessibility barrier"
 ```
