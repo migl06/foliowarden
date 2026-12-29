@@ -185,7 +185,7 @@ Each part is one argument, the first is the program (name or full path). These p
 
 ## Syncing with a phone (Android)
 
-The phone app (for now [build it yourself](development.md#building-the-android-app)) calculates on the phone and needs the PC only for syncing.
+The phone app ([download](https://github.com/migl06/foliowarden/releases) or [build it yourself](development.md#building-the-android-app)) calculates on the phone and needs the PC only for syncing.
 The tab **Real money · AI agent** is on the phone too, as a view only: once a broker is connected on the PC, the run comes along with the sync. Starting, ending and rounds work on the PC only.
 
 **How to pair and sync: [phone-sync.md](phone-sync.md)**

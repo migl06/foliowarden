@@ -11,7 +11,7 @@ FolioWarden ist ein quelloffener (Open Source) Depot-Tracker für Aktien und ETF
 > echtem Geld handelt, tut das auf eigenes Risiko. Das Projekt gehört zu keiner Bank und keinem Broker.
 
 > [!NOTE]
-> Frühe Software, noch ohne Veröffentlichung.
+> Frühe Software, bisher auf wenigen Geräten ausprobiert.
 
 ## Was kann FolioWarden?
 
@@ -75,13 +75,9 @@ cd frontend && npm ci && npm run build && cd ..
 
 ### Android-App herunterladen
 
-> [!NOTE]
-> **Noch kein Release.** Bisher gibt es nichts herunterzuladen. Bis dahin
-> [baust du die App selbst](docs/development.md#building-the-android-app) (Englisch).
-
 Für Android ab Version 8 (auf Android 8 selbst noch nicht ausprobiert); nach dem Installieren [mit dem PC koppeln](docs/phone-sync.md) (Englisch).
 
-Ab dem ersten Release liegen auf der [Release-Seite](https://github.com/migl06/foliowarden/releases) eine signierte
+Auf der [Release-Seite](https://github.com/migl06/foliowarden/releases) liegen eine signierte
 `foliowarden-<version>.apk` und `SHA256SUMS`. Lege beide in einen Ordner und prüfe die Datei mit `sha256sum -c SHA256SUMS`,
 bevor du sie installierst. Eine selbst gebaute App hat eine andere Signatur: Speichere darin eine Sicherung und deinstalliere
 sie vorher.
@@ -231,8 +227,7 @@ Es gibt gute quelloffene Tracker, die älter und in vielem weiter sind. Laut ihr
   eines Depots; das README nennt keine KI-Funktionen.
 
 Bei FolioWarden geht es um die Grenzen für KI-Agenten: ein Spielgeld-Agent, der an deine Regeln gebunden ist und gegen eine
-Gruppe ohne KI gemessen wird, und je KI ein eigenes Token, das auch nur Prozente zeigen kann. Versionen gibt es
-noch nicht.
+Gruppe ohne KI gemessen wird, und je KI ein eigenes Token, das auch nur Prozente zeigen kann.
 
 ### Was ist geplant?
 
@@ -242,7 +237,6 @@ Nichts davon ist gebaut:
 - Weitere Broker-Plugins
 - Freie Wahl des KI-Modells für den Agenten
 - Den PC vom Handy aus steuern
-- Downloads mit Versionen, auch der Android-App
 
 ## Mitmachen
 

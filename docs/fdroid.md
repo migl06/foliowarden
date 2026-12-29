@@ -1,7 +1,7 @@
 # F-Droid
 
 Preparation for listing the Android app in the main F-Droid repository. **Nothing has been submitted, and the recipe below has
-never been run** with `fdroidserver`. Submit only after the first GitHub release, so that the tag `v<version>` exists.
+never been run** with `fdroidserver`. The first GitHub release exists, with the tag `v0.1.0`.
 
 ## In this repository
 
