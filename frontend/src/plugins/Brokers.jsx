@@ -3,7 +3,7 @@ import { AlertCircle, CheckCircle2, Loader2, Plus, RefreshCw, Store, Upload } fr
 import { useData, invalidate } from '../cache';
 import { Card, inputCls, btnPrimary, btnGhost } from '../Views';
 import { t, date } from '../i18n';
-import { PluginIcon } from './Shop';
+import { PluginIcon, Status } from './Shop';
 import { cancelFetch, fetchDepot, statusText, useFetchState } from './run';
 
 /* The installed plugins in the tab "Sync": fetch a depot, or read statements into it. */
@@ -73,6 +73,7 @@ function Row({ plugin, run }) {
         <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
           <div className="mr-auto">
             <div className="text-sm font-medium text-slate-100">{plugin.name}</div>
+            {plugin.status !== 'verified' && <Status plugin={plugin} />}
             <div className="mt-0.5 text-xs text-slate-500">{t('sync.last', { time: plugin.last_sync ? date(plugin.last_sync, 'full') : t('sync.never') })}</div>
           </div>
           {busy ? <button type="button" className={btnGhost} onClick={cancelFetch}>{t('common.cancel')}</button>

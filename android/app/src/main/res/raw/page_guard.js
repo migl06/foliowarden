@@ -1,6 +1,22 @@
 // Runs in every frame of the broker's window before the page does, called with the hosts and resources of the manifest.
-// Android shows the app neither WebSockets nor WebRTC, so they are limited here. Workers have their own WebSocket and are not reached.
+// Android shows the app neither redirects nor WebSockets nor WebRTC, so they are limited here.
 (function (hosts) {
+  // The browser itself enforces this policy: also after a redirect, and in frames and workers the page makes from its own text.
+  // It allows what BrokerActivity.gate() allows, so a page loses nothing but the redirects to other servers.
+  const from = hosts.flatMap((h) => ['https', 'wss'].flatMap((s) => [`${s}://${h}`, `${s}://*.${h}`])).join(' ');
+  const limit = () => {
+    const root = document.documentElement;
+    if (!root) return false;
+    const meta = document.createElement('meta');
+    meta.httpEquiv = 'Content-Security-Policy';
+    meta.content = `default-src ${from} data: blob: 'unsafe-inline' 'unsafe-eval'; form-action ${from}`;
+    const own = document.head ? null : root.insertBefore(document.createElement('head'), root.firstChild);     // counts only inside a head
+    (own || document.head).append(meta);
+    (own || meta).remove();      // the policy stays, the page finds its document unchanged
+    return true;
+  };
+  if (!limit()) new MutationObserver((_, o) => { if (limit()) o.disconnect(); }).observe(document, { childList: true });
+
   const named = (url) => {
     try {
       const u = new URL(url, location.href);

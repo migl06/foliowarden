@@ -190,9 +190,9 @@ public class DepotWidget extends AppWidgetProvider {
         for (int id : m.getAppWidgetIds(new ComponentName(ctx, DepotWidgetSmall.class))) m.updateAppWidget(id, build(ctx, R.layout.widget_depot_small));
     }
 
-    /** As long as the app has a password: no amounts, no names. */
-    private static RemoteViews locked(RemoteViews v, Texts t, int layout) {
-        v.setTextViewText(R.id.w_total, t.get("locked", R.string.native_locked));
+    /** No amounts, no names. Every field is set: the home screen draws over the last picture, and what is left out stays visible. */
+    private static RemoteViews blank(RemoteViews v, String text, int layout) {
+        v.setTextViewText(R.id.w_total, text);
         v.setTextViewText(R.id.w_time, "");
         for (int id : new int[]{R.id.w_today_pct, R.id.w_all_pct}) { v.setTextViewText(id, "–"); v.setTextColor(id, GREY); }
         for (int id : new int[]{R.id.w_today_abs, R.id.w_all_abs}) v.setTextViewText(id, "");
@@ -218,7 +218,7 @@ public class DepotWidget extends AppWidgetProvider {
         Intent open = new Intent(ctx, MainActivity.class);
         open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         v.setOnClickPendingIntent(R.id.w_root, PendingIntent.getActivity(ctx, 7, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
-        if (AppLock.of(ctx).on()) return locked(v, t, layout);
+        if (AppLock.of(ctx).on()) return blank(v, t.get("locked", R.string.native_locked), layout);
         try {
             JSONObject d = new JSONObject(WidgetData.read(ctx));
             JSONArray hold = d.optJSONArray("holdings");
@@ -282,7 +282,7 @@ public class DepotWidget extends AppWidgetProvider {
                 }
             }
         } catch (Exception e) {
-            v.setTextViewText(R.id.w_total, t.get("open_app", R.string.native_open_app));
+            return blank(v, t.get("open_app", R.string.native_open_app), layout);
         }
         return v;
     }

@@ -1,5 +1,4 @@
 apply plugin: 'com.android.application'
-apply plugin: 'org.jetbrains.kotlin.android'
 
 android {
     namespace = "io.github.migl06.foliowarden"
@@ -16,6 +15,16 @@ android {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
              // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Tests on an emulator that Gradle downloads, starts and deletes: ./gradlew api34DebugAndroidTest (docs/development.md)
+    testOptions {
+        execution "ANDROIDX_TEST_ORCHESTRATOR"      // every test in a process of its own, so that a restart is a real one
+        managedDevices {
+            localDevices {
+                api34 { device = "Pixel 2"; apiLevel = 34; systemImageSource = "google"; require64Bit = true }
+                api35 { device = "Pixel 2"; apiLevel = 35; systemImageSource = "google"; require64Bit = true }
+            }
         }
     }
     // Google's encrypted list of dependencies in the APK signature: only Google Play can read it, F-Droid rejects it.
@@ -45,14 +54,8 @@ android {
         release {
             if (releaseKeystore) signingConfig signingConfigs.release
             minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
-    }
-}
-
-repositories {
-    flatDir{
-        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
     }
 }
 
@@ -69,7 +72,24 @@ dependencies {
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
-    implementation project(':capacitor-cordova-android-plugins')
+    androidTestUtil "androidx.test:orchestrator:1.6.1"
 }
 
 apply from: 'capacitor.build.gradle'
+
+// What the release APK is made of, for tools/licenses.py and LicensesTest: "group:name:version" of every module
+def runtimeModules = {
+    configurations.releaseRuntimeClasspath.incoming.resolutionResult.allComponents.collect { it.id }
+        .findAll { it instanceof ModuleComponentIdentifier }.collect { "${it.group}:${it.module}:${it.version}" }.sort()
+}
+tasks.register('listRuntimeDependencies') {
+    doLast { runtimeModules().each { println "DEP $it" } }
+}
+def licensesFile = rootProject.file("../frontend/src/licenses.json")
+tasks.withType(Test).configureEach {
+    inputs.file(licensesFile)
+    doFirst {
+        systemProperty "runtimeModules", runtimeModules().join(",")
+        systemProperty "licensesFile", licensesFile.absolutePath
+    }
+}

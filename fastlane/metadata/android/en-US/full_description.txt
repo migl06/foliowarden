@@ -8,13 +8,14 @@ FolioWarden is a portfolio tracker for stocks and ETFs. It is made to be used to
 <li>Import of security statements as PDF (recognised by German wording)</li>
 <li>Optional password and fingerprint; the data on the phone is encrypted</li>
 <li>Notifications, all off until you switch them on</li>
+<li>Licences of what the app is built from, shown in the app</li>
 <li>English, German, French and Spanish (the last two translated automatically)</li>
 </ul>
 
-No broker is included.
+No broker is included: you install a plugin for yours in the app, if there is one. Plugins are unofficial.
 
 <b>What goes over the internet</b>
-Prices and company data come from Yahoo Finance and Tradegate, company logos from Parqet, the price chart of a stock from TradingView, figures for comparisons from the European Central Bank and Eurostat. These services see which securities are asked for. Syncing uses the public relay servers of iroh: they cannot read the data, but see that your devices connect. Notifications go to an ntfy server only if you turn that on.
+Prices and company data come from Yahoo Finance and Tradegate, company logos from Parqet, the price chart of a stock from TradingView, figures for comparisons from the European Central Bank and Eurostat. These services see which securities are asked for. The list of plugins and the plugin files come from GitHub, and a plugin talks to the servers it names. Syncing uses the public relay servers of iroh: they cannot read the data, but see that your devices connect. Notifications go to an ntfy server only if you turn that on.
 
 <b>Not investment advice.</b> Nothing the app shows is a recommendation. It is not affiliated with any bank or broker. Early software.
 

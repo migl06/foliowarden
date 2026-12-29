@@ -10,7 +10,7 @@ import json
 import os
 import secrets
 import uuid
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 
 import database
 import dbaccess
@@ -166,7 +166,7 @@ def check(token):
     share = _public(row)
     if share["state"] != "active":
         last = _query("SELECT outcome FROM calls WHERE share_id = ? AND ts > ? ORDER BY id DESC LIMIT 1",
-                      (share["id"], datetime.now().replace(minute=0, second=0).isoformat(timespec="seconds")))
+                      (share["id"], (datetime.now() - timedelta(hours=1)).isoformat(timespec="seconds")))
         if not last or last[0]["outcome"] != share["state"]:     # a client that keeps trying must not fill the log
             log(share, "", share["state"])
         raise Denied(share["state"])

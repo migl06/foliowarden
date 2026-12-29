@@ -65,24 +65,24 @@
       </figure>
     </div>
     <h2 id="install">Unter Linux installieren</h2>
-    <p>Für Linux mit systemd, getestet auf Arch Linux. Nötig sind git, Python ab 3.12, Node ab 22, curl, xdg-open und ein entsperrter Schlüsselbund mit Secret-Service-Schnittstelle (GNOME Keyring, KWallet oder KeePassXC), unter Debian und Ubuntu zusätzlich python3-venv.</p>
+    <p>Für Linux mit systemd, getestet auf Arch Linux. Nötig sind git, Python ab 3.12, Node ab 22.13, curl, xdg-open und ein entsperrter Schlüsselbund mit Secret-Service-Schnittstelle (GNOME Keyring, KWallet oder KeePassXC), unter Debian und Ubuntu zusätzlich python3-venv.</p>
     <pre><code>git clone https://github.com/migl06/foliowarden.git
 cd foliowarden
 ./foliowarden.sh install --dry-run   # zeigt alles, ändert nichts
 ./foliowarden.sh install</code></pre>
     <p><a href="https://github.com/migl06/foliowarden/blob/main/README.de.md#depot-tracker-unter-linux-installieren">Mit erfundenem Depot ausprobieren, ohne Dienste starten oder die Android-App bauen</a>.</p>
     <h2 id="portfolio">Wie verfolge ich mein Depot?</h2>
-    <p>Positionen, Umsätze, Verlauf, Verteilung, Dividenden, Steuern (deutsches Recht), Watchlisten und Alarme. Ein anpassbares Dashboard und Vergleiche mit jeder Aktie, jedem ETF, Index oder festem Zins. Benachrichtigungen sind von Haus aus aus. Die Android-App rechnet selbst und gleicht sich mit dem PC ab. Deutsch, Englisch, Französisch und Spanisch (die letzten beiden maschinell übersetzt).</p>
+    <p>Positionen, Umsätze, Verlauf, Verteilung, Dividenden, Steuern (deutsches Recht), Watchlisten und Alarme. Ein anpassbares Dashboard und Vergleiche mit jeder Aktie, jedem ETF, Index oder festem Zins. Benachrichtigungen sind von Haus aus aus. Die Android-App rechnet selbst und gleicht sich mit dem PC ab. Deutsch, Englisch, Französisch und Spanisch (die letzten beiden maschinell übersetzt), auch in den Terminal-Meldungen von Installation, Start und Prüfungen. Die Android-App braucht Android ab Version 8 (auf Android 8 selbst noch nicht ausprobiert).</p>
     <div class="shots">
       <img src="../img/de-positions.png" width="850" height="649" alt="Liste der Aktienpositionen mit Kurs und Gewinn" loading="lazy">
       <img src="../img/de-structure.png" width="850" height="613" alt="Verteilung nach Branchen und Prüfung der Streuung" loading="lazy">
       <img src="../img/de-phone.png" width="280" height="574" alt="Depotübersicht auf dem Handy" loading="lazy">
     </div>
     <h2 id="brokers">Welche Broker und Dokumente werden unterstützt?</h2>
-    <p>Die App enthält selbst keinen Broker. Das Plugin für deinen installierst du in der App; der Shop zeigt, was es liest, mit welchen Servern es spricht und ob es jemand geprüft hat. Plugins sind inoffiziell, laufen offen als Automatisierung und können ausfallen oder von einem Broker abgelehnt werden. Wertpapierabrechnungen lassen sich auch als PDF einlesen.</p>
+    <p>Die App enthält selbst keinen Broker. Ein Plugin für deinen installierst du in der App, falls es eines gibt; die Liste kommt von GitHub. Der Shop zeigt, was es liest, mit welchen Servern es spricht und ob es jemand geprüft hat. Plugins sind inoffiziell, laufen offen als Automatisierung und können ausfallen oder von einem Broker abgelehnt werden. Wertpapierabrechnungen lassen sich auch als PDF einlesen.</p>
     <h2 id="ai">Was darf eine KI sehen?</h2>
     <p>Der KI-Zugang über MCP (Model Context Protocol) ist von Haus aus aus und nur lesend. Jede KI bekommt ein eigenes Token mit gewählten Bereichen, Ablaufdatum und auf Wunsch nur Prozenten. Was eine KI liest, geht an ihren Anbieter.</p>
-    <p>Am PC kannst du außerdem Fragen ans Depot stellen und KI-Karten bauen lassen, mit Claude Code oder eigenem API-Schlüssel. Eine Frage sendet die nötigen Werte an das Modell; für die Karten werden keine Beträge gesendet.</p>
+    <p>Am PC kannst du außerdem Fragen ans Depot stellen und KI-Karten bauen lassen, mit Claude Code oder eigenem API-Schlüssel, oder mit Codex CLI, Gemini CLI oder einem eigenen Befehl (diese drei sind ab Werk aus, könnten deine Dateien lesen und sind mit den echten Programmen nicht ausprobiert). Eine Frage sendet die nötigen Werte an das Modell; für die Karten werden keine Werte gesendet, außer du erlaubst es.</p>
     <p>Die Grenze davon: Die Rechte gelten für MCP. Ein Programm oder eine KI, die unter deinem Benutzer Dateien lesen oder Befehle ausführen darf, kommt an alles.</p>
     <h2 id="agent">Kann eine KI für mich handeln?</h2>
     <p>Nur mit Spielgeld. Ein Agent handelt in einem Spielgeld-Depot nach Regeln, die du selbst schreibst, daneben eine Vergleichsgruppe ohne KI. Strategie, Regeln und Aktienliste sind nicht enthalten. Er braucht Claude Code. Ein Broker-Adapter für echte Orders ist nicht enthalten.</p>
@@ -97,7 +97,7 @@ cd foliowarden
     </ul>
     <p>Ein <strong>Wiederherstellungscode</strong>, den der PC beim ersten Start zeigt, öffnet die Daten auf einem neuen Rechner oder ohne den alten Schlüsselbund. Ohne Schlüsselbund und Code sind die Daten nicht lesbar.</p>
     <h3>Kann ich die App mit einem Passwort sperren?</h3>
-    <p>Ja, freiwillig, am PC und getrennt davon am Handy, mit automatischer Sperre nach der gewählten Zeit. Am Handy auch mit Fingerabdruck oder Gesicht. Es hält Leute von deinem offenen Rechner oder entsperrten Handy fern; es ist keine zweite Verschlüsselung.</p>
+    <p>Ja, freiwillig, am PC und getrennt davon am Handy, mit automatischer Sperre nach der gewählten Zeit. Am Handy auch mit Fingerabdruck oder Gesicht (ab Android 10). Es hält Leute von deinem offenen Rechner oder entsperrten Handy fern; es ist keine zweite Verschlüsselung.</p>
     <h3>Was ist nicht verschlüsselt?</h3>
     <p>Dein Handelsprofil; Ansichtseinstellungen (darunter Suchverlauf, von Plugins gemerkte Anmeldenamen und der Entwurf des Profil-Formulars), gespeicherte Kurse, installierte Plugins, einige Einstellungsdateien, die Namen der PDFs, jeder Export und das Beispieldepot.</p>
     <h3>Wovor schützt das nicht?</h3>
@@ -109,7 +109,7 @@ cd foliowarden
     <h3>Handelt die KI mit echtem Geld?</h3>
     <p>Nein. Der Agent handelt mit Spielgeld. Ein Broker-Adapter für echte Orders ist nicht enthalten.</p>
     <h3>Ist es kostenlos und Open Source?</h3>
-    <p>Ja. Es gibt keine Bezahlversion. Die App ist quelloffen unter der GNU AGPL 3.0 oder neuer.</p>
+    <p>Ja. Es gibt keine Bezahlversion. Die App ist quelloffen unter der GNU AGPL 3.0 oder neuer. Die Lizenzen dessen, woraus sie gebaut ist, stehen in der App unter „Einstellungen“ → „Lizenzen“.</p>
     <h3>Was ist anders als bei anderen Depot-Trackern?</h3>
     <p>Tracker wie Ghostfolio, Wealthfolio und Portfolio Performance sind älter und in vielem weiter. Bei FolioWarden geht es um Grenzen für KI-Agenten: ein Spielgeld-Agent, der an deine Regeln gebunden ist und gegen eine Gruppe ohne KI gemessen wird, und je KI ein eigenes Token, das auch nur Prozente zeigen kann.</p>
     <h2>Mitmachen</h2>

@@ -4,7 +4,7 @@ import json
 import os
 import re
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -137,6 +137,16 @@ class Tokens(McpCase):
         self.refused(self.post(self.LIST, token))
         self.refused(self.post(self.LIST, token))
         self.assertEqual([c["outcome"] for c in mcp_access.calls()], ["expired"], "repeated tries fill no log")
+
+    def test_repeated_tries_are_logged_once_an_hour_also_over_a_full_hour(self):
+        share, token = mcp_access.create("KI", ALL)
+        mcp_access.revoke(share["id"])
+        for time, logged in (("20:59:59", 1), ("21:00:00", 1), ("21:00:01", 1), ("21:59:58", 1), ("22:00:00", 2), ("22:00:01", 2)):
+            with mock.patch.object(mcp_access, "datetime", wraps=datetime) as clock:
+                clock.now.return_value = datetime.fromisoformat("2026-12-28T" + time)
+                with self.assertRaises(mcp_access.Denied):
+                    mcp_access.check(token)
+            self.assertEqual([c["outcome"] for c in mcp_access.calls()], ["revoked"] * logged, time)
 
     def test_revoked_at_once_and_for_good(self):
         share, token = mcp_access.create("KI", ALL)

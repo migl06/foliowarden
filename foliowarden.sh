@@ -17,14 +17,23 @@ OLD_UNIT="depotlive.service"        # the former name: a set-up stays under it u
 UNITS="${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user"
 if [ -e "$UNITS/$OLD_UNIT" ] || [ -L "$UNITS/$OLD_UNIT" ]; then
   UNIT="$OLD_UNIT"
-  case "${1:-open}" in install|uninstall) ;; *) echo "Hinweis: Die Dienste heißen noch depotlive. Einmal ausführen: ./foliowarden.sh install" >&2 ;; esac
 fi
 ROOT="$(dirname "$(readlink -f "$0")")"
 PY="$ROOT/.venv/bin/python"
 [ -x "$PY" ] || PY=python3           # before the first install
+# a text of frontend/src/locales in the user's language: say <key> [name=value …]
+say() { "$PY" -W ignore "$ROOT/backend/i18n.py" "$@" 2>/dev/null || echo "Message $1 unavailable: is Python 3.12 or newer installed?"; }
+command -v "$PY" >/dev/null || echo "python3 is missing. Install Python 3.12 or newer, then run ./foliowarden.sh install" >&2
+if [ ! -x "$ROOT/.venv/bin/python" ]; then
+  case "${1:-open}" in install|uninstall) ;; *) echo "Not set up yet (no .venv). Run: ./foliowarden.sh install" >&2 ;; esac
+fi
+if [ "$UNIT" = "$OLD_UNIT" ]; then
+  case "${1:-open}" in install|uninstall) ;; *) say run.old_names >&2 ;; esac
+fi
 APP="$(sed -n 's/^ *"name": "\(.*\)",$/\1/p' "$ROOT/frontend/src/appname.json")"
 
 notify() { command -v notify-send >/dev/null && notify-send -a "$APP" -i "$ROOT/frontend/public/icon.svg" "$APP" "$1"; }
+fail() { echo "$1" >&2; notify "$1"; }      # also in the terminal: there may be no desktop to show it
 
 wait_ready() {
   for _ in $(seq 1 60); do
@@ -36,13 +45,13 @@ wait_ready() {
 
 # Everything that must be fine before new code runs: it compiles, a running simulation has its rules, it imports, the offline tests pass.
 preflight() {
-  "$PY" -W ignore -m compileall -q "$ROOT/backend" "$ROOT/tests" >/dev/null || { echo "Syntaxfehler im Backend – nicht neu gestartet."; return 1; }
-  "$PY" -W ignore "$ROOT/backend/safety.py" profile || { echo "Nicht neu gestartet."; return 1; }
+  "$PY" -W ignore -m compileall -q "$ROOT/backend" "$ROOT/tests" >/dev/null || { say run.syntax; return 1; }
+  "$PY" -W ignore "$ROOT/backend/safety.py" profile || { say run.not_restarted; return 1; }
   local tmp ok; tmp="$(mktemp -d)" || return 1      # an empty data folder: importing must not touch the real one
   (cd "$ROOT/backend" && DEPOTLIVE_HOME="$tmp" DEPOTLIVE_DB= DEPOTLIVE_PLAINTEXT=1 "$PY" -W ignore -c "import main") >/dev/null 2>&1; ok=$?
   rm -rf "$tmp"
-  [ "$ok" = 0 ] || { echo "main.py lässt sich nicht importieren – nicht neu gestartet."; return 1; }
-  (cd "$ROOT" && "$PY" -W ignore -m unittest discover -s tests -t . >/dev/null 2>&1) || { echo "Tests schlagen fehl (./foliowarden.sh check) – nicht neu gestartet."; return 1; }
+  [ "$ok" = 0 ] || { say run.no_import; return 1; }
+  (cd "$ROOT" && "$PY" -W ignore -m unittest discover -s tests -t . >/dev/null 2>&1) || { say run.tests_fail; return 1; }
 }
 
 # Stops the app and its timers for a command and starts exactly those again, whatever happens. A round that is running is not stopped.
@@ -72,7 +81,7 @@ case "${1:-open}" in
     "$PY" -W ignore "$ROOT/backend/launcher.py" "$@" ;;
   check)
     (cd "$ROOT" && "$PY" -W ignore -m unittest discover -s tests -t . 2>&1 | tail -n 4) ; "$PY" -W ignore "$ROOT/backend/safety.py" check
-    curl -s -o /dev/null "${URL}/api/settings" && smoke || echo "Server läuft nicht – Smoke-Test übersprungen." ;;
+    curl -s -o /dev/null "${URL}/api/settings" && smoke || say run.no_server ;;
   backup)
     "$PY" -W ignore "$ROOT/backend/safety.py" backup ;;
   encrypt|decrypt)
@@ -84,23 +93,23 @@ case "${1:-open}" in
   start)
     systemctl --user start "$UNIT" && wait_ready ;;
   stop)
-    systemctl --user stop "$UNIT" && notify "$APP wurde beendet." ;;
+    systemctl --user stop "$UNIT" && notify "$(say run.stopped)" ;;
   restart)
-    preflight || { notify "Neustart abgebrochen: Prüfung fehlgeschlagen"; exit 1; }
+    preflight || { notify "$(say run.aborted)"; exit 1; }
     "$PY" -W ignore "$ROOT/backend/safety.py" backup >/dev/null
-    systemctl --user restart "$UNIT" && wait_ready || { notify "$APP startet nicht. journalctl --user -u $UNIT"; exit 1; }
-    smoke && notify "$APP wurde neu gestartet." || notify "Neu gestartet, aber der Smoke-Test meldet Fehler." ;;
+    systemctl --user restart "$UNIT" && wait_ready || { fail "$(say run.no_start unit="$UNIT")"; exit 1; }
+    smoke && notify "$(say run.restarted)" || notify "$(say run.smoke_failed)" ;;
   status)
     systemctl --user --no-pager status "$UNIT" ;;
   open|*)
     if ! systemctl --user is-active --quiet "$UNIT"; then
-      notify "$APP startet …"
+      notify "$(say run.starting)"
       systemctl --user start "$UNIT"
     fi
     if wait_ready; then
       "$PY" -W ignore "$ROOT/backend/launcher.py" open
     else
-      notify "$APP konnte nicht gestartet werden. Schon eingerichtet (./foliowarden.sh install)? Details: journalctl --user -u $UNIT"
+      fail "$(say run.open_failed unit="$UNIT")"
       exit 1
     fi ;;
 esac

@@ -11,7 +11,7 @@ FolioWarden ist ein quelloffener (Open Source) Depot-Tracker für Aktien und ETF
 > echtem Geld handelt, tut das auf eigenes Risiko. Das Projekt gehört zu keiner Bank und keinem Broker.
 
 > [!NOTE]
-> Frühe Software, noch ohne Veröffentlichung. Die Ausgaben im Terminal sind überwiegend deutsch.
+> Frühe Software, noch ohne Veröffentlichung.
 
 ## Was kann FolioWarden?
 
@@ -35,9 +35,9 @@ Alle Bilder zeigen erfundene Daten, auch die Broker.
 
 ## Depot-Tracker unter Linux installieren
 
-Für Linux mit systemd (getestet auf Arch Linux). Nötig: `git`, Python ab 3.12, Node ab 22, `curl`, `xdg-open` und ein
+Für Linux mit systemd (getestet auf Arch Linux). Nötig: `git`, Python ab 3.12, Node ab 22.13, `curl`, `xdg-open` und ein
 entsperrter Schlüsselbund mit Secret-Service-Schnittstelle (GNOME Keyring, KWallet oder KeePassXC), in dem der Schlüssel zu
-deinen Daten liegt. Unter Debian und Ubuntu zusätzlich `python3-venv`.
+deinen Daten liegt. Unter Debian und Ubuntu zusätzlich `python3-venv`; ihr eigenes Paket `nodejs` kann älter sein.
 
 ```bash
 git clone https://github.com/migl06/foliowarden.git
@@ -79,7 +79,7 @@ cd frontend && npm ci && npm run build && cd ..
 > **Noch kein Release.** Bisher gibt es nichts herunterzuladen. Bis dahin
 > [baust du die App selbst](docs/development.md#building-the-android-app) (Englisch).
 
-Für Android ab Version 7; nach dem Installieren [mit dem PC koppeln](docs/phone-sync.md) (Englisch).
+Für Android ab Version 8 (auf Android 8 selbst noch nicht ausprobiert); nach dem Installieren [mit dem PC koppeln](docs/phone-sync.md) (Englisch).
 
 Ab dem ersten Release liegen auf der [Release-Seite](https://github.com/migl06/foliowarden/releases) eine signierte
 `foliowarden-<version>.apk` und `SHA256SUMS`. Lege beide in einen Ordner und prüfe die Datei mit `sha256sum -c SHA256SUMS`,
@@ -104,14 +104,15 @@ sie vorher.
 - **Dein Dashboard:** Karten wählen, verschieben, in der Größe ändern. Vergleich mit jeder Aktie, jedem ETF, Index oder festem Zins.
 - **Benachrichtigungen:** von Haus aus aus; jede Art und ihr Weg einzeln wählbar (App, System, ntfy).
 - **Handy:** Die Android-App rechnet selbst und gleicht sich Ende-zu-Ende verschlüsselt mit dem PC ab, ohne offene Ports.
-- **Sprachen:** Deutsch, Englisch, Französisch und Spanisch (die letzten beiden maschinell übersetzt).
+- **Sprachen:** Deutsch, Englisch, Französisch und Spanisch (die letzten beiden maschinell übersetzt), in der App und in den
+  Terminal-Meldungen von Installation, Start und Prüfungen.
 
 [Die App bedienen](docs/usage.md) (Englisch)
 
 ## Welche Broker und Dokumente werden unterstützt?
 
-Die App enthält selbst keinen Broker. Unter **Sync → Bank oder Broker verbinden** installierst du das Plugin für deinen, am PC und
-am Handy. Der Shop zeigt, was ein Plugin liest, mit welchen Servern es spricht und ob es jemand geprüft hat. Plugins sind
+Die App enthält selbst keinen Broker. Unter **Sync → Bank oder Broker verbinden** installierst du ein Plugin für deinen, falls es eines
+gibt, am PC und am Handy. Die Liste der Plugins kommt von GitHub. Der Shop zeigt, was ein Plugin liest, mit welchen Servern es spricht und ob es jemand geprüft hat. Plugins sind
 inoffiziell. Sie laufen offen als Automatisierung, ein Broker kann sie also ablehnen, und sie können ausfallen, wenn er seine
 Seiten ändert. [So funktionieren Plugins](docs/plugins.md) (Englisch).
 
@@ -124,7 +125,8 @@ Wertpapierabrechnungen lassen sich auch als PDF einlesen. Vergleiche das Ergebni
   dieser KI.
 - **Fragen ans Depot** und **KI-Karten im Dashboard** (am PC, mit angemeldetem [Claude Code](https://claude.com/claude-code) oder
   eigenem API-Schlüssel für OpenRouter oder einen anderen Anbieter im OpenAI-Format, oder mit Codex CLI, Gemini CLI oder einem
-  eigenen Befehl). Bei Fragen gehen die dafür nötigen Werte
+  eigenen Befehl; diese drei sind ab Werk aus und könnten deine Dateien lesen,
+  [mehr](docs/usage.md#other-programs-codex-gemini-own-command)). Bei Fragen gehen die dafür nötigen Werte
   an das Modell. Für die KI-Karten werden keine Werte gesendet, außer du erlaubst es in den
   Einstellungen. Der Schalter nennt den Empfänger und geht aus, wenn du den Anbieter wechselst. Beides lässt sich unter „Einstellungen → KI“ abschalten.
 
@@ -170,7 +172,7 @@ Der Server lauscht nur auf `localhost`. PIN und TAN werden nicht gespeichert.
 ### Kann ich die App mit einem Passwort sperren?
 
 Ja, am PC und unabhängig davon am Handy („Einstellungen → Sicherheit“). Das ist freiwillig und von Haus aus aus. Die App sperrt
-dann beim Start und nach der gewählten Zeit ohne Bedienung. Am Handy kannst du zusätzlich Fingerabdruck oder Gesicht erlauben.
+dann beim Start und nach der gewählten Zeit ohne Bedienung. Am Handy kannst du zusätzlich Fingerabdruck oder Gesicht erlauben (ab Android 10).
 Das Passwort hält Leute ab, die vor deinem offenen Rechner oder entsperrten Handy sitzen; es ist keine zweite Verschlüsselung.
 
 ### Was ist nicht verschlüsselt?
@@ -236,8 +238,7 @@ noch nicht.
 
 Nichts davon ist gebaut:
 
-- Anmeldung
-- Eigener Server mit HTTPS und KI-Zugang von außerhalb des Rechners
+- Zugriff von außerhalb des Rechners, auch für KI-Dienste: ein eigener Server mit HTTPS und Anmeldung
 - Weitere Broker-Plugins
 - Freie Wahl des KI-Modells für den Agenten
 - Den PC vom Handy aus steuern
@@ -251,4 +252,5 @@ Fehlerberichte und Ideen sind willkommen. Pull Requests von anderen werden noch 
 
 ## Lizenz
 
-Die App steht unter der [GNU AGPL 3.0 oder neuer](LICENSE).
+Die App steht unter der [GNU AGPL 3.0 oder neuer](LICENSE). Die Lizenzen dessen, woraus sie gebaut ist, stehen in der App unter
+„Einstellungen“ → „Lizenzen“.

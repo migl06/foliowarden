@@ -12,7 +12,7 @@ Back to the [overview](../README.md).
 ./foliowarden.sh uninstall           # takes exactly that back, never data
 ```
 
-`install` creates the Python environment and builds the interface where needed, writes the systemd user services (templates in `systemd/`), the menu entry and the icon. It names missing programs with the command to install them (needed: Python 3.12 or newer, Node 22 or newer, `curl`, `xdg-open`, systemd). It enables nothing and backs up existing files first (`~/.local/state/depotlive-install/`). After moving the folder or after an update, run it again.
+`install` creates the Python environment and builds the interface where needed, writes the systemd user services (templates in `systemd/`), the menu entry and the icon. It names missing programs with the command to install them (needed: Python 3.12 or newer, Node 22.13 or newer, `curl`, `xdg-open`, systemd). It enables nothing and backs up existing files first (`~/.local/state/depotlive-install/`). After moving the folder or after an update, run it again.
 
 **Coming from `depotlive`:** script, services, menu entry and icon used to be called `depotlive`. `./foliowarden.sh install` replaces them; `--dry-run` shows every step first. All old timers are switched off before the new ones are switched on, and only those that were on before. While an AI round is running, `install` changes nothing and asks you to come back later; until then the old setup keeps working. Your own additions (`systemctl --user edit`) are carried over. `depotlive.sh` forwards to the new script, and the data folder `~/.local/share/depotlive` and the variables `DEPOTLIVE_*` stay. Old messages are still in `journalctl --user -u 'depotlive*'`. `uninstall` removes both; files that did not come from `install` are back afterwards, but switched off.
 
@@ -108,7 +108,7 @@ Only you open and close it: a click on the button or Ctrl+K opens, Ctrl+K or Esc
 The answer knows which depot and tab you are on, but reads all depots including rules and rounds. Below it are the lines it rests on; "Show me" jumps there and frames the place, and the window shrinks meanwhile to a small box with "Back to the answer".
 
 * **The model gets values here** (only those it fetches for the question). The AI dashboard gets them only [if you allow it](#may-the-dashboard-ai-read-values).
-* It can read what the app shows: besides positions, transactions, history, watchlist and sim depots also taxes, costs, purchases still held, your comparisons, notes and alarms, the check of holdings, buy candidates, backtest, radars and market hours. For special questions it writes its own read-only query (`backend/ki_sql.py`).
+* It can read what the app shows: besides positions, transactions, history, watchlist and sim depots also taxes, costs, purchases still held, your comparisons, notes and alarms, the check of holdings, buy candidates, backtest, radars and market hours. For special questions it writes its own read-only query (`backend/ki_sql.py`). Such a query runs in a process of its own with at most 2 seconds and 64 MB on top of the rows it reads.
 * If you want no AI in the app, switch it off under "Settings → AI": button, Ctrl+K and dashboard wishes disappear. It is on by default.
 * It only reads (`backend/ki_chat.py`, `backend/kichat_mcp.py`) and has nothing to do with the agent of the simulation.
 * With Claude Code every question counts against the same Claude limit as its trading rounds.
@@ -157,14 +157,14 @@ With questions, depot values go to the chosen provider, with dashboard wishes on
 
 ### Other programs: Codex, Gemini, own command
 
-The program must be installed and signed in on the PC. The app starts it once per request, without a shell and in a new, empty folder. The whole request goes in on stdin, the answer is the JSON object on stdout. For questions the program gets the app's read-only MCP server, for the AI dashboard only if it may read values. Leave the model empty to use the program's default. "Test" runs both tasks with invented data.
+The program must be installed and signed in on the PC. The app starts it once per request, without a shell and in a new folder that holds nothing but, for Gemini, the settings of this call. The whole request goes in on stdin, the answer is the JSON object on stdout. For questions the program gets the app's read-only MCP server, for the AI dashboard only if it may read values. Leave the model empty to use the program's default. "Test" runs both tasks with invented data.
 
-**Not tried with the real programs.** All of this was only tested with imitated programs. The options for Codex come from `codex exec --help` of version 0.180.0 and names found in the program, those for Gemini from its online documentation. Never checked: whether sign-in, model, effort, answer format and the MCP connection work, and whether the limits below really hold.
+**Off by default, and not tried with the real programs.** All of this was only tested with imitated programs. How they are called follows from the documentation and the source code of Codex CLI 0.180.0 and Gemini CLI 0.74.1. Never checked with the running programs: whether sign-in, model, effort, answer format and the MCP connection work, and whether the limits below really hold. Other versions may differ.
 
-**What the program may do on your PC:**
+**What the program may do on your PC.** All three run as your user and could read your files:
 
-* **Codex CLI:** the app turns off shell, image viewing, web search, apps and plugins, ignores your `config.toml` and sets the sandbox to read-only. Whether Codex can then no longer read files is not certain.
-* **Gemini CLI:** the app turns off all built-in tools it knows, extensions and hooks. A newer version may bring tools it does not know.
+* **Codex CLI:** the app takes away shell and image viewer, turns off web search, apps and plugins and ignores your `config.toml`. Codex' sandbox mode `read-only` would allow reading the whole disk, so the app uses a permission profile that lets sandboxed tools read only system files and write nothing. Your global `AGENTS.md` for Codex still goes along with the request.
+* **Gemini CLI:** the app blocks all built-in tools twice, by an empty list of allowed tools and by a policy that denies everything but the app's own server. It turns off extensions, hooks, skills and your other MCP servers. It adds a space after every `@` in the request, because Gemini would otherwise insert the file named after it.
 * **Own command:** the app cannot restrict it. Turn off shell and file access in the command itself.
 
 If that is too uncertain for you, stay with Claude Code or an own API key.

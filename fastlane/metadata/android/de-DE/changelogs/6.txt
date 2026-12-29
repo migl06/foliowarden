@@ -1,6 +1,7 @@
 Erste Veröffentlichung.
 - Depot mit Positionen, Umsätzen, Verlauf, Dividenden und Steuern
 - Watchlists, Alarme, Vergleiche und ein Widget
+- Broker-Plugins und PDF-Abrechnungen
 - Ende-zu-Ende verschlüsselter Abgleich mit deinem PC
 - Passwort und Fingerabdruck wenn gewünscht, verschlüsselte Daten
 - Deutsch, Englisch, Französisch und Spanisch

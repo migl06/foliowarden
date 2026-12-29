@@ -1,0 +1,171 @@
+# Plays through the installation from the README on a fresh Ubuntu. Slow, and therefore not part of "all checks passed" (ci.yml).
+name: install on Ubuntu
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["backend/install.py", "foliowarden.sh", "requirements.txt", "systemd/**", ".github/workflows/install.yml"]
+  pull_request:
+    paths: ["backend/install.py", "foliowarden.sh", "requirements.txt", "systemd/**", ".github/workflows/install.yml"]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  install:
+    name: install, start, uninstall
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # the smallest version the README names; Python is Ubuntu's own
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.13.0"
+      - name: Packages named in the README
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git curl xdg-utils python3-venv gnome-keyring dbus-user-session
+          python3 --version | grep -F "Python 3.12."
+          node --version
+      - name: A user session with systemd
+        run: |
+          sudo loginctl enable-linger "$USER"
+          sudo systemctl start "user@$(id -u).service"
+          export XDG_RUNTIME_DIR="/run/user/$(id -u)"
+          export DBUS_SESSION_BUS_ADDRESS="unix:path=$XDG_RUNTIME_DIR/bus"
+          echo "XDG_RUNTIME_DIR=$XDG_RUNTIME_DIR" >> "$GITHUB_ENV"
+          echo "DBUS_SESSION_BUS_ADDRESS=$DBUS_SESSION_BUS_ADDRESS" >> "$GITHUB_ENV"
+          systemctl --user daemon-reload
+          systemctl --user start dbus.socket
+      - name: A throwaway keyring, unlocked
+        run: |
+          printf 'throwaway' | gnome-keyring-daemon --daemonize --unlock --components=secrets > /dev/null 2>&1
+          busctl --user call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service \
+            SetAlias so default /org/freedesktop/secrets/collection/login
+      - name: install --dry-run changes nothing
+        run: |
+          ./foliowarden.sh install --dry-run
+          for path in .venv frontend/node_modules frontend/dist "$HOME/.config/systemd/user/foliowarden.service" \
+                      "$HOME/.local/share/applications/foliowarden.desktop" "$HOME/.local/share/depotlive"; do
+            test ! -e "$path"
+          done
+      - name: install
+        run: |
+          printf 'y\n' | ./foliowarden.sh install
+          test -f "$HOME/.config/systemd/user/foliowarden.service"
+          test -f "$HOME/.local/share/applications/foliowarden.desktop"
+      - name: The app's own code reaches the keyring
+        run: |
+          .venv/bin/python -c '
+          import sys
+          sys.path.insert(0, "backend")
+          import datakey
+          datakey.store.set("ci-probe", "x")
+          assert datakey.store.get("ci-probe") == "x"
+          datakey.store.delete("ci-probe")'
+      - name: Start the app and ask for the start page
+        run: |
+          ./foliowarden.sh start
+          systemctl --user is-active foliowarden.service
+          # without its key the server answers 503, which --fail refuses
+          curl --fail -sS -o "$RUNNER_TEMP/page.html" http://foliowarden.localhost:8642/
+          grep -q 'id="root"' "$RUNNER_TEMP/page.html"
+          curl --fail -sS -o /dev/null http://localhost:8642/api/settings
+          test -s "$HOME/.local/share/depotlive/datakey.json"
+          test -s "$HOME/.local/share/depotlive/depot.db"
+          if head -c 15 "$HOME/.local/share/depotlive/depot.db" | grep -q "SQLite format 3"; then
+            echo "the database is not encrypted"; exit 1
+          fi
+      - name: Invented portfolio
+        run: |
+          .venv/bin/python backend/demo.py --home ~/depotlive-demo
+          DEPOTLIVE_HOME=~/depotlive-demo DEPOTLIVE_PORT=8643 setsid ./start.sh > "$RUNNER_TEMP/demo.log" 2>&1 &
+          group=$!
+          trap 'kill -- "-$group" 2> /dev/null || true; cat "$RUNNER_TEMP/demo.log"' EXIT
+          curl --fail -sS --retry 60 --retry-delay 1 --retry-connrefused -o "$RUNNER_TEMP/demo.json" http://localhost:8643/api/portfolio
+          grep -q '\.DEMO' "$RUNNER_TEMP/demo.json"
+      - name: uninstall takes the services away and keeps the data
+        run: |
+          data="$HOME/.local/share/depotlive"
+          before="$(sha256sum "$data/datakey.json")"
+          printf 'y\n' | ./foliowarden.sh uninstall
+          if systemctl --user is-active foliowarden.service; then exit 1; fi
+          if curl -s -o /dev/null http://localhost:8642/; then echo "the server still answers"; exit 1; fi
+          test -z "$(systemctl --user list-unit-files --no-legend 'foliowarden*')"
+          for path in .venv frontend/node_modules frontend/dist "$HOME/.local/share/applications/foliowarden.desktop"; do
+            test ! -e "$path"
+          done
+          test "$(sha256sum "$data/datakey.json")" = "$before"
+          test -s "$data/depot.db"
+          test -s "$HOME/depotlive-demo/depot.db"
+      - name: Log of the service
+        if: failure()
+        run: journalctl --user --no-pager -n 100 -u foliowarden.service || true
+
+  without-services:
+    name: without installing services
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22.13.0"
+      - name: Packages named in the README
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git curl xdg-utils python3-venv gnome-keyring dbus-user-session
+          python3 --version | grep -F "Python 3.12."
+      - name: The commands of the README
+        run: |
+          python3 -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m playwright install chromium
+          cd frontend && npm ci && npm run build && cd ..
+      - name: Start the app and ask for the start page
+        run: |
+          # a session bus of its own: this way needs no systemd, but still an unlocked keyring
+          dbus-run-session -- bash -eo pipefail -c '
+            printf throwaway | gnome-keyring-daemon --daemonize --unlock --components=secrets > /dev/null 2>&1
+            busctl --user call org.freedesktop.secrets /org/freedesktop/secrets org.freedesktop.Secret.Service \
+              SetAlias so default /org/freedesktop/secrets/collection/login
+            setsid ./start.sh > "$RUNNER_TEMP/start.log" 2>&1 &
+            group=$!
+            trap "kill -- -$group 2> /dev/null || true; cat \"$RUNNER_TEMP/start.log\"" EXIT
+            curl --fail -sS --retry 60 --retry-delay 1 --retry-connrefused -o "$RUNNER_TEMP/page.html" http://localhost:8642/
+            grep -q "id=\"root\"" "$RUNNER_TEMP/page.html"
+            test -s "$HOME/.local/share/depotlive/datakey.json"
+          '
+
+  tests:
+    name: offline tests with Python 3.12
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install packages
+        run: |
+          python -m pip install -r requirements.txt
+          python -m playwright install --with-deps chromium
+          npm ci --prefix frontend
+      - name: Offline tests
+        run: python -W ignore -m unittest discover -s tests -t .

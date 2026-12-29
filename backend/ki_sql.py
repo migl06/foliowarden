@@ -3,8 +3,10 @@ Queries an AI writes itself: for cards of their own (AI dashboard) and, if the u
 tools cannot answer.
 
 The query never sees the app's database. For each run an empty SQLite database in memory gets the tables the query names,
-filled with the same rows the other AI cards use. It may only read there; settings, keys and logins are never in it.
+filled with the same rows the other AI cards use. It may only read there; settings, keys and logins are never in it. The query
+itself runs in a process of its own with little time and memory (dbaccess.read_apart), so that a bad one cannot harm the server.
 """
+import functools
 import math
 import re
 
@@ -15,6 +17,7 @@ from i18n import t
 MAX_VIEWS, MAX_SQL, MAX_COLUMNS, MAX_SERIES = 4, 4000, 8, 8
 MAX_ROWS = {"line": 5000}          # any other kind: 200
 MAX_SECONDS = 2.0
+MAX_MEMORY = 64_000_000           # bytes on top of the rows it reads
 TYPES = ("text", "date", "month", "eur", "pct", "num", "int")
 NUMERIC = ("eur", "pct", "num", "int")
 KINDS = ("number", "bar", "column", "line", "donut", "table")
@@ -58,17 +61,23 @@ def run(sql, schema, read=None, limit=200):
                 conn.executemany(f'INSERT INTO "{name}" VALUES ({", ".join("?" * len(cols))})',
                                  [[_cell(row.get(c)) for c in cols] for row in read(name)])
         conn.commit()
-        used = set()
-
-        dbaccess.only_reading(conn, MAX_SECONDS, lambda name: name in schema and used.add(name))
-        cursor = conn.execute(sql)
-        if not cursor.description:
+        columns, rows, used = dbaccess.read_apart(conn, sql, limit=limit, seconds=MAX_SECONDS, memory=MAX_MEMORY, names=schema)
+        if not columns:
             raise AskError(t("kid.sql_shape"))
-        return [d[0] for d in cursor.description], cursor.fetchmany(limit), sorted(used)
-    except (*dbaccess.QUERY_ERRORS, ValueError, OverflowError, MemoryError) as e:
+        return columns, rows, used
+    except MemoryError:
+        raise AskError(t("kid.sql_error", why=t("kid.sql_memory")))
+    except (*dbaccess.QUERY_ERRORS, ValueError, OverflowError) as e:
         raise AskError(t("kid.sql_error", why=str(e)[:200]))
     finally:
         conn.close()
+
+
+@functools.lru_cache(256)
+def _tried(sql, schema):
+    """(number of columns, tables read) of a query against empty tables. Every view of a dashboard is checked each time it opens."""
+    names, _, used = run(sql, {name: dict(cols) for name, cols in schema})
+    return len(names), used
 
 
 def query(sql, schema, read, limit=100):
@@ -93,8 +102,8 @@ def check(card, schema):
                 or (kind == "line" and 2 <= len(types) <= 6 and types[0] in ("date", "month") and all(x in NUMERIC for x in types[2 if series else 1:])))
         if not fits:
             raise AskError(t("kid.sql_shape"))
-        names, _, read = run(view.get("sql"), schema)
-        if len(names) != len(columns):
+        count, read = _tried(str(view.get("sql") or "").strip(), tuple((name, tuple(cols.items())) for name, cols in schema.items()))
+        if count != len(columns):
             raise AskError(t("kid.sql_shape"))
         used.update(read)
         views.append({"name": str(view.get("name") or "").strip()[:30], "sql": str(view["sql"]).strip(), "columns": columns})

@@ -1,6 +1,7 @@
 First release.
 - Portfolio with positions, transactions, history, dividends and taxes
 - Watchlists, alarms, comparisons and a widget
+- Broker plugins and PDF statements
 - End-to-end encrypted sync with your PC
 - Optional password and fingerprint, encrypted data
 - English, German, French and Spanish

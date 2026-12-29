@@ -1,6 +1,7 @@
 """Other command line programs for questions and the AI dashboard, against imitated programs. The real ones are never started."""
 import json
 import os
+import re
 import sys
 import threading
 import time
@@ -26,13 +27,15 @@ base = %r
 want = json.load(open(base + "/want.json"))
 seen = {"argv": sys.argv, "env": dict(os.environ), "cwd": os.getcwd(), "files": os.listdir("."), "stdin": sys.stdin.read()}
 server, env = None, os.environ
-if "GEMINI_CLI_SYSTEM_SETTINGS_PATH" in os.environ:
-    seen["settings"] = json.load(open(os.environ["GEMINI_CLI_SYSTEM_SETTINGS_PATH"]))
+if os.path.exists(".gemini/settings.json"):
+    seen["settings"] = json.load(open(".gemini/settings.json"))
     server = seen["settings"]["mcpServers"].get("depot")
 for i, a in enumerate(sys.argv):
     if a == "--mcp":
         seen["mode"] = os.stat(sys.argv[i + 1]).st_mode & 0o777
         server = json.load(open(sys.argv[i + 1]))["mcpServers"].get("depot")
+    if a == "--policy":
+        seen["policy"] = tomllib.load(open(sys.argv[i + 1], "rb"))["rule"]
     if a == "--output-schema":
         seen["schema"] = json.load(open(sys.argv[i + 1]))
 config = tomllib.loads("\n".join(b for a, b in zip(sys.argv, sys.argv[1:]) if a == "-c"))
@@ -118,12 +121,17 @@ class Templates(Programs):
         seen = self.seen()
         argv = seen["argv"][1:]
         self.assertEqual((argv[0], argv[-1]), ("exec", "-"))
-        for pair in (("--sandbox", "read-only"), ("--disable", "shell_tool"), ("--disable", "unified_exec"), ("--disable", "view_image"),
+        for pair in (("--disable", "shell_tool"), ("--disable", "unified_exec"), ("--disable", "view_image"),
                      ("--web-search", "disabled"), ("--model", "gpt-erfunden"), ("--effort", "high")):
             self.assertIn(pair, list(zip(argv, argv[1:])))
         for flag in ("--ignore-user-config", "--ephemeral", "--skip-git-repo-check"):
             self.assertIn(flag, argv)
         self.assertEqual((seen["config"]["approval_policy"], seen["config"]["features"]["apps"]), ("never", False))
+        self.assertFalse({"--sandbox", "-s", "--full-auto"} & set(argv), "that would replace the profile and allow reading the whole disk")
+        self.assertNotIn("sandbox_mode", seen["config"])
+        profile = seen["config"]["permissions"][seen["config"]["default_permissions"]]
+        self.assertEqual(profile, {"filesystem": {":minimal": "read"}}, "nothing else may be read, nothing written, no network")
+        self.assertFalse(seen["config"]["skills"]["include_instructions"])
         self.assertEqual(seen["config"]["mcp_servers"]["depot"]["args"], ["a b.py"])
         self.assertEqual(seen["schema"], SCHEMA)
         self.assertNotIn("geheimnis", " ".join(argv), "other users can read a command line")
@@ -142,8 +150,31 @@ class Templates(Programs):
         self.assertEqual(settings["tools"]["core"], [])
         self.assertLessEqual({"run_shell_command", "read_file", "write_file", "web_fetch"}, set(settings["tools"]["exclude"]))
         self.assertEqual(settings["mcpServers"]["depot"]["command"], "/bin/erfunden")
+        self.assertEqual((settings["tools"]["discoveryCommand"], settings["mcp"]["serverCommand"], settings["skills"]["enabled"]), ("", "", False),
+                         "the user's own settings may name programs that bring more tools")
+        self.assertNotIn("GEMINI_CLI_SYSTEM_SETTINGS_PATH", seen["env"], "Gemini skips such a file if it does not belong to root")
+        self.assertEqual(seen["env"]["GEMINI_CLI_TRUST_WORKSPACE"], "true", "without it the settings of the folder do not count")
+        deny = {"toolName": "*", "decision": "deny", "priority": 998}
+        self.assertEqual(seen["policy"], [{"mcpName": "depot", "toolName": "*", "decision": "allow", "priority": 999}, deny])
         self.complete()
-        self.assertEqual((self.seen()["settings"]["mcpServers"], self.seen()["settings"]["mcp"]), ({}, {"allowed": ["none"]}))
+        self.assertEqual(self.seen()["policy"], [deny])
+        self.assertEqual((self.seen()["settings"]["mcpServers"], self.seen()["settings"]["mcp"]), ({}, {"allowed": ["none"], "serverCommand": ""}))
+
+    def test_gemini_puts_no_file_into_the_request(self):
+        # what Gemini CLI 0.74.1 takes for a file (atCommandProcessor.ts)
+        at_path = re.compile(r'''(?<!\\)@(?:(?:"[^"\n\r]*")|(?:\\.|[^ \t\n\r,;!?()\[\]{}."\'`]|\.(?!$|[ \t\n\r]))+)''')
+        wish = 'a@b.example @/etc/passwd @"/etc/pass wd" @@x \\@y @\\ z @~/x @'
+        self.assertTrue(at_path.search(wish))
+        for name in ("gemini", "codex"):
+            self.install(name, out='{"wert": "7"}')
+            self.on(name)
+            ai_cli.complete("chat", "SYSTEM @/etc/passwd", wish, SCHEMA, 20)
+            stdin = self.seen()["stdin"]
+            if name == "gemini":
+                self.assertIsNone(at_path.search(stdin))
+                self.assertIn("a@ b.example @ /etc/passwd", stdin)
+            else:
+                self.assertIn(wish, stdin)
 
     def test_empty_folder_that_is_gone_afterwards(self):
         for name in ("codex", "gemini"):
@@ -151,7 +182,7 @@ class Templates(Programs):
             self.on(name)
             self.complete()
             seen = self.seen()
-            self.assertEqual(seen["files"], [])
+            self.assertEqual(seen["files"], [".gemini"] if name == "gemini" else [], "only the settings of this call")
             self.assertFalse(os.path.exists(os.path.dirname(seen["cwd"])))
             self.assertNotIn("DEPOTLIVE_ERFUNDEN", seen["env"])
 
@@ -275,6 +306,15 @@ class OwnCommand(Programs):
 
 
 class Settings(Programs):
+    def test_off_by_default_and_the_same_warning_everywhere(self):
+        self.assertIsNone(ai_cli.view()["active"])
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for name in ("SECURITY.md", "docs/usage.md", *(f"frontend/src/locales/{lang}.json" for lang in ("de", "en", "es", "fr"))):
+            with open(os.path.join(root, name), encoding="utf-8") as f:
+                text = f.read()
+            for version in ("0.180.0", "0.74.1"):
+                self.assertIn(version, text, name)
+
     def test_values_are_checked(self):
         self.install("codex")
         for more in ({"models": {"chat": "--dangerously-bypass-approvals-and-sandbox"}}, {"models": {"chat": "a b"}}, {"efforts": {"chat": "max"}},

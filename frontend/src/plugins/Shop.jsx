@@ -32,7 +32,7 @@ export function PluginIcon({ plugin, size = 48 }) {
   );
 }
 
-function Status({ plugin }) {
+export function Status({ plugin }) {
   return plugin.status === 'verified'
     ? <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-300"><BadgeCheck size={14} />{t('plug.verified')}</span>
     : <span className="inline-flex items-center gap-1 text-xs font-medium text-amber-300"><ShieldAlert size={14} />{t('plug.unverified')}</span>;

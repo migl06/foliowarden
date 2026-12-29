@@ -21,6 +21,9 @@ has its own choice, it is not synced. Whoever used the app before it had languag
 
 ## Texts in the code
 
+**Terminal** (`install.py`, `safety.py`, `demo.py`, the scripts): the same `t()`. Before the app has opened the database it only reads the
+language setting. The shell scripts ask with `say <key> [name=value …]`; what must be said without Python stays English.
+
 **Interface** (`i18n.js`, `lang.jsx`):
 
 | Purpose | Like this |
@@ -66,7 +69,7 @@ Values may have a type and are then written only when shown: `{ eur: 12.5 }`, `{
   `broker.py` also reach an AI. For people only the display translates: `frozen()` in the interface (whole sentences with gaps are in `SENTENCES` in `frozen.js`), `_round_text` in `notifications.py`.
 - **Identifiers:** sectors ("Sonstige"), countries, regions, sources ("… Direkt-Depot"), types ("Kauf" in transactions), "Nie" as last sync and dates
   such as `05.11.2026 14:30`. They are in the database, in the sync between PC and phone and in comparisons in the code. Only what appears is translated.
-- Search patterns for German statements and broker pages, texts in `sync_logs`, output in the terminal (`install.py`, `move_data.py`).
+- Search patterns for German statements and broker pages, texts in `sync_logs`, the output of the rarely used tools (`move_data.py`, `profile_from_history.py`, `broker.py`).
 
 ## Converting a file
 
@@ -115,5 +118,5 @@ invented data does not show, it does not see: above all the analysis of a real s
 
 ## What is still German
 
-`README.de.md` and the German project page, output in the terminal, everything from your own trading profile. The sayings in `sprueche.json` have a
+`README.de.md` and the German project page, the output of the tools named above, everything from your own trading profile. The sayings in `sprueche.json` have a
 field `sprache`; translations name the English text in the field `original`. Everyone sees each saying once, in their language if there is a translation.

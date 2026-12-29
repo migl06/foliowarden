@@ -8,11 +8,15 @@ import android.view.ViewGroup;
 import android.view.WindowManager;
 import android.webkit.WebView;
 
+import androidx.activity.EdgeToEdge;
+import androidx.activity.SystemBarStyle;
+
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.WebViewListener;
 
 public class MainActivity extends BridgeActivity {
     private static final long PAGE_MS = 3000;
+    private static final String BACKGROUND = "#020617";
     private View cover;
 
     @Override
@@ -26,6 +30,9 @@ public class MainActivity extends BridgeActivity {
             @Override public void onPageLoaded(WebView web) { uncover(); }
         });
         super.onCreate(savedInstanceState);
+        // Capacitor's SystemBars needs the window edge to edge on every version. The app is always dark, also behind the bars.
+        EdgeToEdge.enable(this, SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT));
+        getWindow().getDecorView().setBackgroundColor(Color.parseColor(BACKGROUND));
         BrokerData.start(this);
     }
 
@@ -47,7 +54,7 @@ public class MainActivity extends BridgeActivity {
         super.onStart();
         if (cover != null || bridge == null || !AppLock.of(this).mustCover()) return;
         cover = new View(this);
-        cover.setBackgroundColor(Color.parseColor("#020617"));
+        cover.setBackgroundColor(Color.parseColor(BACKGROUND));
         cover.setClickable(true);
         addContentView(cover, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         View mine = cover;

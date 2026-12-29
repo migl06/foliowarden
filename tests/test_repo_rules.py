@@ -151,7 +151,7 @@ class Files(unittest.TestCase):
         self.assertIn("blank_issues_enabled: false", read(".github/ISSUE_TEMPLATE/config.yml"))
 
     def test_the_required_check_waits_for_every_job_and_nothing_publishes(self):
-        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, ".github", "workflows"))), ["ci.yml", "pages.yml", "release.yml"])
+        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, ".github", "workflows"))), ["android-emulator.yml", "ci.yml", "install.yml", "pages.yml", "release.yml"])
         # the project page goes online only when somebody starts it by hand
         self.assertIn("\non:\n  workflow_dispatch:\n\npermissions:\n", read(".github/workflows/pages.yml"))
         text = read(".github/workflows/ci.yml")
@@ -162,6 +162,35 @@ class Files(unittest.TestCase):
         self.assertIn("permissions:\n  contents: read\n", text)
         self.assertEqual(text.count("permissions:"), 1)
         self.assertNotIn("secrets.", text)
+
+    def test_the_emulator_workflow_reads_only_and_knows_its_devices(self):
+        text = read(".github/workflows/android-emulator.yml")
+        triggers = text.split("\non:\n")[1].split("\npermissions:\n")[0]
+        self.assertEqual(re.findall(r"^  (\w+):", triggers, re.M), ["workflow_dispatch", "push", "pull_request"])
+        self.assertEqual(triggers.count('paths: ["android/**"'), 2)
+        self.assertIn("\npermissions:\n  contents: read\n", text)
+        self.assertEqual(text.count("permissions:"), 1)
+        self.assertNotIn("secrets.", text)
+        others = read(".github/workflows/ci.yml") + read(".github/workflows/release.yml")
+        for action in re.findall(r"uses: (\S+)", text):
+            self.assertIn("uses: %s\n" % action, others)
+        devices = re.search(r"device: \[(.*)\]", text).group(1).split(", ")
+        self.assertEqual(devices, re.findall(r"^\s+(\w+) \{ device = ", read("android/app/build.gradle"), re.M))
+
+    def test_the_install_workflow_reads_only_and_takes_the_named_versions(self):
+        text = read(".github/workflows/install.yml")
+        triggers = text.split("\non:\n")[1].split("\npermissions:\n")[0]
+        self.assertEqual(re.findall(r"^  (\w+):", triggers, re.M), ["workflow_dispatch", "push", "pull_request"])
+        for path in ("backend/install.py", "foliowarden.sh", "requirements.txt", "systemd/**"):
+            self.assertEqual(triggers.count('"%s"' % path), 2, path)
+        self.assertIn("\npermissions:\n  contents: read\n", text)
+        self.assertEqual(text.count("permissions:"), 1)
+        self.assertNotIn("secrets.", text)
+        others = read(".github/workflows/ci.yml")
+        for action in re.findall(r"uses: (\S+)", text):
+            self.assertIn("uses: %s\n" % action, others)
+        node = re.search(r'NODE_VERSION = "(.*)"', read("backend/install.py")).group(1)
+        self.assertEqual(text.count('node-version: "%s.0"' % node), 2)
 
     def test_dependabot_leaves_held_back_packages_alone(self):
         self.assertIn("\nenum-tools==0.12.", read("requirements.txt"))

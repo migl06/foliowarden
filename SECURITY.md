@@ -85,7 +85,7 @@ without use, also in the background. It covers the screen of the app; it is not 
 | assets.parqet.com | company logos (symbol or ISIN) | when the interface shows them |
 | TradingView | the embedded price chart | on the chart of a stock |
 | European Central Bank, Eurostat | interest and inflation for comparisons | with such comparisons |
-| GitHub | the list of plugins and the plugin files | when you open the shop or install a plugin |
+| GitHub | the list of plugins, their logos and the plugin files | when you open the shop or install a plugin |
 | the servers a plugin names in the shop | reading your depot | when you fetch with that plugin |
 | iroh relay servers | connecting phone and PC; they cannot read the content, but see that the devices connect | only with a paired phone |
 | ntfy.sh or your ntfy server | notification texts | only if you turn it on |
@@ -119,9 +119,10 @@ These are by design for now and need no report:
 - The optional password protects against people at your open computer, not against programs that run as your user, and not against
   someone who uses a terminal here: they can read the session of the browser, ask the keyring, or change the data directly.
 - An AI that may read files or run commands on your computer can reach all data, whatever you allowed over MCP.
-- Codex CLI, Gemini CLI or your own command for questions and the AI dashboard run as your user. For Codex and Gemini the app turns off
-  shell and file tools as far as they offer it, but this was never checked against the real programs; your own command is not
-  restricted at all. The command itself is only read from `ai_command.json`, never set over the app's web interface.
+- Codex CLI, Gemini CLI or your own command for questions and the AI dashboard run as your user and could read your files. They are off
+  by default. From Codex the app takes away shell and image viewer and lets it read only system files; for Gemini it blocks all built-in
+  tools. That follows from the source code of Codex CLI 0.180.0 and Gemini CLI 0.74.1; it was not checked with the running programs, and
+  other versions may differ. Your own command is not restricted at all. The command itself is only read from `ai_command.json`, never set over the app's web interface.
 - Do not open the port to your network or the internet.
 
 ## Secrets in the repository

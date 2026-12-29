@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { isNative } from './local/net';
-import { AppWindow, Bell, Bot, Languages, Lock, PartyPopper, ShieldCheck, Tags } from 'lucide-react';
+import { AppWindow, Bell, Bot, Languages, Lock, PartyPopper, Scale, ShieldCheck, Tags } from 'lucide-react';
 import { Card } from './Views';
 import Notifications from './Notifications';
 import { SurpriseSettings } from './Surprise';
@@ -10,6 +10,7 @@ import { setAiOn, useAiOn } from './kiPanel';
 import AppCard from './AppCard';
 import EncryptionCard from './EncryptionCard';
 import SecurityCard from './SecurityCard';
+import Licenses from './Licenses';
 import { saveMarks, useDepotMarks } from './depotKind';
 import { DEPOTS, KINDS, kindOf } from './depots';
 import { useComparisons } from './comparisonList';
@@ -100,6 +101,7 @@ const PAGES = [
   { id: 'data', icon: Lock, pc: true, get label() { return t('settings.tab_data'); } },
   { id: 'security', icon: ShieldCheck, lock: true, get label() { return t('settings.tab_security'); } },
   { id: 'app', icon: AppWindow, pc: true, get label() { return t('appcard.title'); } },
+  { id: 'licenses', icon: Scale, get label() { return t('licenses.title'); } },
 ];
 
 export function SettingsView({ page, onPage, phone }) {
@@ -125,6 +127,7 @@ export function SettingsView({ page, onPage, phone }) {
             : open === 'ai' ? <><AiSwitchCard /><AiModels /><AiAccess /></>
             : open === 'data' ? <EncryptionCard Card={Card} />
             : open === 'security' ? <SecurityCard Card={Card} />
+            : open === 'licenses' ? <Licenses Card={Card} />
             : <AppCard Card={Card} />}
         </div>
       </div>

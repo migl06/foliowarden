@@ -18,6 +18,9 @@ import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
@@ -53,7 +56,7 @@ public class BrokerActivity extends Activity {
         return named.page(u.getScheme(), u.getHost(), u.getPort(), u.getUserInfo());
     }
 
-    /** Null lets a request pass, anything else is the answer instead of it. Android does not ask again for a redirect. */
+    /** Null lets a request pass, anything else is the answer instead of it. Android does not ask again for a redirect: page_guard.js. */
     private WebResourceResponse gate(WebResourceRequest r, boolean page) {
         Uri u = r.getUrl();
         if (profile == null) BrokerData.visited(this, u.getHost());
@@ -75,7 +78,7 @@ public class BrokerActivity extends Activity {
         });
     }
 
-    /** WebSockets and WebRTC never reach gate(): res/raw/page_guard.js limits them inside the page. */
+    /** Redirects, WebSockets and WebRTC never reach gate(): res/raw/page_guard.js limits them inside the page. */
     private void guardPages(List<String> hosts, List<String> resources) {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return;
         List<String> all = new ArrayList<>(hosts);
@@ -172,6 +175,12 @@ public class BrokerActivity extends Activity {
             @Override public void onPageFinished(WebView v, String url) { pageLoading = false; lastUrl = url; }
         });
         root.addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        // from Android 15 on the window reaches below the system bars and the keyboard; before, Android has already used these up
+        ViewCompat.setOnApplyWindowInsetsListener(root, (v, all) -> {
+            Insets in = all.getInsets(WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout() | WindowInsetsCompat.Type.ime());
+            v.setPadding(in.left, in.top, in.right, in.bottom);
+            return WindowInsetsCompat.CONSUMED;
+        });
         setContentView(root);
         String first = getIntent().getStringExtra("url");
         if (allowed(first)) web.loadUrl(first); else finish();

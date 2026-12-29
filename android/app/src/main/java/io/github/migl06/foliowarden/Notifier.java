@@ -5,7 +5,6 @@ import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
-import android.os.Build;
 
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.NotificationManagerCompat;
@@ -18,7 +17,6 @@ final class Notifier {
     private Notifier() {}
 
     static void ensureChannels(Context ctx) {
-        if (Build.VERSION.SDK_INT < 26) return;
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
         Texts t = new Texts(ctx);   // creating a channel again renames it
         NotificationChannel a = new NotificationChannel(CHANNEL_ALERTS, t.get("channel_alerts", R.string.native_channel_alerts), NotificationManager.IMPORTANCE_HIGH);

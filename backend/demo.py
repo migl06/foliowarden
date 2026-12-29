@@ -212,14 +212,16 @@ def main(argv=None):
     ap.add_argument("--home", required=True, help="empty or new folder for the demo data")
     home = os.path.abspath(os.path.expanduser(ap.parse_args(argv).home))
     if os.path.exists(home) and (not os.path.isdir(home) or os.listdir(home)):
-        print(f"{home} ist nicht leer. Die Demo schreibt nur in einen neuen oder leeren Ordner.", file=sys.stderr)
+        # the language of the system: asking the app for its own would open the real depot
+        import i18n
+        print(i18n.t("demo.not_empty", i18n.system(), folder=home), file=sys.stderr)
         return 1
     if "database" in sys.modules:
         sys.exit("demo.create must run before the database module is loaded")
     paths.use_home(home)
     positions, txs = create(home)
-    print(f"Beispieldepot in {home}: {positions} Positionen, {txs} Umsätze. Alles erfunden.\n"
-          f"Starten:  DEPOTLIVE_HOME={home} ./start.sh")
+    import i18n
+    print(i18n.t("demo.done", i18n.system(), folder=home, positions=positions, transactions=txs))
     return 0
 
 

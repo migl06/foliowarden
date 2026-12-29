@@ -4,7 +4,8 @@ Back to the [overview](../README.md).
 
 ## Building the Android app
 
-You need JDK 21 and the Android SDK (platform 36); its path is in `ANDROID_HOME` or `android/local.properties`.
+You need JDK 21, Node 24 or newer (the Capacitor CLI asks for it; installing the app on the PC needs only 22.13) and the Android
+SDK (platform 37); its path is in `ANDROID_HOME` or `android/local.properties`.
 
 ```bash
 cd frontend && npm ci && npm run build && cd ..
@@ -12,6 +13,29 @@ npm ci
 npx cap sync android
 cd android && ./gradlew assembleDebug    # app/build/outputs/apk/debug/app-debug.apk
 ```
+
+### Tests in an emulator
+
+`./gradlew testDebugUnitTest` runs on the computer. The tests in `android/app/src/androidTest` need Android itself: start of the app,
+encryption with the real Android Keystore over a restart, password, widget, the window for the broker, and iroh. They use invented data.
+**They have not run yet**: so far it is only known that they build. Expect to correct some of them after the first run.
+
+On GitHub, start the workflow "android emulator" by hand; it also runs when something in `android/` changes. It is not part of
+`all checks passed`.
+
+On your computer, after the four commands above (from `android/`, on Linux with access to `/dev/kvm`):
+
+```bash
+./gradlew api34DebugAndroidTest    # or api35DebugAndroidTest
+```
+
+If Gradle says that a license is missing, accept it once in Android Studio or with `sdkmanager --licenses` (SDK command-line tools).
+Gradle downloads the image of the emulator (some gigabytes), starts it without a window, installs the app there and closes it again.
+Without a graphics card add `-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`. The report is under
+`app/build/reports/androidTests/`. Two versions, because an older WebView keeps the broker's data in another place (`BrokerData.java`).
+
+**Do not use `connectedDebugAndroidTest` while your phone is connected.** Gradle installs the app on every connected device and
+removes it afterwards, with all its data. The tests refuse to run on a real phone, but that does not stop Gradle from removing the app.
 
 Preparation for F-Droid: [fdroid.md](fdroid.md).
 
@@ -37,6 +61,20 @@ python3 tools/privacy_check.py --all
 ```
 
 How to contribute: [CONTRIBUTING.md](../CONTRIBUTING.md). Texts and languages: [translating.md](translating.md).
+
+## Licences of what the app is built from
+
+`frontend/src/licenses.json` is what the app shows under Settings, "Licences". It is generated; after any change of a
+dependency (also a version update) run this and commit the result:
+
+```bash
+npm ci && npm ci --prefix frontend      # .venv with requirements.txt, and one Android build for Gradle's cache
+ANDROID_HOME=<sdk> python3 tools/licenses.py
+```
+
+`tests/test_licenses.py` fails when an npm, Python or declared Android package is missing, `LicensesTest` (part of
+`./gradlew testDebugUnitTest`) when any module of the release APK is. Licence texts for packages that bring none are in
+`tools/license_texts/`.
 
 ## Search for private data
 

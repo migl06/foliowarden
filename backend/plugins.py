@@ -20,6 +20,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 
 import requests
+import urllib3
 
 import paths
 from i18n import t
@@ -53,7 +54,10 @@ def repository():
 def _get(url, limit=MAX_BYTES * 5):
     r = requests.get(url, timeout=15, headers={"User-Agent": "Mozilla/5.0"}, stream=True)
     r.raise_for_status()
-    body = r.raw.read(limit + 1, decode_content=True)
+    try:
+        body = r.raw.read(limit + 1, decode_content=True)
+    except urllib3.exceptions.HTTPError as e:      # broken off while reading: not one of requests' errors
+        raise requests.ConnectionError(e)
     if len(body) > limit:
         raise ValueError("too large")
     return body
@@ -62,10 +66,11 @@ def _get(url, limit=MAX_BYTES * 5):
 def usable(entry):
     """A catalogue entry this version can work with. Everything else is left out, not repaired."""
     try:
-        return bool(ID.fullmatch(entry["id"]) and entry["name"] and entry["api"] <= API and re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
-                    and re.fullmatch(r"\d+\.\d+\.\d+", entry["version"]) and entry["hosts"] and all(HOST.fullmatch(h) for h in entry["hosts"])
+        return bool(ID.fullmatch(entry["id"]) and isinstance(entry["name"], str) and entry["name"] and isinstance(entry["monogram"], str) and entry["api"] <= API and re.fullmatch(r"[0-9a-f]{64}", entry["sha256"])
+                    and re.fullmatch(r"\d+\.\d+\.\d+", entry["version"]) and isinstance(entry["hosts"], list) and entry["hosts"] and all(HOST.fullmatch(h) for h in entry["hosts"])
                     and isinstance(entry.get("resources", []), list) and all(HOST.fullmatch(h) for h in entry.get("resources", []))
-                    and isinstance(entry["description"], dict) and entry["status"] in ("verified", "unverified"))
+                    and isinstance(entry.get("provides", []), list)
+                    and isinstance(entry["description"], dict) and all(isinstance(v, str) for v in entry["description"].values()) and entry["status"] in ("verified", "unverified"))
     except (KeyError, TypeError):
         return False
 
@@ -97,7 +102,7 @@ def _downloads(repo):
         for release in json.loads(_get(f"https://api.github.com/repos/{repo}/releases?per_page=100")):
             for asset in release.get("assets", []):
                 out[asset["name"]] = out.get(asset["name"], 0) + int(asset["download_count"])
-    except (requests.RequestException, ValueError, KeyError, TypeError):
+    except (requests.RequestException, ValueError, KeyError, TypeError, AttributeError, RecursionError):
         return {}
     return out
 
@@ -116,8 +121,10 @@ def catalogue(fresh=False):
                     raw, counts = json.load(f), {}
             else:
                 raw, counts = json.loads(_get(f"https://raw.githubusercontent.com/{source}/main/index.json")), _downloads(source)
+            if not isinstance(raw["plugins"], list):
+                raise ValueError("no list")
             entries = [e for e in raw["plugins"] if usable(e)]
-        except (OSError, ValueError, KeyError, TypeError):      # requests' errors are OSErrors
+        except (OSError, ValueError, KeyError, TypeError, RecursionError):      # requests' errors are OSErrors
             raise PluginError(t("plug.unreachable"))
         with ThreadPoolExecutor(8) as pool:
             icons = list(pool.map(lambda e: _icon(source, e), entries))
@@ -172,9 +179,13 @@ def install(plugin_id):
                 body = f.read()
         else:
             body = _get(f"https://github.com/{repository()}/releases/download/{plugin_id}-{entry['version']}/{plugin_id}.js")
-    except (OSError, ValueError):
-        raise PluginError(t("plug.unreachable"))
-    if len(body) > MAX_BYTES or hashlib.sha256(body).hexdigest() != entry["sha256"]:
+    except OSError:
+        raise PluginError(t("plug.no_file"))
+    except ValueError:                  # more than _get takes at all
+        raise PluginError(t("plug.too_big"))
+    if len(body) > MAX_BYTES:
+        raise PluginError(t("plug.too_big"))
+    if hashlib.sha256(body).hexdigest() != entry["sha256"]:
         raise PluginError(t("plug.checksum"))
     paths.ensure_dir(paths.plugins_dir())
     fresh = folder + ".new"

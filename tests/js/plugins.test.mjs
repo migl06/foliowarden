@@ -48,6 +48,29 @@ test('the shop shows what fits, with the downloads of all versions', async () =>
   const { configured, plugins } = await PL.shop();
   assert.deepEqual([configured, plugins.map((p) => [p.id, p.downloads])], [true, [['musterbroker', 7]]]);
 });
+test('a failure says why, installs nothing and leaves the installed plugin running', async () => {
+  await PL.install('musterbroker');
+  const net = globalThis.net;
+  const offline = () => { throw new Error('UnknownHostException'); };
+  const index = (answer) => { globalThis.net = (url) => (url.endsWith('index.json') ? answer() : net(url)); };
+  const file = (answer) => { globalThis.net = (url) => (url.endsWith('.js') ? answer() : net(url)); };
+  const ok = (body) => () => ({ status: 200, body });
+  for (const answer of [offline, () => ({ status: 404, body: '404: Not Found' }), ...['', '<html>', 'null', '{}', '{"plugins":"x"}', '{"plugins":{}}', ' '.repeat(5e6 + 1)].map(ok)]) {
+    index(answer);
+    await assert.rejects(PL.install('musterbroker'), /plug.unreachable/);
+  }
+  for (const [answer, why] of [[offline, /plug.no_file/], [() => ({ status: 404, body: '' }), /plug.no_file/], [ok(''), /plug.checksum/],
+    [ok('ü'.repeat(500001)), /plug.too_big/]]) {                      // 1,000,002 bytes, half as many characters
+    file(answer);
+    await assert.rejects(PL.install('musterbroker'), why);
+  }
+  for (const change of [{ name: 5 }, { monogram: null }, { provides: 'positions' }, { description: null }, { description: { en: {} } }]) {
+    index(ok(JSON.stringify({ plugins: [null, { ...ENTRY, ...change }] })));
+    await assert.rejects(PL.install('musterbroker'), /plug.unknown/);
+  }
+  assert.equal((await PL.code('musterbroker')).code, CODE);
+  assert.deepEqual(Object.keys(store.get('plugins')), ['musterbroker']);
+});
 test('install checks the file, a later change stops it', async () => {
   await PL.install('musterbroker');
   assert.equal((await PL.code('musterbroker')).code, CODE);

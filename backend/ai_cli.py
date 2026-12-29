@@ -2,7 +2,7 @@
 user's own. The simulation's agent never comes here.
 
 One interface for all: the whole request goes in on stdin, the answer is the JSON object on stdout, and the depot data of a question
-come through the MCP server kichat_mcp.py. No shell is involved, and the working directory is new and empty.
+come through the MCP server kichat_mcp.py. No shell is involved, and the working directory is new and holds at most the settings of this call.
 
 The own command is only ever read from a private file on this PC. There is no way to set it through the web API: whoever reaches
 that could otherwise start any program.
@@ -40,11 +40,19 @@ SERVER_VARS = ("KICHAT_URL", "KICHAT_TOKEN")
 # Off by --disable: Codex refuses to start if it no longer knows the name, better than a shell nobody expects.
 CODEX_OFF = ("shell_tool", "unified_exec", "view_image")
 # Off by configuration: a name another version does not know is ignored.
-CODEX_EXTRAS = ("apps", "plugins", "hooks", "memories", "browser_use", "computer_use", "image_generation", "multi_agent", "code_mode", "js_repl")
+CODEX_EXTRAS = ("apps", "plugins", "hooks", "memories", "browser_use", "computer_use", "image_generation", "multi_agent", "code_mode", "js_repl",
+                "host_skills_read", "multi_env_copy_file")
+# The sandbox mode "read-only" may read the whole disk. This profile may read only what programs need to start, and write nothing.
+# Together with --sandbox it would not count.
+CODEX_PROFILE = "foliowarden"
+CODEX_READS = '{":minimal"="read"}'
 GEMINI_TOOLS = ("run_shell_command", "glob", "grep_search", "search_file_content", "list_directory", "read_file", "read_many_files", "replace",
                 "write_file", "ask_user", "write_todos", "save_memory", "list_mcp_resources", "read_mcp_resource", "activate_skill",
                 "get_internal_docs", "enter_plan_mode", "exit_plan_mode", "google_web_search", "web_fetch", "codebase_investigator",
                 "tracker_create_task", "tracker_update_task", "tracker_get_task", "tracker_list_tasks", "tracker_add_dependency", "tracker_visualize")
+GEMINI_ALLOW = f'[[rule]]\nmcpName = "{SERVER}"\ntoolName = "*"\ndecision = "allow"\npriority = 999\n\n'
+GEMINI_DENY = '[[rule]]\ntoolName = "*"\ndecision = "deny"\npriority = 998\n'
+WORK = "work"
 
 
 # ---------------------------------------------------------------- settings
@@ -169,11 +177,13 @@ def _write(folder, name, data):
 
 
 def _codex(exe, model, effort, schema, server, folder):
-    cmd = [exe, "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check", "--sandbox", "read-only",
+    cmd = [exe, "exec", "--ignore-user-config", "--ignore-rules", "--ephemeral", "--skip-git-repo-check",
            "--web-search", "disabled", "--no-subagents", "--color", "never", "--output-schema", _write(folder, "schema.json", schema)]
     for name in CODEX_OFF:
         cmd += ["--disable", name]
-    settings = {"approval_policy": "never", "project_doc_max_bytes": 0, **{f"features.{name}": False for name in CODEX_EXTRAS}}
+    cmd += ["-c", f"permissions.{CODEX_PROFILE}.filesystem={CODEX_READS}"]
+    settings = {"default_permissions": CODEX_PROFILE, "approval_policy": "never", "project_doc_max_bytes": 0,
+                "skills.include_instructions": False, **{f"features.{name}": False for name in CODEX_EXTRAS}}
     if server:
         at = f"mcp_servers.{SERVER}"
         settings |= {f"{at}.command": server["command"], f"{at}.args": server["args"], f"{at}.env_vars": list(server["env"]),
@@ -189,16 +199,22 @@ def _codex(exe, model, effort, schema, server, folder):
 
 
 def _gemini(exe, model, effort, schema, server, folder):
-    # the "system" settings win over those of the user; they stand in a file of this call only
-    settings = {"tools": {"core": [], "exclude": list(GEMINI_TOOLS)}, "mcp": {"allowed": [SERVER if server else "none"]},
-                "context": {"fileName": "none-for-foliowarden.md"}, "hooksConfig": {"enabled": False},
-                "admin": {"extensions": {"enabled": False}}, "experimental": {"enableAgents": False},
-                "mcpServers": {SERVER: {**server, "trust": True}} if server else {}}
-    cmd = [exe, "--output-format", "text", "--approval-mode", "default", "--extensions", "none",
+    # Settings of the working folder win over those of the user. As "system" settings Gemini skips every file that is not root's.
+    settings = {"tools": {"core": [], "exclude": list(GEMINI_TOOLS), "discoveryCommand": "", "callCommand": ""},
+                "mcp": {"allowed": [SERVER if server else "none"], "serverCommand": ""},
+                "context": {"fileName": "none-for-foliowarden.md"}, "hooksConfig": {"enabled": False}, "skills": {"enabled": False},
+                "experimental": {"enableAgents": False}, "mcpServers": {SERVER: {**server, "trust": True}} if server else {}}
+    place = os.path.join(folder, WORK, ".gemini")
+    os.mkdir(place, 0o700)
+    _write(place, "settings.json", settings)
+    # The same lock a second time, it also holds if the settings are not read. "core" alone would lock out the app's server as well.
+    policy = os.path.join(folder, "policy.toml")
+    paths.write_private(policy, (GEMINI_ALLOW if server else "") + GEMINI_DENY)
+    cmd = [exe, "--output-format", "text", "--approval-mode", "default", "--policy", policy, "--extensions", "none",
            "--allowed-mcp-server-names", SERVER if server else "none"]
     if model:
         cmd += ["--model", model]
-    return cmd, {"GEMINI_CLI_SYSTEM_SETTINGS_PATH": _write(folder, "settings.json", settings), "GEMINI_CLI_TRUST_WORKSPACE": "true"}
+    return cmd, {"GEMINI_CLI_TRUST_WORKSPACE": "true"}
 
 
 def _own(command, model, effort, schema, server, folder):
@@ -272,8 +288,10 @@ def complete(task, system, prompt, schema, timeout, server=None, run=None):
         build = lambda folder: {"codex": _codex, "gemini": _gemini}[program](exe, model, effort, schema, server, folder)
     text = (f"{system}\n\nAntworte am Ende nur mit einem JSON-Objekt nach diesem Schema, ohne Text davor oder danach:\n"  # i18n-ok: read by the model
             f"{json.dumps(schema, ensure_ascii=False)}\n\n{prompt}")
+    if program == "gemini":
+        text = text.replace("@", "@ ")      # Gemini itself puts the file into the request for "@path"
     with tempfile.TemporaryDirectory(prefix="foliowarden-ai-", ignore_cleanup_errors=True) as folder:
-        work = os.path.join(folder, "work")
+        work = os.path.join(folder, WORK)
         os.mkdir(work, 0o700)
         cmd, extra = build(folder)
         env = {k: v for k, v in os.environ.items() if not k.startswith("DEPOTLIVE_") and k not in ("PWD", "OLDPWD")}

@@ -6,10 +6,13 @@ import fcntl
 import functools
 import hashlib
 import itertools
+import marshal
 import os
+import signal
 import sqlite3
+import subprocess
+import sys
 import threading
-import time
 
 import datakey
 
@@ -256,26 +259,88 @@ def connect(path, *, timeout=5.0, isolation_level="", row_factory=None, readonly
 # what a query written by an AI may do: select, read a column, call a function, recurse (33, unnamed before Python 3.11)
 _READING = (sqlite3.SQLITE_SELECT, sqlite3.SQLITE_READ, sqlite3.SQLITE_FUNCTION, 33)
 QUERY_ERRORS = (sqlite3.Error, sqlite3.Warning)
+MAX_RESULT = 4_000_000      # bytes a query may answer with
+_START = 3                  # seconds a busy computer may need to start and load on top of the query's own time
+
+# The other process of read_apart(). SQLite's hard_heap_limit counts for a whole process, so the server cannot set it for one query.
+# The system's limit on top holds what SQLite does not count: rows in Python, or an SQLite built without counting.
+_APART = """
+import marshal, os, resource, sqlite3, sys, time
+sql, limit, seconds, memory, most, reading, names = marshal.load(sys.stdin.buffer)
+cpu = int(seconds) + 5
+resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
+resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+data = sys.stdin.buffer.read()
+conn = sqlite3.connect(":memory:")
+conn.execute("PRAGMA temp_store = MEMORY")
+conn.deserialize(data)
+own = len(data)
+del data
+used, columns, rows, size = set(), None, [], 0
+
+def allow(action, first, *_):
+    if action == sqlite3.SQLITE_READ and first in names:
+        used.add(first)
+    return sqlite3.SQLITE_OK if action in reading else sqlite3.SQLITE_DENY
+
+try:
+    conn.execute(f"PRAGMA hard_heap_limit = {own + memory}").fetchall()
+    resource.setrlimit(resource.RLIMIT_DATA, (own + memory + 32_000_000,) * 2)       # 32 MB: Python and the answer
+    conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 100_000)
+    conn.set_authorizer(allow)
+    end = time.monotonic() + seconds
+    conn.set_progress_handler(lambda: time.monotonic() > end, 1000)
+    cursor = conn.execute(sql)
+    if cursor.description:
+        columns = [d[0] for d in cursor.description]
+        while len(rows) < limit and (row := cursor.fetchone()):
+            size += len(marshal.dumps(row))
+            if size > most:
+                raise MemoryError
+            rows.append(row)
+    out = marshal.dumps(("ok", columns, rows, sorted(used)))
+except Exception as e:
+    rows = row = None
+    full = isinstance(e, MemoryError) or getattr(e, "sqlite_errorcode", 0) == sqlite3.SQLITE_NOMEM
+    out = marshal.dumps(("memory",) if full else ("error", str(e)[:1000]))
+sys.stdout.buffer.write(out)
+sys.stdout.buffer.flush()
+os._exit(0)
+"""
 
 
 def scratch():
-    """An empty database in memory; no file behind it, also not for sorting."""
-    conn = sqlite3.connect(":memory:")
-    conn.execute("PRAGMA temp_store = MEMORY")
-    return conn
+    """An empty database in memory; no file behind it."""
+    return sqlite3.connect(":memory:")
 
 
-def only_reading(conn, seconds, on_read=None):
-    """From here on `conn` can only read, for at most `seconds`; on_read(table) is told what was read."""
-    def allow(action, first, *_):
-        if on_read and action == sqlite3.SQLITE_READ:
-            on_read(first)
-        return sqlite3.SQLITE_OK if action in _READING else sqlite3.SQLITE_DENY
+def read_apart(conn, sql, *, limit, seconds, memory, names):
+    """(column names or None, rows, which of the tables `names` were read) of a query nobody has checked.
 
-    conn.set_authorizer(allow)
-    conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 100_000)
-    end = time.monotonic() + seconds
-    conn.set_progress_handler(lambda: time.monotonic() > end, 1000)
+    It runs in a short-lived process on a copy of the scratch database `conn`, can only read there, for at most `seconds` and with
+    at most `memory` bytes on top of the copy. MemoryError: it wanted more."""
+    task = marshal.dumps((sql, limit, seconds, memory, MAX_RESULT, _READING, tuple(names)))
+    try:
+        with open(os.memfd_create("query"), "w+b") as f:       # in memory only, and much faster than a pipe
+            f.write(task)
+            f.write(conn.serialize())
+            f.seek(0)
+            done = subprocess.run([sys.executable, "-I", "-S", "-c", _APART], stdin=f, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                                  timeout=seconds + _START)
+    except subprocess.TimeoutExpired:      # inside one long step SQLite does not look at the clock
+        raise Error("interrupted")
+    except OSError as e:
+        raise Error(str(e))
+    if done.returncode or not done.stdout:
+        if done.returncode == -signal.SIGXCPU:
+            raise Error("interrupted")
+        raise MemoryError                  # not even enough left for an answer, or ended by the system
+    kind, *rest = marshal.loads(done.stdout)
+    if kind == "memory":
+        raise MemoryError
+    if kind == "error":
+        raise Error(*rest)
+    return tuple(rest)
 
 
 # ---------------------------------------------------------------- from one kind to the other

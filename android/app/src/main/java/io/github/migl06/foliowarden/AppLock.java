@@ -23,6 +23,7 @@ import javax.crypto.spec.PBEKeySpec;
  * It keeps people at the unlocked phone out of the app. Background sync, alarms and widget go on; they only ask on(), to name no amounts.
  */
 final class AppLock {
+    private static final String KIND = "PBKDF2WithHmacSHA256";   // saved with the password; older entries name their own
     static final int[] MINUTES = {1, 5, 15, 30, 60, 0};      // 0: only at the start
     static final int DEFAULT_MINUTES = 5, MIN_LENGTH = 6, MAX_LENGTH = 1024;
     static final int FREE_TRIES = 3;
@@ -168,7 +169,7 @@ final class AppLock {
         length(password);
         byte[] salt = new byte[16];
         new SecureRandom().nextBytes(salt);
-        String kind = kind();
+        String kind = KIND;
         Properties next = new Properties();
         try {
             next.setProperty("hash", hex(SealedBox.seal(key(), PURPOSE, derive(kind, password, salt, ROUNDS))));
@@ -235,11 +236,6 @@ final class AppLock {
 
     private byte[] key() throws Refused {
         try { return keys.get(); } catch (DataKey.Problem e) { throw new Refused("key_" + e.code()); }
-    }
-
-    /** Android 7 knows only the older one. */
-    private static String kind() {
-        try { return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").getAlgorithm(); } catch (GeneralSecurityException e) { return "PBKDF2WithHmacSHA1"; }
     }
 
     private static byte[] derive(String kind, String password, byte[] salt, int rounds) throws GeneralSecurityException {

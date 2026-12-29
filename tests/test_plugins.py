@@ -9,8 +9,12 @@ import subprocess
 import unittest
 from unittest import mock
 
+import requests
+import urllib3
+
 import database
 import history
+import i18n
 import paths
 import pdf_parser
 import plugin_run
@@ -127,6 +131,56 @@ class Logo(Base):
         with mock.patch.dict(os.environ, {"DEPOTLIVE_PLUGIN_SOURCE": ""}), mock.patch.object(plugins, "_get", return_value=LOGO) as get:
             self.assertEqual(plugins._icon("example/plugins", entry), self.URL)
         get.assert_called_once_with("https://raw.githubusercontent.com/example/plugins/main/icons/musterbroker.png", plugins.ICON_BYTES)
+
+
+class GitHub(Base):
+    """The shop as the app reads it, with invented answers in place of GitHub."""
+    def setUp(self):
+        super().setUp()
+        self.index = json.dumps({"plugins": [ENTRY]}).encode()
+        self.file = CODE
+        for p in (mock.patch.dict(os.environ, {"DEPOTLIVE_PLUGIN_SOURCE": ""}), mock.patch.object(plugins.requests, "get", self.answer)):
+            p.start()
+            self.addCleanup(p.stop)
+
+    def answer(self, url, **kw):
+        body = self.index if url.endswith("index.json") else b"[]" if "api.github" in url else self.file
+        if isinstance(body, Exception) and not isinstance(body, urllib3.exceptions.HTTPError):
+            raise body
+        r = mock.Mock()
+        if body == 404:
+            r.raise_for_status.side_effect = requests.HTTPError("404")
+        r.raw.read.side_effect = body if isinstance(body, Exception) else lambda n, **k: body[:n]
+        return r
+
+    def fails(self, key):
+        with self.assertRaises(plugins.PluginError) as got:
+            plugins.install("musterbroker")
+        self.assertEqual(str(got.exception), i18n.t(key))
+
+    def test_the_app_names_the_plugin_repository(self):
+        self.assertEqual(plugins.repository(), "migl06/foliowarden-plugins")
+
+    def test_a_failure_says_why_installs_nothing_and_leaves_installed_plugins_running(self):
+        plugins.install("musterbroker")
+        good = self.index
+        cut = urllib3.exceptions.ProtocolError("broken off")
+        for body in (404, requests.ConnectionError(), requests.Timeout(), cut, b"<html>", b"", b"null", b"[]", b"{}",
+                     b'{"plugins": "x"}', b'{"plugins": {}}', b"\xff", b"[" * 100000, b" " * (plugins.MAX_BYTES * 5 + 1)):
+            self.index = body
+            self.fails("plug.unreachable")
+        self.index = good
+        for body, key in ((404, "plug.no_file"), (requests.ConnectionError(), "plug.no_file"), (cut, "plug.no_file"), (b"", "plug.checksum"),
+                          (CODE[:-1], "plug.checksum"), (b"x" * (plugins.MAX_BYTES + 1), "plug.too_big"), (b"x" * (plugins.MAX_BYTES * 5 + 1), "plug.too_big")):
+            self.file = body
+            self.fails(key)
+        self.assertEqual(plugins.code("musterbroker"), CODE.decode())
+        self.assertEqual(os.listdir(paths.plugins_dir()), ["musterbroker"])
+
+    def test_entries_the_interface_could_not_show_are_left_out(self):
+        for change in ({"name": 5}, {"monogram": None}, {"hosts": {"broker.example": 1}}, {"provides": "positions"}, {"description": {"en": {}}}):
+            self.index = json.dumps({"plugins": [None, {**ENTRY, **change}]}).encode()
+            self.assertEqual(plugins.catalogue(fresh=True), [], change)
 
 
 class Hosts(Base):

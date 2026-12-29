@@ -13,10 +13,10 @@ never been run** with `fdroidserver`. Submit only after the first GitHub release
 
 ## Build steps
 
-1. JDK 21, Android SDK platform 36, Node 22.13 or newer with npm (`pdfjs-dist` and the Capacitor CLI ask for it).
+1. JDK 21, Android SDK platform 37, Node 24 or newer with npm (the Capacitor CLI asks for it).
 2. `npm ci` and `npm ci --prefix frontend`
 3. `npm run build --prefix frontend` (web part)
-4. `npx cap sync android` (copies it into the Android project and writes `capacitor-cordova-android-plugins`)
+4. `npx cap sync android` (copies it into the Android project)
 5. `cd android && ./gradlew assembleRelease` (unsigned without `ANDROID_KEYSTORE_FILE`)
 
 ## Draft of the recipe
@@ -46,7 +46,7 @@ Builds:
     commit: <commit>
     subdir: android/app
     sudo:
-      # open: Debian's Node may be too old, see "Open questions"
+      # open: Debian's Node is probably older than 24, see "Open questions"
       - apt-get update
       - apt-get install -y npm openjdk-21-jdk-headless
       - update-java-alternatives -a
@@ -93,8 +93,8 @@ None of these is decided. F-Droid's [inclusion policy](https://f-droid.org/docs/
 **Policy**
 
 - **Plugins are code loaded at run time.** Only when the user installs one: a JavaScript file from the plugin repository, fixed
-  by its SHA-256, run in a sandbox ([plugins.md](plugins.md)). The shop is closed while `frontend/src/plugins/source.json` names
-  no repository. Is that enough consent for F-Droid once it is open, and do plugins count towards `NonFreeAdd` or `NonFreeNet`?
+  by its SHA-256, run in a sandbox ([plugins.md](plugins.md)). The shop reads the repository named in
+  `frontend/src/plugins/source.json`. Is that enough consent for F-Droid, and do plugins count towards `NonFreeAdd` or `NonFreeNet`?
 - **Anti-features for outside services:** Yahoo Finance, Tradegate, `assets.parqet.com` and TradingView are not free services.
   TradingView also runs its own non-free script in a frame inside the app. A reviewer may want more than `NonFreeNet`, or ask to
   make logos and chart switchable. `Tracking` could be argued, because these services learn which securities are asked for

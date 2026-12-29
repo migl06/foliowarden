@@ -11,7 +11,7 @@ English · [Deutsch](README.de.md) · [Privacy](#privacy-where-is-your-data-and-
 > at your own risk. It is not affiliated with any bank or broker.
 
 > [!NOTE]
-> Early software, not released yet. The terminal output is mostly in German.
+> Early software, not released yet.
 
 ## What can FolioWarden do?
 
@@ -35,9 +35,9 @@ All pictures show invented data, including the brokers.
 
 ## Install the portfolio tracker on Linux
 
-For Linux with systemd (tested on Arch Linux). Needed: `git`, Python 3.12 or newer, Node 22 or newer, `curl`, `xdg-open` and an
+For Linux with systemd (tested on Arch Linux). Needed: `git`, Python 3.12 or newer, Node 22.13 or newer, `curl`, `xdg-open` and an
 unlocked keyring with the Secret Service interface (GNOME Keyring, KWallet or KeePassXC), where the key of your data is kept.
-On Debian and Ubuntu also `python3-venv`.
+On Debian and Ubuntu also `python3-venv`; their own `nodejs` package can be older than that.
 
 ```bash
 git clone https://github.com/migl06/foliowarden.git
@@ -78,7 +78,7 @@ cd frontend && npm ci && npm run build && cd ..
 > **No release yet.** There is nothing to download so far. Until then,
 > [build the app yourself](docs/development.md#building-the-android-app).
 
-For Android 7 or later; after installing, pair it with your PC ([how](docs/phone-sync.md)).
+For Android 8 or later (not yet tried on Android 8 itself); after installing, pair it with your PC ([how](docs/phone-sync.md)).
 
 From the first release on, the [releases page](https://github.com/migl06/foliowarden/releases) has a signed
 `foliowarden-<version>.apk` and `SHA256SUMS`. Put both into one folder and check the file with
@@ -103,14 +103,15 @@ uninstall it first.
 - **Your dashboard:** choose, move and resize cards. Compare your portfolio with any stock, ETF, index or a fixed rate.
 - **Notifications:** all off by default; choose each kind and how it reaches you (in the app, system, ntfy).
 - **Phone:** the Android app computes on the phone and syncs with your PC, end-to-end encrypted, without open ports.
-- **Languages:** English, German, French and Spanish (the last two translated automatically).
+- **Languages:** English, German, French and Spanish (the last two translated automatically), in the app and in the terminal
+  messages of install, start and checks.
 
 [Using the app](docs/usage.md)
 
 ## Which brokers and documents are supported?
 
-The app contains no broker itself. Under **Sync → Connect a bank or broker** you install the plugin for yours, on the PC and on the
-phone. The shop shows what a plugin reads, which servers it talks to and whether somebody checked it. Plugins are unofficial. They
+The app contains no broker itself. Under **Sync → Connect a bank or broker** you install a plugin for yours, if there is one, on the PC
+and on the phone. The list of plugins comes from GitHub. The shop shows what a plugin reads, which servers it talks to and whether somebody checked it. Plugins are unofficial. They
 run openly as automation, so a broker may refuse them, and they can break when a broker changes its pages.
 [How plugins work and how to write one](docs/plugins.md).
 
@@ -122,7 +123,8 @@ Security statements can also be read as PDF. The text is recognised by German wo
   and, if you want, percentages only. Read only. [Details](docs/ai-access.md). What an AI reads this way goes to the provider of
   that AI.
 - **Ask your portfolio** and **AI cards on the dashboard** (PC, with [Claude Code](https://claude.com/claude-code) signed in, or with
-  your own API key for OpenRouter or another provider in the OpenAI format, or with Codex CLI, Gemini CLI or a command of your own). For a question, the values it needs are sent to
+  your own API key for OpenRouter or another provider in the OpenAI format, or with Codex CLI, Gemini CLI or a command of your own;
+  these three are off by default and could read your files, [details](docs/usage.md#other-programs-codex-gemini-own-command)). For a question, the values it needs are sent to
   the model. For the AI cards, no values are sent unless you allow it in the settings; the switch
   names who gets them and goes off when you change the provider. You can switch both off under "Settings → AI".
 
@@ -166,7 +168,7 @@ server listens on `localhost` only. PINs and TANs are not stored.
 ### Can I lock the app with a password?
 
 Yes, on the PC and, separately, on the phone ("Settings → Security"). It is optional and off by default. The app then locks at
-start and after the time you choose without use. On the phone you can also allow fingerprint or face. It keeps people away who
+start and after the time you choose without use. On the phone you can also allow fingerprint or face (Android 10 or later). It keeps people away who
 have your open computer or unlocked phone; it is not a second encryption.
 
 ### What is not encrypted?
@@ -230,8 +232,7 @@ without AI, and a separate token for each AI that can show percentages only. It 
 
 None of this is built yet:
 
-- Login
-- Own server with HTTPS, and AI access from outside your computer
+- Access from outside your computer, also for AI services: an own server with HTTPS and a sign-in
 - More broker plugins
 - Free choice of the AI model for the agent
 - Controlling the PC from the phone
@@ -245,4 +246,5 @@ Bug reports and ideas are welcome. Pull requests from others are not accepted ye
 
 ## License
 
-The app is licensed under the [GNU AGPL 3.0 or later](LICENSE).
+The app is licensed under the [GNU AGPL 3.0 or later](LICENSE). The licences of what it is built from are in the app under
+Settings, "Licences".

@@ -570,7 +570,7 @@ class Interface(Existing):
 class CommandLine(Existing):
     def script(self, name, *args, typed=""):
         """encrypt_data.py needs the look at running programs switched off: other tests run beside this one."""
-        base = {k: v for k, v in os.environ.items() if not k.startswith("DEPOTLIVE_")}
+        base = {k: v for k, v in os.environ.items() if not k.startswith(("DEPOTLIVE_", "LC_"))}
         return subprocess.run([sys.executable, "-W", "ignore", FAKE, self.ring.path, os.path.join(ROOT, "backend", name), *args], text=True, timeout=120,
                               capture_output=True, input=typed, env={**base, "DEPOTLIVE_HOME": self._dir, "DEPOTLIVE_PORT": "1", "LANG": "de_DE"})
 

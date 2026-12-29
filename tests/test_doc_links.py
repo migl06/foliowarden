@@ -40,7 +40,28 @@ def broken(name):
             yield f"{name}: {link}"
 
 
+def broken_on_the_site(name):
+    """Files and anchors the project page names, also files of this repository on GitHub."""
+    path = os.path.join(ROOT, name)
+    html = read(path)
+    for link in re.findall(r'(?:href|src|srcset)="([^"]+)"', html):
+        repo = re.match(r"https://github\.com/migl06/foliowarden/blob/main/(.+)", link)
+        if not repo and re.match(r"[a-z][a-z0-9+.-]*:|//", link, re.I):
+            continue
+        file, _, anchor = (repo[1] if repo else link).partition("#")
+        target = os.path.normpath(os.path.join(ROOT if repo else os.path.dirname(path), file)) if file else path
+        if not os.path.exists(target):
+            yield f"{name}: {link}"
+        elif anchor and target.endswith(".md") and anchor not in anchors(target):
+            yield f"{name}: {link}"
+        elif anchor and target.endswith(".html") and f'id="{anchor}"' not in read(target):
+            yield f"{name}: {link}"
+
+
 class DocLinks(unittest.TestCase):
+    def test_links_of_the_project_page_lead_somewhere(self):
+        self.assertEqual([hit for n in ("site/index.html", "site/de/index.html") for hit in broken_on_the_site(n)], [])
+
     def test_relative_links_lead_somewhere(self):
         names = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.md"],
                                cwd=ROOT, capture_output=True, text=True, check=True).stdout.split("\0")

@@ -33,7 +33,7 @@ class Demo(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir, True)
 
     def run_python(self, *args):
-        env = {**os.environ, "DEPOTLIVE_HOME": os.path.join(self.dir, "other"), "DEPOTLIVE_DB": os.path.join(self.dir, "other.db")}
+        env = {**os.environ, "LC_ALL": "de_DE.UTF-8", "DEPOTLIVE_HOME": os.path.join(self.dir, "other"), "DEPOTLIVE_DB": os.path.join(self.dir, "other.db")}
         return subprocess.run([sys.executable, "-W", "ignore", *args], cwd=ROOT, env=env, capture_output=True, text=True, timeout=300)
 
     def content(self, home):

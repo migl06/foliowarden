@@ -4,7 +4,7 @@
   "analytics.py": 27,
   "backtest.py": 4,
   "broker.py": 14,
-  "install.py": 21,
+  "install.py": 1,
   "ki_chat.py": 41,
   "kichat_mcp.py": 2,
   "market_data.py": 64,
@@ -16,9 +16,8 @@
   "paths.py": 1,
   "pdf_parser.py": 11,
   "profile_from_history.py": 11,
-  "safety.py": 6,
-  "sim_account.py": 1,
-  "smoke.py": 3
+  "safety.py": 2,
+  "sim_account.py": 1
  },
  "frontend": {
   "CompanyLogo.jsx": 1,

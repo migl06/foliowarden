@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import appconfig  # noqa: E402
 import browser_store  # noqa: E402
 import paths  # noqa: E402
+from i18n import t  # noqa: E402
 
 
 def port():
@@ -63,7 +64,7 @@ def open_app():
             return 0
         except OSError:
             continue
-    print(f"Kein Browser gefunden. Adresse: {address()}")
+    print(t("run.no_browser", url=address()))
     return 1
 
 
@@ -85,14 +86,14 @@ def main(argv):
             return 1
     cfg = appconfig.load()
     if what == "address":
-        print(f"Adresse: {appconfig.url(port(), cfg['host'])}  (http://localhost:{port()} geht immer)")
+        print(t("run.address", url=appconfig.url(port(), cfg["host"]), port=port()))
         if not appconfig.points_here(cfg["host"]):
-            print(f"Der Name zeigt noch nicht auf diesen Rechner, bis dahin wird localhost benutzt. In /etc/hosts gehört: 127.0.0.1 {cfg['host']}")
+            print(t("run.address_elsewhere", host=cfg["host"]))
     else:
         browser = appconfig.app_browser()
-        print("Fenster: " + ("eigenes Fenster" if cfg["window"] == "app" else "Standardbrowser"))
+        print(t("run.window_own" if cfg["window"] == "app" else "run.window_browser"))
         if cfg["window"] == "app" and not browser:
-            print("Kein Chromium-artiger Browser gefunden, darum öffnet sich der Standardbrowser.")
+            print(t("run.no_app_browser"))
     return 0
 
 

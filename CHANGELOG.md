@@ -1,38 +1,50 @@
 # Changelog
 
-## Unreleased
-
-- Questions and the AI dashboard take any Claude model ID and an effort per task, the effort also with your own API provider
-- Questions and the AI dashboard also run with Codex CLI, Gemini CLI or a command of your own instead of Claude Code (not yet tried
-  with the real programs)
-- New switch "The dashboard AI may read my values", off by default. It names who gets the values and goes off when provider or program
-  change
-- The AI for questions also reads taxes, costs, purchases still held, comparisons, notes, alarms, checks, radars and market hours, and
-  can run read-only queries of its own
-- The start script is `foliowarden.sh` and the services are `foliowarden.service` and so on. `./foliowarden.sh install` takes over a
-  set-up made as `depotlive`: timers that were on stay on. `depotlive.sh` still works and passes on; data folder and `DEPOTLIVE_*` stay
-
 ## 0.1.0
 
-First public state.
+First public state. Early software: the automatic tests use invented data and stand-ins; much has not been tried on real devices.
+
+### On the PC and the phone
 
 - Portfolio tracking with positions, transactions, history, dividends, taxes, watchlists and alarms
-- Plugin shop for brokers on PC and phone, import of PDF statements
-- Adjustable dashboard and a changeable list of comparisons
-- The AI dashboard can write its own read-only queries for cards that nothing ready-made covers
-- Broker comparison card: profit per broker since the first deposit, in euros or percent
-- Android app with widget that syncs with the PC on its own, end-to-end encrypted
-- Read-only AI access over MCP with a token, areas and expiry per AI
-- Questions about your portfolio and an AI dashboard (with Claude Code or your own API key)
-- AI trading in a paper portfolio under your own rules, with a control group without AI
+- Plugin shop for brokers, reading `migl06/foliowarden-plugins`: it marks plugins that are not verified and says when the shop or
+  a plugin file cannot be loaded. Import of PDF statements
+- Adjustable dashboard and a changeable list of comparisons; a broker comparison card with the profit per broker
 - Notifications, all off by default; daily banner and saying, each can be turned off
-- Interface in English, German, French and Spanish
-- One-command set-up on Linux with menu entry and own window
-- Encrypted databases, login data, PDFs and AI logs in new data folders, with the key in the system's keyring and a recovery code
-- `./foliowarden.sh encrypt` encrypts an existing data folder, `decrypt` undoes it; backups of both kinds can be checked and restored
-- Optional password for the app on the PC, off by default, with automatic locking
-- The same on the phone, with a password of its own and fingerprint or face if you like
-- Encrypted data on the phone, with a key protected by the Android Keystore
-- PDFs of statements open from the tab "Sync"
+- Page "Licences" in the settings, also without a network
+- Interface in English, German, French and Spanish (the last two translated automatically)
+
+### On the PC
+
+- One-command set-up on Linux with menu entry and own window; it needs Python 3.12 and Node 22.13 or newer and names a too old
+  Node before it changes anything
+- Installing, starting, checking, encrypting and the demo answer in the terminal in the same four languages
+- Encrypted databases, login data, PDFs and AI logs in new data folders, with the key in the system's keyring and a recovery
+  code. `./foliowarden.sh encrypt` encrypts an existing data folder, `decrypt` undoes it
+- Optional password for the app, off by default, with automatic locking
 - Demo portfolio with invented data
-- Android app ID `io.github.migl06.foliowarden`; a phone with an earlier build pairs again ([steps](docs/phone-sync.md))
+
+### AI
+
+- Read-only AI access over MCP with a token, areas and expiry per AI
+- Questions about your portfolio and an AI dashboard, with Claude Code or your own API key; any model ID and an effort per task
+- The same with Codex CLI, Gemini CLI or a command of your own, off by default: they could read your files. Not yet tried with
+  the real programs
+- The dashboard AI gets no values unless you switch that on; it can write read-only queries for cards that nothing ready-made
+  covers. Such queries run in a short-lived process with little memory
+- AI trading in a paper portfolio under your own rules, with a control group without AI
+
+### Android app
+
+- For Android 8 or later (not yet tried on Android 8), built with Capacitor 9; building it needs Node 24
+- Widget, and sync with the PC on its own, end-to-end encrypted
+- Encrypted data, with a key protected by the Android Keystore; optional password of its own, fingerprint or face from Android 10
+- The window of a broker plugin keeps the plugin to the servers it names, with gaps listed in `docs/plugins.md`. The guard
+  against redirects and WebSockets has been tested in a desktop browser only
+
+### If you used an earlier build
+
+- The start script is `foliowarden.sh` and the services are `foliowarden.service` and so on. `./foliowarden.sh install` takes over
+  a set-up made as `depotlive`: timers that were on stay on. `depotlive.sh` still passes on; data folder and `DEPOTLIVE_*` stay
+- The Android app ID is `io.github.migl06.foliowarden`; a phone with an earlier build pairs again ([steps](docs/phone-sync.md))
+- Android 7 is no longer supported

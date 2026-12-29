@@ -17,13 +17,14 @@ const KEY = 'plugins';               // { id: { manifest, code } }
 
 /* ---------------------------------------------------------------- the shop */
 
-const usable = (e) => ID.test(e?.id) && !!e.name && e.api <= API && /^[0-9a-f]{64}$/.test(e.sha256) && /^\d+\.\d+\.\d+$/.test(e.version)
+const usable = (e) => typeof e?.id === 'string' && ID.test(e.id) && typeof e.name === 'string' && !!e.name && typeof e.monogram === 'string' && e.api <= API && /^[0-9a-f]{64}$/.test(e.sha256) && /^\d+\.\d+\.\d+$/.test(e.version)
   && Array.isArray(e.hosts) && e.hosts.length > 0 && e.hosts.every((h) => HOST.test(h))
-  && (e.resources === undefined || (Array.isArray(e.resources) && e.resources.every((h) => HOST.test(h)))) && typeof e.description === 'object' && ['verified', 'unverified'].includes(e.status);
+  && (e.resources === undefined || (Array.isArray(e.resources) && e.resources.every((h) => HOST.test(h)))) && (e.provides === undefined || Array.isArray(e.provides))
+  && !!e.description && typeof e.description === 'object' && !Array.isArray(e.description) && Object.values(e.description).every((v) => typeof v === 'string') && ['verified', 'unverified'].includes(e.status);
 
 async function text(url) {
   const r = await httpGet(url, { timeoutMs: 15000 });
-  if (r.status !== 200) throw new Error(t('plug.unreachable'));
+  if (r.status !== 200 || r.body.length > MAX_BYTES * 5) throw new Error(t('plug.unreachable'));
   return r.body;
 }
 
@@ -94,8 +95,12 @@ export async function code(id) {
 export async function install(id) {
   const entry = (await catalogue(true)).find((e) => e.id === id);
   if (!entry) throw new Error(t('plug.unknown'));
-  const body = await text(`https://github.com/${source.repository}/releases/download/${id}-${entry.version}/${id}.js`);
-  if (body.length > MAX_BYTES || await sha256(body) !== entry.sha256) throw new Error(t('plug.checksum'));
+  let body;
+  try {
+    body = await text(`https://github.com/${source.repository}/releases/download/${id}-${entry.version}/${id}.js`);
+  } catch { throw new Error(t('plug.no_file')); }
+  if (new TextEncoder().encode(body).length > MAX_BYTES) throw new Error(t('plug.too_big'));
+  if (await sha256(body) !== entry.sha256) throw new Error(t('plug.checksum'));
   const { downloads: _, ...manifest } = entry;
   await db.kvUpdate(KEY, {}, (list) => ({ ...list, [id]: { manifest, code: body } }));
   return manifest;

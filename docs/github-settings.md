@@ -165,14 +165,14 @@ gh secret set ANDROID_KEY_PASSWORD --env release -R $REPO        # the same pass
 
 ### 4. Make a release
 
-1. In a pull request: set `VERSION` and `server.json`, raise `versionCode` in `android/app/build.gradle`, and move everything
+1. Done for 0.1.0. For a later version, in a pull request: set `VERSION` and `server.json`, raise `versionCode` in `android/app/build.gradle`, and move everything
    under "Unreleased" in `CHANGELOG.md` into a section for the version. Add
    `fastlane/metadata/android/{en-US,de-DE}/changelogs/<versionCode>.txt` for the store listing ([fdroid.md](fdroid.md)).
 2. After the merge, start the workflow and approve the job "signed APK":
    `gh workflow run release.yml -R $REPO -f version=1.2.3`
 3. Open the draft under Releases, download the APK, check it (`sha256sum -c SHA256SUMS`), try it on a phone, then publish.
    Publishing creates the tag `v1.2.3`.
-4. After the first release, update the "Download" section of both READMEs and `SECURITY.md`.
+4. After the first release, change the texts listed in the [launch checklist](launch-checklist.md).
 
 A phone with an app that you built yourself has another signature. Android does not install the release over it: save a backup
 in the app, uninstall, install, and pair again ([phone sync](phone-sync.md)).

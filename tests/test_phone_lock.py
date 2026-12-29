@@ -48,6 +48,12 @@ class PhoneLock(unittest.TestCase):
         build = widget[widget.index("static RemoteViews build("):]
         self.assertLess(build.index("AppLock.of(ctx).on()"), build.index("WidgetData.read"))
 
+    def test_the_window_stays_dark_behind_the_bars(self):
+        # Capacitor paints it in the colour of the theme after onCreate; the icons of the bars are always light
+        with open(os.path.join(ROOT, "android", "app", "src", "main", "res", "values", "styles.xml"), encoding="utf-8") as f:
+            theme = re.search(r'<style name="AppTheme.NoActionBar" .*?</style>', f.read(), re.S)[0]
+        self.assertEqual(re.findall(r'"android:windowBackground">([^<]*)<', theme), re.findall(r'BACKGROUND = "([^"]*)"', read("MainActivity.java")))
+
     def test_background_work_never_waits_for_the_lock(self):
         self.assertNotIn(".locked()", read("BackgroundJob.java"))
         self.assertNotIn(".locked()", read("IrohSync.kt"))

@@ -32,6 +32,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import appconfig  # noqa: E402
 import appinfo  # noqa: E402
 import dbaccess  # noqa: E402
+import i18n  # noqa: E402
 import paths  # noqa: E402
 import rulebook  # noqa: E402
 from i18n import t  # noqa: E402
@@ -40,6 +41,8 @@ SIM_TIMER = "foliowarden-sim.timer"
 SERVER = "foliowarden.service"
 WAKE = "foliowarden-wake"
 # the former names, see "taking over" below
+YES = ("j", "ja", "y", "yes", "o", "oui", "s", "si", "sí")
+NODE_VERSION = "22.13"
 OLD_SERVER = "depotlive.service"
 OLD_UNITS = (OLD_SERVER, *(f"depotlive-{job}.{kind}" for job in ("sim", "simwatch", "wake") for kind in ("service", "timer")))
 
@@ -102,10 +105,18 @@ def units(root=paths.ROOT):
             out[name] = render(f.read(), root, port, home)
     problem = rulebook.problem()
     if problem:
-        notes.append(f"Ohne {SIM_TIMER} (Timer der täglichen Runde): {problem}")
+        notes.append(t("install.no_sim_timer", timer=SIM_TIMER, reason=_profile_reason(problem)))
     else:
         out[SIM_TIMER] = rulebook.TIMER.format(name=appinfo.NAME, at=rulebook.engine("round_time")) + "\n"
     return out, notes
+
+
+def _profile_reason(problem):
+    """The rulebook speaks German and stays as it is; others get the gist, and its details only for a profile that exists."""
+    if i18n.current() == "de":
+        return problem
+    text = t("install.no_profile", folder=paths.profile_dir())
+    return text + (" " + t("install.details_german", text=problem) if os.path.isdir(paths.profile_dir()) else "")
 
 
 def _exec_word(text):
@@ -160,12 +171,12 @@ def wanted(root=paths.ROOT):
 # ---------------------------------------------------------------- what the program needs
 
 PACKAGES = {      # program: (what for, Arch package, Debian/Ubuntu package)
-    "curl": ("Start der App", "curl", "curl"),
-    "systemctl": ("Hintergrunddienst (systemd)", "systemd", "systemd"),
-    "xdg-open": ("Öffnen im Browser", "xdg-utils", "xdg-utils"),
-    "node": ("Bauen der Oberfläche, ab Version 22", "nodejs", "nodejs"),
-    "npm": ("Bauen der Oberfläche", "npm", "npm"),
-    "notify-send": ("Meldungen beim Starten und Beenden", "libnotify", "libnotify-bin"),
+    "curl": ("install.need_curl", "curl", "curl"),
+    "systemctl": ("install.need_systemctl", "systemd", "systemd"),
+    "xdg-open": ("install.need_xdg", "xdg-utils", "xdg-utils"),
+    "node": ("install.need_node", "nodejs", "nodejs"),
+    "npm": ("install.need_npm", "npm", "npm"),
+    "notify-send": ("install.need_notify", "libnotify", "libnotify-bin"),
 }
 
 
@@ -196,19 +207,30 @@ def setup_steps(root=paths.ROOT):
     works = os.path.exists(py) and _ok([py, "-c", ""])
     if not works:
         clear = ["--clear"] if os.path.lexists(os.path.join(root, ".venv")) else []
-        steps.append(("Python-Umgebung anlegen", [sys.executable, "-m", "venv", *clear, ".venv"], root, True))
+        steps.append((t("install.step_venv"), [sys.executable, "-m", "venv", *clear, ".venv"], root, True))
     if not works or not _ok([py, "-c", "import fastapi, uvicorn, iroh, yfinance, pypdf, playwright, sqlcipher3, cryptography, keyring, secretstorage"]):
-        steps.append(("Python-Pakete installieren", [py, "-m", "pip", "install", "-r", "requirements.txt"], root, True))
-        steps.append(("Browser für die Broker-Anmeldung laden", [py, "-m", "playwright", "install", "chromium"], root, False))
+        steps.append((t("install.step_packages"), [py, "-m", "pip", "install", "-r", "requirements.txt"], root, True))
+        steps.append((t("install.step_browser"), [py, "-m", "playwright", "install", "chromium"], root, False))
     front = os.path.join(root, "frontend")
     built = os.path.join(front, "dist", "index.html")
     sources = [os.path.join(front, n) for n in ("src", "public", "index.html", "package-lock.json", "vite.config.js")]
     if not os.path.exists(built) or _newest(*sources) > os.path.getmtime(built):
         lock = os.path.join(front, "node_modules", ".package-lock.json")
         if not os.path.exists(lock) or os.path.getmtime(os.path.join(front, "package-lock.json")) > os.path.getmtime(lock):
-            steps.append(("Bausteine der Oberfläche laden", ["npm", "ci"], front, True))
-        steps.append(("Oberfläche bauen", ["npm", "run", "build"], front, True))
+            steps.append((t("install.step_front_packages"), ["npm", "ci"], front, True))
+        steps.append((t("install.step_front_build"), ["npm", "run", "build"], front, True))
     return steps
+
+
+def old_node():
+    """The version of node if it is too old for the interface. None if it is new enough or does not say."""
+    try:
+        res = subprocess.run(["node", "--version"], capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
+        return None
+    found = re.match(r"v(\d+)\.(\d+)\.\d+", res.stdout)
+    needed = tuple(int(n) for n in NODE_VERSION.split("."))
+    return found[0][1:] if found and (int(found[1]), int(found[2])) < needed else None
 
 
 def missing_programs(steps):
@@ -216,17 +238,20 @@ def missing_programs(steps):
     need = ["curl", "systemctl", "xdg-open"] + (["node", "npm"] if any(s[1][0] == "npm" for s in steps) else [])
     def line(name):
         what, arch, debian = PACKAGES[name]
-        return f"{name} fehlt ({what}). Arch: sudo pacman -S {arch} · Debian/Ubuntu: sudo apt install {debian}"
+        return t("install.program_missing", program=name, purpose=t(what, version=NODE_VERSION), arch=arch, debian=debian)
     missing = [line(n) for n in need if not shutil.which(n)]
+    old = "node" in need and shutil.which("node") and old_node()
+    if old:
+        missing.append(t("install.node_old", found=old, version=NODE_VERSION))
     if sys.version_info < (3, 12):
-        missing.append("Python ist zu alt, nötig ist mindestens 3.12.")
+        missing.append(t("install.python_old"))
     if any("venv" in s[1] for s in steps) and not _ok([sys.executable, "-c", "import venv, ensurepip"]):
-        missing.append("Das Python-Modul venv fehlt. Debian/Ubuntu: sudo apt install python3-venv")
+        missing.append(t("install.no_venv"))
     notes = [] if shutil.which("notify-send") else [line("notify-send")]
     if not appconfig.app_browser():
-        notes.append("Kein Chromium-artiger Browser: Die App öffnet sich im Standardbrowser statt in einem eigenen Fenster.")
+        notes.append(t("install.no_chromium"))
     if not shutil.which("claude") and not os.path.exists(os.path.expanduser("~/.local/bin/claude")):
-        notes.append("Claude Code nicht gefunden: Die KI-Funktionen brauchen es, der Rest nicht.")
+        notes.append(t("install.no_claude"))
     return missing, notes
 
 
@@ -269,9 +294,9 @@ def save_old(path, folder):
 
 
 def state(path, text):
-    """What writing `text` to `path` would do, and the changed lines."""
+    """What writing `text` to `path` would do (new, same, link, changes), and the changed lines."""
     if not os.path.lexists(path):
-        return "neu", text.splitlines()
+        return "new", text.splitlines()
     try:
         with open(path, encoding="utf-8") as f:
             old = f.read()
@@ -279,9 +304,12 @@ def state(path, text):
         old = ""
     link = os.path.islink(path)
     if old == text and not link:
-        return "unverändert", []
-    label = f"ersetzt die Verknüpfung auf {os.path.realpath(path)}" if link else "ändert die vorhandene Datei (Sicherung vorher)"
-    return label, list(difflib.unified_diff(old.splitlines(), text.splitlines(), "bisher", "neu", lineterm="", n=1))
+        return "same", []
+    return "link" if link else "changes", _diff(old, text)
+
+
+def _diff(old, new):
+    return list(difflib.unified_diff(old.splitlines(), new.splitlines(), t("install.diff_old"), t("install.diff_new"), lineterm="", n=1))
 
 
 def write(path, text):
@@ -297,10 +325,10 @@ def _confirmed(args, question):
     if args.yes:
         return True
     try:
-        answer = input(f"\n{question} [j/N] ")
+        answer = input(f"\n{question} " + t("install.yes_no") + " ")
     except EOFError:
         answer = ""
-    return answer.strip().lower() in ("j", "ja", "y")
+    return answer.strip().lower() in YES
 
 
 def _reload():
@@ -537,26 +565,26 @@ def install(args):
                 origin[new] = renamed(text)
                 if new.endswith(".conf"):
                     files[new] = origin[new]
-    print(f"Projektordner: {paths.ROOT}")
+    print(t("install.folder", folder=paths.ROOT))
     for text in missing:
-        print("FEHLT: " + text)
+        print(t("install.missing", text=text))
     for text in hints:
-        print("Hinweis: " + text)
+        print(t("install.hint", text=text))
     for key, value in adopted.items():
         print(t("takeover.adopted", value=f"{key}={value}"))
     for label, cmd, folder, _ in steps:
-        print(f"\n=== {label}: {' '.join(cmd)}   (in {folder})")
+        print("\n=== " + t("install.step_line", label=label, command=" ".join(cmd), folder=folder))
     changed = {}
     for path, text in files.items():
-        label, lines = state(path, text)
-        if label == "neu" and path in origin:
-            label = t("takeover.file")
-            lines = list(difflib.unified_diff(origin[path].splitlines(), text.splitlines(), "bisher", "neu", lineterm="", n=1))
+        kind, lines = state(path, text)
+        label = t(f"install.state_{kind}", target=os.path.realpath(path))
+        if kind == "new" and path in origin:
+            label, lines = t("takeover.file"), _diff(origin[path], text)
         print(f"\n=== {path}: {label}")
         if path != icon_path():
             for line in lines:
                 print("    " + line)
-        if label != "unverändert":
+        if kind != "same":
             changed[path] = text
     for note in notes:
         print("\n" + note)
@@ -567,12 +595,12 @@ def install(args):
         for text in problems:
             print("\n" + t("takeover.not_yet", reason=text))
     if dbaccess.is_plain(paths.db_path()) and not os.path.exists(paths.demo_path()):      # only ever a hint, see encrypt_data.py
-        print("\nHinweis: Deine vorhandenen Daten sind nicht verschlüsselt und bleiben so. Umstellen: ./foliowarden.sh encrypt")
+        print("\n" + t("install.not_encrypted"))
     if args.dry_run:
-        print("\nProbelauf: nichts geschrieben.")
+        print("\n" + t("install.dry_run"))
         return 1 if missing or problems else 0
     if missing:
-        print("\nBitte erst das Fehlende installieren, dann noch einmal. Nichts geändert.")
+        print("\n" + t("install.missing_first"))
         return 1
     if problems:
         print("\n" + t("takeover.unchanged"))
@@ -580,11 +608,11 @@ def install(args):
     # written by an earlier version without a list: ours all the same
     unlisted = [p for p in files if p not in changed and p not in manifest["files"]]
     if not changed and not steps and not unlisted and not old:
-        print("\nAlles ist schon eingerichtet.")
+        print("\n" + t("install.already"))
         return 0
-    question = f"{len(steps)} Schritt(e) ausführen und {len(changed)} Datei(en) schreiben?" + (" " + t("takeover.question") if old else "")
+    question = t("install.question", steps=len(steps), files=len(changed)) + (" " + t("takeover.question") if old else "")
     if (changed or steps or old) and not _confirmed(args, question):
-        print("Abgebrochen, nichts geschrieben.")
+        print(t("install.cancelled_write"))
         return 1
 
     # what did not exist before is ours to remove again
@@ -596,10 +624,10 @@ def install(args):
         manifest["created"] += [p for p in fresh if os.path.lexists(p) and p not in manifest["created"]]
         save_manifest(manifest)
         if not ok and required:
-            print(f"{label} ging nicht (Meldung oben). Danach noch einmal ausführen.")
+            print(t("install.step_failed", label=label))
             return 1
         if not ok:
-            print(f"{label} ging nicht; ohne ihn geht die Anmeldung beim Broker am PC nicht.")
+            print(t("install.step_optional", label=label))
 
     backup = os.path.join(paths.install_state_dir(), "backup", datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     for path in unlisted:
@@ -621,18 +649,18 @@ def install(args):
         if not moved:
             return 1
     if os.path.isdir(backup):
-        print(f"\nVorherige Fassungen liegen in {backup}")
+        print("\n" + t("install.backup_in", folder=backup))
     # a new installation has no views saved under localhost that would have to move along (see launcher.py)
     if not os.path.exists(paths.db_path()) and not os.path.exists(paths.browser_store_path()):
         paths.write_private(paths.browser_store_path(), "{}")
     if not done:
-        print("Geschrieben, aber systemd ließ sich nicht neu laden: systemctl --user daemon-reload")
+        print(t("install.no_reload"))
         return 1
-    print(f"\nFertig. {appinfo.NAME} steht im Anwendungsmenü, die Adresse ist {appconfig.url(int(os.environ.get('DEPOTLIVE_PORT') or 8642))}")
+    print("\n" + t("install.done", url=appconfig.url(int(os.environ.get("DEPOTLIVE_PORT") or 8642))))
     timers = [os.path.basename(p) for p in files if p.endswith(".timer")]
     timers = [n for n in timers if not enable_links(n) and not (old and n in old["enabled"])]
     if timers:
-        print("Zeitpläne sind nicht eingeschaltet, das machst du selbst:")
+        print(t("install.timers_off"))
         for name in timers:
             print(f"  systemctl --user enable --now {name}")
     return 0
@@ -641,7 +669,7 @@ def install(args):
 def uninstall(args):
     manifest = load_manifest()
     if not manifest["files"] and not manifest["created"]:
-        print("Nichts eingerichtet (keine Liste gefunden).")
+        print(t("install.nothing"))
         return 0
     remove, restore, keep = [], [], []
     for path, entry in manifest["files"].items():
@@ -656,19 +684,19 @@ def uninstall(args):
             remove.append(path)
     created = [p for p in manifest["created"] if os.path.isdir(p) and not os.path.islink(p)]
     for path in remove + created:
-        print(f"entfernt:       {path}")
+        print(f"{t('install.removed'):<15} {path}")
     for path, _ in restore:
-        print(f"wie vorher:     {path}")
+        print(f"{t('install.restored'):<15} {path}")
     if any(os.path.basename(path) in OLD_UNITS for path, _ in restore):
         print(t("takeover.restored_off"))
     for path in keep:
-        print(f"bleibt (von Hand geändert): {path}")
-    print(f"Daten bleiben unberührt: {paths.data_dir()}")
+        print(t("install.keeps", path=path))
+    print(t("install.data_stays", folder=paths.data_dir()))
     if args.dry_run:
-        print("\nProbelauf: nichts geändert.")
+        print("\n" + t("install.dry_run_uninstall"))
         return 0
-    if not _confirmed(args, "So ausführen?"):
-        print("Abgebrochen, nichts geändert.")
+    if not _confirmed(args, t("install.confirm")):
+        print(t("install.cancelled_change"))
         return 1
     units_gone = sorted(os.path.basename(p) for p in remove if os.path.dirname(p) == unit_dir())
     if units_gone:     # stops them and takes the links of `enable` away
@@ -692,17 +720,17 @@ def uninstall(args):
             shutil.rmtree(path)
     os.remove(manifest_path())
     if not _reload():
-        print("systemd ließ sich nicht neu laden: systemctl --user daemon-reload")
+        print(t("install.reload_failed"))
         return 1
-    print("\nEntfernt.")
+    print("\n" + t("install.removed_all"))
     return 0
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="foliowarden.sh install|uninstall", description=f"Richtet {appinfo.NAME} für dich ein oder entfernt es.")
+    ap = argparse.ArgumentParser(prog="foliowarden.sh install|uninstall", description=t("install.about"))
     ap.add_argument("action", nargs="?", choices=("install", "uninstall"), default="install")
-    ap.add_argument("--dry-run", action="store_true", help="nur zeigen")
-    ap.add_argument("--yes", action="store_true", help="ohne Rückfrage")
+    ap.add_argument("--dry-run", action="store_true", help=t("install.help_dry"))
+    ap.add_argument("--yes", action="store_true", help=t("install.help_yes"))
     args = ap.parse_args(argv)
     return (install if args.action == "install" else uninstall)(args)
 

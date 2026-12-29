@@ -25,7 +25,6 @@ import urllib.parse
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import appinfo
 import database  # noqa: E402
 import datakey  # noqa: E402
 import dbaccess  # noqa: E402
@@ -155,7 +154,7 @@ def backup(reason="manuell", min_interval_s=0):
         probe.close()
     if not ok:
         os.remove(tmp)
-        raise RuntimeError("Sicherung nicht geschrieben: die Kopie besteht die Integritätsprüfung nicht (Datenbank beschädigt?)")
+        raise RuntimeError(t("check.backup_broken"))
     f = facts(tmp)
     # a backup that holds clearly less than the best earlier one is kept, but marked, and never preferred by the rotation
     best = max((b["facts"] for b in existing if b["facts"] and not b["suspect"]), key=_score, default=None)
@@ -166,7 +165,7 @@ def backup(reason="manuell", min_interval_s=0):
     with open(paths.ensure_private_file(final[:-3] + ".json"), "w", encoding="utf-8") as fh:
         json.dump({"created": datetime.now().isoformat(timespec="seconds"), "reason": reason, "suspect": suspect, "facts": f}, fh, indent=1)
     if suspect:
-        logger.warning("Sicherung %s enthält deutlich weniger Daten als eine frühere – als verdächtig markiert", os.path.basename(final))
+        logger.warning(t("check.suspect", file=os.path.basename(final)))
     else:   # a wiped or damaged database never replaces the good second copy
         shutil.copyfile(final, paths.ensure_private_file(copy_path() + ".tmp"))
         os.replace(copy_path() + ".tmp", copy_path())
@@ -265,19 +264,19 @@ def restore(file, force=False, ask=None):
         with socket.socket() as s:
             s.settimeout(0.5)
             if s.connect_ex(("127.0.0.1", int(os.environ.get("DEPOTLIVE_PORT", "8642")))) == 0:
-                raise RuntimeError(f"Der {appinfo.NAME}-Server läuft noch. Erst beenden: ./foliowarden.sh stop")
+                raise RuntimeError(t("check.server_running"))
     live = database.DB_PATH
     _unlock(path, ask)
     probe = dbaccess.connect(urllib.parse.quote(path), readonly=True)
     try:
         if probe.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
-            raise RuntimeError("Die Sicherung ist selbst beschädigt – nicht eingespielt.")
+            raise RuntimeError(t("check.backup_damaged"))
     finally:
         probe.close()
     try:
         backup("vor-restore")
     except Exception as e:  # a damaged live database is exactly why one restores
-        logger.warning("Aktuelle Datenbank konnte vor dem Zurückspielen nicht gesichert werden: %s", e)
+        logger.warning(t("check.not_saved_first", error=e))
     found = database.problem()
     if found and found.kind == "wrong":      # SQLCipher cannot write into a file it cannot read: it is put aside, not deleted
         aside = f"{live}.defekt-{datetime.now():%Y%m%d-%H%M%S}"
@@ -342,7 +341,7 @@ def golden_update(db_path=None):
     for book, rows in _read_ledgers(db_path).items():
         chain = simulation.verify_chain(rows)
         if not chain["ok"]:
-            raise RuntimeError(f"Sim-Protokoll '{book}' ist nicht intakt, kein Referenzstand geschrieben: {chain['message']}")
+            raise RuntimeError(t("check.golden_broken", book=book, message=chain["message"]))
         if rows:
             out["books"][book] = {"entries": len(rows), "last_hash": rows[-1]["hash"], "runs": replay_summary(rows)}
     with open(golden_path(), "w", encoding="utf-8") as fh:
@@ -575,48 +574,50 @@ def _main(argv):
     if cmd != "restore" and not (cmd == "check" and len(argv) > 2):      # these may be the way out
         database.require()
     if cmd == "backup":
-        print(backup("manuell") or "übersprungen")
+        print(backup("manuell") or t("check.skipped"))
     elif cmd == "check" and len(argv) > 2:
         path = resolve(argv[2])
         _unlock(path, _ask)
         res = check_file(path)
         for p in res["problems"]:
-            print("PROBLEM:", p)
-        print("NICHT OK" if res["problems"] else "OK", "· verschlüsselt" if res["encrypted"] else "· nicht verschlüsselt", "·", json.dumps(res["facts"]))
+            print(t("check.problem", text=p))
+        print(t("check.not_ok" if res["problems"] else "check.ok"), "·", t("crypt.word_encrypted" if res["encrypted"] else "crypt.word_plain"),
+              "·", json.dumps(res["facts"]))
         return 1 if res["problems"] else 0
     elif cmd == "check":
         res = check()
         for p in res["problems"]:
-            print("PROBLEM:", p)
+            print(t("check.problem", text=p))
         for w in res["warnings"]:
-            print("Hinweis:", w)
-        print("OK" if res["ok"] else "NICHT OK", f"· {res['backups']} Sicherungen, letzte: {res['last_backup']}")
+            print(t("check.hint", text=w))
+        print(t("check.ok" if res["ok"] else "check.not_ok"), "·", t("check.backups", n=res["backups"], last=str(res["last_backup"])))
         return 0 if res["ok"] else 1
     elif cmd == "profile":
         missing = profile_missing(_read_ledgers(database.DB_PATH)) if os.path.exists(database.DB_PATH) else None
         if missing:
-            print(f"Eine Simulation läuft, aber: {missing}\nStanden die Regeln bisher im Code? Dann: python backend/profile_from_history.py")
+            print(t("check.profile", reason=missing))
             return 1
     elif cmd == "list":
         for b in list_backups():
             f = b["facts"] or {}
-            print(f"{b['file']:55} {b['size'] // 1024:5} KB  Pos {f.get('positions', '?'):>3}  Umsätze {f.get('transactions', '?'):>4}  "
-                  f"{'nicht verschlüsselt' if dbaccess.is_plain(b['path']) else 'verschlüsselt':19}  {'VERDÄCHTIG' if b['suspect'] else ''}")
+            print(f"{b['file']:55} {b['size'] // 1024:5} KB  {t('check.positions')} {f.get('positions', '?'):>3}  "
+                  f"{t('check.transactions')} {f.get('transactions', '?'):>4}  "
+                  f"{t('crypt.word_plain' if dbaccess.is_plain(b['path']) else 'crypt.word_encrypted'):19}  {t('check.suspicious') if b['suspect'] else ''}")
     elif cmd == "maintain":
         res = maintain()
-        print("OK" if res["ok"] else "PROBLEME: " + "; ".join(res["problems"]))
+        print(t("check.ok") if res["ok"] else t("check.problems", text="; ".join(res["problems"])))
         return 0 if res["ok"] else 1
     elif cmd == "restore":
         if len(argv) < 3:
-            print("Aufruf: safety.py restore <Datei aus dem Ordner backups>")
+            print(t("check.usage"))
             return 2
-        print("Zurückgespielt:", restore(argv[2], force="--force" in argv, ask=_ask))
+        print(t("check.restored", file=restore(argv[2], force="--force" in argv, ask=_ask)))
         if dbaccess.is_plain(database.DB_PATH):
-            print("Die Datenbank in diesem Datenordner ist nicht verschlüsselt.")
+            print(t("check.folder_plain"))
     elif cmd == "golden-update":
-        print("Referenzstand geschrieben:", golden_update())
+        print(t("check.golden_written", data=str(golden_update())))
     elif cmd == "surface-update":
-        print("Fingerabdruck der KI-Informationen geschrieben:", json.dumps(surface_update(), indent=1))
+        print(t("check.surface_written", data=json.dumps(surface_update(), indent=1)))
     else:
         print(__doc__)
         return 2

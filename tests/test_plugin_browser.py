@@ -4,6 +4,8 @@ import http.server
 import os
 import re
 import socket
+import ssl
+import tempfile
 import threading
 import unittest
 from unittest import mock
@@ -330,6 +332,149 @@ class PhoneGuard(unittest.TestCase):
         no = "SecurityError"
         self.assertEqual(got, ["open", "wss://broker.example/", True, no, no, no, no, "undefined", "undefined", "undefined"])
         self.assertEqual(refused, no)
+
+
+class Tls(http.server.BaseHTTPRequestHandler):
+    """broker.example, cdn.example and evil.example in one. /to?<url> redirects, as an open redirect of an honest server would."""
+    def do_GET(self):
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        host = self.headers["Host"]
+        self.server.seen.append(host + self.path)
+        away = self.path.startswith("/to?")
+        self.send_response(307 if away else 200)
+        if away:
+            self.send_header("Location", self.path[4:])
+        kind = {".js": "text/javascript", ".svg": "image/svg+xml"}.get(os.path.splitext(self.path)[1], "text/html")
+        self.send_header("Content-Type", kind)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+        if not away:
+            self.wfile.write({"text/html": self.server.html, "text/javascript": b"self.loaded = (self.loaded || 0) + 1; self.postMessage && !self.document && postMessage('ran')",
+                              "image/svg+xml": b"<svg xmlns='http://www.w3.org/2000/svg' width='3' height='3'/>"}[kind])
+
+    do_POST = do_GET
+
+    def log_message(self, *a):
+        pass
+
+
+def _certificate(folder):
+    from datetime import datetime, timedelta, timezone
+    from cryptography import x509
+    from cryptography.hazmat.primitives import hashes, serialization
+    from cryptography.hazmat.primitives.asymmetric import ec
+    key, name = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(x509.NameOID.COMMON_NAME, "broker.example")])
+    now = datetime.now(timezone.utc)
+    cert = (x509.CertificateBuilder().subject_name(name).issuer_name(name).public_key(key.public_key()).serial_number(1)
+            .not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=1)).sign(key, hashes.SHA256()))
+    path = os.path.join(folder, "invented.pem")
+    with open(path, "wb") as f:
+        f.write(key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
+                + cert.public_bytes(serialization.Encoding.PEM))
+    return path
+
+
+@unittest.skipIf(_chromium_missing(), "Chromium für Playwright fehlt")
+class PhonePolicy(unittest.TestCase):
+    """The policy page_guard.js sets, against real redirects over https. Nothing else limits this browser, so what stops here stops by the policy."""
+    HTML = b"<!doctype html><html lang=de><head><title>Depot</title></head><body><p>x</body></html>"
+
+    def setUp(self):
+        from playwright.sync_api import sync_playwright
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        tls.load_cert_chain(_certificate(folder.name))
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Tls)
+        self.server.socket = tls.wrap_socket(self.server.socket, server_side=True, do_handshake_on_connect=False)
+        self.server.seen, self.server.html = [], self.HTML
+        self.server.handle_error = lambda *a: None       # the browser hangs up on the invented certificate once, then accepts it
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.addCleanup(self.server.server_close)
+        self.addCleanup(self.server.shutdown)
+        p = sync_playwright().start()
+        self.addCleanup(p.stop)
+        browser = p.chromium.launch(args=[f"--host-resolver-rules=MAP * 127.0.0.1:{self.server.server_port}"])
+        self.addCleanup(browser.close)
+        self.context = browser.new_context(ignore_https_errors=True)
+
+    def page(self, guard=True):
+        page = self.context.new_page()
+        if guard:
+            with open(os.path.join(ROOT, "android", "app", "src", "main", "res", "raw", "page_guard.js"), encoding="utf-8") as f:
+                page.add_init_script(f.read() + '(["broker.example","cdn.example"]);')
+        page.goto("https://broker.example/")
+        self.server.seen.clear()
+        return page
+
+    def evil(self):
+        return [x for x in self.server.seen if x.startswith("evil")]
+
+    WAYS = {
+        "fetch": "fetch('TO/f', {mode: 'no-cors'}).catch(() => 0)",
+        "post": "fetch('TO/p', {method: 'POST', body: 'x', mode: 'no-cors'}).catch(() => 0)",
+        "beacon": "void navigator.sendBeacon('TO/b', 'x')",
+        "image": "void (new Image().src = 'TO/i')",
+        "script": "void document.body.append(Object.assign(document.createElement('script'), {src: 'TO/s.js'}))",
+        "style": "void (document.body.innerHTML = '<p style=\"background: url(TO/c)\">x')",
+        "frame": "void document.body.append(Object.assign(document.createElement('iframe'), {src: 'TO/r'}))",
+        "form in a frame": "void (document.body.innerHTML = '<iframe name=x></iframe><form target=x method=post action=\"TO/o\">', document.forms[0].submit())",
+        "form": "void (document.body.innerHTML = '<form method=post action=\"TO/m\">', document.forms[0].submit())",
+        "window of an empty frame": "void document.body.appendChild(document.createElement('iframe')).contentWindow.fetch('TO/e', {mode: 'no-cors'}).catch(() => 0)",
+        "worker": "void new Worker(URL.createObjectURL(new Blob([`fetch('TO/w', {mode: 'no-cors'})`])))",
+    }
+
+    def test_no_redirect_leaves_the_named_hosts(self):
+        for guard in (False, True):        # without the script each way does lead away: otherwise this test would prove nothing
+            for name, script in self.WAYS.items():
+                with self.subTest(name, guard=guard):
+                    page = self.page(guard)
+                    page.evaluate(script.replace("TO", "https://broker.example/to?https://evil.example"))
+                    page.wait_for_timeout(500)
+                    self.assertTrue(any("/to?" in x for x in self.server.seen), self.server.seen)
+                    self.assertEqual(bool(self.evil()), not guard, self.server.seen)
+                    page.close()
+
+    def test_a_worker_or_an_empty_frame_opens_no_socket_to_another_host(self):
+        for make in ("new Worker(URL.createObjectURL(new Blob([code])))", "new Worker('data:text/javascript,' + encodeURIComponent(code))",
+                     "document.body.appendChild(document.createElement('iframe')).contentWindow.eval(code)"):
+            for guard in (False, True):
+                with self.subTest(make, guard=guard):
+                    page = self.page(guard)
+                    page.evaluate("(code) => { try { " + make + " } catch { /* refused */ } }", "new WebSocket('wss://evil.example/ws')")
+                    page.wait_for_timeout(500)
+                    self.assertEqual(bool(self.evil()), not guard)
+                    page.close()
+
+    def test_the_page_keeps_working(self):
+        self.server.html = (b"<!doctype html><html lang=de><head><title>Depot</title><script>window.inline = eval('1 + 1')</script>"
+                            b"<script src='https://a.cdn.example/lib.js'></script><style>p { color: red }</style></head><body onclick='window.clicked = 1'>"
+                            b"<p>x</p><script src='/to?https://cdn.example/lib.js'></script></body></html>")
+        page = self.page()
+        got = page.evaluate("""async () => {
+            document.body.click();
+            const picture = (src) => new Promise((ok) => { const i = new Image(); i.onload = () => ok(1); i.onerror = () => ok(0); i.src = src; });
+            const worker = (src) => new Promise((ok) => { const w = new Worker(src); w.onmessage = (e) => ok(e.data); w.onerror = () => ok(0); });
+            const socket = new Worker(URL.createObjectURL(new Blob(["new WebSocket('wss://a.broker.example/ws')"])));
+            await new Promise((ok) => setTimeout(ok, 500));
+            const svg = "<svg xmlns='http://www.w3.org/2000/svg' width='3' height='3'/>";
+            return [window.inline, window.clicked, window.loaded, getComputedStyle(document.querySelector('p')).color, document.title, document.documentElement.lang,
+                document.querySelectorAll('head').length, document.querySelectorAll('meta').length, document.compatMode,
+                await picture('https://cdn.example/a.svg'), await picture('data:image/svg+xml,' + encodeURIComponent(svg)),
+                await picture(URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }))), await worker('/w.js'),
+                (await fetch('/to?https://cdn.example/x')).status]; }""")
+        self.assertEqual(got, [2, 1, 2, "rgb(255, 0, 0)", "Depot", "de", 1, 0, "CSS1Compat", 1, 1, 1, "ran", 200])
+        self.assertIn("a.broker.example/ws", self.server.seen)
+
+    def test_pages_without_a_head_or_without_anything_are_limited_too(self):
+        for html in (b"", b"plain", b"<script>fetch('/to?https://evil.example/early', {mode: 'no-cors'})</script>", b"<body><frameset>", b"<html><!-- x --><body>"):
+            with self.subTest(html):
+                self.server.html = html
+                page = self.page()
+                page.evaluate("fetch('/to?https://evil.example/late', {mode: 'no-cors'}).catch(() => 0)")
+                page.wait_for_timeout(200)
+                self.assertEqual(self.evil(), [])
+                page.close()
 
 
 class PhoneStorage(unittest.TestCase):

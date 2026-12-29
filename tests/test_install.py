@@ -1,7 +1,9 @@
 """The service files are made from the templates for whatever folder the project lies in."""
 import contextlib
 import io
+import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
@@ -9,6 +11,7 @@ import unittest
 from unittest import mock
 
 import appinfo
+import i18n
 import install
 from tests import ROOT
 
@@ -118,6 +121,21 @@ class InstallTests(unittest.TestCase):
             missing, _ = install.missing_programs([("bauen", ["npm", "run", "build"], ROOT, True)])
         self.assertIn("sudo pacman -S nodejs", " ".join(missing))
 
+    def test_a_node_that_is_too_old_is_named_before_anything_runs(self):
+        mock.patch.stopall()
+        build = [("bauen", ["npm", "run", "build"], ROOT, True)]
+        too_old = {"v18.19.1\n": "18.19.1", "v22.12.0\n": "22.12.0", "v22.13.0\n": None, "v100.0.0\n": None, "": None, "kaputt": None}
+        for said, found in too_old.items():
+            with self.subTest(said), mock.patch.object(install.subprocess, "run", return_value=mock.Mock(stdout=said, returncode=0)), \
+                 mock.patch.object(install.shutil, "which", return_value="/usr/bin/x"):
+                self.assertEqual(install.old_node(), found)
+                named = " ".join(install.missing_programs(build)[0])
+                self.assertEqual("zu alt" in named and "Node" in named, bool(found))
+                self.assertNotIn("Node", " ".join(install.missing_programs([])[0]))      # nothing to build, no need
+        for error in (OSError(), subprocess.TimeoutExpired("node", 20)):
+            with mock.patch.object(install.subprocess, "run", side_effect=error):
+                self.assertIsNone(install.old_node())
+
     def test_writes_once_and_never_through_a_symlink(self):
         os.makedirs(self.target)
         old = os.path.join(self.config, "old.service")
@@ -133,6 +151,33 @@ class InstallTests(unittest.TestCase):
         _, out, systemctl = self.run_install("--yes")
         self.assertIn("Alles ist schon eingerichtet.", out)
         systemctl.assert_not_called()
+
+
+class NodeVersion(unittest.TestCase):
+    """The version named for installing is enough for every package of the interface."""
+
+    @staticmethod
+    def allows(engines, version):
+        for part in engines.split("||"):
+            sign, *low = re.match(r"\s*(\^|>=)\s*(\d+)(?:\.(\d+))?(?:\.(\d+))?", part).groups()
+            low = tuple(int(n or 0) for n in low)
+            if version >= low and (sign == ">=" or version[0] == low[0]):
+                return True
+        return False
+
+    def test_interface_builds_with_the_named_version(self):
+        what = i18n.t(install.PACKAGES["node"][0], "de", version=install.NODE_VERSION)
+        named = re.search(r"ab Version (\d+)\.(\d+)", what).groups()
+        version = (int(named[0]), int(named[1]), 0)
+        with open(os.path.join(ROOT, "frontend", "package-lock.json"), encoding="utf-8") as f:
+            packages = json.load(f)["packages"]
+        needs = {name: p["engines"]["node"] for name, p in packages.items()
+                 if "node" in p.get("engines", {}) and re.match(r"\s*(\^|>=)", p["engines"]["node"])}
+        self.assertIn("node_modules/vite", needs)
+        self.assertFalse({n: e for n, e in needs.items() if not self.allows(e, version)})
+        for page in ("README.md", "README.de.md", "site/index.html", "site/de/index.html"):
+            with open(os.path.join(ROOT, page), encoding="utf-8") as f:
+                self.assertRegex(f.read(), rf"Node (ab )?{named[0]}\.{named[1]}\b", page)
 
 
 if __name__ == "__main__":

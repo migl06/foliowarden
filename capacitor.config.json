@@ -5,5 +5,8 @@
   "android": {
     "allowMixedContent": false
   },
-  "loggingBehavior": "none"
+  "loggingBehavior": "none",
+  "plugins": {
+    "SystemBars": { "style": "DARK" }
+  }
 }

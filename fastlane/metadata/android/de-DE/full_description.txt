@@ -8,13 +8,14 @@ FolioWarden ist ein Depot-Tracker für Aktien und ETFs. Er ist dafür gemacht, z
 <li>Wertpapierabrechnungen als PDF einlesen (erkannt am deutschen Wortlaut)</li>
 <li>Passwort und Fingerabdruck, wenn du willst; die Daten auf dem Handy sind verschlüsselt</li>
 <li>Benachrichtigungen, alle aus, bis du sie einschaltest</li>
+<li>Lizenzen dessen, woraus die App gebaut ist, in der App</li>
 <li>Deutsch, Englisch, Französisch und Spanisch (die beiden letzten automatisch übersetzt)</li>
 </ul>
 
-Ein Broker ist nicht enthalten.
+Ein Broker ist nicht enthalten: Du installierst in der App ein Plugin für deinen, falls es eines gibt. Plugins sind inoffiziell.
 
 <b>Was über das Internet geht</b>
-Kurse und Firmendaten kommen von Yahoo Finance und Tradegate, Firmenlogos von Parqet, der Kurschart einer Aktie von TradingView, Werte für Vergleiche von der Europäischen Zentralbank und Eurostat. Diese Dienste sehen, nach welchen Wertpapieren gefragt wird. Der Abgleich nutzt die öffentlichen Relay-Server von iroh: Sie können die Daten nicht lesen, sehen aber, dass sich deine Geräte verbinden. Benachrichtigungen gehen nur dann an einen ntfy-Server, wenn du das einschaltest.
+Kurse und Firmendaten kommen von Yahoo Finance und Tradegate, Firmenlogos von Parqet, der Kurschart einer Aktie von TradingView, Werte für Vergleiche von der Europäischen Zentralbank und Eurostat. Diese Dienste sehen, nach welchen Wertpapieren gefragt wird. Die Liste der Plugins und die Plugin-Dateien kommen von GitHub, und ein Plugin spricht mit den Servern, die es nennt. Der Abgleich nutzt die öffentlichen Relay-Server von iroh: Sie können die Daten nicht lesen, sehen aber, dass sich deine Geräte verbinden. Benachrichtigungen gehen nur dann an einen ntfy-Server, wenn du das einschaltest.
 
 <b>Keine Anlageberatung.</b> Nichts, was die App zeigt, ist eine Empfehlung. Sie gehört zu keiner Bank und keinem Broker. Frühe Software.
 

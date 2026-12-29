@@ -10,14 +10,16 @@ import json
 import logging
 import os
 import re
+import sys
 import time
+import urllib.parse
 from datetime import date, datetime
 
 import appinfo
 
 log = logging.getLogger(__name__)
 FALLBACK = "en"
-_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "frontend", "src", "locales")
+_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "frontend", "src", "locales")
 
 
 def _read():
@@ -65,6 +67,8 @@ def current():
     global _cached
     if _fixed:
         return _fixed
+    if "database" not in sys.modules:
+        return _peek()
     import database
     path, at, lang = _cached
     if path == database.DB_PATH and time.monotonic() - at < 2:
@@ -77,6 +81,28 @@ def current():
         return system()
     _cached = (database.DB_PATH, time.monotonic(), lang)
     return lang
+
+
+def _peek():
+    """current() for a command line that has not opened the database: importing database would create a missing depot or bring
+    an old one up to date, so the two settings are only read here."""
+    try:
+        import dbaccess
+        import paths
+        path = paths.db_path()
+        if os.path.exists(path) and os.path.getsize(path):
+            conn = dbaccess.connect(urllib.parse.quote(path), readonly=True)
+            try:
+                found = dict(conn.execute("SELECT key, value FROM settings WHERE key IN ('language', 'language_seen')"))
+            finally:
+                conn.close()
+            choice = found.get("language", "auto")
+            lang = found.get("language_seen") if choice == "auto" else choice
+            if lang in LOCALES:
+                return lang
+    except Exception as e:   # locked, damaged, not set up yet: a text is still needed
+        log.debug("language unknown: %s", e)
+    return system()
 
 
 def save(choice=None, seen=None):
@@ -257,3 +283,7 @@ def localized(row, fields=("title", "message", "evidence")):
     if not kept:
         return row
     return {**row, **{f: tx(kept[f]) for f in fields if isinstance(kept.get(f), dict) and kept[f].get("k") in LOCALES[FALLBACK]}}
+
+
+if __name__ == "__main__":      # for the shell scripts: i18n.py <key> [name=value …]
+    print(t(sys.argv[1], **dict(a.split("=", 1) for a in sys.argv[2:])))
