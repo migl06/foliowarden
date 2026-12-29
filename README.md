@@ -11,7 +11,7 @@ English · [Deutsch](README.de.md) · [Privacy](#privacy-where-is-your-data-and-
 > at your own risk. It is not affiliated with any bank or broker.
 
 > [!NOTE]
-> Early software, not released yet.
+> Early software, tried on few devices so far.
 
 ## What can FolioWarden do?
 
@@ -74,13 +74,9 @@ cd frontend && npm ci && npm run build && cd ..
 
 ### Download the Android app
 
-> [!NOTE]
-> **No release yet.** There is nothing to download so far. Until then,
-> [build the app yourself](docs/development.md#building-the-android-app).
-
 For Android 8 or later (not yet tried on Android 8 itself); after installing, pair it with your PC ([how](docs/phone-sync.md)).
 
-From the first release on, the [releases page](https://github.com/migl06/foliowarden/releases) has a signed
+The [releases page](https://github.com/migl06/foliowarden/releases) has a signed
 `foliowarden-<version>.apk` and `SHA256SUMS`. Put both into one folder and check the file with
 `sha256sum -c SHA256SUMS` before you install it. An app you built yourself has another signature: save a backup in it and
 uninstall it first.
@@ -226,7 +222,7 @@ Good open-source trackers exist, and they are older and more complete in many wa
   portfolio; its README mentions no AI features.
 
 FolioWarden's focus is the limit on AI agents: a paper-trading agent bound by your rules and measured against a control group
-without AI, and a separate token for each AI that can show percentages only. It has no releases yet.
+without AI, and a separate token for each AI that can show percentages only.
 
 ### What is planned?
 
@@ -236,7 +232,6 @@ None of this is built yet:
 - More broker plugins
 - Free choice of the AI model for the agent
 - Controlling the PC from the phone
-- Downloads of releases, including the Android app
 
 ## Contributing
 

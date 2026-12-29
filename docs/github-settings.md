@@ -172,7 +172,6 @@ gh secret set ANDROID_KEY_PASSWORD --env release -R $REPO        # the same pass
    `gh workflow run release.yml -R $REPO -f version=1.2.3`
 3. Open the draft under Releases, download the APK, check it (`sha256sum -c SHA256SUMS`), try it on a phone, then publish.
    Publishing creates the tag `v1.2.3`.
-4. After the first release, change the texts listed in the [launch checklist](launch-checklist.md).
 
 A phone with an app that you built yourself has another signature. Android does not install the release over it: save a backup
 in the app, uninstall, install, and pair again ([phone sync](phone-sync.md)).

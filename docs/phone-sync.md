@@ -2,7 +2,7 @@
 
 ## Set up once
 
-1. **Install the phone app:** [build the APK yourself](development.md#building-the-android-app), copy it to the phone by USB cable and tap it there.
+1. **Install the phone app:** download the APK from the [releases page](https://github.com/migl06/foliowarden/releases) or [build it yourself](development.md#building-the-android-app), copy it to the phone and tap it there.
 2. **Pair:**
    - PC: **Sync → Pair device**. A QR code appears.
    - Phone: **More → Sync → Scan QR code**.
