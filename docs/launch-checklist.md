@@ -6,10 +6,7 @@ For the maintainer. Directory rules were read on 24 December 2026; read them aga
 
 - [ ] Check the name in the trademark registers (DPMA, EUIPO). To change it: `python3 tools/rename_app.py NAME`.
 - [ ] Look at the pictures in `site/img/` (`python tools/site_images.py` makes them again).
-- [ ] Replace the Capacitor logo in the start picture of the Android app (`android/app/src/main/res/drawable*/splash.png`).
-      Delete or replace `frontend/public/favicon.svg` and `icons.svg` (from the Vite template, with brand logos).
-- [ ] Look at the licences that are unclear: the sayings (CC BY-SA 4.0 beside AGPL), `text-unidecode`, `multitasking`,
-      `webpki-roots` and `webpki-root-certs` (their text is missing).
+- [ ] Look at the licences that are unclear: the sayings (CC BY-SA 4.0 beside AGPL), `text-unidecode` and `multitasking`.
 - [ ] Have the [rights to contributions](../CONTRIBUTING.md#rights-to-contributions) checked by a lawyer and approve them.
       Only then remove the "not in force" notes (`CONTRIBUTING.md`, both READMEs, pull request template, `plugins.md`, the
       plugin repository). This can also wait: until then, nothing from others is accepted.

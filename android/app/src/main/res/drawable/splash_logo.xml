@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- frontend/public/icon.svg as an Android drawable -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="112dp" android:height="112dp" android:viewportWidth="512" android:viewportHeight="512">
+    <path android:pathData="M120,0H392A120,120 0,0 1,512 120V392A120,120 0,0 1,392 512H120A120,120 0,0 1,0 392V120A120,120 0,0 1,120 0Z">
+        <aapt:attr name="android:fillColor">
+            <gradient android:type="linear" android:startX="0" android:startY="0" android:endX="512" android:endY="512"
+                android:startColor="#132036" android:endColor="#0a1120"/>
+        </aapt:attr>
+    </path>
+    <path android:pathData="M104,392L200,296" android:strokeColor="#38bdf8" android:strokeWidth="40" android:strokeLineCap="round"/>
+    <path android:pathData="M232,324L270,348" android:strokeColor="#3fc6d4" android:strokeWidth="40" android:strokeLineCap="round"/>
+    <path android:pathData="M304,316L408,128" android:strokeWidth="40" android:strokeLineCap="round">
+        <aapt:attr name="android:strokeColor">
+            <gradient android:type="linear" android:startX="110" android:startY="400" android:endX="410" android:endY="110"
+                android:startColor="#38bdf8" android:endColor="#34d399"/>
+        </aapt:attr>
+    </path>
+</vector>

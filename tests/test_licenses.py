@@ -46,8 +46,7 @@ class Complete(unittest.TestCase):
             with self.subTest(p["name"]):
                 self.assertTrue(p["license"])
                 self.assertEqual([k for k in p["texts"] if not DATA["texts"].get(k)], [])
-                if p["group"] != "rust":  # a few licences of Rust libraries have no text here
-                    self.assertTrue(p["texts"])
+                self.assertTrue(p["texts"])
         self.assertIn("Wikiquote", "".join(DATA["texts"][k] for p in DATA["parts"] if p["group"] == "content" for k in p["texts"]))
 
 
