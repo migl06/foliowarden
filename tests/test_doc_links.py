@@ -60,7 +60,7 @@ def broken_on_the_site(name):
 
 class DocLinks(unittest.TestCase):
     def test_links_of_the_project_page_lead_somewhere(self):
-        self.assertEqual([hit for n in ("site/index.html", "site/de/index.html") for hit in broken_on_the_site(n)], [])
+        self.assertEqual(list(broken_on_the_site("site/index.html")), [])
 
     def test_relative_links_lead_somewhere(self):
         names = subprocess.run(["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "*.md"],

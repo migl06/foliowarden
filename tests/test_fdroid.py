@@ -6,7 +6,7 @@ import unittest
 from tests import ROOT
 
 STORE = os.path.join(ROOT, "fastlane", "metadata", "android")
-LOCALES = ("en-US", "de-DE")
+LOCALES = ("en-US",)
 
 
 def read(*path):

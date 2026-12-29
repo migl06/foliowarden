@@ -23,7 +23,7 @@ import history, main
 assert main.get_portfolio()["summary"]["total_value"] > 0
 assert len(history.get_portfolio_history()["points"]) > 200
 assert main.get_portfolio_analysis_summary()["dividends"]
-assert main.dev_proxy("https://query1.finance.yahoo.com/v8/finance/chart/NORD.DEMO?range=10y").body
+assert main.dev_proxy("https://query1.finance.yahoo.com/v8/finance/chart/NRTH.DEMO?range=10y").body
 """
 
 
@@ -52,6 +52,7 @@ class Demo(unittest.TestCase):
         self.assertEqual(a, b)
         transactions, positions, _ = a
         self.assertGreater(len(transactions), 20)
+        self.assertEqual({p[0] for p in positions}, {"Sample Broker", "Example Bank"})     # English, like the README
         self.assertTrue(all(p[1].endswith(".DEMO") for p in positions))
         days = [t[9].split(".")[::-1] for t in transactions]
         self.assertEqual((min(days)[0], max(days)[0]), ("2025", "2026"))

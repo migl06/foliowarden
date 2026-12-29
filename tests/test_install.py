@@ -175,7 +175,7 @@ class NodeVersion(unittest.TestCase):
                  if "node" in p.get("engines", {}) and re.match(r"\s*(\^|>=)", p["engines"]["node"])}
         self.assertIn("node_modules/vite", needs)
         self.assertFalse({n: e for n, e in needs.items() if not self.allows(e, version)})
-        for page in ("README.md", "README.de.md", "site/index.html", "site/de/index.html"):
+        for page in ("README.md", "site/index.html"):
             with open(os.path.join(ROOT, page), encoding="utf-8") as f:
                 self.assertRegex(f.read(), rf"Node (ab )?{named[0]}\.{named[1]}\b", page)
 

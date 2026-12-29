@@ -25,28 +25,28 @@ SEED = 7
 
 # symbol, name, broker, sector, country, price at the start, drift over the year, daily swing, yearly dividend per share
 STOCKS = [
-    ("NORD", "Nordlicht Energie (Demo)", "Musterbroker", "Energie", "Deutschland", 48.0, 0.26, 0.014, 1.60),
-    ("KUPF", "Kupferfeld Maschinenbau (Demo)", "Musterbroker", "Industrie", "Frankreich", 112.0, 0.19, 0.016, 2.80),
-    ("BLAU", "Blauwal Software (Demo)", "Musterbroker", "Technologie", "Niederlande", 205.0, 0.34, 0.021, 0.0),
-    ("MORG", "Morgentau Lebensmittel (Demo)", "Beispielbank", "Basiskonsum", "Schweiz", 64.0, 0.07, 0.009, 1.90),
-    ("SILB", "Silberbach Medizintechnik (Demo)", "Beispielbank", "Gesundheit", "Deutschland", 87.0, 0.15, 0.013, 1.10),
-    ("TANN", "Tannenhof Logistik (Demo)", "Musterbroker", "Industrie", "Deutschland", 33.0, -0.12, 0.017, 0.70),
-    ("SONN", "Sonnendeck Reisen (Demo)", "Musterbroker", "Konsum", "Frankreich", 26.0, -0.05, 0.022, 0.0),
-    ("WELT", "Demo Welt Aktien ETF", "Beispielbank", "ETF / Sonstige", "Welt", 92.0, 0.11, 0.007, 1.20),
+    ("NRTH", "Northlight Energy (Demo)", "Sample Broker", "Energie", "Deutschland", 48.0, 0.26, 0.014, 1.60),
+    ("COPP", "Copperhill Machinery (Demo)", "Sample Broker", "Industrie", "Frankreich", 112.0, 0.19, 0.016, 2.80),
+    ("BLUE", "Bluewhale Software (Demo)", "Sample Broker", "Technologie", "Niederlande", 205.0, 0.34, 0.021, 0.0),
+    ("MORN", "Morningdew Foods (Demo)", "Example Bank", "Basiskonsum", "Schweiz", 64.0, 0.07, 0.009, 1.90),
+    ("SLVR", "Silverbrook Medical (Demo)", "Example Bank", "Gesundheit", "Deutschland", 87.0, 0.15, 0.013, 1.10),
+    ("FIRY", "Firyard Logistics (Demo)", "Sample Broker", "Industrie", "Deutschland", 33.0, -0.12, 0.017, 0.70),
+    ("SUND", "Sundeck Travel (Demo)", "Sample Broker", "Konsum", "Frankreich", 26.0, -0.05, 0.022, 0.0),
+    ("WRLD", "Demo World Equity ETF", "Example Bank", "ETF / Sonstige", "Welt", 92.0, 0.11, 0.007, 1.20),
 ]
 # day, symbol, BUY or SELL, amount in EUR (BUY) or share of the holding (SELL)
 BOOKINGS = [
-    ("2025-12-29", "WELT", "BUY", 3000), ("2026-01-05", "NORD", "BUY", 2400), ("2026-01-12", "MORG", "BUY", 1900),
-    ("2026-01-19", "TANN", "BUY", 1500), ("2026-02-02", "BLAU", "BUY", 2500), ("2026-02-16", "KUPF", "BUY", 2300),
-    ("2026-03-09", "SONN", "BUY", 1200), ("2026-03-23", "SILB", "BUY", 2100), ("2026-04-20", "TANN", "SELL", 1.0),
-    ("2026-05-11", "BLAU", "SELL", 0.5), ("2026-06-08", "NORD", "BUY", 1100), ("2026-07-06", "SONN", "SELL", 1.0),
-    ("2026-08-17", "KUPF", "SELL", 0.5), ("2026-09-07", "TANN", "BUY", 1300), ("2026-10-12", "BLAU", "BUY", 1600),
-    ("2026-11-16", "MORG", "BUY", 800),
-    *[(f"2026-{m:02d}-02", "WELT", "BUY", 250) for m in range(2, 13)],       # savings plan
+    ("2025-12-29", "WRLD", "BUY", 3000), ("2026-01-05", "NRTH", "BUY", 2400), ("2026-01-12", "MORN", "BUY", 1900),
+    ("2026-01-19", "FIRY", "BUY", 1500), ("2026-02-02", "BLUE", "BUY", 2500), ("2026-02-16", "COPP", "BUY", 2300),
+    ("2026-03-09", "SUND", "BUY", 1200), ("2026-03-23", "SLVR", "BUY", 2100), ("2026-04-20", "FIRY", "SELL", 1.0),
+    ("2026-05-11", "BLUE", "SELL", 0.5), ("2026-06-08", "NRTH", "BUY", 1100), ("2026-07-06", "SUND", "SELL", 1.0),
+    ("2026-08-17", "COPP", "SELL", 0.5), ("2026-09-07", "FIRY", "BUY", 1300), ("2026-10-12", "BLUE", "BUY", 1600),
+    ("2026-11-16", "MORN", "BUY", 800),
+    *[(f"2026-{m:02d}-02", "WRLD", "BUY", 250) for m in range(2, 13)],       # savings plan
 ]
-WATCH = ["SONN", "BLAU", "SILB"]
-_EARNINGS = {"NORD": "2027-02-11", "KUPF": "2027-02-25", "BLAU": "2027-01-28", "MORG": "2027-02-18", "SILB": "2027-02-04",
-             "TANN": "2027-03-04", "SONN": "2027-03-11"}
+WATCH = ["SUND", "BLUE", "SLVR"]
+_EARNINGS = {"NRTH": "2027-02-11", "COPP": "2027-02-25", "BLUE": "2027-01-28", "MORN": "2027-02-18", "SLVR": "2027-02-04",
+             "FIRY": "2027-03-04", "SUND": "2027-03-11"}
 _CACHE = {"key": None, "data": {}}
 
 
@@ -155,7 +155,7 @@ def bookings(stocks):
         day = next(d for d in s["closes"] if d >= day)      # a savings plan day on a weekend moves to Monday
         price = s["closes"][day]
         shares, cost = held.get(s["symbol"], (0, 0.0))
-        fees = 0.99 if s["broker"] == "Musterbroker" else 4.90
+        fees = 0.99 if s["broker"] == "Sample Broker" else 4.90
         taxes = 0.0
         if kind == "BUY":
             qty = max(1, int(size / price))
@@ -200,7 +200,7 @@ def create(home):
         database.add_transaction(t)
     for p in positions:
         database.save_position(p)
-    wl = watchlists.create("Beobachten (Demo)")
+    wl = watchlists.create("Watching (Demo)")
     for s in content["stocks"]:
         if s["symbol"].removesuffix(SUFFIX) in WATCH:
             watchlists.add_item(wl["id"], s["symbol"], s["name"])

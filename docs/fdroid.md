@@ -7,8 +7,8 @@ never been run** with `fdroidserver`. The first GitHub release exists, with the 
 
 - No Google services plugin and no Google or Firebase library. Google's dependency list is left out of the APK signature
   (`dependenciesInfo`), and so are the desktop libraries that iroh's Java jar carries.
-- Store listing in `fastlane/metadata/android/en-US` and `de-DE`: title, short and full text, icon, phone screenshots and
-  `changelogs/<versionCode>.txt` (at most 500 characters; every release needs one per language).
+- Store listing in `fastlane/metadata/android/en-US`: title, short and full text, icon, phone screenshots and
+  `changelogs/<versionCode>.txt` (at most 500 characters; every release needs one).
 - The screenshots come from `tools/site_images.py`. They show the web interface at phone size with invented data, not a phone.
 
 ## Build steps
