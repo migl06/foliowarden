@@ -1,4 +1,4 @@
-"""The project page (site/): both languages, what search engines read, nothing from foreign servers."""
+"""The project page (site/): what search engines read, nothing from foreign servers."""
 import json
 import os
 import re
@@ -18,36 +18,30 @@ def read(*path):
 
 
 class Pages(unittest.TestCase):
-    def test_each_language_has_its_head(self):
-        heads = []
-        for lang, path in (("en", ""), ("de", "de/")):
-            page = read(path, "index.html")
-            with self.subTest(lang=lang):
-                self.assertIn(f'<html lang="{lang}">', page)
-                self.assertIn(f'<link rel="canonical" href="{BASE}{path}">', page)
-                for code, url in (("en", BASE), ("de", BASE + "de/"), ("x-default", BASE)):
-                    self.assertIn(f'<link rel="alternate" hreflang="{code}" href="{url}">', page)
-                data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page).group(1))
-                self.assertEqual((data["@type"], data["name"], data["url"]), ("SoftwareApplication", appinfo.NAME, BASE + path))
-                self.assertFalse({"aggregateRating", "review"} & set(data))
-                heads.append((re.search(r"<title>(.*)</title>", page).group(1), re.search(r'name="description" content="([^"]*)"', page).group(1)))
-        self.assertTrue(all(a != b for a, b in zip(*heads)), "title and description per language")
+    def test_the_head(self):
+        page = read("index.html")
+        self.assertIn('<html lang="en">', page)
+        self.assertIn(f'<link rel="canonical" href="{BASE}">', page)
+        for code in ("en", "x-default"):
+            self.assertIn(f'<link rel="alternate" hreflang="{code}" href="{BASE}">', page)
+        data = json.loads(re.search(r'<script type="application/ld\+json">(.*?)</script>', page).group(1))
+        self.assertEqual((data["@type"], data["name"], data["url"]), ("SoftwareApplication", appinfo.NAME, BASE))
+        self.assertFalse({"aggregateRating", "review"} & set(data))
 
     def test_nothing_is_loaded_from_elsewhere_and_local_files_exist(self):
-        for path in ("", "de/"):
-            page = read(path, "index.html")
-            loaded = re.findall(r'<img [^>]*src="([^"]+)"', page) + re.findall(r'<link rel="(?:stylesheet|icon)" href="([^"]+)"', page)
-            for target in loaded:
-                self.assertNotIn("//", target)
-                self.assertTrue(os.path.isfile(os.path.normpath(os.path.join(SITE, path, target))), target)
-            for tag in re.findall(r"<img [^>]*>", page):
-                self.assertIn(' alt="', tag)
-            self.assertEqual(re.findall(r"<script(?! type=\"application/ld\+json\")", page), [])
+        page = read("index.html")
+        loaded = re.findall(r'<img [^>]*src="([^"]+)"', page) + re.findall(r'<link rel="(?:stylesheet|icon)" href="([^"]+)"', page)
+        for target in loaded:
+            self.assertNotIn("//", target)
+            self.assertTrue(os.path.isfile(os.path.normpath(os.path.join(SITE, target))), target)
+        for tag in re.findall(r"<img [^>]*>", page):
+            self.assertIn(' alt="', tag)
+        self.assertEqual(re.findall(r"<script(?! type=\"application/ld\+json\")", page), [])
         self.assertNotIn("url(", read("styles.css"))
 
     def test_sitemap_and_robots(self):
         ns = "{http://www.sitemaps.org/schemas/sitemap/0.9}"
-        self.assertEqual([e.text for e in ET.parse(os.path.join(SITE, "sitemap.xml")).iter(ns + "loc")], [BASE, BASE + "de/"])
+        self.assertEqual([e.text for e in ET.parse(os.path.join(SITE, "sitemap.xml")).iter(ns + "loc")], [BASE])
         self.assertIn(f"Sitemap: {BASE}sitemap.xml", read("robots.txt"))
 
     def test_the_registry_draft(self):

@@ -2,7 +2,7 @@
 
 FolioWarden is an open-source portfolio tracker for stocks and ETFs on your own computer, for private investors who want AI agents to help with their portfolio only within limits they set. Linux and Android.
 
-English · [Deutsch](README.de.md) · [Privacy](#privacy-where-is-your-data-and-who-can-read-it) · [Install](#install-the-portfolio-tracker-on-linux)
+[Privacy](#privacy-where-is-your-data-and-who-can-read-it) · [Install](#install-the-portfolio-tracker-on-linux)
 
 <img src="site/img/en-tour.webp" alt="Short film of FolioWarden with invented data: the dashboard, a card being moved, the list of positions and the simulation" width="800">
 

@@ -102,11 +102,10 @@ def _german_texts():
 
 def _allowed(names):
     """Names and the user's own words, which stay in every language."""
-    own = names + ["Deutsch", "Français", "Español", "English", "Beispieldaten", "Beobachten (Demo)", "Sparerpauschbetrag", "Abgeltungsteuer",
-                   "Verlustbescheinigung", "Echtgeld-Anbindung", "Handelsprofil", "SIX Zürich", "Demo Welt Aktien ETF",
+    own = names + ["Deutsch", "Français", "Español", "English", "Beispieldaten", "Watching (Demo)", "Sparerpauschbetrag", "Abgeltungsteuer",
+                   "Verlustbescheinigung", "Echtgeld-Anbindung", "Handelsprofil", "SIX Zürich", "Demo World Equity ETF",
                    # the invented trading profile: its instructions are the user's own words
-                   "Erfundene Anweisung für die Tests. Das Depot ist Spielgeld.", "Führe die Beispielrunde durch.","Nordlicht", "Kupferfeld", "Morgentau", "Silberbach",
-                   "Tannenhof", "Sonnendeck", "Blauwal", "Münchener Rück", "Münchner Rück", "Düsseldorf"]
+                   "Erfundene Anweisung für die Tests. Das Depot ist Spielgeld.", "Führe die Beispielrunde durch.","Münchener Rück", "Münchner Rück", "Düsseldorf"]
     return re.compile("|".join(re.escape(x) for x in sorted(own, key=len, reverse=True)))
 
 
@@ -281,7 +280,7 @@ def views(page, wide):
     else:
         page.locator("body > div nav.fixed button").nth(1).click()
     settle()
-    page.get_by_text("Nordlicht Energie").locator("visible=true").first.click()
+    page.get_by_text("Northlight Energy").locator("visible=true").first.click()
     settle(2500)
     yield from inner("stock")
 

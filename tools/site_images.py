@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes the pictures of the READMEs and the project page, from the invented demo portfolio.
+"""Makes the pictures of the README and the project page, from the invented demo portfolio.
 
     cd frontend && npm run build && cd ..
     DEPOTLIVE_PORT=8650 .venv/bin/python tools/site_images.py
@@ -22,11 +22,11 @@ import ui_check  # noqa: E402
 
 ROOT = ui_check.ROOT
 OUT = os.path.join(ROOT, "site", "img")
-STORE = os.path.join(ROOT, "fastlane", "metadata", "android")
-STORE_LANGS = {"en": "en-US", "de": "de-DE"}
+STORE = os.path.join(ROOT, "fastlane", "metadata", "android", "en-US", "images", "phoneScreenshots")
+LANG = "en"                      # README, project page and store listing are English only
 TAGLINE = "Portfolio tracker for stocks and ETFs. Local. AI agents with limits."
 NOW = "2026-12-22T16:30:00"      # a Tuesday, the last day of the demo's prices
-# narrow enough that the text stays readable where the READMEs show the pictures, taken at 2x so that it stays sharp
+# narrow enough that the text stays readable where the README shows the pictures, taken at 2x so that it stays sharp
 WIDE = (1024, 768)
 FILM = (1024, 700)
 FILM_SCALE = 1.5
@@ -35,6 +35,13 @@ FILM_SCALE = 1.5
 SEED = """
 import os, sys
 sys.path.insert(0, sys.argv[1])
+import json
+universe = os.path.join(os.environ["DEPOTLIVE_HOME"], "profil", "universe.json")   # the copy, not tests/profil
+with open(universe, encoding="utf-8") as f:
+    profile = json.load(f)
+profile["benchmark"]["name"] = "Example World ETF"
+with open(universe, "w", encoding="utf-8") as f:
+    json.dump(profile, f)
 import demo_world, database, simulation
 simulation.init_sim_tables()
 simulation.tick = lambda *a, **k: None
@@ -91,18 +98,16 @@ for share in mcp_access.shares():
 
 # invented brokers: none of these names belongs to a bank that is known to us
 BROKERS = [
-    ("musterbroker", "Musterbroker", "MB", "#0ea5e9", "verified", "depot"),
-    ("beispielbank", "Beispielbank", "BB", "#8b5cf6", "verified", "depot"),
-    ("nordhafen-depot", "Nordhafen Depot (Demo)", "ND", "#14b8a6", "verified", "depot"),
-    ("kiesel-invest", "Kiesel Invest (Demo)", "KV", "#f59e0b", "verified", "depot"),
-    ("wolkenfeld", "Wolkenfeld (Demo)", "WF", "#f43f5e", "unverified", "bookings"),
-    ("lindenkontor", "Lindenkontor (Demo)", "LK", "#22c55e", "unverified", "bookings"),
+    ("sample-broker", "Sample Broker (Demo)", "SB", "#0ea5e9", "verified", "depot"),
+    ("example-bank", "Example Bank (Demo)", "EB", "#8b5cf6", "verified", "depot"),
+    ("harbor-securities", "Harbor Securities (Demo)", "HS", "#14b8a6", "verified", "depot"),
+    ("pebble-invest", "Pebble Invest (Demo)", "PI", "#f59e0b", "verified", "depot"),
+    ("cloudfield", "Cloudfield (Demo)", "CF", "#f43f5e", "unverified", "bookings"),
+    ("linden-desk", "Linden Desk (Demo)", "LD", "#22c55e", "unverified", "bookings"),
 ]
 TEXTS = {
-    "depot": {"en": "Reads your positions, bookings and statements. Demo entry with an invented broker.",
-              "de": "Liest Positionen, Umsätze und Abrechnungen. Demo-Eintrag mit erfundenem Broker."},
-    "bookings": {"en": "Reads your positions and bookings. Demo entry with an invented broker.",
-                 "de": "Liest Positionen und Umsätze. Demo-Eintrag mit erfundenem Broker."},
+    "depot": {"en": "Reads your positions, bookings and statements. Demo entry with an invented broker."},
+    "bookings": {"en": "Reads your positions and bookings. Demo entry with an invented broker."},
 }
 # what replaces the folders of this computer on the page of the AI access
 CONNECT = {"command": "/opt/foliowarden/.venv/bin/python", "args": ["/opt/foliowarden/backend/mcp_share.py"], "env": {}}
@@ -230,10 +235,9 @@ def views(page, lang):
     account(page, "real")
 
 
-def store(page, lang):
+def store(page):
     """The phone screenshots of the store listing, which shows them in the order of their names."""
-    out = os.path.join(STORE, STORE_LANGS[lang], "images", "phoneScreenshots")
-    os.makedirs(out, exist_ok=True)
+    os.makedirs(STORE, exist_ok=True)
     page.add_style_tag(content="[data-ki-chat] { display: none !important; }")    # the phone app has no AI field
     for name, number in (("1_dashboard", 0), ("2_positions", 1), ("3_trades", 2)):
         if number:
@@ -241,7 +245,7 @@ def store(page, lang):
             page.wait_for_timeout(2500)
         page.mouse.move(0, 0)
         page.wait_for_timeout(300)
-        page.screenshot(path=os.path.join(out, f"{name}.png"))
+        page.screenshot(path=os.path.join(STORE, f"{name}.png"))
 
 
 def film(browser, lang, tmp):
@@ -351,20 +355,19 @@ def main():
             ai_shares(os.path.join(tmp, "app", "data"))
             with sync_playwright() as p:
                 browser = p.chromium.launch()
-                for lang in ("en", "de"):
-                    ui_check.post("/api/language", {"choice": lang})
-                    for device, size, scale in (("wide", WIDE, 2), ("phone", (390, 800), 2)):
-                        context = context_for(browser, size, scale, reduced_motion="reduce")
-                        page = context.new_page()
-                        page.goto(ui_check.URL)
-                        if device == "wide":
-                            views(page, lang)
-                        else:
-                            account(page, "real")
-                            shot(page, lang, "phone")
-                            store(page, lang)
-                        context.close()
-                    film(browser, lang, tmp)
+                ui_check.post("/api/language", {"choice": LANG})
+                for device, size, scale in (("wide", WIDE, 2), ("phone", (390, 800), 2)):
+                    context = context_for(browser, size, scale, reduced_motion="reduce")
+                    page = context.new_page()
+                    page.goto(ui_check.URL)
+                    if device == "wide":
+                        views(page, LANG)
+                    else:
+                        account(page, "real")
+                        shot(page, LANG, "phone")
+                        store(page)
+                    context.close()
+                film(browser, LANG, tmp)
                 preview(browser)
                 browser.close()
         finally:

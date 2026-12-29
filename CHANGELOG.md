@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- README, project page, store listing and the invented demo portfolio are English only. The app keeps its four languages
+
 ## 0.1.0
 
 First public state. Early software: the automatic tests use invented data and stand-ins; much has not been tried on real devices.

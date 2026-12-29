@@ -118,5 +118,5 @@ invented data does not show, it does not see: above all the analysis of a real s
 
 ## What is still German
 
-`README.de.md` and the German project page, the output of the tools named above, everything from your own trading profile. The sayings in `sprueche.json` have a
+The output of the tools named above, everything from your own trading profile. The sayings in `sprueche.json` have a
 field `sprache`; translations name the English text in the field `original`. Everyone sees each saying once, in their language if there is a translation.
