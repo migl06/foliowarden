@@ -7,7 +7,7 @@
 sees the report. Say what the problem is, how to reproduce it, which commit you used and what impact you expect. Use invented
 data only.
 
-There are no releases yet: only the latest commit on `main` is supported.
+Only the latest release and the latest commit on `main` get security fixes.
 
 ## In scope
 
