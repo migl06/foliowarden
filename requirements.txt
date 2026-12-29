@@ -12,7 +12,7 @@ cryptography==51.0.1
 curl_cffi==0.17.1
 elementpath==5.1.4
 enum-tools==0.12.0
-fastapi==0.168.4
+fastapi==0.168.5
 fints==5.0.1
 greenlet==3.5.6
 h11==0.16.0
@@ -48,18 +48,18 @@ Pygments==2.21.1
 PyJWT==2.15.1
 pypdf==7.4.2
 python-dateutil==4.0.0
-python-dotenv==1.2.4
+python-dotenv==1.2.5
 python-multipart==0.0.37
 pytz==2026.6
 referencing==0.37.0
 requests==2.34.2
-rpds-py==2026.9.1
+rpds-py==2026.12.2
 SecretStorage==3.5.0; sys_platform == "linux"
 sepaxml==2.7.0
 six==1.17.0
 soupsieve==4.1.6
 sqlcipher3==0.7.0
-sse-starlette==4.0.1
+sse-starlette==4.0.3
 starlette==1.11.2
 text-unidecode==1.3
 truststore==0.10.5
