@@ -3,6 +3,12 @@
     <string name="widget_small_label">FolioWarden kompakt</string>
     <string name="widget_description">Depotwert, heute und gesamt – mit deinen Positionen</string>
     <string name="widget_small_description">Depotwert, heute und gesamt</string>
+    <string name="widget_bar_label">FolioWarden Leiste</string>
+    <string name="widget_mini_label">FolioWarden mini</string>
+    <string name="widget_column_label">FolioWarden Säule</string>
+    <string name="widget_bar_description">Depotwert, heute und gesamt in einer Zeile</string>
+    <string name="widget_mini_description">Depotwert und heute, klein</string>
+    <string name="widget_column_description">Depotwert (gerundet) und heute, schmal</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
     <string name="native_locale">de-DE</string>
     <string name="native_euro">{n} €</string>
@@ -22,4 +28,7 @@
     <string name="native_channel_alerts_text">Wichtige Signale der automatischen Depot-Analyse</string>
     <string name="native_channel_info">Infos</string>
     <string name="native_channel_info_text">Weniger wichtige Hinweise (Termine, Bewegungen)</string>
+    <string name="native_thousand">{n} Tsd.</string>
+    <string name="native_million">{n} Mio.</string>
+    <string name="native_billion">{n} Mrd.</string>
 </resources>

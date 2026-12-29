@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- WidgetDraw.java knows the paddings and decides which texts there is room for -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root" android:layout_width="match_parent" android:layout_height="match_parent"
+    android:orientation="vertical" android:gravity="center_vertical" android:paddingStart="10dp" android:paddingEnd="10dp" android:paddingTop="4dp" android:paddingBottom="4dp" android:background="@drawable/widget_bg">
+    <TextView android:id="@+id/w_total" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="–" android:textColor="#F8FAFC" android:textSize="17sp" android:textStyle="bold" android:includeFontPadding="false" android:maxLines="1" />
+    <LinearLayout android:id="@+id/w_today_box" android:layout_width="wrap_content" android:layout_height="wrap_content" android:layout_marginTop="2dp" android:orientation="horizontal" android:visibility="gone">
+        <TextView android:id="@+id/w_label_today" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#94A3B8" android:textSize="10sp" android:includeFontPadding="false" android:maxLines="1" android:layout_marginEnd="5dp" />
+        <TextView android:id="@+id/w_today_pct" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#94A3B8" android:textSize="12sp" android:textStyle="bold" android:includeFontPadding="false" android:maxLines="1" />
+        <TextView android:id="@+id/w_today_abs" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#94A3B8" android:textSize="11sp" android:includeFontPadding="false" android:maxLines="1" android:layout_marginStart="6dp" />
+    </LinearLayout>
+</LinearLayout>

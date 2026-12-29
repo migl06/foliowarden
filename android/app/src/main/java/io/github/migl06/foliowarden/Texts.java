@@ -1,10 +1,14 @@
 package io.github.migl06.foliowarden;
 
 import android.content.Context;
+import android.text.format.DateFormat;
+import android.text.format.DateUtils;
 
 import org.json.JSONObject;
 
 import java.text.NumberFormat;
+import java.text.SimpleDateFormat;
+import java.util.Date;
 import java.util.Locale;
 
 /**
@@ -31,8 +35,11 @@ final class Texts {
 
     static String get(Context ctx, String name, int fallback) { return new Texts(ctx).get(name, fallback); }
 
+    private Locale locale() { return Locale.forLanguageTag(get("locale", R.string.native_locale)); }
+
     String number(double v, int digits, boolean sign) {
-        NumberFormat f = NumberFormat.getNumberInstance(Locale.forLanguageTag(get("locale", R.string.native_locale)));
+        if (Math.abs(v) < 0.5 * Math.pow(10, -digits)) v = 0;      // no "-0"
+        NumberFormat f = NumberFormat.getNumberInstance(locale());
         f.setMinimumFractionDigits(digits);
         f.setMaximumFractionDigits(digits);
         return (sign && v > 0.004 ? "+" : "") + f.format(v);
@@ -41,6 +48,33 @@ final class Texts {
     String euro(double v, int digits, boolean sign) { return filled(get("euro", R.string.native_euro), number(v, digits, sign)); }
 
     String percent(double v, int digits, boolean sign) { return filled(get("percent", R.string.native_percent), number(v, digits, sign)); }
+
+    /** Like 12,4 Tsd. or 1.24M: three digits, or two if there is little room. */
+    private String rounded(double v, int all, boolean sign) {
+        double n = Math.abs(v);
+        int step = 0;
+        for (; step < 3 && Math.rint(n) >= 1000; step++) n /= 1000;
+        int digits = step == 0 ? 0 : Math.max(0, all - (n < 9.995 ? 1 : n < 99.95 ? 2 : 3));
+        String s = number(v < 0 ? -n : n, digits, sign);
+        return step == 0 ? s : filled(step == 1 ? get("thousand", R.string.native_thousand) : step == 2 ? get("million", R.string.native_million)
+                : get("billion", R.string.native_billion), s);
+    }
+
+    String euroRounded(double v, int digits, boolean sign) { return filled(get("euro", R.string.native_euro), rounded(v, digits, sign)); }
+
+    /** Never long: fewer digits from 1000 % on. "–" if it is not known. */
+    String percentShort(double v, int digits) {
+        double n = Math.abs(v);
+        if (Double.isNaN(v)) return "–";
+        return n < 100 ? percent(v, digits, true) : n < 1000 ? percent(v, Math.max(0, 2 * digits - 2), true)
+                : filled(get("percent", R.string.native_percent), rounded(v, 3, true));
+    }
+
+    /** The time today, the day otherwise. */
+    String moment(long at) {
+        boolean today = DateUtils.isToday(at);
+        return new SimpleDateFormat(today ? "HH:mm" : DateFormat.getBestDateTimePattern(locale(), "ddMM"), locale()).format(new Date(at));
+    }
 
     /** The sign stands before the currency: -€5.00 */
     private static String filled(String pattern, String number) {

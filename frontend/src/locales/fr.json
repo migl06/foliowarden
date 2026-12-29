@@ -1820,6 +1820,9 @@
   "native.channel_info": "Informations",
   "native.channel_info_text": "Indications moins importantes (dates, mouvements)",
   "native.sign_in": "Connexion",
+  "native.thousand": "{n} k",
+  "native.million": "{n} M",
+  "native.billion": "{n} Md",
 
   "targets.rare": "rarement (moins de 1 sur 10)",
   "targets.of_ten": "{n} sur 10",

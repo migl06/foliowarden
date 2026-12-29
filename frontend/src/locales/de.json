@@ -1820,6 +1820,9 @@
   "native.channel_info": "Infos",
   "native.channel_info_text": "Weniger wichtige Hinweise (Termine, Bewegungen)",
   "native.sign_in": "Anmelden",
+  "native.thousand": "{n} Tsd.",
+  "native.million": "{n} Mio.",
+  "native.billion": "{n} Mrd.",
 
   "targets.rare": "selten (weniger als 1 von 10)",
   "targets.of_ten": "{n} von 10",

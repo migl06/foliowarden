@@ -7,6 +7,12 @@
     <string name="widget_small_label">FolioWarden compact</string>
     <string name="widget_description">Depot value, today and in total, with your positions</string>
     <string name="widget_small_description">Depot value, today and in total</string>
+    <string name="widget_bar_label">FolioWarden bar</string>
+    <string name="widget_mini_label">FolioWarden mini</string>
+    <string name="widget_column_label">FolioWarden column</string>
+    <string name="widget_bar_description">Depot value, today and in total in one line</string>
+    <string name="widget_mini_description">Depot value and today, small</string>
+    <string name="widget_column_description">Depot value (rounded) and today, narrow</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
     <string name="native_locale">en-GB</string>
     <string name="native_euro">€{n}</string>
@@ -26,4 +32,7 @@
     <string name="native_channel_alerts_text">Important signals of the automatic depot analysis</string>
     <string name="native_channel_info">Information</string>
     <string name="native_channel_info_text">Less important hints (dates, moves)</string>
+    <string name="native_thousand">{n}K</string>
+    <string name="native_million">{n}M</string>
+    <string name="native_billion">{n}B</string>
 </resources>

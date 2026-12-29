@@ -1820,6 +1820,9 @@
   "native.channel_info": "Avisos",
   "native.channel_info_text": "Avisos menos importantes (fechas, movimientos)",
   "native.sign_in": "Iniciar sesión",
+  "native.thousand": "{n} mil",
+  "native.million": "{n} M",
+  "native.billion": "{n} mil M",
 
   "targets.rare": "rara vez (menos de 1 de cada 10)",
   "targets.of_ten": "{n} de cada 10",

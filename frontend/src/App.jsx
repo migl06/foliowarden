@@ -345,6 +345,7 @@ export default function App() {
         [structure, mine(setAnalysis), null, () => first.catch(() => {}).then(() => load(structure))],
       ]);
       if (accountRef.current === acc) setLoading(false);
+      refreshWidget();
       return;
     }
     await loadTogether([

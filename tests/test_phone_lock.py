@@ -47,6 +47,19 @@ class PhoneLock(unittest.TestCase):
         widget = read("DepotWidget.java")
         build = widget[widget.index("static RemoteViews build("):]
         self.assertLess(build.index("AppLock.of(ctx).on()"), build.index("WidgetData.read"))
+        self.assertNotIn("WidgetData.", read("WidgetDraw.java"))
+
+    def test_every_widget_is_known_to_the_refresh_and_the_lock(self):
+        with open(os.path.join(ROOT, "android", "app", "src", "main", "AndroidManifest.xml"), encoding="utf-8") as f:
+            listed = re.findall(r'<receiver android:name="\.(\w+)"', f.read())
+        kinds = re.search(r"enum Kind \{(.*?);", read("WidgetDraw.java"), re.S)[1]
+        self.assertEqual(sorted(re.findall(r"(\w+)\.class", kinds)), sorted(listed))
+        self.assertLessEqual({"DepotWidget", "DepotWidgetSmall"}, set(listed))      # renamed, they vanish from the home screens
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_what_the_app_sends_to_the_widgets(self):
+        res = subprocess.run(["node", "--test", os.path.join("tests", "js", "widget.test.mjs")], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(res.returncode, 0, res.stdout[-6000:] + res.stderr[-3000:])
 
     def test_the_window_stays_dark_behind_the_bars(self):
         # Capacitor paints it in the colour of the theme after onCreate; the icons of the bars are always light

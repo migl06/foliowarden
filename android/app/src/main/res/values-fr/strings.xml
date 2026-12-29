@@ -3,6 +3,12 @@
     <string name="widget_small_label">FolioWarden compact</string>
     <string name="widget_description">Valeur du portefeuille, aujourd’hui et au total, avec vos positions</string>
     <string name="widget_small_description">Valeur du portefeuille, aujourd’hui et au total</string>
+    <string name="widget_bar_label">FolioWarden barre</string>
+    <string name="widget_mini_label">FolioWarden mini</string>
+    <string name="widget_column_label">FolioWarden colonne</string>
+    <string name="widget_bar_description">Valeur du portefeuille, aujourd’hui et au total sur une ligne</string>
+    <string name="widget_mini_description">Valeur du portefeuille et aujourd’hui, petit format</string>
+    <string name="widget_column_description">Valeur du portefeuille (arrondie) et aujourd’hui, format étroit</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
     <string name="native_locale">fr-FR</string>
     <string name="native_euro">{n} €</string>
@@ -22,4 +28,7 @@
     <string name="native_channel_info">Informations</string>
     <string name="native_channel_info_text">Indications moins importantes (dates, mouvements)</string>
     <string name="native_sign_in">Connexion</string>
+    <string name="native_thousand">{n} k</string>
+    <string name="native_million">{n} M</string>
+    <string name="native_billion">{n} Md</string>
 </resources>

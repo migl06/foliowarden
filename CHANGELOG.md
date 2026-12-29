@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Three small Android widgets: a bar (4x1), a mini one (2x1) and a narrow column (1x2). The two existing ones are lighter. At every
+  size a widget leaves out the least important first and never cuts off a number; data of an earlier day show that day
+
 ## 0.1.0
 
 First public state. Early software: the automatic tests use invented data and stand-ins; much has not been tried on real devices.
