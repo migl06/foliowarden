@@ -50,18 +50,18 @@ public class RestartTest {
         String file = new String(DataKey.read(new File(ctx.getNoBackupFilesDir(), "data.key")), StandardCharsets.ISO_8859_1);
         assertFalse(file.contains(new String(key, StandardCharsets.ISO_8859_1)));
 
-        WidgetData.write(ctx, WIDGET);
-        SharedPreferences widget = ctx.getSharedPreferences(DepotWidget.PREFS, Context.MODE_PRIVATE);
-        assertTrue(widget.contains("sealed"));
-        assertFalse(widget.getAll().toString().contains("Invented"));
-        assertTrue(widget.edit().commit());      // write() saves in the background, and this process ends soon
-
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             WebView web = Phone.page(app);
             Phone.untilJs(web, Phone.OPEN);
             assertEquals("200", Phone.async(web, "return (await fetch('/api/watchlists', { method: 'POST', body: JSON.stringify({ name: '" + LIST + "' }) })).status;"));
             assertEquals("1 true false", Phone.async(web, STORED));
         }
+        // only now: an open app replaces the widget's data with its own, here an empty depot
+        WidgetData.write(ctx, WIDGET);
+        SharedPreferences widget = ctx.getSharedPreferences(DepotWidget.PREFS, Context.MODE_PRIVATE);
+        assertTrue(widget.contains("sealed"));
+        assertFalse(widget.getAll().toString().contains("Invented"));
+        assertTrue(widget.edit().commit());      // write() saves in the background, and this process ends soon
         assertTrue(notes().edit().putLong("started", Process.getStartElapsedRealtime()).putString("key", DataKey.id(key)).commit());
     }
 
