@@ -59,8 +59,10 @@ import ki_chat
 import dashboards
 import datakey
 import ki_dashboard
+import ki_phone
 import key_page
 import mcp_access
+import market_store
 import mcp_share
 import simulation
 import safety
@@ -411,20 +413,26 @@ def calculate_portfolio_summary(positions, broker=None):
 
     return {"summary": summary, "positions": enriched_positions}
 
+def _shown(make, *args, today=False, **kwargs):
+    """An answer for the depot's own pages: it may rest on stored market data. While newer data is on its way it carries
+    `refreshing`, and the page asks again shortly (cache.js)."""
+    with market_store.shown(today) as view:
+        out = make(*args, **kwargs)
+    return {**out, "refreshing": True} if view.refreshing else out
+
+
 @app.get("/api/portfolio")
 def get_portfolio(broker: Optional[str] = None):
-    positions = get_positions(broker=broker)
-    return calculate_portfolio_summary(positions, broker=broker)
+    return _shown(calculate_portfolio_summary, get_positions(broker=broker), broker=broker)
 
 @app.get("/api/portfolio/analytics")
 def get_portfolio_analytics_endpoint(broker: Optional[str] = None):
-    return get_portfolio_analytics(broker=broker)
+    return _shown(get_portfolio_analytics, broker=broker)
 
 @app.post("/api/portfolio/refresh-prices")
 def refresh_portfolio_prices():
     update_all_positions_quotes(force=True)
-    positions = get_positions()
-    return calculate_portfolio_summary(positions)
+    return _shown(calculate_portfolio_summary, get_positions())
 
 @app.get("/api/search")
 def search_endpoint(q: str = "", limit: int = 10):
@@ -454,7 +462,7 @@ def get_single_stock_analysis(symbol_or_isin: str, period: str = "1mo"):
 
 @app.get("/api/portfolio/analysis")
 def get_portfolio_analysis_summary():
-    return get_portfolio_analysis()
+    return _shown(get_portfolio_analysis)
 
 @app.get("/api/portfolio/health-check")
 def get_portfolio_health_check_summary():
@@ -608,7 +616,7 @@ async def plugin_step(token: str, name: str, args: dict = Body(default={})):
 
 @app.get("/api/settings")
 def get_app_settings():
-    return {"sync_mode": get_setting("sync_mode", "manual")}
+    return {"sync_mode": get_setting("sync_mode", "manual"), "surprise_news": surprise.news()}
 
 @app.post("/api/settings")
 def update_app_settings(settings: SettingsUpdate):
@@ -925,17 +933,17 @@ def _phone_sync(request: dict) -> dict:
             store.save(merged)
     notifications.merge(request.get("notify_config"))
     comparisons.merge(request.get("comparisons_config"))
-    surprise.merge(request.get("surprise_config"), request.get("banner_day"), request.get("seen"),
-                   request.get("surprise_depots"))
+    surprise.merge(request.get("surprise_config"), request.get("surprise_events"))
     depot_marks.merge(request.get("depot_marks"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
-        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen(),
-                "surprise_depots": surprise.depot_states()}
+        return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "surprise_events": surprise.events(),
+                **ki_phone.package(request.get("ki_values"), full=False)}
     data = json.loads(SafeJSONResponse(backup_export()).body)   # same clean-up (NaN, ...) as the HTTP answers
+    data["settings"] = surprise.phone_settings(data["settings"], request)
     log_sync("Handy-Sync", "success", "Erfolgreich mit Smartphone synchronisiert")
-    return {"data": data, "stamp": stamp, "depot_at": depot_at, "banner_day": surprise.banner_day(), "seen": surprise.seen(),
-            "surprise_depots": surprise.depot_states()}
+    return {"data": data, "stamp": stamp, "depot_at": depot_at, "surprise_events": surprise.events(),
+            **ki_phone.package(request.get("ki_values"), full=True)}
 
 
 @app.post("/api/sync/device/pair")
@@ -985,6 +993,7 @@ def backup_export():
     logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
     skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules", notifications.BACKUP_KEY,
             "language", "language_seen",   # every device has its own language
+            surprise.EVENTS_KEY,
             applock.KEY, applock.WAIT_KEY}
     settings = {r[0]: r[1] for r in conn.execute("SELECT key, value FROM settings").fetchall() if r[0] not in skip}
     conn.close()
@@ -1096,20 +1105,19 @@ def alert_rules_check():
 
 @app.get("/api/portfolio/history/brokers")
 def portfolio_history_brokers():
-    from history import get_broker_histories
-    return get_broker_histories()
+    return _shown(history.get_broker_histories)
 
 @app.get("/api/portfolio/history")
 def portfolio_history(range: Optional[str] = None):
     """Daily history; range=1D|1W|1M returns intraday points (5 min / 15 min / hourly)."""
     if range in ("1D", "1W", "1M"):
-        from history import get_portfolio_intraday
-        return get_portfolio_intraday(range)
-    return get_portfolio_history()
+        # today's bars on closes of an earlier day would be off by a split or by what came after the last visit
+        return _shown(history.get_portfolio_intraday, range, today=True)
+    return _shown(get_portfolio_history)
 
 @app.get("/api/portfolio/stats")
 def portfolio_stats():
-    return get_portfolio_stats()
+    return _shown(get_portfolio_stats)
 
 @app.get("/api/health")
 def health():
@@ -1157,14 +1165,14 @@ def _sim_look(book):
 
 
 ki_dashboard.LOADERS.update(
-    portfolio=lambda: get_portfolio(), history=lambda: get_portfolio_history(), stats=lambda: get_portfolio_stats(),
+    portfolio=lambda: calculate_portfolio_summary(get_positions()), history=lambda: get_portfolio_history(), stats=lambda: get_portfolio_stats(),
     closed=lambda: calculate_closed_trades(), analytics=lambda: get_portfolio_analytics(), trades=lambda: get_transactions(limit=100000),
     watchlists=lambda: watchlists.with_quotes(), sim=_sim_payload, benchmark=lambda name: get_benchmark_endpoint(name),
     tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: get_costs_yearly(), lots=lambda: get_tax_lots(),
     alerts=lambda: notifications.visible(advisor.list_alerts(active_only=False, limit=500)), alert_rules=lambda: alert_rules.load()["rules"],
     metric=lambda key: alert_rules.METRICS.get(key, (key,))[0], health=lambda: get_portfolio_health_check(), backtest=lambda: backtest.get_stats(),
     radar=lambda: get_analyst_radar(), swings=lambda: get_swing_trades_radar(), book=_sim_look,
-    broker_history=lambda: portfolio_history_brokers(), stock_history=lambda: history.get_stock_history())
+    broker_history=lambda: history.get_broker_histories(), stock_history=lambda: history.get_stock_history())
 
 
 class KiCards(BaseModel):

@@ -1,10 +1,10 @@
 // "What would other investments have made?": returns of the user's comparisons (see comparisons.js) over the same period as
 // the depot, and the lines of the chart.
 // All data is pulled live: Yahoo (ETFs, gold, bitcoin), ECB (euro yield curve), Eurostat (German house prices).
-import { history } from './yahoo';
+import { history, chart } from './yahoo';
 import { getJson } from './net';
 import { kvGet, kvSet } from './db';
-import { msg } from '../i18n';
+import { msg, t as text } from '../i18n';
 
 const DAY = 864e5;
 const addDays = (iso, n) => new Date(new Date(iso).getTime() + n * DAY).toISOString().slice(0, 10);
@@ -34,15 +34,15 @@ async function cached(key, ttlMs, fn) {
 }
 
 /** Daily rows of a price; in another currency they are divided by its rate per euro (an index stays in its own unit). */
-async function priceRows({ symbol, ccy }) {
-  const rows = (await history(symbol)).rows;
+async function priceRows({ symbol, ccy }, view) {
+  const rows = (await history(symbol, 12, view)).rows;
   if (!ccy || ccy.toUpperCase() === 'EUR' || symbol.startsWith('^') || !rows?.length) return rows;
-  const fx = (await history(`EUR${ccy.toUpperCase()}=X`)).rows;
+  const fx = (await history(`EUR${ccy.toUpperCase()}=X`, 12, view)).rows;
   return rows.map((r) => ({ ...r, close: r.close / rowAt(fx, r.date).close }));
 }
 
-async function yahooReturn(source, from, to) {
-  const rows = await priceRows(source);
+async function yahooReturn(source, from, to, view) {
+  const rows = await priceRows(source, view);
   if (!rows?.length) throw new Error('no prices');
   const a = rowAt(rows, from), b = rowAt(rows, to);
   if (!(a.close > 0) || !(b.close > 0)) throw new Error('no prices');
@@ -124,8 +124,8 @@ async function depositReturn(from, to) {
 export const rateReturn = (rate, from, to) => (Math.pow(1 + rate / 100, Math.max(0, daysBetween(from, to)) / 365) - 1) * 100;
 
 /** { points: [{date, close}] } of a comparison for the chart: prices as they are, interest as a value growing from 100. */
-export async function linePoints(source, since = '2015-01-01') {
-  if (source.type === 'price') return { points: (await priceRows(source)).map((r) => ({ date: r.date, close: r.close })) };
+export async function linePoints(source, since = '2015-01-01', view = null) {
+  if (source.type === 'price') return { points: (await priceRows(source, view)).map((r) => ({ date: r.date, close: r.close })) };
   const changes = source.type === 'ecb_deposit' ? await depositChanges() : null;
   const points = [];
   let value = 100;
@@ -156,17 +156,44 @@ async function hpiReturn(geo, from, to) {
   return { ret: (interp(pts, to) / interp(pts, from) - 1) * 100, asOf: last.quarter.replace('-', ' ') };
 }
 
+// Yahoo's range and interval of the short periods, and what of the answer the PC shows (history.py, INTRADAY_BM)
+const INTRADAY_LINE = { '1D': ['5d', '5m'], '1W': ['1mo', '15m'], '1M': ['1mo', '60m'] };
+const stamp = (sec) => { const d = new Date(sec * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16); };
+const cents = (v) => Math.round(v * 100) / 100;
+
+/** The line of a price comparison in the value chart, like get_benchmark_history of the PC: not adjusted for dividends, in euros
+ * unless it is an index. `range` 1D, 1W or 1M: intraday prices in local time. */
+export async function benchmarkLine({ symbol, ccy }, range, view = null, now = Date.now()) {
+  const intraday = INTRADAY_LINE[String(range || '').toUpperCase()];
+  let points;
+  if (intraday) {
+    let { rows } = await chart(symbol, ...intraday);
+    if (range.toUpperCase() === '1D') {
+      const days = [...new Set(rows.map((r) => r.date))].slice(-2);
+      rows = rows.filter((r) => days.includes(r.date));
+    } else if (range.toUpperCase() === '1W') rows = rows.filter((r) => r.t * 1000 >= now - 7 * DAY);
+    points = rows.map((r) => ({ date: stamp(r.t), close: cents(r.rawClose) }));
+  } else {
+    points = (await history(symbol, 12, view)).rows.filter((r) => r.date >= '2015-01-01').map((r) => ({ date: r.date, close: cents(r.rawClose ?? r.close) }));
+  }
+  const code = symbol.startsWith('^') ? '' : (ccy || '').toUpperCase();
+  if (!points.length || !code || code === 'EUR') return { points };
+  const rates = (await history(`EUR${code}=X`, 12, view)).rows.map((r) => ({ date: r.date, close: r.rawClose ?? r.close })).filter((r) => r.close > 0);
+  if (!rates.length) throw new Error(text('err.no_prices'));
+  return { points: points.map((p) => ({ date: p.date, close: Math.round((p.close / rowAt(rates, p.date.slice(0, 10)).close) * 1e4) / 1e4 })) };
+}
+
 /**
  * Returns [{...comparison, sub, ret (%), error?, note? (a msg)}] for the period from..to (ISO dates).
  * Every one loads independently, so one failing source never blanks the whole list.
  */
-export async function compareReturns(from, to, items) {
+export async function compareReturns(from, to, items, view = null) {
   const f = from.slice(0, 10), t = to.slice(0, 10);
   return Promise.all(items.map(async (item) => {
     const s = item.source, a = { ...item, label: item.name, sub: item.hint };
     try {
       let r;
-      if (s.type === 'price') r = await yahooReturn(s, f, t);
+      if (s.type === 'price') r = await yahooReturn(s, f, t, view);
       else if (s.type === 'rate') r = { ret: rateReturn(s.rate, f, t), fixed: s.rate };
       else if (s.type === 'hicp') r = await hicpReturn(s.geo, f, t);
       else if (s.type === 'ecb_deposit') r = await depositReturn(f, t);

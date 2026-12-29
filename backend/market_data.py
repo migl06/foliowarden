@@ -5,6 +5,7 @@ import queue
 import re
 from datetime import datetime
 import demo
+import market_store
 from database import (get_positions, update_position_prices, update_position_earnings_date, get_connection,
                       get_setting, set_setting)
 
@@ -207,7 +208,9 @@ def get_eur_exchange_rate(currency="USD"):
     curr = currency.upper()
     if curr == "EUR":
         return 1.0
-    
+    if market_store.showing():
+        return market_store.get("fx", curr, 3600, lambda: _found_rate(curr)) or _last_known_rate(curr)
+
     now = time.time()
     if curr in FX_CACHE and (now - FX_CACHE[curr][1]) < FX_TTL_SECONDS:
         return FX_CACHE[curr][0]
@@ -230,6 +233,11 @@ def get_eur_exchange_rate(currency="USD"):
         logger.warning(f"Failed to fetch exchange rate for {curr}: {e}")
     FX_FAILED[curr] = time.time()
     return _last_known_rate(curr)
+
+
+def _found_rate(curr):
+    rate = get_eur_exchange_rate(curr)
+    return rate, curr not in FX_FAILED
 
 
 def _last_known_rate(curr):
@@ -425,6 +433,11 @@ def primary_listing(symbol, name):
     return found
 
 
+def _found_earnings_date(sym):
+    day = get_earnings_date(sym)
+    return day, bool(day)
+
+
 def get_earnings_date(symbol_or_ticker, info=None):
     """
     Returns the next quarterly earnings date as ISO string (YYYY-MM-DD), or None.
@@ -434,6 +447,8 @@ def get_earnings_date(symbol_or_ticker, info=None):
         if demo.is_demo(symbol_or_ticker):
             return None      # stored with the position
         sym = symbol_or_ticker.strip().upper()
+        if market_store.showing():
+            return market_store.get("earnings", sym, EARNINGS_CACHE_TTL, lambda: _found_earnings_date(sym))
         now = time.time()
         if sym in EARNINGS_CACHE and (now - EARNINGS_CACHE[sym][1]) < EARNINGS_CACHE_TTL:
             return EARNINGS_CACHE[sym][0]

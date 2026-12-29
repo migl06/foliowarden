@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useContext, useState } from 'react';
 import { AlertTriangle, CalendarDays, Bot, Coins, Moon, Target } from 'lucide-react';
 import { eur, signedEur, pct, num, tone, share, formatEarningsInfo } from './utils';
 import { t, date, fmtDate, toDate } from './i18n';
 import { frozen } from './frozen';
+import { Short, useShort } from './short';
 
 const Empty = ({ children }) => <div className="text-sm text-slate-500 py-8 text-center">{children}</div>;
 const dayOf = (iso) => fmtDate(toDate(iso), { weekday: 'short', day: '2-digit', month: '2-digit' });
@@ -25,10 +26,11 @@ function StopBar({ p }) {
   );
 }
 
-export function PositionsGlance({ ctx, dense = false }) {
-  const rows = [...ctx.positions].sort((a, b) => b.total_value - a.total_value);
+export function PositionsGlance({ ctx }) {
+  const [rows, more, short] = useShort([...ctx.positions].sort((a, b) => b.total_value - a.total_value));
   if (!rows.length) return <Empty>{t('common.no_positions')}</Empty>;
   return (
+    <>
     <ul className="divide-y divide-slate-800/70">
       {rows.map((p) => (
         <li key={p.id} onClick={() => ctx.openStock(p)} className="py-2 -mx-2 px-2 rounded-lg cursor-pointer hover:bg-slate-800/40 grid grid-cols-[minmax(0,1fr)_auto] @xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_4.5rem_6rem] items-center gap-x-4 gap-y-1.5">
@@ -36,7 +38,7 @@ export function PositionsGlance({ ctx, dense = false }) {
             <div className="truncate text-sm font-medium">{p.name}</div>
             <div className="text-xs text-slate-500 tabular-nums">{eur(p.total_value, 0)} · {share(p.weight)}</div>
           </div>
-          <div className={dense && !p.sim ? 'hidden' : 'col-span-2 row-start-2 @xl:col-span-1 @xl:row-start-auto'}>
+          <div className={short && !p.sim ? 'hidden' : 'col-span-2 row-start-2 @xl:col-span-1 @xl:row-start-auto'}>
             {p.sim ? <StopBar p={p.sim} /> : <div className="text-xs text-slate-500 tabular-nums">{eur(p.buy_price)} → <span className="text-slate-300">{eur(p.current_price)}</span></div>}
           </div>
           <div className="hidden @xl:block text-right text-xs tabular-nums"><div className="text-slate-500">{t('common.today_lc')}</div><div className={tone(p.day_change_percent)}>{pct(p.day_change_percent)}</div></div>
@@ -44,6 +46,8 @@ export function PositionsGlance({ ctx, dense = false }) {
         </li>
       ))}
     </ul>
+    {more}
+    </>
   );
 }
 
@@ -54,7 +58,8 @@ function nextRound(sim) {
   return `${day === new Date().toLocaleDateString('sv-SE') ? t('common.today_lc') : dayOf(day)}, ${t('common.clock', { time: time.slice(0, 5) })}`;
 }
 
-export function Upcoming({ ctx, max = Infinity }) {
+export function Upcoming({ ctx }) {
+  const max = useContext(Short) ? 4 : Infinity;
   const [all, setAll] = useState(false);
   const items = [];
   const sim = ctx.sim;

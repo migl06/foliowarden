@@ -36,6 +36,7 @@ The phone syncs by itself while FolioWarden runs on the PC: when the app is open
   phone is paired. After restarting the PC, FolioWarden has to be started again.
 - Data is only transferred when something changed on the PC (broker sync, transactions, watchlists, alarms, notifications,
   simulation round). The phone fetches prices itself.
+- Banners of the day go both ways with every sync. Each device remembers on its own what it has shown.
 - If you synced with the broker or read a PDF on the phone itself and the PC is older or does not know one of those
   transactions, the phone keeps its depot. **Sync now** then takes the state of the PC.
 

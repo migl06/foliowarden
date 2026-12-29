@@ -2,6 +2,7 @@
 import json
 import shutil
 import subprocess
+import time
 import unittest
 from datetime import date, datetime, timedelta
 from unittest import mock
@@ -50,6 +51,7 @@ class Depots(support.TempDb):
     def setUp(self):
         super().setUp()
         surprise_sim._CACHE.clear()
+        surprise._BARS.clear()
         self.closes, self.bars = {}, {}
         for target, name, value in (
                 (history, "_fetch_closes", lambda symbols, start: ({s: self.closes[s] for s in symbols if s in self.closes}, {})),
@@ -84,10 +86,11 @@ class Depots(support.TempDb):
 
     def test_today_of_a_sim_depot(self):
         self.depot("ki", "AAA", [10] * 25)
-        surprise.merge(None, "", [], {"sim": {"banner_day": TODAY.isoformat()}})
+        surprise.set_setting("surprise_banner_day_sim", TODAY.isoformat())
         last = self.closes["AAA"][max(self.closes["AAA"])]
         self.assertIsNone(surprise.claim(TODAY, "sim"))                        # no price today: nothing is live
         before = surprise.last_completed(TODAY)
+        surprise._BARS.clear()   # five minutes later
         self.bars["AAA"] = [at(before, 17, last), at(TODAY, 10, last + 2), at(TODAY, 11, last + 8)]
         found = surprise.claim(TODAY, "sim")
         self.assertEqual((found["kind"], found["live"], found["change"]), ("record", True, 80.0))
@@ -95,7 +98,7 @@ class Depots(support.TempDb):
     def test_nothing_is_live_without_trading(self):
         holiday = date(2026, 12, 24)
         self.depot("ki", "AAA", [10] * 25, today=holiday)
-        surprise.merge(None, "", [], {"sim": {"banner_day": holiday.isoformat()}})
+        surprise.set_setting("surprise_banner_day_sim", holiday.isoformat())
         self.bars["AAA"] = [at(date(2026, 12, 23), 17, 125.0), at(holiday, 10, 900.0), at(holiday, 11, 900.0)]
         self.assertIsNone(surprise.claim(holiday, "sim"))
 
@@ -115,10 +118,29 @@ class Depots(support.TempDb):
         surprise.claim(TODAY, "sim")
         self.assertEqual(self.rows(), before)
 
-    def test_states_go_to_the_phone_and_back(self):
-        surprise.merge(None, "", [], {"regel": {"banner_day": "2026-06-17", "seen": ["2026-06-16:win.high"]}})
-        self.assertEqual(surprise.depot_states()["regel"], {"banner_day": "2026-06-17", "seen": ["2026-06-16:win.high"]})
-        self.assertEqual(surprise.depot_states()["sim"], {"banner_day": "", "seen": []})
+    def test_an_event_of_a_sim_depot_goes_to_the_other_device(self):
+        self.depot("ki", "AAA", [10] * 25 + [50])
+        shown = surprise.claim(TODAY, "sim")
+        sent = surprise.events(TODAY)
+        self.assertEqual(list(sent), ["sim"])
+        for key in ("surprise_seen_sim", "surprise_banner_day_sim", surprise.EVENTS_KEY):
+            surprise.set_setting(key, "")
+        self.closes.clear()                                          # no prices at all on this one
+        surprise.merge(None, {**sent, "live": sent["sim"]}, TODAY)
+        self.assertEqual(surprise.claim(TODAY, "sim"), shown)
+        self.assertIsNone(surprise.claim(TODAY, "sim"))
+        self.assertIsNone(surprise.claim(TODAY, "live"))             # no such depot here
+
+    def test_the_quote_on_screen_counts_between_the_hourly_prices(self):
+        today = date.today()
+        basis = {"capital": 1000.0, "start": today.isoformat(), "entries": [
+            {"date": today.isoformat(), "kind": k, "symbol": s, "shares": n, "price": p, "amount": a}
+            for k, s, n, p, a in (("START", None, None, None, 1000.0), ("BUY", "AAA", 10.0, 100.0, -1000.0))]}
+        self.closes["AAA"] = {}
+        self.bars["AAA"] = [at(today, 0, 100.0)]
+        for age, expected in ((0, 50.0), (4000, 0.0)):
+            with mock.patch.dict(simulation._QUOTE_CACHE, {"AAA": {"price": 105.0, "time": time.time() - age}}):
+                self.assertEqual(surprise_sim.Source("ki", basis, today).intraday()[-1]["profit"], expected)
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_the_phone_counts_the_same(self):
@@ -149,8 +171,8 @@ class Depots(support.TempDb):
             closes[symbol] = self.closes[symbol]
         got = node({"claims": {"snapshot": {"books": books}, "closes": closes, "depots": ["sim", "regel", "sim", "live"]}})
         self.assertEqual([c and (c["tone"], c["kind"]) for c in got["claimed"]], [("win", "record"), ("loss", "record"), None, None])
-        self.assertTrue(got["states"]["sim"]["seen"] and got["states"]["regel"]["seen"])
-        self.assertEqual(got["states"]["live"]["seen"], [])
+        self.assertEqual(sorted(got["events"]), ["regel", "sim"])
+        self.assertEqual(surprise._checked(got["events"], today.isoformat()), got["events"])   # the PC takes them as they are
 
 
 if __name__ == "__main__":

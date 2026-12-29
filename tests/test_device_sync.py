@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 os.environ["DEPOTLIVE_DB"] = os.path.join(tempfile.mkdtemp(), "depot.db")
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
@@ -114,6 +115,50 @@ class DeviceSyncTest(unittest.IsolatedAsyncioTestCase):
         self.assertFalse(reply["ok"])
         self.assertNotIn("data", reply)
         self.assertEqual(device_sync.status()["devices"], [])
+
+
+    async def test_a_broken_connection_names_step_and_reason_but_no_device(self):
+        code = await self.code()
+        await asyncio.gather(self.phone.ask(code, pair=code["pair"]), click_on_pc(True))
+        addr = iroh.EndpointAddr(iroh.EndpointId.from_string(code["id"]), code["relay"], code["addrs"])
+        device_sync._failures.clear()
+        with self.assertLogs("device_sync") as logged:
+            for _ in range(3):
+                conn = await self.phone.endpoint.connect(addr, device_sync.ALPN)
+                conn.close(0, str(self.phone.endpoint.id()).encode())
+                while device_sync._tasks:
+                    await asyncio.sleep(0.02)
+        self.assertEqual(len(logged.output), 1)
+        self.assertIn("beim Lesen (gekoppelt): IrohError CONNECTION ApplicationClosed", logged.output[0])
+        self.assertNotIn(str(self.phone.endpoint.id())[:10], logged.output[0])
+
+
+class Failures(unittest.TestCase):
+    def setUp(self):
+        device_sync._failures.clear()
+
+    def written(self, *failures):
+        """The lines for these (seconds, reason)."""
+        with self.assertLogs("device_sync") as logged:
+            for at, text in failures:
+                with mock.patch.object(device_sync.time, "time", lambda: 1e9 + at):
+                    device_sync._log_failure("beim Lesen", ValueError(text))
+        return logged.output
+
+    def test_the_same_failure_once_an_hour_with_its_count(self):
+        lines = self.written(*[(n * 18, "weg") for n in range(200)], (3600, "weg"), (3700, "weg"))
+        self.assertEqual(len(lines), 3)
+        self.assertIn("noch 199-mal", lines[1])
+        self.assertIn("noch 1-mal", self.written((9000, "anderes"))[0])   # it has stopped: its count is not lost
+
+    def test_no_id_no_address_no_flood(self):
+        key = "ab12" * 16
+        line = self.written((0, f"peer {key} short {key[:10]} at 192.168.1.20:4433 and [2001:db8::17]:443\nnext {'x' * 5000}"))[0]
+        for secret in ("ab12", "192.168", "2001", "\n"):
+            self.assertNotIn(secret, line)
+        self.assertLess(len(line), 400)
+        self.assertLessEqual(len(self.written(*[(1, f"reason {n}") for n in range(5000)])), device_sync.MAX_FAILURES + 1)
+        self.assertLessEqual(len(device_sync._failures), device_sync.MAX_FAILURES + 1)
 
 
 class PairingCode(unittest.TestCase):

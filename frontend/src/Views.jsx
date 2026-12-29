@@ -875,6 +875,8 @@ export function ResearchView({ ctx }) {
 
           {loadingHot ? (
             <Placeholder h={222}><Loader2 size={20} className="animate-spin text-amber-400" /></Placeholder>
+          ) : !hotStocks[hotTab]?.length ? (
+            <p className="text-sm text-slate-500 py-8 text-center">{t('views.hot_none')}</p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
               {(hotStocks[hotTab] || []).map((s) => (

@@ -65,8 +65,8 @@ if (process.argv[2] === 'read') {
     store.settings.dashboards = JSON.stringify({ version: 1, depots: { real: [board, { id: 'x', name: 'KI', cards: [ki] }] } });
     const [home, more] = (await P.view()).depots.real;
     assert.equal(home.name, 'PC');
-    const shown = A.shownCards(home.cards, { known, editing: false, sim: false, bell: false, ki: false });
-    assert.deepEqual(shown.map((c) => c.id), ['k']);   // no AI card on the phone
+    const shown = A.shownCards(home.cards, { known, editing: false, sim: false, bell: false });
+    assert.deepEqual(shown.map((c) => c.id), ['k', 'a']);   // the phone shows AI cards too
     await P.save('real', [{ ...home, cards: moveCard(home.cards, 'k', { group: 'two' }) }, more]);
     const got = (await P.view()).depots.real;
     assert.deepEqual(got[0].cards.map((c) => [c.id, c.group]), [['a', 'two'], ['k', 'two']]);
@@ -83,7 +83,7 @@ if (process.argv[2] === 'read') {
     const cards = [{ id: 'a', type: 'value_chart', span: 4, opts: { mode: 'percent' } }, { id: 'b', type: 'value_chart', span: 2, opts: { mode: 'twr' } },
       { id: 's', type: 'signals', span: 2, opts: {} }, { id: 'd', type: 'dividends', span: 2, opts: {} }, { id: 'x', type: 'no_such', span: 1, opts: {} }, ki];
     const cardsKnown = { ...known, value_chart: { defaults: { range: '3M' } }, signals: { defaults: { filter: 'all' } }, dividends: { defaults: {}, realOnly: true } };
-    const ids = (o) => A.shownCards(cards, { known: cardsKnown, bell: true, ki: true, ...o }).map((c) => c.id);
+    const ids = (o) => A.shownCards(cards, { known: cardsKnown, bell: true, ...o }).map((c) => c.id);
     assert.deepEqual(ids({ editing: false, sim: false }), ['a', 'd', 'a']);
     assert.deepEqual(ids({ editing: false, sim: true }), ['a', 'a']);
     assert.deepEqual(ids({ editing: true, sim: true }), ['a', 'b', 's', 'd', 'a']);

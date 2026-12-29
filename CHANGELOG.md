@@ -7,10 +7,19 @@ First public state. Early software: the automatic tests use invented data and st
 ### On the PC and the phone
 
 - Portfolio tracking with positions, transactions, history, dividends, taxes, watchlists and alarms
+- The phone also has the most traded shares, the full stock view (candles, own currency), intraday comparison lines and
+  the CSV export
 - Plugin shop for brokers, reading `migl06/foliowarden-plugins`: it marks plugins that are not verified and says when the shop or
   a plugin file cannot be loaded. Import of PDF statements
+- Charts and key figures show the last stored market data at once after a start; newer data follows by itself
+- Prices are fetched once on opening the app and on coming back to it, also with automatic refresh off; a small note says from
+  when older figures are
+- On a small screen every dashboard shows all its cards open, in the order and groups of the PC, below a chart with the
+  comparisons, all periods and the lead over each comparison in euros and percent; groups can be edited there too
+- The phone shows the AI cards made on the PC, with the values of the last sync and their date
 - Adjustable dashboard and a changeable list of comparisons; a broker comparison card with the profit per broker
-- Notifications, all off by default; daily banner and saying, each can be turned off
+- Notifications, all off by default; daily banner and saying, each can be turned off. PC and phone each show an
+  event once, on the same day
 - Page "Licences" in the settings, also without a network
 - Interface in English, German, French and Spanish (the last two translated automatically)
 
@@ -39,8 +48,9 @@ First public state. Early software: the automatic tests use invented data and st
 - For Android 8 or later (not yet tried on Android 8), built with Capacitor 9; building it needs Node 24
 - Widget, and sync with the PC on its own, end-to-end encrypted
 - Encrypted data, with a key protected by the Android Keystore; optional password of its own, fingerprint or face from Android 10
-- The window of a broker plugin keeps the plugin to the servers it names, with gaps listed in `docs/plugins.md`. The guard
-  against redirects and WebSockets has been tested in a desktop browser only
+- The window of a broker plugin keeps the plugin to the servers it names, also after redirects and for WebSockets: it runs in a
+  process of its own behind a small proxy, and does not open without it. Gaps are listed in `docs/plugins.md`. Tested in an
+  emulator, not yet on a real phone
 
 ### If you used an earlier build
 

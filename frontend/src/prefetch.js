@@ -1,5 +1,5 @@
 // Everything the tabs show, asked for in the background after the start (see the rule in cache.js).
-import { keep, peek, prefetch } from './cache';
+import { keep, peek, prefetch, settled } from './cache';
 import { compareRequest, intradayKey, positionRequest, DEPOT_KEYS } from './widgets';
 import { chartItems, chosenLines, lineRequest, COMPARISONS } from './comparisonList';
 import { kiRequest } from './KiCards';
@@ -59,5 +59,6 @@ function prefetchAll({ account, live, onPc, cards, history, positions }, list) {
       return [intraday && [intraday], ...lines.map((i) => lineRequest(i, intraday ? w.opts.range : ''))];
     }),
   ]);
-  inTurn(['/api/swing-trades', '/api/analysts/radar', '/api/market/hot-stocks'].map((k) => [k]));
+  // many requests for tabs nobody has opened yet: after the figures and charts on the screen
+  settled(['/api/portfolio', '/api/portfolio/history']).then(() => inTurn(['/api/swing-trades', '/api/analysts/radar', ...(phone ? [] : ['/api/market/hot-stocks'])].map((k) => [k])));   // the phone asks Yahoo only when the page is opened
 }

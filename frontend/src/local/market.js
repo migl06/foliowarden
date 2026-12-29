@@ -15,13 +15,21 @@ const plausiblePrev = (price, prev) => prev > 0 && price / prev > 0.5 && price /
 
 /* ---------------------------------------------------------------- symbols & quotes */
 
-export async function resolveSymbol(query) {
+export async function resolveSymbol(query, view = null) {
   const q = String(query || '').trim();
   if (!q) return '';
   const map = await kvGet('symmap', {});
   const cached = map[q.toUpperCase()];
   // Stuttgart listings stored for an ISIN by earlier versions often have no price history: look those up again
   if (cached && !cached.startsWith('^') && !(isIsin(q) && (cached.endsWith('.SG') || cached === q.toUpperCase()))) return cached;
+  const known = `symbol:${q.toUpperCase()}`;
+  if (view && await Y.missed(known)) {
+    Y.renew(known, view, async () => {
+      await resolveSymbol(q);
+      if (!(await kvGet('symmap', {}))[q.toUpperCase()]) throw new Error(q);
+    });
+    return q;
+  }
   let sym = null;
   try {
     if (isIsin(q)) {
@@ -45,15 +53,16 @@ export async function resolveSymbol(query) {
     }
   } catch { /* offline */ }
   if (sym) await kvUpdate('symmap', {}, (m) => ({ ...m, [q.toUpperCase()]: sym }));
+  else if (view) await Y.miss(known);
   return sym || q;
 }
 
 /** Symbol to use for a depot position (ETFs are stored with their ISIN). */
-export async function positionSymbol(p) {
+export async function positionSymbol(p, view = null) {
   const s = (p.symbol || '').trim();
   if (s && !isIsin(s) && !s.startsWith('^')) return s;
   // placeholder ISINs ("…_NAME", plugins.js) from the broker portal cannot be searched, so resolve by name instead
-  return resolveSymbol(p.isin && !p.isin.includes('_') ? p.isin : p.name || s);
+  return resolveSymbol(p.isin && !p.isin.includes('_') ? p.isin : p.name || s, view);
 }
 
 export async function liveQuote(symbolOrIsin) {
@@ -140,7 +149,8 @@ export async function searchStocks(query, limit = 10) {
       seen.add(x.symbol);
       results.push({
         symbol: x.symbol, name: (x.shortname || x.longname || x.symbol).replace(/\s+/g, ' ').trim(),
-        exchange: S.EXCHANGE_MAP[x.exchange] || x.exchange || '', type: S.TYPE_MAP[x.quoteType] || x.quoteType || 'Aktie',
+        exchange: S.EXCHANGE_MAP[x.exchange] || x.exchange || '',
+        type: S.TYPE_MAP[x.quoteType || 'EQUITY'] || x.quoteType[0] + x.quoteType.slice(1).toLowerCase(),
         isin: '', price: null, day_change_percent: null, currency: 'EUR',
       });
       if (results.length >= limit) break;
@@ -325,6 +335,27 @@ async function primaryListing(symbol, name) {
 
 const INTRADAY = { '1d': '5m', '5d': '30m' };
 
+/** The chart of the stock view as the PC sends it: in euros and in the stock's own currency, labelled in the exchange's time. */
+export function chartPoints(rows, period, rate, offset = 0) {
+  return rows.map((r) => {
+    const iso = INTRADAY[period] ? new Date((r.t + offset) * 1000).toISOString() : `${r.date}T00:00`;
+    const [y, mo, d, time] = [iso.slice(0, 4), iso.slice(5, 7), iso.slice(8, 10), iso.slice(11, 16)];
+    const label = period === '1d' ? time : period === '5d' ? `${d}.${mo} ${time.slice(0, 2)} h` : period === '1mo' ? `${d}.${mo}` : `${mo}.${y.slice(2)}`;
+    const point = { date: label, full_date: `${d}.${mo}.${y} ${time}` };
+    for (const k of ['close', 'open', 'high', 'low']) {
+      point[k] = r2(r[k] * rate);
+      point[`${k}_orig`] = r2(r[k]);
+    }
+    return point;
+  });
+}
+
+function earningsDay(sm) {
+  const at = raw(sm?.calendarEvents?.earnings?.earningsDate?.[0]);
+  if (!at) return null;
+  return typeof at === 'number' ? new Date(at * 1000).toISOString().slice(0, 10) : String(at).slice(0, 10);
+}
+
 export async function stockAnalysis(symbolOrIsin, period = '1mo') {
   const symbol = await resolveSymbol(symbolOrIsin);
   const [q, sm, hist, stats] = await Promise.all([
@@ -346,15 +377,10 @@ export async function stockAnalysis(symbolOrIsin, period = '1mo') {
   const target = raw(fd.targetMeanPrice);
   const targetEur = target ? r2(target * rate) : null;
 
-  const interval = INTRADAY[period] || '1d';
-  let chartPoints = [];
+  let points = [];
   try {
-    const c = await Y.chart(symbol, period, interval);
-    chartPoints = c.rows.map((r) => ({
-      date: interval !== '1d' ? new Date(r.t * 1000).toLocaleString('de-DE', period === '1d' ? { hour: '2-digit', minute: '2-digit' } : { day: '2-digit', month: '2-digit', hour: '2-digit' })
-        : ['1mo'].includes(period) ? `${r.date.slice(8, 10)}.${r.date.slice(5, 7)}` : `${r.date.slice(5, 7)}.${r.date.slice(2, 4)}`,
-      close: r2(r.rawClose * rate),
-    }));
+    const c = await Y.chart(symbol, period, INTRADAY[period] || '1d');
+    points = chartPoints(c.rows, period, rate, c.meta.gmtoffset || 0);
   } catch { /* chart optional */ }
 
   const payoutMonths = [...new Set((hist?.dividends || []).slice(-4).map((d) => Number(d.date.slice(5, 7))))].sort((a, b) => a - b);
@@ -383,20 +409,24 @@ export async function stockAnalysis(symbolOrIsin, period = '1mo') {
   const rawSector = ap.sector || (sm?.fundProfile ? 'ETF / Sonstige' : 'ETF / Sonstige');
   const summaryTxt = ap.longBusinessSummary || '';
 
-  const edRaw = raw(sm?.calendarEvents?.earnings?.earningsDate?.[0]);
-  let earningsDate = null;
-  if (edRaw) {
-    earningsDate = typeof edRaw === 'number' ? new Date(edRaw * 1000).toISOString().slice(0, 10) : String(edRaw).slice(0, 10);
+  let earningsDate = earningsDay(sm);
+
+  if (!earningsDate) {   // a second listing often has no dates, the home listing does
+    const prim = await primaryListing(symbol, pr.shortName || pr.longName || q.name);
+    if (prim && prim.toUpperCase() !== symbol.toUpperCase()) earningsDate = earningsDay(await Y.summary(prim).catch(() => null));
   }
 
   return {
-    symbol, name: pr.shortName || pr.longName || q.name || symbol, price: pxEur, day_change_percent: dayPct, currency: 'EUR',
+    symbol, isin: isIsin(symbolOrIsin) ? symbolOrIsin : '', name: pr.shortName || pr.longName || q.name || symbol, price: pxEur,
+    price_orig: q.price ? r2(q.price) : null, original_currency: currency, eur_rate: round(rate, 4),
+    fifty_two_week_high_orig: h52 ? r2(h52) : null, fifty_two_week_low_orig: l52 ? r2(l52) : null,
+    target_price_orig: target ? r2(target) : null, website: ap.website || '', day_change_percent: dayPct, currency: 'EUR',
     pe_ratio: pe, market_cap: mcapEur, fifty_two_week_high: h52e, fifty_two_week_low: l52e, range_52_pct: range52,
     dividend_yield: dy ? r2(dy * 100) : 0, recommendation, target_price: tgtEur,
     target_upside: tgtEur && pxEur ? round(((tgtEur - pxEur) / pxEur) * 100, 1) : null,
     sector: S.SECTOR_MAP[rawSector] || rawSector, industry: ap.industry || '', country: ap.country || '',
     payout_months: payoutMonths, description: summaryTxt ? `${summaryTxt.slice(0, 350)}...` : '',
-    chart_points: chartPoints, analysts, swing_setup: swing,
+    chart_points: points, analysts, swing_setup: swing,
     earnings_date: earningsDate,
   };
 }
@@ -457,4 +487,45 @@ export async function swingRadar() {
   items.sort((a, b) => b.recommendation_score - a.recommendation_score);
   items.forEach((it, i) => { it.rank = i + 1; it.swing.rank = i + 1; });
   return items;
+}
+
+/* ---------------------------------------------------------------- most traded (get_hot_stocks) */
+
+const HOT_DAX = ['MBG.DE', 'IFX.DE', 'SAP.DE', 'BMW.DE', 'DTE.DE', 'DBK.DE', 'RHM.DE', 'SIE.DE', 'ALV.DE', 'VOW3.DE'];
+
+// German like the PC sends them; the app translates what it shows (market_texts.js)
+const fmtShares = (v) => (!v ? '0 Stk.' // i18n-ok
+  : v >= 1e9 ? `${(v / 1e9).toFixed(2)} Mrd. Stk.` // i18n-ok
+    : v >= 1e6 ? `${(v / 1e6).toFixed(1)} Mio. Stk.` // i18n-ok
+      : v >= 1e3 ? `${(v / 1e3).toFixed(0)} Tsd. Stk.` : `${v} Stk.`); // i18n-ok
+function fmtTurnover(v, currency) {
+  const sign = currency === 'EUR' ? '€' : '$';
+  if (!v) return `0 ${sign}`;
+  return v >= 1e9 ? `${(v / 1e9).toFixed(2)} Mrd. ${sign}` // i18n-ok
+    : v >= 1e6 ? `${(v / 1e6).toFixed(1)} Mio. ${sign}` : `${v.toFixed(0)} ${sign}`; // i18n-ok
+}
+const hotRow = (region, symbol, name, price, currency, change, volume) => {
+  const turnover = volume * price;
+  return { symbol, name, price: r2(price), currency, day_change_percent: r2(change), volume: Math.trunc(volume), volume_fmt: fmtShares(volume),
+    turnover: Math.round(turnover), turnover_fmt: fmtTurnover(turnover, currency), region };
+};
+
+export async function hotStocks() {
+  const global = Y.screener('most_actives').then((quotes) => quotes.slice(0, 12).map((x) => hotRow('GLOBAL', x.symbol,
+    x.shortName || x.longName || x.symbol, Number(raw(x.regularMarketPrice)) || 0, x.currency || 'USD',
+    Number(raw(x.regularMarketChangePercent)) || 0, Number(raw(x.regularMarketVolume)) || 0))).catch(() => []);
+  const dax = Promise.all(HOT_DAX.map(async (symbol) => {
+    try {
+      const c = await Y.chart(symbol, '5d', '1d');
+      const last = c.rows.at(-1);
+      const price = Number(c.meta.regularMarketPrice) || last?.rawClose;
+      if (!price) return null;
+      // the close before today: the last bar is today's once there was a trade today
+      const day = new Date(((c.meta.regularMarketTime || last?.t || 0) + (c.meta.gmtoffset || 0)) * 1000).toISOString().slice(0, 10);
+      const prev = c.rows.filter((r) => r.date < day).at(-1)?.rawClose || price;
+      const volume = c.meta.regularMarketVolume || last?.volume || 0;
+      return hotRow('DAX', symbol, symbol.replace('.DE', ''), price, 'EUR', ((price - prev) / prev) * 100, volume);
+    } catch { return null; }
+  })).then((rows) => rows.filter(Boolean).sort((a, b) => b.volume - a.volume));
+  return { global: await global, dax: await dax };
 }

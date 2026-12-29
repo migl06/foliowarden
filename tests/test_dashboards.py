@@ -225,6 +225,10 @@ class Phone(support.TempDb):
         self.node("--test", "tests/js/dashboard_edit.test.mjs")
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_start_of_the_phone(self):
+        self.node("--test", "tests/js/phone_start.test.mjs")
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_card_choices(self):
         self.node("--test", "tests/js/card_choices.test.mjs")
 

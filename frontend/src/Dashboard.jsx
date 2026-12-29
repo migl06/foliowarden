@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { Plus, Undo2 } from 'lucide-react';
 import { WIDGETS, newWidget } from './widgets';
 import { holdStill } from './anim';
-import { useNarrow } from './Fold';
+import { Fold, useNarrow } from './Fold';
 import { useMedia } from './grid';
 import { COLS, inOrder, segments, stepCard, stepGroup, ungroup, widths } from './cardLayout';
 import { copyBoard, kiCard, newId, shownCards } from './dashboards.js';
@@ -23,9 +23,12 @@ import { kiPanel, useAiOn, useKiPanel } from './kiPanel';
 import { EditMark } from './KiMark';
 import { put, useData } from './cache';
 import { confirmDialog } from './dialog';
-import { PhoneHome } from './Phone';
+import { PhoneStart } from './Phone';
+import { phoneStart } from './phoneStart.js';
+import { Short } from './short';
 import { t } from './i18n';
 
+const PHONE_ROWS = 5; // of a long list, before "show all"
 const MAX_BOARDS = 30, MAX_KI = 24, MAX_GROUPS = 24;
 const scrolling = () => (window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth');
 
@@ -60,7 +63,7 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
   const per = wide ? COLS / 4 : medium ? COLS / 2 : 0;
   const sim = ctx.account === 'sim';
   const bell = !!ctx.advisor?.data?.bell; // no notifications in the app: the card of the hints is gone
-  const values = useKiValues(boards, board, onPc, refreshSec);
+  const values = useKiValues(boards, board, refreshSec);
   const kit = useData(onPc ? '/api/ki/blocks' : '').data;
   const panel = useKiPanel();
   const aiOn = useAiOn();
@@ -217,6 +220,7 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
     requestAnimationFrame(() => document.getElementById(`group-${id}`)?.scrollIntoView({ behavior: scrolling(), block: 'nearest' }));
   };
   const setGroup = (id, part) => patch((b) => ({ groups: (b.groups || []).map((g) => (g.id === id ? { ...g, ...part } : g)) }));
+  const rename = (group, title) => { setNaming(null); if (title && title !== groupName(group)) setGroup(group.id, { title }); };
   const dissolve = (id) => {
     snapshot();
     patch((b) => ({ groups: (b.groups || []).filter((g) => g.id !== id), cards: ungroup(b.cards, id) }));
@@ -276,9 +280,10 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
   // ---- what is drawn
   const view = proposal && preview(proposal.base, proposal.cards, groups);
   const list = view?.cards || drag?.cards || cards; // while dragging: the order it would have on release
-  const shown = shownCards(list, { known: WIDGETS, editing: editing || !!view, sim, bell, ki: onPc });
+  const shown = shownCards(list, { known: WIDGETS, editing: editing || !!view, sim, bell });
   const empty = !cards.length && !(board.groups || []).length;
   const compact = narrow && !editing; // the phone starts without tools
+  const top = compact && !view ? phoneStart(shown, board === boards[0]) : null;
   const waiting = new Set(onPc ? store.pending().filter((k) => k.startsWith(`${depot}:`)).map((k) => k.slice(depot.length + 1)) : []);
   const simple = narrow && editing;
 
@@ -294,11 +299,11 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
             onMove: (by) => step(c.id, by), onRemove: () => remove(c.id),
           };
           return c.type === 'ki' ? (
-            <KiCard key={c.id} {...common} depot={depot} d={proposal?.data[c.id] || values[c.id]} marked={c.id === target}
+            <KiCard key={c.id} {...common} phone={!!top} depot={depot} d={proposal?.data[c.id] || values[c.id]} marked={c.id === target}
               onMark={canWish ? () => { setTarget(c.id); openWish(); } : undefined}
               onSize={({ span, height }) => { snapshot(); update(c.id, { span, height }); }} />
           ) : (
-            <WidgetCard key={c.id} {...common} ctx={ctx} onAskAi={canWish ? openWish : undefined} onUpdate={(part) => update(c.id, part, editing)}
+            <WidgetCard key={c.id} {...common} ctx={ctx} phone={!!top} onAskAi={canWish ? openWish : undefined} onUpdate={(part) => update(c.id, part, editing)}
               onSize={({ span, height }) => { snapshot(); update(c.id, { span, height: height || undefined }); }} />
           );
         })}
@@ -318,18 +323,8 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
       onWidget={addWidget} onBlocks={addBlocks} onClose={() => setPicker(null)} />
   );
 
-  if (compact && board === boards[0] && !proposal) {
-    return (
-      <div className="space-y-4">
-        {tabs}
-        <PhoneHome ctx={ctx} widgets={shown.filter((c) => c.type !== 'ki')} onOpts={(id, opts) => update(id, { opts }, false)} />
-        {picking}
-      </div>
-    );
-  }
-
   const tool = 'flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-sm border border-slate-800 text-slate-400 hover:text-slate-200 hover:bg-slate-800';
-  const sections = segments(shown, groups).filter((s) => editing || s.cards.length);
+  const sections = segments(top ? top.rest : shown, groups).filter((s) => editing || s.cards.length);
 
   return (
     <div ref={root} data-ki-live={wish.busy || panel.editing || undefined} className="space-y-4">
@@ -340,7 +335,8 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
         )}
       </div>
 
-      {sim && !simple && ctx.simPanel}
+      {top && <PhoneStart key={board.id} ctx={ctx} {...top} onOpts={(id, opts) => update(id, { opts }, false)} />}
+      {sim && !simple && !top && ctx.simPanel}
 
       {empty && !view && (
         <div className="flex flex-col items-center gap-3 text-center text-sm text-slate-500 py-10 border border-dashed border-slate-800 rounded-2xl">
@@ -355,8 +351,6 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
         <KiWish key={`wish-${key}`} wish={wish} empty={empty} kit={kit} picked={cards.find((c) => c.id === target)} focus={focus}
           onAsk={ask} onCancel={() => store.cancel(key)} onDismiss={() => store.dismiss(key)} onUnpick={() => setTarget(null)} onAdd={addReady} onSettings={() => { kiPanel.close(); onAiSettings(); }} />, panel.slot)}
 
-      {!onPc && cards.some((c) => c.type === 'ki') && <p className="text-xs text-slate-500">{t('dash.ki_pc_only')}</p>}
-
       {wish.busy && !simple && (
         <div role="status" className="ki-building rounded-2xl border border-orange-400/50 p-4">
           <p className="flex items-center gap-2 text-sm text-orange-100"><EditMark size={20} />{t('kidash.working')}</p>
@@ -364,16 +358,19 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
         </div>
       )}
 
-      {simple && <PhoneEdit sections={sections.filter((s) => s.cards.length)} ctx={ctx} fresh={fresh} onStep={step} onUpdate={(id, part) => update(id, part)} onRemove={remove} />}
+      {simple && <PhoneEdit sections={sections} ctx={ctx} fresh={fresh} naming={naming} onUpdate={(id, part) => update(id, part)} onRemove={remove}
+        canStep={(id, by) => stepCard(cards, groups, id, by) !== cards} onStep={step} canStepGroup={(id, by) => stepGroup(cards, groups, id, by) !== cards} onStepGroup={moveGroupBy}
+        onNaming={setNaming} onRename={rename} onAdd={(group) => setPicker({ group })} onDissolve={dissolve} />}
 
       {!simple && sections.length > 0 && (
+        <Short.Provider value={top ? PHONE_ROWS : 0}>
         <div key={board.id} className="space-y-3">
           {sections.map(({ group, cards: row }, i) => (group ? (
             <CardGroup key={group.id} group={group} editing={editing} naming={naming === group.id} count={row.length}
               color={GROUP_COLORS[group.color] ? group.color : COLOR_NAMES[groups.indexOf(group) % COLOR_NAMES.length]}
               slot={drag?.kind === 'group' && drag.id === group.id} onGrab={grab('group', group.id)} onMove={(by) => moveGroupBy(group.id, by)}
               onColor={(color) => setGroup(group.id, { color })} onNaming={() => setNaming(group.id)}
-              onRename={(title) => { setNaming(null); if (title && title !== group.title) setGroup(group.id, { title }); }}
+              onRename={(title) => rename(group, title)}
               onAdd={() => setPicker({ group: group.id })} onDissolve={() => dissolve(group.id)}>
               {row.length ? grid(row) : <p className="rounded-xl border border-dashed border-slate-700 py-8 text-center text-sm text-slate-500">{t('kidash.drag_here')}</p>}
             </CardGroup>
@@ -382,12 +379,14 @@ export default function Dashboard({ ctx, depot, boards, boardId, onBoard, onChan
             <div data-drop="out" className="fixed bottom-24 left-1/2 -translate-x-1/2 z-[36] rounded-xl border border-dashed border-slate-600 bg-slate-900 px-6 py-3 text-sm text-slate-300 shadow-2xl whitespace-nowrap">{t('kidash.drop_out')}</div>
           )}
         </div>
+        </Short.Provider>
       )}
+      {top && sim && ctx.simPanel && <Fold title={t('phone.about')}>{ctx.simPanel}</Fold>}
 
       <p role="status" className="sr-only">{said}</p>
       {editing && (
         <EditBar canUndo={past.steps.length > 0} onUndo={back} onAdd={() => setPicker({ group: null })} groupsFull={groups.length >= MAX_GROUPS}
-          onGroup={narrow ? undefined : addGroup} onReset={reset} onCancel={cancel} onDone={finish} />
+          onGroup={addGroup} onReset={reset} onCancel={cancel} onDone={finish} />
       )}
       {proposal && <ProposalBar busy={wish.busy} onAccept={accept} onDiscard={discard} onMore={openWish} />}
       {picking}

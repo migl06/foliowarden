@@ -25,7 +25,7 @@ const stubs = {
   './quant': 'export const features = () => ({});',
   './advisor': 'export const run = async () => ({}); export const nextRun = async () => null; export const checkRules = async () => [];',
   './widget': 'export const refreshWidget = async () => {};',
-  './portfolio': `export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: globalThis.points || [] }); export const pricedShare = () => 1; export const symbolCloses = async () => ({ closes: {}, splits: [] }); export const symbolBars = async () => [];`,
+  './portfolio': `export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: globalThis.points || [] }); export const pricedShare = () => 1; export const symbolCloses = async () => ({ closes: {}, splits: [] }); export const symbolBars = async () => []; export const courseFresh = () => globalThis.fresh ?? true;`.replace('({ points: [] })', '({ points: globalThis.bars || [] })'),
 };
 registerHooks({
   resolve(spec, context, next) {
@@ -206,18 +206,123 @@ test('a new round of the AI on the PC is told on the phone, if asked for', async
   assert.deepEqual(shown, ['fertig']);
 });
 
-test('a banner shown on the phone is told to the PC, and one shown on the PC is not repeated', async () => {
-  const S = await import(`${local}/surprise.js`);
-  const today = new Date().toLocaleDateString('sv-SE');
-  let seen = answer({ ok: true, unchanged: true, stamp: 'a', banner_day: today });
-  assert.equal(await S.claim(), null);
-  assert.equal(await S.bannerDay(), today);
+const S = await import(`${local}/surprise.js`);
+const TODAY = new Date().toLocaleDateString('sv-SE');
+const dayBefore = (n) => new Date(Date.parse(TODAY) - n * 864e5).toISOString().slice(0, 10);
+const event = (extra) => ({ tone: 'win', kind: 'turnaround', date: TODAY, change: 25, profit: 300, amount: -30, live: true, more: [], spark: [1, 300], day: TODAY, ...extra });
+const news = (...events) => ({ ok: true, unchanged: true, stamp: 'a', surprise_events: { real: events } });
+/** A course whose last completed day is the best one. */
+const course = () => Array.from({ length: 60 }, (_, i) => dayBefore(60 - i)).reduce((all, date) => {
+  const last = date === S.lastCompleted(TODAY), profit = (all.at(-1)?.profit || 0) + (last ? 500 : S.tradingDays([{ date, profit: 1 }], TODAY).length * 10);
+  return [...all, { date, profit }];
+}, []);
+
+test('banner: first the PC, then the phone: once, with the content of the PC and without prices', async () => {
+  answer(news(event()));
   await BK.autoSync('open');
-  assert.equal(seen.at(-1).banner_day, today);
+  assert.equal(await S.news(), `real:${TODAY}:win.turnaround`);
+  const found = await S.claim();
+  assert.deepEqual([found.kind, found.change, found.spark], ['turnaround', 25, [1, 300]]);
+  await BK.autoSync('open');   // the PC names it again
+  assert.equal(await S.claim(), null);
+});
+
+test('banner: first the phone, then the PC: it goes there with its content, what the PC has seen does not count', async (t) => {
+  globalThis.points = course();
+  t.after(() => { delete globalThis.points; });
+  const seen = answer({ ok: true, unchanged: true, stamp: 'a', banner_day: TODAY, seen: [`${S.lastCompleted(TODAY)}:win.record`],
+    surprise_depots: { sim: { banner_day: TODAY, seen: [] } } });   // an older PC
+  await BK.autoSync('open');
+  const found = await S.claim();
+  assert.equal(found.kind, 'record');
+  await BK.autoSync('open');
+  assert.deepEqual(seen.at(-1).surprise_events.real, [{ ...found, day: TODAY }]);
+  assert.ok(!('seen' in seen.at(-1)) && !('banner_day' in seen.at(-1)));
+  assert.equal(await S.claim(), null);
+});
+
+test('banner: a PC that does not answer holds nothing up', async (t) => {
+  globalThis.points = course();
+  t.after(() => { delete globalThis.points; });
+  let release;
+  globalThis.pc = () => new Promise((done) => { release = () => done({ body: JSON.stringify({ ok: true, unchanged: true, stamp: 'a' }) }); });
+  const began = Date.now();
+  assert.equal((await S.claim()).kind, 'record');
+  assert.ok(Date.now() - began < 1000);
+  while (!release) await new Promise((done) => { setTimeout(done, 5); });
+  globalThis.pc = async () => ({ body: JSON.stringify({ ok: true, unchanged: true, stamp: 'a' }) });
+  release();
+  await BK.autoSync('open');   // waits for the one under way
+});
+
+test('banner: nothing from yesterday, nothing broken, nothing that is switched off', async () => {
+  const old = dayBefore(1);
+  answer(news(event({ day: old, date: old }), event({ date: old }), event({ kind: 'newer' }), event({ amount: null }), event({ change: 1e300 }), null, 7));
+  await BK.autoSync('open');
+  assert.deepEqual(await S.events(), {});
+  for (const bad of [null, undefined, 5, [], { real: 5 }, { real: [null] }]) await S.receive(bad);
+  store.set('surprise_events', { real: [event({ day: old, date: old })] });   // came in time, not seen
+  assert.equal(await S.claim(), null);
+  await S.save({ off: ['win.turnaround'] });
+  await S.receive({ real: [event({ more: [event({ kind: 'high' })] })] });
+  assert.equal((await S.claim()).kind, 'high');
+  await S.receive({ real: [event({ kind: 'swing', tone: 'loss', days: 12 })] });
+  await S.save({ win: false, loss: false });
+  assert.equal(await S.claim(), null);
+});
+
+test('banner: what was shown before the update or before an import does not come again', async (t) => {
+  globalThis.points = course();
+  t.after(() => { delete globalThis.points; });
+  store.set('settings', { surprise_banner_day: TODAY, surprise_seen: JSON.stringify([`${TODAY}:win.turnaround`]) });   // kept there before
+  answer(full(1, 'a', { settings: { surprise_banner_day: '', surprise_seen: '[]' } }));
+  await BK.syncWithPc();   // by hand: replaces all settings
+  await S.receive({ real: [event()] });
+  assert.equal(await S.claim(), null);
+});
+
+test('banner: without a network the course is not asked for with every price update', async (t) => {
+  t.after(() => { delete globalThis.fresh; delete globalThis.points; });
+  answer({ ok: true, unchanged: true, stamp: 'a' });
+  await S.claim();
+  globalThis.fresh = false;
+  globalThis.points = course();
+  assert.equal(await S.claim(), null);
+  await S.receive({ real: [event()] });
+  assert.equal((await S.claim()).kind, 'turnaround');   // what came from the PC needs none
+});
+
+test('banner: asked after every price update, hourly prices are not fetched each time', async (t) => {
+  const { askFor, newState } = await import('../../frontend/src/bannerAsk.js');
+  const s = newState(), answers = [null, { kind: 'high' }, null];
+  let sent = 0, free;
+  const ask = (how) => askFor(s, () => { sent += 1; return new Promise((done) => { free = () => done(answers.shift()); }); }, { today: 'a', time: 1e12, ...how });
+  const first = ask();
+  await null;
+  assert.equal(ask({ now: true }), first);   // one at a time
+  free();
+  await first;
+  const second = ask();   // the update meanwhile is not forgotten
+  await null;
+  free();
+  await second;
+  assert.deepEqual([sent, s.shown.kind], [2, 'high']);
+  assert.equal(ask({ now: true }), null);   // its scene is still to be seen
+  s.moment = false;
+  assert.equal(ask({ visible: false }), null);
+  const third = ask();
+  await null;
+  free();
+  await third;
+  assert.equal(ask(), null);   // nothing new, no five minutes over
+  assert.equal(s.shown.kind, 'high');
+  const failed = askFor(s, async () => { throw new Error('offline'); }, { now: true, today: 'b', time: 1e12 });
+  assert.equal(s.shown, null);   // another day
+  await failed;
+  assert.ok(ask({ today: 'b' }));
 });
 
 test('the automatic sync keeps the newer choice about banner and sayings', async () => {
-  const S = await import(`${local}/surprise.js`);
   await S.save({ quotes: false });
   answer(full(1, 'b', { settings: { surprise_config: JSON.stringify({ updated_at: '2000-01-01', quotes: true }) } }));
   await BK.autoSync('open');

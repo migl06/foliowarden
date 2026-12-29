@@ -1,4 +1,5 @@
-// What an AI card shows: its values come from the server (no AI involved), this draws them.
+// What an AI card shows: its values come from the server (no AI involved), this draws them. On the phone they are those of the
+// last sync (local/kiValues.js).
 import { load as fetchNow, useMany } from './cache';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
@@ -62,6 +63,7 @@ function View({ card, d }) {
   const fixed = !!card.height;
   const scroll = fixed ? '' : 'max-h-[28rem]'; // a card of fixed height scrolls as a whole
   if (!d) return <div className="py-10 flex justify-center"><Loader2 size={18} className="animate-spin text-slate-600" /></div>;
+  if (d.missing) return <p className="text-sm text-slate-500 py-4">{t('kidash.no_values')}</p>;
   if (d.error) return <p className="text-sm text-amber-200/90 py-4">{d.error}</p>;
   if (!d.rows.length) return <p className="text-sm text-slate-500 py-4">{t('kidash.no_data')}</p>;
   const kind = d.kind || card.kind;
@@ -129,8 +131,8 @@ export function kiRequest(cards) {
 
 /** Values of the open dashboard's AI cards by card id. Those of the other dashboards are loaded along, so that changing
     the tab loads nothing. */
-export function useKiValues(boards, board, enabled, refreshSec) {
-  const requests = boards.map((b) => (enabled ? kiRequest(b.cards) : null));
+export function useKiValues(boards, board, refreshSec) {
+  const requests = boards.map((b) => kiRequest(b.cards));
   const loaded = useMany(requests.map((r) => r?.[0] || ''), requests.map((r) => r?.[1]));
   const at = boards.indexOf(board);
   const key = requests[at]?.[0];

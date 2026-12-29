@@ -175,6 +175,7 @@ class Phone(unittest.TestCase):
 class Claim(support.TempDb):
     def setUp(self):
         super().setUp()
+        surprise._BARS.clear()
         self.priced = 1.0
         self.intraday = []
         for name, value in (("get_portfolio_history", lambda: {"points": points([10] * 25 + [50])}),
@@ -184,26 +185,120 @@ class Claim(support.TempDb):
             p.start()
             self.addCleanup(p.stop)
 
-    def test_one_a_day_over_all_devices(self):
+    def test_one_a_day_over_all_windows(self):
         self.assertEqual(surprise.claim(TODAY)["kind"], "record")
         self.assertIsNone(surprise.claim(TODAY))
 
     def test_today_is_told_once_and_not_again_tomorrow(self):
-        surprise.merge(None, TODAY.isoformat())   # the look back is used up
+        self.look_back_done()
         self.intraday = intraday([10] * 25 + [50], [50, 200])
         found = surprise.claim(TODAY)
         self.assertEqual((found["kind"], found["live"], found["spark"][-1]), ("record", True, found["profit"]))
         self.assertIsNone(surprise.claim(TODAY))
         self.assertIn(f"{TODAY.isoformat()}:win.record", surprise.seen())
 
-    def test_seen_on_the_phone(self):
-        surprise.merge(None, "", [f"{(TODAY - timedelta(days=1)).isoformat()}:win.record"])
-        found = surprise.claim(TODAY)
-        self.assertNotEqual(found and found["kind"], "record")
+    def look_back_done(self):
+        surprise.set_setting(surprise.DAY_KEY, TODAY.isoformat())
 
-    def test_shown_on_the_phone(self):
-        surprise.merge(None, TODAY.isoformat())
+    def event(self, **more):
+        """What a phone sends about today's turn into plus, with invented figures."""
+        return {"tone": "win", "kind": "turnaround", "date": TODAY.isoformat(), "change": 25.0, "profit": 300.0, "amount": -30.0, "live": True,
+                "more": [], "spark": [1, 2.5, 300.0], "day": TODAY.isoformat(), **more}
+
+    def from_phone(self, *events, depot="real"):
+        surprise.merge(None, {depot: list(events)}, TODAY)
+
+    def test_first_the_phone_then_the_pc(self):
+        self.look_back_done()
+        self.from_phone(self.event())
+        self.from_phone(self.event(change=99.0))                    # the next sync brings it again
+        history.get_portfolio_history = lambda: self.fail("no prices are needed for it")
+        found = surprise.claim(TODAY)
+        self.assertEqual((found["kind"], found["change"], found["spark"]), ("turnaround", 25.0, [1, 2.5, 300.0]))
+        history.get_portfolio_history = lambda: {"points": points([10] * 25 + [50])}
+        self.assertIsNone(surprise.claim(TODAY))                    # the own prices do not say so
+        self.assertEqual(len(surprise.events(TODAY)["real"]), 1)    # and a second phone gets it, too
+
+    def test_first_the_pc_then_the_phone(self):
+        shown = surprise.claim(TODAY)
+        sent = surprise.events(TODAY)["real"]
+        self.assertEqual(sent, [{**shown, "day": TODAY.isoformat()}])
+        self.from_phone(*sent)                                      # comes back
         self.assertIsNone(surprise.claim(TODAY))
+        self.assertEqual(surprise.events(TODAY + timedelta(days=1)), {})
+
+    def test_the_look_back_of_the_phone_stands_for_the_own_one(self):
+        surprise.claim(TODAY)
+        event = surprise.events(TODAY)["real"][0]
+        for key in (surprise.DAY_KEY, surprise.SEEN_KEY, surprise.EVENTS_KEY):
+            surprise.set_setting(key, "")
+        self.from_phone(self.event(), event)
+        self.assertEqual(surprise.claim(TODAY)["kind"], event["kind"])
+        self.assertEqual(surprise.banner_day(), TODAY.isoformat())
+        self.assertEqual(surprise.claim(TODAY)["kind"], "turnaround")
+        self.assertIsNone(surprise.claim(TODAY))
+
+    def test_yesterdays_event_of_the_phone_does_not_come_late(self):
+        self.look_back_done()
+        before = (TODAY - timedelta(days=1)).isoformat()
+        self.from_phone(self.event(day=before, date=before), self.event(date=before))   # the second one claims to be live
+        self.assertIsNone(surprise.claim(TODAY))
+        surprise.merge(None, {"real": [self.event(day=before, date=before)]}, TODAY - timedelta(days=1))   # came in time, not seen
+        self.assertIsNone(surprise.claim(TODAY))
+
+    def test_switched_off_here_stays_off(self):
+        self.look_back_done()
+        surprise.save({"off": ["win.turnaround"]})
+        self.from_phone(self.event(more=[self.event(kind="high")]))
+        self.assertEqual(surprise.claim(TODAY)["kind"], "high")     # the other one of the same moment is on
+        self.from_phone(self.event(kind="swing", days=12, tone="loss"))
+        surprise.save({"win": False, "loss": False})
+        self.assertIsNone(surprise.claim(TODAY))
+
+    def test_what_the_phone_has_seen_does_not_count_here(self):
+        import main
+        main.advisor.init_alerts_table()
+        today = date.today().isoformat()
+        old = {"banner_day": today, "seen": [f"{today}:win.record"], "surprise_depots": {"sim": {"banner_day": today, "seen": ["x"]}, "no": 1}}
+        surprise.set_setting(surprise.SEEN_KEY, '["mine"]')
+        reply = main._phone_sync(old)                               # an app from before this change
+        self.assertEqual((surprise.banner_day(), surprise.seen(), surprise.seen("sim")), ("", ["mine"], []))
+        self.assertNotIn("seen", reply)
+        settings = reply["data"]["settings"]                        # it overwrites its settings with these: its own memory
+        self.assertEqual((settings["surprise_banner_day"], json.loads(settings["surprise_seen"])), (today, old["seen"]))
+        self.assertEqual(json.loads(settings["surprise_seen_sim"]), ["x"])
+        reply = main._phone_sync({"surprise_events": {"sim": [self.event(day=today, date=today)]}})
+        self.assertFalse([k for k in reply["data"]["settings"] if k.startswith(("surprise_seen", "surprise_banner", "surprise_events"))])
+        self.assertEqual([e["kind"] for e in reply["surprise_events"]["sim"]], ["turnaround"])
+        self.assertEqual(main.get_app_settings()["surprise_news"], f"sim:{today}:win.turnaround")
+        self.assertTrue(main._phone_sync({"have": reply["stamp"]})["unchanged"])
+
+    def test_broken_events_are_dropped(self):
+        for bad in (None, 5, [], {"real": 5}, {"real": [None, 7, {}]}, {"real": [self.event(kind="newer")]}, {"real": [self.event(amount=None)]},
+                    {"real": [self.event(change=float("nan"))]}, {"real": [self.event(change=10 ** 400)]}, {"real": [self.event(profit=True)]},
+                    {"real": [self.event(date="2026-W25-3")]}, {"nonsense": [self.event()]}):
+            surprise.merge(None, bad, TODAY)
+            self.assertEqual(surprise.events(TODAY), {}, bad)
+        self.from_phone(self.event(more=[3, self.event(kind="mark")], spark=["x"]))
+        event = surprise.events(TODAY)["real"][0]
+        self.assertEqual((event["more"], event["spark"]), ([], []))
+        self.from_phone(*[self.event(spark=[1] * 5000)] * 5000)
+        self.assertEqual(len(surprise.events(TODAY)["real"]), 1)
+        surprise.set_setting(surprise.EVENTS_KEY, "{broken")
+        self.assertEqual(surprise.events(TODAY), {})
+
+    def test_asking_after_every_price_update_fetches_no_bars_each_time(self):
+        self.look_back_done()
+        asked = []
+        course = points([10] * 26) + [{"date": TODAY.isoformat(), "profit": 260.0, "net_invested": 10000.0}]
+        self.intraday = intraday([10] * 26, [0])
+        history.get_portfolio_history = lambda: {"points": course}
+        history.get_portfolio_intraday = lambda rng: asked.append(rng) or {"points": self.intraday}
+        for _ in range(5):
+            self.assertIsNone(surprise.claim(TODAY))
+        course[-1]["profit"] = 263.0                                # the next quote
+        self.assertEqual(surprise.claim(TODAY)["kind"], "high")
+        self.assertEqual(asked, ["1M"])
 
     def test_without_prices_the_day_stays_open(self):
         self.priced = 0.0
@@ -219,9 +314,9 @@ class Claim(support.TempDb):
     def test_settings_default_on_and_newer_wins(self):
         self.assertEqual([surprise.config()[k] for k in surprise.SWITCHES], [True] * 3)
         surprise.save({"quotes": False, "own": [{"text": " Eigener ", "sprache": "de"}]})
-        surprise.merge({"updated_at": "2000-01-01", "quotes": True}, "")
+        surprise.merge({"updated_at": "2000-01-01", "quotes": True})
         self.assertFalse(surprise.config()["quotes"])
-        surprise.merge({"updated_at": "2999-01-01", "loss": False}, "")
+        surprise.merge({"updated_at": "2999-01-01", "loss": False})
         self.assertEqual((surprise.config()["quotes"], surprise.config()["loss"]), (True, False))
 
 

@@ -12,11 +12,11 @@ let shownImport = null;   // newest import the screen has loaded
 
 /** Fetch news from the paired PC; tell the screen if data arrived, also data the background worker imported meanwhile. */
 async function phoneSync(reason) {
-  await autoSync(reason, { busy: fetching });
+  const r = await autoSync(reason, { busy: fetching });
   const at = (await syncState()).imported_at || 0;
   const imported = shownImport != null && at > shownImport;
   shownImport = at;
-  window.dispatchEvent(new CustomEvent('depot:sync', { detail: { imported } }));
+  window.dispatchEvent(new CustomEvent('depot:sync', { detail: { imported, kiValues: !!r?.ki_values } }));
 }
 
 export function startLocalServices() {

@@ -3,13 +3,13 @@ import time
 import logging
 from bisect import bisect_right
 from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta
 
 import yfinance as yf
 
 import json
 import demo
+import market_store
 from database import get_positions, get_transactions, get_setting, set_setting
 from trade_history import calculate_closed_trades, chronological, effective_price, parse_date
 from market_data import resolve_symbol_from_isin, get_eur_exchange_rate, _MINOR_CCY
@@ -19,7 +19,21 @@ logger = logging.getLogger(__name__)
 _SYMBOL_CACHE = {}      # isin -> symbol
 _HISTORY_CACHE = {"key": None, "time": 0, "data": None}
 HISTORY_TTL = 600
+FX_TTL = 3600
+SYMBOL_TTL = 30 * 86400
+_BOOKED = ("id", "isin", "type", "shares", "price", "total_amount", "date")
 _BROKER_CACHE = {}       # broker -> same form as _HISTORY_CACHE
+
+
+def _look_up_symbol(isin):
+    from analytics import KNOWN_STOCK_DATA
+    # Yahoo's search does not know every ISIN (some share classes); the app's own table lists the German symbol last
+    return resolve_symbol_from_isin(isin) or (KNOWN_STOCK_DATA.get(isin, {}).get("symbols") or [None])[-1]
+
+
+def _found_symbol(isin):
+    sym = _look_up_symbol(isin)
+    return sym, bool(sym)
 
 
 def _symbol_for(isin, positions_by_isin):
@@ -27,9 +41,9 @@ def _symbol_for(isin, positions_by_isin):
     if pos and pos.get("symbol") and len(pos["symbol"]) != 12:   # ETFs are stored with their ISIN as symbol
         return pos["symbol"]
     if isin not in _SYMBOL_CACHE:
-        from analytics import KNOWN_STOCK_DATA
-        # Yahoo's search does not know every ISIN (some share classes); the app's own table lists the German symbol last
-        sym = resolve_symbol_from_isin(isin) or (KNOWN_STOCK_DATA.get(isin, {}).get("symbols") or [None])[-1]
+        if market_store.showing() and not demo.is_demo(isin):
+            return market_store.get("symbol", isin, SYMBOL_TTL, lambda: _found_symbol(isin))
+        sym = _look_up_symbol(isin)
         if not sym:   # not remembered: without internet nothing is found
             return None
         _SYMBOL_CACHE[isin] = sym
@@ -67,17 +81,25 @@ _FX_HISTORY = {}   # currency -> (time, {date: EUR per unit})
 
 def _fx_history(currency):
     """EUR per unit of `currency` for every past day, so old values are converted at the rate of their own day."""
+    if market_store.showing():
+        return market_store.get("fx-history", currency, FX_TTL, lambda: _found_rates(currency)) or {}
     hit = _FX_HISTORY.get(currency)
-    if hit and time.time() - hit[0] < 3600:
+    if hit and time.time() - hit[0] < FX_TTL:
         return hit[1]
     rates = {}
     try:
         h = yf.Ticker(f"EUR{currency}=X").history(period="10y", interval="1d", auto_adjust=False)
         rates = {d.strftime("%Y-%m-%d"): 1.0 / float(c) for d, c in zip(h.index, h["Close"]) if _finite_price(float(c))}
-        _FX_HISTORY[currency] = (time.time(), rates)
+        if rates:
+            _FX_HISTORY[currency] = (time.time(), rates)
     except Exception as e:
         logger.warning(f"FX history failed for {currency}: {e}")
     return rates
+
+
+def _found_rates(currency):
+    rates = _fx_history(currency)
+    return rates, bool(rates)
 
 
 def _to_eur(currency):
@@ -96,29 +118,55 @@ def _to_eur(currency):
     return convert
 
 
+def _load_closes(sym, start):
+    """(closes in EUR by day, splits, currency) of one symbol, or None."""
+    if demo.is_demo(sym):
+        found = {d: c for d, c in demo.closes(sym).items() if d >= start.strftime("%Y-%m-%d")}
+        return (found, [], "EUR") if found else None
+    try:
+        t = yf.Ticker(sym)
+        hist = t.history(start=start.strftime("%Y-%m-%d"), auto_adjust=False)
+        if hist.empty:
+            return None
+        currency = getattr(t.fast_info, "currency", "EUR") or "EUR"
+        eur = _to_eur(currency)
+        closes = {d.strftime("%Y-%m-%d"): eur(d.strftime("%Y-%m-%d"), float(c)) for d, c in zip(hist.index, hist["Close"]) if _finite_price(float(c))}
+        _fill_recent_closes(sym, closes)
+        splits = [(d.strftime("%Y-%m-%d"), float(v)) for d, v in hist["Stock Splits"].items() if float(v) > 0] if "Stock Splits" in hist else []
+        return closes, splits, currency
+    except Exception as e:
+        logger.warning(f"History fetch failed for {sym}: {e}")
+        return None
+
+
+def _found_closes(sym, start):
+    """A series for market_store. Closes and splits belong together, so a new series replaces the old one as a whole."""
+    old = market_store.peek("closes", sym)
+    if old and old["start"] < start.strftime("%Y-%m-%d"):
+        start = datetime.strptime(old["start"], "%Y-%m-%d")
+    found = _load_closes(sym, start)
+    if not found or not found[0]:
+        return None, False
+    closes, splits, currency = found
+    major = _MINOR_CCY.get(currency, (currency.upper(), 1.0))[0]
+    good = major == "EUR" or bool(_fx_history(major))      # without rates all days were converted at today's
+    if good and old and old["closes"] and len(closes) < 0.9 * len(old["closes"]):      # an answer with holes; an outdated series still goes
+        good = (datetime.strptime(max(closes), "%Y-%m-%d") - datetime.strptime(max(old["closes"]), "%Y-%m-%d")).days > 7
+    return {"start": start.strftime("%Y-%m-%d"), "closes": closes, "splits": splits}, good
+
+
+def _stored_closes(sym, start):
+    first = start.strftime("%Y-%m-%d")
+    v = market_store.get("closes", sym, HISTORY_TTL, lambda: _found_closes(sym, start), lambda v: v["start"] <= first)
+    return (v["closes"], [tuple(s) for s in v["splits"]]) if v else None
+
+
 def _fetch_closes(symbols, start):
     """Returns ({symbol: {date(YYYY-MM-DD): close_in_EUR}}, {symbol: [(split date, new shares per old one)]})."""
-    def load(sym):
-        if demo.is_demo(sym):
-            found = {d: c for d, c in demo.closes(sym).items() if d >= start.strftime("%Y-%m-%d")}
-            return (found, []) if found else None
-        try:
-            t = yf.Ticker(sym)
-            hist = t.history(start=start.strftime("%Y-%m-%d"), auto_adjust=False)
-            if hist.empty:
-                return None
-            eur = _to_eur(getattr(t.fast_info, "currency", "EUR") or "EUR")
-            closes = {d.strftime("%Y-%m-%d"): eur(d.strftime("%Y-%m-%d"), float(c)) for d, c in zip(hist.index, hist["Close"]) if _finite_price(float(c))}
-            _fill_recent_closes(sym, closes)
-            splits = [(d.strftime("%Y-%m-%d"), float(v)) for d, v in hist["Stock Splits"].items() if float(v) > 0] if "Stock Splits" in hist else []
-            return closes, splits
-        except Exception as e:
-            logger.warning(f"History fetch failed for {sym}: {e}")
-            return None
-
     symbols = list(symbols)
-    with ThreadPoolExecutor(6) as ex:
-        found = {sym: r for sym, r in zip(symbols, ex.map(load, symbols)) if r}
+    stored = market_store.showing()
+    found = market_store.spread(lambda s: _stored_closes(s, start) if stored and not demo.is_demo(s) else _load_closes(s, start), symbols)
+    found = {sym: r for sym, r in zip(symbols, found) if r}
     return {sym: r[0] for sym, r in found.items()}, {sym: r[1] for sym, r in found.items() if r[1]}
 
 
@@ -185,30 +233,39 @@ def _baseline_transactions(txs, positions):
 
 
 def get_portfolio_history(broker=None):
+    return _course(broker)["data"]
+
+
+def _course(broker=None):
+    """The history with what it was made of: data, days, symbols, tail, close_days (see the end)."""
     txs = sorted(get_transactions(limit=5000), key=chronological)
     positions = get_positions()
     if not txs:
-        return {"points": []}
+        return {"data": {"points": []}}
     txs = sorted(txs + _baseline_transactions(txs, positions), key=chronological)
     cache = _HISTORY_CACHE
+    first = parse_date(txs[0]["date"])
     if broker is not None:   # filtered only now: the baselines must see every broker
         txs = [t for t in txs if t.get("broker") == broker]
         positions = [p for p in positions if p.get("broker") == broker]
         cache = _BROKER_CACHE.setdefault(broker, {"key": None, "time": 0, "data": None})
         if not txs:
-            return {"points": []}
+            return {"data": {"points": []}}
 
-    cache_key = (len(txs), txs[-1]["id"], tuple((p["isin"], p["shares"]) for p in positions))
+    today = datetime.now().date()
+    cache_key = (today, tuple(tuple(t.get(k) for k in _BOOKED) for t in txs), tuple((p["isin"], p["shares"]) for p in positions))
     now = time.time()
     if cache["key"] == cache_key and now - cache["time"] < HISTORY_TTL:
-        _apply_live(cache["data"]["points"], cache.get("tail"), positions)
-        return cache["data"]
+        kept = dict(cache)
+        _apply_live(kept["data"]["points"], kept.get("tail"), positions)
+        return kept
 
     by_isin_pos = {p["isin"]: p for p in positions}
     isins = sorted({t["isin"] for t in txs})
     start = parse_date(txs[0]["date"])
-    symbols = {isin: _symbol_for(isin, by_isin_pos) for isin in isins}
-    closes, splits = _fetch_closes({s for s in symbols.values() if s}, start - timedelta(days=7))
+    symbols = dict(zip(isins, market_store.spread(lambda isin: _symbol_for(isin, by_isin_pos), isins)))
+    # a display asks for every broker's share from the depot's first day on, so that all of them share one stored series
+    closes, splits = _fetch_closes({s for s in symbols.values() if s}, (first if market_store.showing() else start) - timedelta(days=7))
     txs = [_comparable(t, splits.get(symbols.get(t["isin"]))) for t in txs]
 
     # last known transaction price as fallback price source
@@ -226,7 +283,6 @@ def get_portfolio_history(broker=None):
     for t in txs:
         tx_by_day[parse_date(t["date"]).strftime("%Y-%m-%d")].append(t)
 
-    today = datetime.now().date()
     day = start.date()
     lots = defaultdict(list)       # isin -> [[shares, unit_cost]]
     last_price = {}                # isin -> last known price
@@ -296,9 +352,14 @@ def get_portfolio_history(broker=None):
 
     data = {"points": points}
     _apply_live(points, tail, positions)
-    cache.update(key=cache_key, time=now, data=data, days=days, symbols=symbols, tail=tail,
-                          close_days={i: set(closes.get(s, {})) for i, s in symbols.items()})
-    return data
+    made = {"key": cache_key, "time": now, "data": data, "days": days, "symbols": symbols, "tail": tail,
+            "close_days": {i: set(closes.get(s, {})) for i, s in symbols.items()}}
+    view = market_store.current()
+    if view is None:
+        cache.update(made)
+    elif not view.old:      # also the others, like the banner, may use it, but never what rests on old values
+        cache.update(made, time=min(now, view.until - HISTORY_TTL))
+    return made
 
 
 def get_broker_histories():
@@ -310,8 +371,8 @@ def get_broker_histories():
 
 def get_stock_history():
     """What each held share was worth on every day of the course."""
-    points = get_portfolio_history()["points"]
-    days = _HISTORY_CACHE.get("days") or {}
+    course = _course()
+    points, days = course["data"]["points"], course.get("days") or {}
     names = {row["isin"]: row["name"] for row in get_transactions(limit=5000) + get_positions()}   # a position's name wins
     return [{"date": p["date"], "name": names.get(isin, isin), "shares": shares, "price": price, "value": round(shares * price, 2)}
             for p in points if p["date"] in days
@@ -364,21 +425,22 @@ def _intraday_bars(sym, period, interval):
                     if _finite_price(float(c))]
     except Exception as e:
         logger.warning(f"Intraday fetch failed for {sym}: {e}")
-    _BARS_CACHE[k] = (time.time(), bars)
+    view = market_store.current()
+    if not (view and view.old):      # the banner reads this too: nothing converted at old rates
+        _BARS_CACHE[k] = (time.time(), bars)
     return bars
 
 
 def get_portfolio_intraday(rng):
     """Depot value in 5-min (1D), 15-min (1W) or hourly (1M) steps with the holdings of each day,
     same fields as get_portfolio_history() so the chart can show gain / TWR without deposits."""
-    daily = get_portfolio_history()
-    pts, days, symbols = daily["points"], _HISTORY_CACHE.get("days") or {}, _HISTORY_CACHE.get("symbols") or {}
+    course = _course()
+    pts, days, symbols = course["data"]["points"], course.get("days") or {}, course.get("symbols") or {}
     if not pts or rng not in INTRADAY:
         return {"points": []}
     period, interval = INTRADAY[rng]
     isins = sorted({i for d in days.values() for i in d["holdings"]})
-    with ThreadPoolExecutor(6) as ex:
-        bars = dict(zip(isins, ex.map(lambda i: _intraday_bars(symbols.get(i), period, interval) if symbols.get(i) else [], isins)))
+    bars = dict(zip(isins, market_store.spread(lambda i: _intraday_bars(symbols.get(i), period, interval) if symbols.get(i) else [], isins)))
     stamps = sorted({ts for b in bars.values() for ts, _ in b})
     if not stamps:
         return {"points": []}

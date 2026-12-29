@@ -166,7 +166,7 @@ public class DepotNativePlugin extends Plugin {
                     case "password": lock.change(call.getString("old", ""), password); break;
                     case "minutes": lock.setMinutes(call.getInt("minutes", -1)); break;
                     case "activity": lock.used(); break;
-                    case "now": lock.lock(); BrokerActivity.closeForLock(); break;
+                    case "now": lock.lock(); BrokerLink.close(); break;
                     case "fetch": lock.fetching(true); break;
                     case "fetched": lock.fetching(false); break;
                     default: break;
@@ -284,62 +284,47 @@ public class DepotNativePlugin extends Plugin {
             for (int n = 0; n < named.length(); n++) list.add(named.optString(n));
             i.putStringArrayListExtra(key, list);
         }
-        getActivity().startActivity(i);
-        call.resolve();
+        i.putExtra("read", Texts.get(getContext(), "capture", R.string.native_capture));
+        i.putExtra("cancel", Texts.get(getContext(), "cancel", R.string.native_cancel));
+        BrokerLink.open(getActivity(), i, (v, error) -> { if (error == null) call.resolve(); else call.reject(error); });
     }
 
     @PluginMethod
     public void brokerState(PluginCall call) {
-        BrokerActivity a = BrokerActivity.current;
-        JSObject ret = new JSObject();
-        ret.put("open", a != null);
-        ret.put("url", a != null ? a.lastUrl : "");
-        ret.put("loading", a != null && a.pageLoading);
-        call.resolve(ret);
+        BrokerLink.state((open, url, loading) -> {
+            JSObject ret = new JSObject();
+            ret.put("open", open);
+            ret.put("url", url);
+            ret.put("loading", loading);
+            call.resolve(ret);
+        });
     }
 
     /** Evaluates JavaScript in the broker page; resolves with the JSON-encoded result. */
     @PluginMethod
     public void brokerEval(PluginCall call) {
-        BrokerActivity a = BrokerActivity.current;
-        if (a == null) { call.reject("closed"); return; }
-        String script = call.getString("script", "null");
-        a.runOnUiThread(() -> {
-            if (a.web == null) { call.reject("closed"); return; }
-            if (!a.allowed(a.web.getUrl())) { call.reject("host"); return; }
-            a.web.evaluateJavascript(script, v -> {
-                JSObject ret = new JSObject();
-                ret.put("json", v);
-                call.resolve(ret);
-            });
+        BrokerLink.eval(call.getString("script", "null"), (v, error) -> {
+            if (error != null) { call.reject(error); return; }
+            JSObject ret = new JSObject();
+            ret.put("json", v);
+            call.resolve(ret);
         });
     }
 
     @PluginMethod
     public void brokerLoad(PluginCall call) {
-        BrokerActivity a = BrokerActivity.current;
-        if (a == null) { call.reject("closed"); return; }
-        String url = call.getString("url");
-        if (!a.allowed(url)) { call.reject("host"); return; }
-        a.runOnUiThread(() -> {
-            if (a.web == null) { call.reject("closed"); return; }
-            a.pageLoading = true;
-            a.web.loadUrl(url);
-            call.resolve();
-        });
+        BrokerLink.load(call.getString("url", ""), (v, error) -> { if (error == null) call.resolve(); else call.reject(error); });
     }
 
     @PluginMethod
     public void brokerStatus(PluginCall call) {
-        BrokerActivity a = BrokerActivity.current;
-        if (a != null) a.setStatus(call.getString("text", ""));
+        BrokerLink.status(call.getString("text", ""));
         call.resolve();
     }
 
     @PluginMethod
     public void brokerClose(PluginCall call) {
-        BrokerActivity a = BrokerActivity.current;
-        if (a != null) a.runOnUiThread(a::finish);
+        BrokerLink.close();
         call.resolve();
     }
 

@@ -12,8 +12,8 @@ export const realFetch = typeof window !== 'undefined' ? window.fetch.bind(windo
 const MAX_PARALLEL = 4;
 let active = 0;
 const waiting = [];
-const acquire = () => new Promise((resolve) => {
-  if (active < MAX_PARALLEL) { active++; resolve(); } else waiting.push(resolve);
+const acquire = (first) => new Promise((resolve) => {
+  if (active < MAX_PARALLEL) { active++; resolve(); } else if (first) waiting.unshift(resolve); else waiting.push(resolve);
 });
 const release = () => { const next = waiting.shift(); if (next) next(); else active--; };
 
@@ -47,8 +47,9 @@ export function pcSync(args) {
   return Native.pcSync(args);
 }
 
-export async function getText(url, { timeoutMs = 25000 } = {}) {
-  await acquire();
+/** `first`: before everything that already waits (the quotes on the screen before long series). */
+export async function getText(url, { timeoutMs = 25000, first = false } = {}) {
+  await acquire(first);
   try {
     if (typeof window !== 'undefined' && window.DepotBg) return await viaBgBridge(url, timeoutMs);
     if (isNative) return await Native.webGet({ url, timeoutMs });

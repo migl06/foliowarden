@@ -2,16 +2,17 @@
 (port: frontend/src/local/surpriseSim.js - keep both in sync).
 
 It only reads the ledger: nothing is booked and nothing reaches the simulation's AI. Holdings are counted in today's
-shares, because Yahoo adjusts all past prices for later splits."""
+shares, because Yahoo adjusts all past prices for later splits. The phone has no quotes of its own for these depots."""
 import time
 from bisect import bisect_right
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import history
 import simulation
 from trading_calendar import is_trading_day
 
 TTL = 600
+QUOTE_AGE = 300
 _CACHE = {}   # (book, symbols, start) -> (time, closes, splits)
 
 
@@ -140,7 +141,14 @@ class Source:
     def priced(self, day):
         return self.priced_days.get(day, 0.0)
 
-    def intraday(self):
-        bars = {s: [(t.strftime("%Y-%m-%dT%H:%M"), px) for t, px in history._intraday_bars(s, "1mo", "60m")]
-                for s in _symbols(self.basis)}
-        return intraday(self.basis, bars, self.closes, self.splits, self.today)
+    def intraday(self, kept=lambda load: load()):
+        """`kept` may answer with earlier prices instead of loading them. The quotes the depot on screen has fetched come on top."""
+        bars = kept(lambda: {s: [(t.strftime("%Y-%m-%dT%H:%M"), px) for t, px in history._intraday_bars(s, "1mo", "60m")]
+                             for s in _symbols(self.basis)})
+        now, live = datetime.now(), {}
+        for s, rows in bars.items():
+            q = simulation._QUOTE_CACHE.get(s)
+            # only what trades today, as in the real depot
+            if rows and rows[-1][0][:10] == self.today.isoformat() == now.date().isoformat() and q and q.get("price") and time.time() - q.get("time", 0) < QUOTE_AGE:
+                live[s] = [*rows, (max(now.strftime("%Y-%m-%dT%H:%M"), rows[-1][0]), q["price"])]
+        return intraday(self.basis, {**bars, **live}, self.closes, self.splits, self.today)

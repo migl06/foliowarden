@@ -2,6 +2,7 @@
 import * as db from './db';
 import * as M from './market';
 import * as P from './portfolio';
+import { viewed } from './yahoo';
 import * as A from './advisor';
 import * as BT from './backtest';
 import { getStats } from './stats';
@@ -16,11 +17,12 @@ import * as S from './surprise';
 import * as C from './comparisons';
 import * as D from './dashboards';
 import * as DM from './depotMarks';
-import { linePoints } from './compare';
+import { benchmarkLine } from './compare';
 import * as TX from './tax';
 import * as L from './language';
 import * as LK from './lock';
 import { currentDay } from './simDay';
+import * as KI from './kiValues';
 import { t, tx } from '../i18n';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -43,29 +45,33 @@ on('POST', '/api/lock/(\\w+)', async ({ m, b }) => {
 });
 
 /* portfolio */
-on('GET', '/api/portfolio', ({ q }) => P.portfolioSummary(q.get('broker')));
-on('GET', '/api/portfolio/analytics', ({ q }) => P.portfolioAnalytics(q.get('broker')));
-on('POST', '/api/portfolio/refresh-prices', async () => { await M.updateAllQuotes(); return P.portfolioSummary(); });
-on('GET', '/api/portfolio/analysis', () => P.portfolioAnalysis());
+/** An answer that may rest on stored market data; while newer data is on its way it says so, and the page asks again (cache.js). */
+const shown = (make) => (req) => viewed(async (view) => ({ ...await make(req, view) }));
+on('GET', '/api/portfolio', shown(({ q }, view) => P.portfolioSummary(q.get('broker'), view)));
+on('GET', '/api/portfolio/analytics', shown(({ q }, view) => P.portfolioAnalytics(q.get('broker'), view)));
+on('POST', '/api/portfolio/refresh-prices', shown(async (_, view) => { await M.updateAllQuotes(); return P.portfolioSummary(null, view); }));
+on('GET', '/api/portfolio/analysis', shown((_, view) => P.portfolioAnalysis(view)));
 on('GET', '/api/portfolio/health-check', () => A.healthCheck());
-on('GET', '/api/portfolio/benchmark', async ({ q }) => {
+on('GET', '/api/portfolio/benchmark', shown(async ({ q }, view) => {
   const id = q.get('id') || '';
-  if (id === 'real') return { id, points: (await P.portfolioHistory()).points.map((p) => ({ date: p.date, close: p.value })) };
+  if (id === 'real') return { id, points: (await P.portfolioHistory(null, view)).points.map((p) => ({ date: p.date, close: p.value })) };
   if (id === 'sim_ki' || id === 'sim_regel') {
     const points = (await db.kvGet('sim_snapshot', null))?.books?.[id.slice(4)]?.account?.history?.points || [];
     return { id, points: points.map((p) => ({ date: p.date, close: p.value })) };
   }
   const item = (await C.config()).items.find((i) => i.id === id) || C.CATALOG[id];
   const source = item && (item.line || item.source);
-  return { id, label: item?.name || id, ...(source?.type === 'price' ? await linePoints(source) : { points: [] }) };
-});
-on('GET', '/api/portfolio/history/brokers', () => P.brokerHistories());
-on('GET', '/api/portfolio/history', ({ q }) => (['1D', '1W', '1M'].includes(q.get('range')) ? P.portfolioIntraday(q.get('range')) : P.portfolioHistory()));
-on('GET', '/api/portfolio/stats', () => P.portfolioStats());
+  const line = source?.type === 'price' ? await benchmarkLine(source, q.get('range'), view).catch(() => ({ points: [] })) : { points: [] };
+  return { id, label: item?.name || id, ...line };
+}));
+on('GET', '/api/portfolio/history/brokers', shown((_, view) => P.brokerHistories(view)));
+on('GET', '/api/portfolio/history', shown(({ q }, view) => (['1D', '1W', '1M'].includes(q.get('range')) ? P.portfolioIntraday(q.get('range'), view) : P.portfolioHistory(null, view))));
+on('GET', '/api/portfolio/stats', shown((_, view) => P.portfolioStats(view)));
 on('GET', '/api/portfolio/closed-trades', ({ q }) => P.closedTrades(q.get('broker')));
 
 /* research */
 on('GET', '/api/search', async ({ q }) => ({ results: (q.get('q') || '').trim() ? await M.searchStocks(q.get('q'), Number(q.get('limit')) || 10) : [] }));
+on('GET', '/api/market/hot-stocks', () => M.hotStocks());
 on('GET', '/api/analysts/radar', async () => ({ radar: await M.analystRadar() }));
 on('GET', '/api/swing-trades', async () => ({ swings: await M.swingRadar() }));
 on('GET', '/api/stock-analysis/(.+)', async ({ m, q }) => {
@@ -112,7 +118,7 @@ on('POST', '/api/plugins/run/([\\w-]+)/finish', ({ m, b }) => PL.finish(m[1], b)
 on('POST', '/api/plugins/run/([\\w-]+)/end', ({ m }) => PL.end(m[1], true));
 
 /* settings & ui */
-on('GET', '/api/settings', () => ({ sync_mode: 'manual', local_mode: true }));
+on('GET', '/api/settings', async () => ({ sync_mode: 'manual', local_mode: true, surprise_news: await S.news() }));
 on('POST', '/api/settings', () => ({ success: true, message: t('common.settings_saved') }));
 on('GET', '/api/depot-marks', () => DM.view());
 on('POST', '/api/depot-marks', ({ b }) => DM.save(b.marks));
@@ -193,6 +199,9 @@ on('POST', '/api/live/end', PC_ONLY);
 on('POST', '/api/live/agent/run', PC_ONLY);
 /* the PC's data check does not exist here; only the real-money connection state travels with the snapshot (for the tab and its banner) */
 on('GET', '/api/health', async () => ({ ok: true, problems: [], live: (await simSnap())?.live || { configured: false } }));
+
+/* AI cards: the values of the last sync, nothing is calculated or asked here */
+on('POST', '/api/ki/data', ({ b }) => KI.data(b.cards));
 
 /* backup */
 on('GET', '/api/backup/export', () => BK.exportData());

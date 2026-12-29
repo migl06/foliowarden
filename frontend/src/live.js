@@ -13,26 +13,37 @@ export function useRefreshSetting() {
   return [sec, set];
 }
 
-/** Calls fn every `sec` seconds (including in background tabs so tab title stays live); never overlaps a still-running call. */
-export function useLiveRefresh(sec, fn) {
+const GAP = 15; // seconds: whoever switches between apps does not order quotes every time
+
+/** The calls behind useLiveRefresh; `state` outlives a change of the interval. Returns the function that ends them. */
+export function startTicker(sec, run, { opening = false, state = {}, page = document } = {}) {
+  let timer;
+  const tick = async (first) => {
+    if (state.busy) return;
+    state.busy = true;
+    state.began = Date.now();
+    try { await run(first === true); } catch { /* keep last data */ } finally { state.busy = false; }
+  };
+  const plan = () => { clearInterval(timer); if (sec) timer = setInterval(tick, sec * 1000); };
+  const onVisible = () => {
+    if (page.visibilityState !== 'visible' || !(sec || opening) || Date.now() - (state.began || 0) < Math.min(sec || GAP, GAP) * 1000) return;
+    tick();
+    plan(); // the interval counts from here
+  };
+  if (opening && !state.began) tick(true);
+  plan();
+  page.addEventListener('visibilitychange', onVisible);
+  return () => {
+    clearInterval(timer);
+    page.removeEventListener('visibilitychange', onVisible);
+  };
+}
+
+/** Calls fn every `sec` seconds (including in background tabs so tab title stays live) and on coming back to the app; never
+ *  overlaps a still-running call. `opening`: also once at the start, fn(true), and both even if the interval is off. */
+export function useLiveRefresh(sec, fn, { opening = false } = {}) {
   const fnRef = useRef(fn);
+  const state = useRef({});
   useEffect(() => { fnRef.current = fn; });
-  useEffect(() => {
-    if (!sec) return undefined;
-    let busy = false;
-    const tick = async () => {
-      if (busy) return;
-      busy = true;
-      try { await fnRef.current(); } catch { /* keep last data */ } finally { busy = false; }
-    };
-    const t = setInterval(tick, sec * 1000);
-    const onVisible = () => {
-      if (document.visibilityState === 'visible') tick();
-    };
-    document.addEventListener('visibilitychange', onVisible);
-    return () => {
-      clearInterval(t);
-      document.removeEventListener('visibilitychange', onVisible);
-    };
-  }, [sec]);
+  useEffect(() => startTicker(sec, (first) => fnRef.current(first), { opening, state: state.current }), [sec, opening]);
 }

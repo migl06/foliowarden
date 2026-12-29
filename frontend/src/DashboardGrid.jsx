@@ -8,6 +8,7 @@ import { useComparisons } from './comparisonList';
 import { current, offered, toggled } from './cardChoices';
 import { WIDGETS } from './widgets';
 import { Reveal } from './anim';
+import { Near } from './Phone';
 import { ChartRoom } from './charts';
 import { COLS, MAX_H, MIN_H, STEP_H, snapHeight, snapSpan } from './cardLayout';
 import { known, preset, t } from './i18n';
@@ -225,7 +226,7 @@ export function WidgetOptions({ card, ctx, onUpdate, onAskAi }) {
   );
 }
 
-export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, slot, delay, onGrab, onUpdate, onMove, onSize, onRemove, onAskAi }) {
+export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, slot, delay, phone, onGrab, onUpdate, onMove, onSize, onRemove, onAskAi }) {
   const def = WIDGETS[card.type];
   const [showOpts, setShowOpts] = useState(() => !!fresh && def.options.length > 0); // a new card starts with its settings
   const [frame, setFrame] = useState(null);
@@ -233,21 +234,23 @@ export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, s
   const body = useRef(null);
   const Comp = def.Comp;
   const title = cardTitle(card, ctx);
-  const fills = card.height && FILLS.has(card.type);
+  const height = phone ? 0 : card.height; // pulled to that size on the PC
+  const fills = height && FILLS.has(card.type);
   useLayoutEffect(() => {
     if (!fills) { setRoom(0); return undefined; }
     const el = body.current;
     const fit = () => {
       const added = +(el.querySelector('[data-room]')?.dataset.room || 0);
-      setRoom(Math.max(0, card.height - el.offsetTop - 17 - (el.offsetHeight - added)));
+      setRoom(Math.max(0, height - el.offsetTop - 17 - (el.offsetHeight - added)));
     };
     const o = new ResizeObserver(fit);
     o.observe(el);
     return () => o.disconnect();
-  }, [fills, card.height]);
+  }, [fills, height]);
+  const content = <Comp ctx={ctx} opts={card.opts} onOpts={(opts) => onUpdate({ opts })} />;
   return (
     <Reveal as="section" delay={delay} data-ki={`widget:${card.type}`} data-drop="card" data-flip={card.id} data-id={card.id} onPointerDown={editing ? onGrab : undefined}
-      style={{ gridColumn: `span ${column}`, minHeight: card.height || undefined }}
+      style={{ gridColumn: `span ${column}`, minHeight: height || undefined }}
       className={`relative @container min-w-0 mr-3 rounded-2xl border bg-slate-900/60 backdrop-blur p-4 ${slot ? 'drag-slot' : ''} ${frame ? 'z-30 select-none' : ''} ${fresh ? 'border-emerald-500/50' : editing ? edited : 'border-slate-800'} ${MARKS[mark]?.frame || ''}`}>
       <Mark mark={mark} />
       <header className={`flex items-center gap-2 mb-3 ${editing ? 'touch-none min-h-7' : ''} ${MARKS[mark]?.faded || ''}`}>
@@ -266,7 +269,7 @@ export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, s
           ? <p className="text-sm text-slate-500 py-6 text-center">{t('dash.hidden_notify')}</p>
           : ctx.account === 'sim' && def.realOnly
           ? <p className="text-sm text-slate-500 py-6 text-center">{t('dash.hidden_broker')}</p>
-          : <ChartRoom value={room}><Comp ctx={ctx} opts={card.opts} onOpts={(opts) => onUpdate({ opts })} /></ChartRoom>}
+          : phone ? <Near id={`${ctx.account}:${ctx.book}:${card.id}`} type={card.type}>{content}</Near> : <ChartRoom value={room}>{content}</ChartRoom>}
       </div>
       {frame && <Frames frame={frame} />}
       {editing && <ResizeCorner span={card.span} height={card.height || 0} body={body} frame={frame} onFrame={setFrame}
@@ -275,8 +278,9 @@ export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, s
   );
 }
 
-export function KiCard({ card, depot, column, d, editing, preview, mark, fresh, marked, slot, delay, onGrab, onMark, onMove, onSize, onRemove }) {
+export function KiCard({ card: saved, phone, depot, column, d, editing, preview, mark, fresh, marked, slot, delay, onGrab, onMark, onMove, onSize, onRemove }) {
   const [frame, setFrame] = useState(null);
+  const card = phone && saved.height ? { ...saved, height: 0 } : saved; // that size was pulled on the PC
   const spec = useMemo(() => ({ ...card.ki, height: card.height }), [card.ki, card.height]);
   const body = useMemo(() => <CardBody card={spec} d={d} />, [spec, d]); // not drawn again for every pixel
   const title = known('kid', card.ki.title);
@@ -294,6 +298,7 @@ export function KiCard({ card, depot, column, d, editing, preview, mark, fresh, 
           <div className="min-w-0 flex-1">
             <h3 className="text-sm font-semibold text-slate-200">{title}{other && <span className="ml-2 align-middle"><DepotTag id={other} /></span>}</h3>
             <p className="text-[11px] leading-snug text-slate-500 mt-0.5">{d?.note || ''}</p>
+            {d?.saved_at && <p data-as-of className="text-[11px] leading-snug text-slate-500">{t('kidash.as_of', { time: { date: d.saved_at, f: 'full' } })}</p>}
           </div>
           {editing && (
             <div className="flex shrink-0 -mr-1.5 -mt-1">
@@ -302,7 +307,7 @@ export function KiCard({ card, depot, column, d, editing, preview, mark, fresh, 
             </div>
           )}
         </header>
-        <div inert={editing || preview} className={fixed ? 'flex-1 min-h-0 overflow-auto' : ''}>{body}</div>
+        <div inert={editing || preview} className={fixed ? 'flex-1 min-h-0 overflow-auto' : ''}>{phone ? <Near id={`${depot}:${card.id}`} type="ki">{body}</Near> : body}</div>
       </div>
       {frame && <Frames frame={frame} />}
       {editing && <ResizeCorner span={card.span} height={card.height || 0} frame={frame} onFrame={setFrame}
@@ -330,7 +335,7 @@ export function CardGroup({ group, color, count, editing, slot, naming, onGrab, 
   const name = groupName(group);
   return (
     <section id={`group-${group.id}`} data-drop="group" data-flip={`group-${group.id}`} data-id={group.id}
-      className={`relative rounded-3xl border bg-gradient-to-b to-slate-900/20 p-3 scroll-mt-20 ${tint.frame} ${slot ? 'drag-slot' : ''}`}>
+      className={`relative rounded-3xl border bg-gradient-to-b to-slate-900/20 p-1.5 md:p-3 scroll-mt-20 ${tint.frame} ${slot ? 'drag-slot' : ''}`}>
       <header onPointerDown={editing ? onGrab : undefined} title={editing ? t('kidash.drag_group') : undefined}
         className={`flex flex-wrap items-center gap-2.5 px-2 pt-0.5 pb-3 ${editing ? 'touch-none select-none cursor-grab active:cursor-grabbing' : ''}`}>
         {editing && <Grip name={name} onMove={onMove} />}

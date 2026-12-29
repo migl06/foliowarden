@@ -18,7 +18,7 @@ cd android && ./gradlew assembleDebug    # app/build/outputs/apk/debug/app-debug
 
 `./gradlew testDebugUnitTest` runs on the computer. The tests in `android/app/src/androidTest` need Android itself: start of the app,
 encryption with the real Android Keystore over a restart, password, widget, the window for the broker, and iroh. They use invented data.
-**They have not run yet**: so far it is only known that they build. Expect to correct some of them after the first run.
+They have run on a computer with Android 14 (WebView 113) and Android 15 (WebView 124), the workflow on GitHub has not run yet.
 
 On GitHub, start the workflow "android emulator" by hand; it also runs when something in `android/` changes. It is not part of
 `all checks passed`.
@@ -32,7 +32,11 @@ On your computer, after the four commands above (from `android/`, on Linux with 
 If Gradle says that a license is missing, accept it once in Android Studio or with `sdkmanager --licenses` (SDK command-line tools).
 Gradle downloads the image of the emulator (some gigabytes), starts it without a window, installs the app there and closes it again.
 Without a graphics card add `-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`. The report is under
-`app/build/reports/androidTests/`. Two versions, because an older WebView keeps the broker's data in another place (`BrokerData.java`).
+`app/build/reports/androidTests/`. Two versions of Android with two versions of WebView.
+
+`-Pandroid.testInstrumentationRunnerArguments.class=io.github.migl06.foliowarden.BrokerWindowTest` runs only one class. The https
+servers for the broker's window run in the test itself. The debug build trusts their certificate, for the names `broker.example`,
+`static.example` and `foreign.example` and for the phone itself; Gradle makes it anew, and the release build does not contain it.
 
 **Do not use `connectedDebugAndroidTest` while your phone is connected.** Gradle installs the app on every connected device and
 removes it afterwards, with all its data. The tests refuse to run on a real phone, but that does not stop Gradle from removing the app.

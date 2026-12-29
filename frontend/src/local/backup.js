@@ -7,6 +7,7 @@ import * as N from './notify';
 import * as S from './surprise';
 import * as M from './depotMarks';
 import * as C from './comparisons';
+import * as KI from './kiValues';
 import { APP, t, msg, tx } from '../i18n';
 
 const KEYS = ['positions', 'transactions', 'settings', 'alerts', 'sync_logs', 'seq', 'symmap', 'advisor_last', 'watchlists', 'alert_rules', 'sim_snapshot', 'device_rules'];
@@ -44,7 +45,6 @@ async function keepPhoneState(data, keepDepot) {
   if (settings.surprise_config && chosen(settings.surprise_config) > chosen(data.settings?.surprise_config)) out.settings.surprise_config = settings.surprise_config;
   if (settings.comparisons_config && chosen(settings.comparisons_config) > chosen(data.settings?.comparisons_config)) out.settings.comparisons_config = settings.comparisons_config;
   if (settings.depot_marks && chosen(settings.depot_marks) > chosen(data.settings?.depot_marks)) out.settings.depot_marks = settings.depot_marks;
-  S.keepShown(settings, data.settings, out.settings);
   if (Array.isArray(data.alerts)) {
     const mine = (await kvGet('alerts', [])) || [];
     const known = new Set(mine.map((a) => a.key));
@@ -74,6 +74,7 @@ const importedText = (data) => t('backup.imported', { positions: (data.positions
 
 export async function importData(data, { auto = false, keepDepot = false } = {}) {
   if (!data || (data.app !== 'DepotLive' && !Array.isArray(data.positions))) throw new Error(t('backup.not_ours'));
+  await S.migrate();
   if (auto) data = await keepPhoneState(data, keepDepot);
   // Never replace the phone's depot with an empty or clearly smaller one (a broken export from the PC would wipe it).
   const have = { positions: (await kvGet('positions', [])) || [], transactions: (await kvGet('transactions', [])) || [] };
@@ -159,6 +160,9 @@ export async function onlyOnPhone(theirs) {
     && !theirs.some((p) => same(t, p)));
 }
 
+/** The cards' values are an extra: a sync does not fail because of them. */
+const takeKiValues = (part) => KI.receive(part).catch((e) => { console.error('ki values', e); return false; });
+
 async function exchange({ qr, auto = false, busy } = {}) {
   let link = await kvGet(PC_LINK, null);
   let pair = '';
@@ -175,17 +179,17 @@ async function exchange({ qr, auto = false, busy } = {}) {
   const device = isNative ? await Native.deviceInfo?.().catch(() => null) : null;
   // the phone's watchlists + alarms go along, the PC merges them and answers with the result
   const request = JSON.stringify({ ...device, pair, watchlists: await kvGet('watchlists', null), alert_rules: await kvGet('alert_rules', null),
-    notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), banner_day: await S.bannerDay(), seen: await S.seenKeys(), surprise_depots: await S.depotStates(), depot_marks: await M.raw(),
+    notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), surprise_events: await S.events(), depot_marks: await M.raw(),
+    ki_values: await KI.request(),
     ...(auto && state.stamp ? { have: state.stamp } : {}) });
   const reply = JSON.parse((await pcSync({ ...link, request })).body);
   if (!reply.ok) throw Object.assign(new Error(reply.error || t('device.refused')), { refused: reply.error || msg('device.refused') });
   await kvSet(PC_LINK, link);
-  await S.seen(reply.banner_day, reply.seen);
-  await S.seenDepots(reply.surprise_depots);
+  await S.receive(reply.surprise_events);
   const now = Date.now();
   if (reply.unchanged) {
     await kvSet(PC_STATE, { ...state, checked_at: now, error: null });
-    return { success: true, unchanged: true, message: t('device.up_to_date') };
+    return { success: true, unchanged: true, ki_values: await takeKiValues(reply.ki_values), message: t('device.up_to_date') };
   }
   if (busy?.()) return { success: false, message: t('device.busy') };
   const keepDepot = auto && (await phoneDepotIsNewer(reply.depot_at, !state.stamp) || (await onlyOnPhone(reply.data?.transactions || [])).length > 0);
@@ -198,6 +202,7 @@ async function exchange({ qr, auto = false, busy } = {}) {
     }
   }
   if (!keepDepot) await kvDel('local_depot_at');
+  await takeKiValues(reply.ki_values);
   await kvSet(PC_STATE, { stamp: reply.stamp || null, changed_at: reply.changed_at || null, checked_at: now, imported_at: now, kept: keepDepot, error: null });
   res.message = t('device.synced', { text: res.message });
   return { ...res, imported: true };

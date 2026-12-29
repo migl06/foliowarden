@@ -1,3 +1,6 @@
+import org.gradle.process.ExecOperations
+import javax.inject.Inject
+
 apply plugin: 'com.android.application'
 
 android {
@@ -56,6 +59,32 @@ android {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+    }
+}
+
+// The https servers of the tests in the emulator (BrokerServers.java) need a certificate the debug app trusts, for invented names and the
+// phone itself only (src/debug/res/xml/network_security_config.xml). It is made anew with every clean build, its key is in the test APK.
+abstract class TestCertificate extends DefaultTask {
+    @OutputDirectory abstract DirectoryProperty getAssets()
+    @OutputDirectory abstract DirectoryProperty getRes()
+    @Inject abstract ExecOperations getExec()
+
+    @TaskAction void make() {
+        def store = assets.file("broker_servers.store").get().asFile, trusted = res.file("raw/broker_test_certificate.crt").get().asFile
+        store.delete()
+        trusted.parentFile.mkdirs()
+        def keytool = [new File(System.getProperty("java.home"), "bin/keytool").path, "-J-Dkeystore.pkcs12.legacy"]
+        def common = ["-keystore", store.path, "-storetype", "PKCS12", "-storepass", "invented", "-alias", "test"]
+        exec.exec { commandLine(keytool + ["-genkeypair", "-keyalg", "RSA", "-keysize", "2048", "-validity", "3650", "-dname", "CN=broker.example", "-ext", "bc=ca:true",
+                "-ext", "san=dns:broker.example,dns:*.broker.example,dns:static.example,dns:foreign.example,dns:localhost,ip:127.0.0.1"] + common) }
+        exec.exec { commandLine(keytool + ["-exportcert", "-rfc", "-file", trusted.path] + common) }
+    }
+}
+def testCertificate = tasks.register("testCertificate", TestCertificate)
+androidComponents {
+    onVariants(selector().withBuildType("debug")) { variant ->
+        variant.sources.res.addGeneratedSourceDirectory(testCertificate) { it.res }
+        variant.androidTest.sources.assets.addGeneratedSourceDirectory(testCertificate) { it.assets }
     }
 }
 

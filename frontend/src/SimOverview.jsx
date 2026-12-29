@@ -48,6 +48,8 @@ export function ModelBadge({ sim }) {
 function SimRuns({ sim, onSelect }) {
   const runs = sim.runs || [];
   if (runs.length < 2 || !onSelect) return null;
+  // the phone only carries the current run, a button would show that one under the wrong name
+  if (onPhone()) return <p className="mt-3 text-xs text-slate-500">{t('sim.old_runs_pc')}</p>;
   const latest = Math.max(...runs.map((r) => r.run_id));
   return (
     <div className="flex flex-wrap items-center gap-1.5 mt-3 text-xs">

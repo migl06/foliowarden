@@ -32,15 +32,15 @@ function rowOnOrBefore(rows, date) {
 }
 
 /** Daily closes in euro (foreign currencies converted with the daily exchange rate). */
-async function eurRows(symbol) {
-  const h = await history(symbol);
+async function eurRows(symbol, view) {
+  const h = await history(symbol, 12, view);
   let rows = h.rows;
   const cur = (h.currency || 'EUR').trim();
   if (cur.toUpperCase() !== 'EUR' && rows?.length) {
     const pence = cur === 'GBp' || cur === 'GBX';
     const code = pence ? 'GBP' : cur.toUpperCase();
     try {
-      const fx = (await history(`EUR${code}=X`)).rows;
+      const fx = (await history(`EUR${code}=X`, 12, view)).rows;
       rows = rows.map((r) => {
         const i = rowOnOrBefore(fx, r.date);
         const rate = fx[i ?? 0].close;
@@ -51,9 +51,9 @@ async function eurRows(symbol) {
   return rows;
 }
 
-async function positionReturn(p, range) {
-  const symbol = await positionSymbol(p);
-  const rows = await eurRows(symbol);
+async function positionReturn(p, range, view) {
+  const symbol = await positionSymbol(p, view);
+  const rows = await eurRows(symbol, view);
   if (!rows?.length || rows.length < 2) throw new Error('keine Kursdaten');
   const last = rows[rows.length - 1];
   let a;
@@ -68,7 +68,7 @@ async function positionReturn(p, range) {
 }
 
 /** [{ key, name, ret (%), from, to, partial, weight, error? }] sorted best first, one entry per security. */
-export async function comparePositions(positions, range) {
+export async function comparePositions(positions, range, view = null) {
   const seen = new Map();
   for (const p of positions) { // same security at two brokers: one row
     const key = p.isin && !p.isin.includes('_') ? p.isin : p.symbol || p.name;
@@ -77,7 +77,7 @@ export async function comparePositions(positions, range) {
     else seen.set(key, { key, p, name: p.name || p.symbol, value: Number(p.total_value) || 0 });
   }
   const out = await Promise.all([...seen.values()].map(async ({ key, p, name, value }) => {
-    try { return { key, name, p, value, ...(await positionReturn(p, range)) }; }
+    try { return { key, name, p, value, ...(await positionReturn(p, range, view)) }; }
     catch (e) { return { key, name, p, value, ret: null, error: e?.message || 'nicht verfügbar' }; }
   }));
   return out.sort((a, b) => (b.ret ?? -Infinity) - (a.ret ?? -Infinity));

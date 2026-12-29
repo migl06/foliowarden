@@ -1,75 +1,137 @@
-import { useMemo, useState } from 'react';
-import { Fold } from './Fold';
+// What only the small screen has: the top of the page and cards that load shortly before they come into view.
+import { useLayoutEffect, useRef, useState } from 'react';
 import { LineChart } from './charts';
-import { PositionsGlance, Upcoming } from './Glance';
-import { WIDGETS, kpiItems, sliceRange } from './widgets';
-import { compactEur, eur, pct, shortDate, signedEur, tone } from './utils';
+import { Placeholder } from './Placeholder';
+import { WIDGETS, kpiFigures, useValueChart } from './widgets';
+import { versus } from './valueChart.js';
+import { eur, pct, signedEur, tone } from './utils';
 import { t } from './i18n';
 
-const Block = ({ title, children }) => (
-  <section className="@container min-w-0 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
-    {title && <h3 className="text-sm font-medium text-slate-200 mb-2">{title}</h3>}
-    {children}
-  </section>
+const CHART_H = 210;
+const ON_TOP = ['value', 'day', 'gain'];   // figures that stand above the chart
+const FEW = ['open', 'sold', 'cash', 'dividends'];   // shown without a card of key figures
+const key = (active) => `min-h-11 px-1 rounded-lg text-xs ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400'}`;
+
+const Figure = ({ label, value, sub, cls = '' }) => (
+  <div className="min-w-0">
+    <div className="text-xs text-slate-500">{label}</div>
+    <div className={`text-sm font-medium tabular-nums ${cls}`}>{value}</div>
+    {sub != null && <div className="text-[11px] text-slate-500 tabular-nums">{sub}</div>}
+  </div>
 );
 
-const RANGES = ['1W', '1M', '3M', '1Y', 'MAX'];
-
-/** Value of the depot, today, total, and the gain over the chosen period. */
-function Hero({ ctx }) {
-  const [range, setRange] = useState('3M');
-  const s = ctx.summary;
-  const data = useMemo(() => {
-    const pts = sliceRange(ctx.history, { range });
-    if (pts.length < 2) return [];
-    const base = pts[0] === ctx.history[0] ? 0 : pts[0].profit;   // from the first day on everything counts
-    return pts.map((p) => ({ date: p.date, gain: p.profit - base }));
-  }, [ctx.history, range]);
-  const gain = data[data.length - 1]?.gain;
-  const items = kpiItems(ctx).filter((k) => ['open', 'sold', 'cash', 'dividends'].includes(k.id));
+/** The depot against one comparison over the chosen period, in euros and percent. */
+function Versus({ sim, name, color, result, gone }) {
+  const rows = result && [[t('common.gain'), result.gain, (v) => signedEur(v, 0)], [t('common.return'), result.ret, pct]];
   return (
-    <Block>
-      <div className="text-xs text-slate-500">{t('kpi.depot_value')}</div>
-      <div className="text-[2rem] leading-tight font-semibold tabular-nums">{eur(s.total_value)}</div>
-      <div className="mt-2 grid grid-cols-2 gap-3">
-        <div><div className="text-xs text-slate-500">{t('earn.today')}</div><div className={`text-sm font-medium tabular-nums ${tone(s.day_change_amount)}`}>{signedEur(s.day_change_amount)} · {pct(s.day_change_percent)}</div></div>
-        <div><div className="text-xs text-slate-500">{t('phone.gain_total')}</div><div className={`text-sm font-medium tabular-nums ${tone(s.all_time_profit)}`}>{signedEur(s.all_time_profit)}</div></div>
-      </div>
-      <div className="mt-4 flex gap-1" role="group" aria-label={t('common.period')}>
-        {RANGES.map((v) => <button key={v} aria-pressed={range === v} onClick={() => setRange(v)} className={`flex-1 py-2 rounded-lg text-xs ${range === v ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400'}`}>{t(`range.${v}`)}</button>)}
-      </div>
-      {data.length ? <>
-        <div className="text-xs text-slate-500 mt-2 mb-1">{t('phone.gain_period')}{' '}<span className={`font-medium tabular-nums ${tone(gain)}`}>{signedEur(gain)}</span></div>
-        <LineChart data={data} series={[{ key: 'gain', label: t('common.gain'), color: gain < 0 ? '#fb7185' : '#34d399', area: true }]} height={170} zeroLine xFormat={shortDate} yFormat={compactEur} tipFormat={signedEur} />
-      </> : <p className="text-xs text-slate-500 py-8 text-center">{t('phone.no_history')}</p>}
-      <div className="mt-3 pt-3 border-t border-slate-800/70 grid grid-cols-3 gap-2">
-        {items.map((k) => <div key={k.id} className="min-w-0"><div className="text-[11px] text-slate-500 truncate">{k.id === 'open' ? t('phone.open') : k.label}</div><div className={`text-sm font-medium tabular-nums ${k.t != null ? tone(k.t) : ''}`}>{k.value}</div></div>)}
-      </div>
-    </Block>
+    <div data-versus className="rounded-xl bg-slate-950/40 border border-slate-800 p-3">
+      <h4 className="flex items-center gap-2 text-sm text-slate-200"><span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />{t(sim ? 'phone.versus_sim' : 'phone.versus', { label: name })}</h4>
+      {!rows ? <Placeholder h={64} pending={!gone}>{gone ? t('chart.gone') : ''}</Placeholder> : (
+        <table className="mt-1.5 w-full table-fixed text-xs tabular-nums whitespace-nowrap">
+          <thead><tr className="text-[11px] text-slate-500 text-right"><th className="w-[22%]" /><th className="font-normal">{t('common.depot')}</th><th className="font-normal pl-2 truncate">{name}</th><th className="font-normal pl-2 w-[28%]">{t('phone.difference')}</th></tr></thead>
+          <tbody>
+            {rows.map(([label, [own, other, diff], f]) => (
+              <tr key={label} className="text-right text-slate-300">
+                <th scope="row" className="py-0.5 text-left font-normal text-slate-500">{label}</th><td>{f(own)}</td><td className="pl-2">{f(other)}</td><td className={`pl-2 text-sm font-semibold ${tone(diff)}`}>{f(diff)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
   );
 }
 
-// shown in full further up, so they do not come again in the folded list
-const ON_TOP = ['positions_glance', 'upcoming', 'depot_compare'];
-
-/** Start page for the small screen: the essentials open, every other card of the user's dashboard folded underneath. */
-export function PhoneHome({ ctx, widgets, onOpts }) {
-  const sim = ctx.account === 'sim';
-  const rest = widgets.filter((w) => WIDGETS[w.type] && !ON_TOP.includes(w.type));
-  const Compare = WIDGETS.depot_compare.Comp;
+/** The chart of the dashboard's value chart card, with its settings, laid out for the finger. */
+function StartChart({ ctx, opts: saved, onOpts }) {
+  const { opts, set, modes, ranges, lines, active, toggle, gone, prices, first, last, statPair, chart } = useValueChart(ctx, saved, onOpts);
+  const day = 'min-h-11 min-w-0 flex-1 bg-slate-800 border border-slate-700 rounded-lg px-2 text-xs text-slate-100';
   return (
-    <div className="space-y-3">
-      <Hero ctx={ctx} />
-      <Block title={t('phone.positions_n', { length: ctx.positions.length })}><PositionsGlance ctx={ctx} dense /></Block>
-      <Block title={t('widget.upcoming')}><Upcoming ctx={ctx} max={4} /></Block>
-      <Block title={t('phone.compare')}><Compare ctx={ctx} opts={{ range: 'SIM', view: 'depots', compact: true }} /></Block>
-      {rest.length > 0 && <h2 className="text-sm text-slate-400 pt-2 px-1">{t('phone.more_fold')}</h2>}
-      {rest.map((w) => {
-        const def = WIDGETS[w.type], Comp = def.Comp;
-        const title = (ctx.book === 'live' && def.liveTitle) || (sim && def.simTitle) || (w.type === 'value_chart' ? t('phone.history_detail') : w.type === 'kpis' ? t('phone.all_kpis') : def.title);
-        return <Fold key={w.id} title={title}><Comp ctx={ctx} opts={w.opts} onOpts={(opts) => onOpts(w.id, opts)} /></Fold>;
-      })}
-      {sim && <Fold title={t('phone.about')}>{ctx.simPanel}</Fold>}
+    <div className="mt-4">
+      {modes.length > 1 && (
+        <div className="flex gap-1 rounded-xl bg-slate-950/40" role="group" aria-label={t('widget.views')}>
+          {modes.map(([v, l]) => <button key={v} type="button" data-mode={v} aria-pressed={opts.mode === v} onClick={() => set({ mode: v })} className={`flex-1 ${key(opts.mode === v)}`}>{t(l)}</button>)}
+        </div>
+      )}
+      <div style={{ minHeight: CHART_H + 56 }}>
+        {last ? <>
+          <div className="my-2 grid grid-cols-2 gap-3">{statPair.map((x) => <Figure key={x.label} label={x.label} value={x.value} />)}</div>
+          <LineChart {...chart} height={CHART_H} />
+        </> : <Placeholder h={CHART_H + 56} pending={!!ctx.pending?.history}>{ctx.pending?.history ? t('compare.loading_history') : t('phone.no_history')}</Placeholder>}
+      </div>
+      <div className="mt-1 grid grid-cols-5 gap-1" role="group" aria-label={t('common.period')}>
+        {ranges.map((v) => <button key={v} type="button" data-range={v} aria-pressed={opts.range === v} onClick={() => set({ range: v })} className={key(opts.range === v)}>{t(`range_btn.${v}`)}</button>)}
+      </div>
+      {opts.range === 'CUSTOM' && (
+        <div className="mt-2 flex items-center gap-2 text-xs text-slate-400">
+          <input type="date" aria-label={t('chart.from_lc')} className={day} value={opts.from || ''} onChange={(e) => set({ from: e.target.value })} />–
+          <input type="date" aria-label={t('chart.to_lc')} className={day} value={opts.to || ''} onChange={(e) => set({ to: e.target.value })} />
+        </div>
+      )}
+      {lines.length > 0 && (
+        <div data-lines role="group" aria-label={t('phone.compare')} className="mt-2 -mx-4 px-4 flex gap-1.5 overflow-x-auto overscroll-x-contain [scrollbar-width:none]">
+          {lines.map(({ id, label, color }) => {
+            const on = active.includes(id);
+            return (
+              <button key={id} type="button" data-line={id} aria-pressed={on} onClick={() => toggle(id)}
+                className={`shrink-0 min-h-11 inline-flex items-center gap-2 px-3.5 rounded-full border text-xs whitespace-nowrap ${on ? 'bg-slate-800 border-slate-500 text-white' : 'border-slate-800 text-slate-400'}`}>
+                <span className="w-2 h-2 rounded-full" style={{ backgroundColor: color, opacity: on ? 1 : 0.5 }} /><span className={gone.has(id) ? 'line-through opacity-60' : ''}>{label}</span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+      {first && active.length > 0 && (
+        <div className="mt-3 space-y-2">
+          {active.map((id) => { const l = lines.find((x) => x.id === id); return <Versus key={id} sim={ctx.account === 'sim'} name={l.label} color={l.color} result={prices[id] ? versus(last, id) : null} gone={gone.has(id) || !!prices[id]} />; })}
+        </div>
+      )}
     </div>
   );
+}
+
+/** Top of every dashboard on the small screen: value of the depot, today, total gain, then the chart and the key figures of
+    the dashboard's own cards (see phoneStart). */
+export function PhoneStart({ ctx, chart, figures, withChart, onOpts }) {
+  const [own, setOwn] = useState(WIDGETS.value_chart.defaults);   // no such card on the dashboard: nothing to store
+  const s = ctx.summary;
+  const all = kpiFigures(ctx, { figures: ['gain', ...FEW] });
+  const total = all.find((k) => k.id === 'gain');
+  const items = (figures ? kpiFigures(ctx, figures.opts) : all).filter((k) => !ON_TOP.includes(k.id));
+  return (
+    <section data-start className="@container min-w-0 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
+      <div className="text-xs text-slate-500">{t('kpi.depot_value')}</div>
+      <div className="text-[2rem] leading-tight font-semibold tabular-nums">{eur(s.total_value)}</div>
+      <div className="mt-2 grid grid-cols-2 gap-3">
+        <Figure label={t('earn.today')} value={signedEur(s.day_change_amount)} sub={<span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>} cls={tone(s.day_change_amount)} />
+        <Figure label={t('phone.gain_total')} value={signedEur(s.all_time_profit)} sub={total?.sub} cls={tone(s.all_time_profit)} />
+      </div>
+      {withChart && <div data-ki="widget:value_chart"><StartChart ctx={ctx} opts={chart ? chart.opts : own} onOpts={chart ? (opts) => onOpts(chart.id, opts) : setOwn} /></div>}
+      {(figures || withChart) && items.length > 0 && (
+        <div data-ki="widget:kpis" className="mt-3 pt-3 border-t border-slate-800/70 grid grid-cols-2 gap-3">
+          {items.map((k) => <Figure key={k.id} label={k.label} value={k.value} sub={k.sub} cls={k.t != null ? tone(k.t) : ''} />)}
+        </div>
+      )}
+    </section>
+  );
+}
+
+// about how tall each card gets on a phone, until its real height is known
+const HEIGHTS = { value_chart: 640, kpis: 300, compare: 640, depot_compare: 720, broker_compare: 480, positions_glance: 420, upcoming: 230, latest: 330,
+  position_compare: 560, allocation: 420, movers: 430, monthly: 260, monthly_returns: 830, positions: 640, stock_pnl: 330, trade_stats: 640, costs: 560,
+  dividends: 240, risk: 310, activity: 480, strategy: 620, goal: 150 };
+const measured = new Map();
+
+/** Builds (and so loads) its content only shortly before it scrolls into view; a box of about its size keeps the place. */
+export function Near({ id, type, children }) {
+  const ref = useRef(null);
+  const [near, setNear] = useState(() => typeof IntersectionObserver === 'undefined');
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (near) return () => { measured.set(id, el.offsetHeight); };
+    const io = new IntersectionObserver((seen) => { if (seen.some((e) => e.isIntersecting)) setNear(true); }, { rootMargin: '600px 0px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [near, id]);
+  return <div ref={ref} data-near={near} style={near ? undefined : { minHeight: measured.get(id) || HEIGHTS[type] || 300 }}>{near && children}</div>;
 }

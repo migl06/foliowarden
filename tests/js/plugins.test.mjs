@@ -120,6 +120,19 @@ test('resources are checked, kept and handed to the window, but open no page', a
   await PL.end(token);
   assert.deepEqual(globalThis.held.slice(-2), [true, false]);      // the app does not lock in between
 });
+test('a window that is closed, refuses a server or cannot be guarded says so', async () => {
+  await PL.install('musterbroker');
+  const { token } = await PL.start('musterbroker');
+  globalThis.at = 'https://broker.example/depot';
+  const works = globalThis.native;
+  try {
+    for (const [code, why] of [['closed', /window_closed/], ['host', /plug.host/], ['no_guard', /plug.no_guard/], ['failed', /plug.failed/], ['anything', /plug.failed/]]) {
+      globalThis.native = (name, args) => { if (['brokerOpen', 'brokerLoad', 'brokerEval'].includes(name)) throw new Error(code); return works(name, args); };
+      for (const [step, args] of [['open', { url: globalThis.at }], ['load', { url: globalThis.at }], ['eval', { script: '1' }]]) await assert.rejects(PL.step(token, step, args), why, `${step} ${code}`);
+    }
+  } finally { globalThis.native = works; }
+  await PL.end(token);
+});
 test('nothing runs on a page of another host', async () => {
   await PL.install('musterbroker');
   const { token } = await PL.start('musterbroker');

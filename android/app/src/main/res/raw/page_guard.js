@@ -1,5 +1,5 @@
 // Runs in every frame of the broker's window before the page does, called with the hosts and resources of the manifest.
-// Android shows the app neither redirects nor WebSockets nor WebRTC, so they are limited here.
+// The second layer behind BrokerProxy.java. Only this one stops WebRTC, which does not use the proxy.
 (function (hosts) {
   // The browser itself enforces this policy: also after a redirect, and in frames and workers the page makes from its own text.
   // It allows what BrokerActivity.gate() allows, so a page loses nothing but the redirects to other servers.

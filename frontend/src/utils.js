@@ -109,9 +109,23 @@ export const PALETTE = ['#38bdf8', '#34d399', '#a78bfa', '#fbbf24', '#f472b6', '
 export const GAIN = '#34d399';
 export const LOSS = '#fb7185';
 
+async function saveOnPhone(name, content) {
+  const [{ Native }, { confirmDialog }] = await Promise.all([import('./local/net'), import('./dialog')]);
+  let message;
+  try {
+    await Native.saveFile({ name, content, mime: 'text/csv' });
+    message = t('backup.saved', { name });
+  } catch {
+    message = t('common.failed');
+  }
+  await confirmDialog(message);
+}
+
 export const downloadCsv = (filename, rows) => {
   const esc = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
   const csv = rows.map((r) => r.map(esc).join(';')).join('\n');
+  // the phone's WebView ignores download links: the app writes the file into the downloads itself
+  if (globalThis.window?.Capacitor?.isNativePlatform?.()) return saveOnPhone(filename, '\ufeff' + csv);
   const url = URL.createObjectURL(new Blob(['﻿' + csv], { type: 'text/csv;charset=utf-8' }));
   const a = document.createElement('a');
   a.href = url;

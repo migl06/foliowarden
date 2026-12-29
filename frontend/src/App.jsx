@@ -23,6 +23,7 @@ import { eur, signedEur, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts, AlertsDrawer } from './Signals';
 import WatchlistView from './Watchlists';
 import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
+import { Freshness } from './Freshness';
 import { DepotTag } from './depotKind';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
@@ -30,7 +31,7 @@ import { DialogHost } from './dialog';
 import { beforeLock, lock, lockState, subscribeLock } from './lock';
 import { RecoveryCode } from './RecoveryCode';
 import { DayBanner, DailyQuote } from './Surprise';
-import { getJson, load, loadTogether, peek, put, invalidate, reloadAll as reloadCache } from './cache';
+import { follow, getJson, load, loadTogether, peek, put, invalidate, reloadAll as reloadCache } from './cache';
 import { makePlaces } from './places';
 import { Placeholder } from './Placeholder';
 import { prefetchTabs, keepKiCards } from './prefetch';
@@ -271,7 +272,7 @@ export default function App() {
   const [tab, setTab] = useState('dashboard'); // app always opens on the dashboard
   const [boardId, setBoardId] = useState(null); // open dashboard of the depot (null: the first)
   const narrow = useNarrow();
-  const onPc = !narrow && !window.__depotLocal; // AI cards need the PC and its screen
+  const onPc = !narrow && !window.__depotLocal; // making AI cards needs the PC and its screen; every device shows them
   const aiOn = useAiOn();
   const [more, setMore] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
@@ -306,12 +307,15 @@ export default function App() {
   const [configReady, setConfigReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [quotesBusy, setQuotesBusy] = useState(false); // fetched by itself
+  const [priced, setPriced] = useState(0); // price updates so far, for the banner
+  const pricesCame = () => setPriced((n) => n + 1);
   const [stock, setStock] = useState(null);
   const advisor = useAdvisor();
   const [refreshSec, setRefreshSec] = useRefreshSetting();
 
   // What is cached shows in the first frame. What is missing is waited for, so that the parts of a depot appear together;
-  // a slow one holds them back for a moment only: on the phone, charts and analysis need many Yahoo lookups.
+  // a slow one holds them back for a moment only: what is stored is there at once, the rest may need many Yahoo lookups.
   const loadData = useCallback(async () => {
     const acc = accountRef.current;
     if (acc === 'live' && !liveReadyRef.current) {   // no bank connected yet: the tab shows its empty state instead
@@ -349,10 +353,16 @@ export default function App() {
       ['/api/transactions', mine((v) => { setTransactions(v); setBookedNothing(!v.length); })],
       ['/api/portfolio/analysis', mine(setAnalysis)], ['/api/portfolio/analytics', mine(setAnalytics)],
       ['/api/portfolio/history', mine((v) => setHistory(v.points || []))], ['/api/portfolio/stats', mine(setStats)],
-    ]);
+    ], 500);
     if (accountRef.current === acc) setLoading(false);
     refreshWidget();
   }, []);
+
+  // answers that rested on stored prices are asked for once more by themselves (cache.js)
+  useEffect(() => (account !== 'real' ? undefined : follow([
+    ['/api/portfolio', setPortfolio], ['/api/portfolio/analysis', setAnalysis], ['/api/portfolio/analytics', setAnalytics],
+    ['/api/portfolio/history', (v) => setHistory(v.points || [])], ['/api/portfolio/stats', setStats],
+  ])), [account]);
 
   const loadSync = useCallback(async () => {
     try {
@@ -430,7 +440,7 @@ export default function App() {
   };
   const allBoards = Object.values(depots).flat();
   const kiCardsKey = JSON.stringify(allBoards.flatMap((b) => b.cards.filter((c) => c.type === 'ki').map((c) => c.ki)));
-  useEffect(() => { if (onPc && !loading) keepKiCards(allBoards); }, [kiCardsKey, onPc, loading]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!loading) keepKiCards(allBoards); }, [kiCardsKey, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (accountRef.current === 'live') loadData(); }, [liveReady, loadData]);
 
@@ -485,7 +495,7 @@ export default function App() {
 
   // phone: the automatic sync brought new data
   useEffect(() => {
-    const onSync = (e) => { if (e.detail?.imported) { invalidate(); reloadAll(); } };
+    const onSync = (e) => { if (e.detail?.imported) { invalidate(); reloadAll(); } else if (e.detail?.kiValues) invalidate(/^\/api\/ki\/data/); };
     window.addEventListener('depot:sync', onSync);
     return () => window.removeEventListener('depot:sync', onSync);
   }, [reloadAll]);
@@ -513,13 +523,17 @@ export default function App() {
     try {
       if (!isSim) await fetch('/api/portfolio/refresh-prices', { method: 'POST' });
       await loadData();
+      pricesCame();
     } finally { setRefreshing(false); }
   };
 
-  // live mode: fresh quotes, then every number that depends on them (summary, analytics, chart, stats)
-  useLiveRefresh(refreshSec, async () => {
-    if (accountRef.current !== 'real') { await loadData(); return; }
-    const pf = await fetch('/api/portfolio/refresh-prices', { method: 'POST' }).then((r) => (r.ok ? r.json() : Promise.reject()));
+  // live mode: fresh quotes, then every number that depends on them (summary, analytics, chart, stats). Also once on opening
+  // the app and on coming back to it, beside the stored figures that are shown meanwhile.
+  useLiveRefresh(refreshSec, async (first) => {
+    if (accountRef.current !== 'real') { if (!first) { await loadData(); pricesCame(); } return; }
+    setQuotesBusy(true);
+    const pf = await fetch('/api/portfolio/refresh-prices', { method: 'POST' }).then((r) => (r.ok ? r.json() : Promise.reject()))
+      .finally(() => setQuotesBusy(false));
     if (accountRef.current !== 'real') return;
     setPortfolio(pf);
     put('/api/portfolio', pf);
@@ -527,8 +541,9 @@ export default function App() {
     if (ay.status === 'fulfilled') setAnalytics(ay.value);
     if (hi.status === 'fulfilled') setHistory(hi.value.points || []);
     if (st.status === 'fulfilled') setStats(st.value);
+    pricesCame();
     refreshWidget();
-  });
+  }, { opening: true });
 
   // update browser tab title and dynamic favicon with live day change (refreshed in the chosen interval)
   useEffect(() => {
@@ -613,11 +628,13 @@ export default function App() {
       </header>
 
       <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc && aiOn ? ' !pb-20' : ''}`}>
+        {!isSim && !loading && !stock && DEPOT_TABS.includes(tab) && <Freshness positions={portfolio.positions} seconds={refreshSec} busy={quotesBusy || refreshing} />}
         {/* keyed: nothing of one depot is carried over into another */}
         <Fragment key={`${lang} ${account}`}>
         {/* a Sim-Depot only with its running simulation on screen, not with an earlier run */}
         {!loading && !stock && (account === 'real' || (sim?.book === bookOf(account) && sim.run?.active)) &&
-          <DayBanner key={`${account}:${sim?.run?.run_id || ''}`} depot={account} run={account === 'real' ? null : sim.run.run_id} />}
+          <DayBanner key={`${account}:${sim?.run?.run_id || ''}`} depot={account} run={account === 'real' ? null : sim.run.run_id}
+            prices={priced} news={settings.surprise_news || ''} />}
         {tab === 'settings' && !stock ? (
           <SettingsView page={settingsPage} onPage={setSettingsPage} phone={settings.local_mode} />
         ) : loading ? (
@@ -626,7 +643,7 @@ export default function App() {
           <StockDetailView stock={stock} onClose={() => setStock(null)} refreshSec={refreshSec} />
         ) : account === 'live' && !liveReady ? (
           <LiveEmpty />
-        ) : !isSim && bookedNothing && !portfolio.positions?.length && DEPOT_TABS.includes(tab) && !(tab === 'dashboard' && onPc && boards.some((b) => b.cards.some((c) => c.type === 'ki'))) ? (
+        ) : !isSim && bookedNothing && !portfolio.positions?.length && DEPOT_TABS.includes(tab) && !(tab === 'dashboard' && boards.some((b) => b.cards.some((c) => c.type === 'ki'))) ? (
           <DepotEmpty onSync={() => setTab('sync')} />
         ) : (
           <>

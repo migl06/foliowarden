@@ -1,12 +1,12 @@
 import logging
 import time
-from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from typing import List, Dict, Any, Optional
 
 import yfinance as yf
 
 import demo
+import market_store
 from database import get_positions, get_transactions
 from trade_history import calculate_closed_trades
 from market_data import get_eur_exchange_rate, resolve_symbol_from_isin, SECTOR_MAP
@@ -643,23 +643,23 @@ PRIMARY_TICKERS = {
 }
 
 
-def fetch_live_stock_metadata(isin: str, symbol: Optional[str] = None) -> dict:
-    """
-    Fetches fundamental metadata (sector, country, dividend yield/rate, ex-date, pay-date) from yfinance,
-    with local caching.
-    """
-    if demo.is_demo(symbol or isin):
-        meta = demo.metadata(symbol or isin)
-        if meta:
-            return meta
-    cache_key = (isin or symbol or "").upper()
-    now = time.time()
+def _count_days(meta):
+    """Days until the ex and pay date, as of today."""
+    today_d = datetime.now().date()
+    if meta["next_ex_date"]:
+        try:
+            meta["days_until_ex"] = (datetime.strptime(meta["next_ex_date"], "%Y-%m-%d").date() - today_d).days
+        except Exception:
+            pass
+    if meta["next_pay_date"]:
+        try:
+            meta["days_until_pay"] = (datetime.strptime(meta["next_pay_date"], "%Y-%m-%d").date() - today_d).days
+        except Exception:
+            pass
 
-    if cache_key in METADATA_CACHE:
-        cached, ts = METADATA_CACHE[cache_key]
-        if (now - ts) < CACHE_TTL:
-            return cached
 
+def _load_metadata(isin, symbol):
+    """(metadata, whether Yahoo really answered, whether it failed)"""
     meta = {
         "sector": "Sonstige",
         "country": "Sonstige",
@@ -672,6 +672,7 @@ def fetch_live_stock_metadata(isin: str, symbol: Optional[str] = None) -> dict:
         "days_until_ex": None,
         "days_until_pay": None,
     }
+    good = failed = False
 
     # ISIN default for country
     if isin and len(isin) >= 2:
@@ -754,32 +755,54 @@ def fetch_live_stock_metadata(isin: str, symbol: Optional[str] = None) -> dict:
                         meta["next_pay_date"] = p_pay
                 except Exception:
                     pass
-
-            # Calculate days until ex/pay
-            today_d = datetime.now().date()
-            if meta["next_ex_date"]:
-                try:
-                    meta["days_until_ex"] = (datetime.strptime(meta["next_ex_date"], "%Y-%m-%d").date() - today_d).days
-                except Exception:
-                    pass
-            if meta["next_pay_date"]:
-                try:
-                    meta["days_until_pay"] = (datetime.strptime(meta["next_pay_date"], "%Y-%m-%d").date() - today_d).days
-                except Exception:
-                    pass
+            good = bool(info.get("quoteType") or info.get("sector"))     # Yahoo answers without an error, but empty, too
+            _count_days(meta)
 
         except Exception as e:
             logger.warning(f"Error fetching yfinance metadata for {lookup_sym}: {e}")
-            now -= CACHE_TTL - 120   # ask again in two minutes, not in an hour
+            failed = True
 
-    METADATA_CACHE[cache_key] = (meta, now)
+    return meta, good, failed
+
+
+def fetch_live_stock_metadata(isin: str, symbol: Optional[str] = None) -> dict:
+    """
+    Fetches fundamental metadata (sector, country, dividend yield/rate, ex-date, pay-date) from yfinance,
+    with local caching.
+    """
+    if demo.is_demo(symbol or isin):
+        meta = demo.metadata(symbol or isin)
+        if meta:
+            return meta
+    cache_key = (isin or symbol or "").upper()
+    if market_store.showing():
+        meta = {**market_store.get("meta", cache_key, CACHE_TTL, lambda: _found_metadata(isin, symbol, cache_key)),
+                "days_until_ex": None, "days_until_pay": None}
+        _count_days(meta)      # stored on an earlier day
+        return meta
+
+    now = time.time()
+    if cache_key in METADATA_CACHE:
+        cached, ts = METADATA_CACHE[cache_key]
+        if (now - ts) < CACHE_TTL:
+            return cached
+
+    meta, _, failed = _load_metadata(isin, symbol)
+    # after a failure ask again in two minutes, not in an hour
+    METADATA_CACHE[cache_key] = (meta, now - (CACHE_TTL - 120) if failed else now)
     return meta
+
+
+def _found_metadata(isin, symbol, cache_key):
+    meta, good, failed = _load_metadata(isin, symbol)
+    if good and not failed:
+        METADATA_CACHE[cache_key] = (meta, time.time())
+    return meta, good and not failed
 
 
 def warm_metadata(positions: List[dict]) -> None:
     """Fetches the metadata of all positions in parallel; the loops over the positions then read it from the cache."""
-    with ThreadPoolExecutor(max_workers=6) as ex:
-        list(ex.map(lambda p: fetch_live_stock_metadata(isin=(p.get("isin") or "").strip(), symbol=(p.get("symbol") or "").strip()), positions))
+    market_store.spread(lambda p: fetch_live_stock_metadata(isin=(p.get("isin") or "").strip(), symbol=(p.get("symbol") or "").strip()), positions)
 
 
 def position_profile(pos: dict) -> tuple:

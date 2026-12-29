@@ -57,46 +57,45 @@ counts. Everything else is refused, so a page that needs a CDN which is not list
 | Way out | PC | Phone |
 |---|---|---|
 | Requests of the page: fetch, pictures, scripts, frames, `sendBeacon` | refused | refused |
-| Redirect by a named server to another one | refused | refused by a policy in the page, **with the exceptions below** |
-| WebSocket, also in a worker | refused | refused by the same policy, **with the exceptions below** |
+| Redirect by a named server to another one | refused | refused |
+| WebSocket, also in a worker | refused | refused |
 | Service worker | switched off | none can be registered; requests of older ones are checked |
-| WebRTC, WebTransport | nothing passes | switched off in the page by a script |
-| DNS (a name that carries data) | only named hosts are looked up | **not seen** (`dns-prefetch`, `preconnect`) |
+| WebRTC, WebTransport | nothing passes | switched off in the page by a script, **see below** |
+| DNS (a name that carries data) | only named hosts are looked up | the same, **except for `dns-prefetch`** |
 
-On the PC all traffic of the browser runs through a small proxy of the app, which opens connections to the named servers only.
-On the phone the app only sees what Android's WebView reports, and that is neither a redirect nor a WebSocket. So a script
-([`page_guard.js`](../android/app/src/main/res/raw/page_guard.js)) gives every page and frame a Content Security Policy with the
-hosts of the manifest before the page's own scripts run. The browser enforces it, also after a redirect and in workers and
-frames the page makes from its own text. The script also switches off WebRTC and the registration of service workers. It has been
-tested in a desktop Chromium, not yet in the WebView of a phone or with a real broker.
+All traffic of the browser runs through a small proxy of the app, which opens connections to the named servers only, and only on
+port 443. On the phone this is [`BrokerProxy.java`](../android/app/src/main/java/io/github/migl06/foliowarden/BrokerProxy.java):
+
+- Android knows a proxy only for all WebViews of a process. So the broker's window runs in a process of its own, with a WebView
+  folder of its own. Prices, background analysis and widget stay in the process of the app and never see the proxy.
+- The proxy looks up the names itself and never connects to an address of the phone, the home network or the mobile operator.
+- It listens on `127.0.0.1`, where other apps of the phone can reach it. Without a random password, new for every window, it does
+  nothing for them. The WebView gets this password when the proxy asks for it.
+- It ends with the process, and the process ends with the window. If the process is killed, the app notices and the fetch ends.
+- If the WebView is too old for a folder of its own or for a proxy, the window does not open and the app says so.
+- It connects directly. In a network that only lets a proxy of its own through, the broker's page does not load.
+
+A second layer works inside the page: a script ([`page_guard.js`](../android/app/src/main/res/raw/page_guard.js)) gives every
+page and frame a Content Security Policy with the hosts of the manifest, and switches off WebRTC and service workers.
 
 These gaps stay open on the phone:
 
-- **DNS.** `dns-prefetch` and `preconnect` can look up any name, and a name can carry a little data. No policy covers that.
-- **Workers and pages with rules of their own.** A worker whose script comes from a named server follows the policy that server
-  sends, not the one of the page. In a pure XML or SVG document the policy cannot be set. A plugin that gets its own code to run
-  there can use a redirect or a WebSocket to another server.
-- **An old WebView** without "document start scripts" does not run the script at all. There only the requests the WebView
-  reports are checked.
+- **DNS.** `<link rel="dns-prefetch">` still looks up any name, and a name can carry a little data. A WebView has no switch
+  against it, as the browser on the PC has. Measured in the emulator with a VPN that wrote down every query of the app (Android 14
+  with WebView 113, Android 15 with WebView 124): in the broker's window only `dns-prefetch` asked for a foreign name.
+  `preconnect`, `preload`, `prefetch`, pictures, frames, redirects and WebSockets asked for none. In a
+  WebView of the app without proxy and script all of them did.
+- **WebRTC** does not use the proxy, only the script stops it. A WebView without "document start scripts" does not run the
+  script, so there WebRTC stays open. Everything else is stopped by the proxy there too.
 
-A proxy inside the app, as on the PC, would close most of this. It is left out on purpose until it was tried on real phones:
-
-- Android's `ProxyController` knows no single window. The setting counts for every WebView of the app, so also for the prices from
-  Yahoo and the analysis in the background, which may run while the broker's window is open. The proxy sees only the name of a
-  server, not which window asks. It would have to let the servers of the app pass too, and a plugin could then reach those.
-- If the proxy stops while the setting is still there, the app gets no prices until its process ends.
-- It may not even close the DNS gap: on the PC that takes a switch of the browser which a WebView does not offer.
-
-The way there: a proxy on `127.0.0.1` that follows the rules of `PageHosts`, set before the first page loads and removed when the
-window closes, on an error and at every start of the app. Then check on real phones with an old and a new WebView: prices and
-the background analysis with the window open, closed and killed, a change of network, whether profiles follow the proxy, and
-which names are still looked up. Running the window in a process of its own would keep the proxy away from the rest of the app.
-That is the cleaner way, but the window and the app's JavaScript then need a connection between the two processes.
+Tested in the emulator with invented servers on the phone itself (`BrokerWindowTest.java`): redirects, WebSockets from a worker and
+from an SVG document, `preconnect`, and prices with the window open, closed and killed. The servers stay out of reach also with the
+script left out, as in an old WebView. Not yet tested: a real phone, a real broker, a really old WebView, and Android 8.
 
 **What stays after a fetch:** nothing of the broker's page. On the PC its cookies, storage and cache only live in memory. On the
-phone the window has a WebView profile of its own, which is emptied when the window closes and deleted at the next start of the
-app. A WebView without profiles shares its storage with the app: there the app removes all cookies, the cache and the storage of
-the visited servers. So every `fw.page.open` starts logged out, also a second one in the same fetch.
+phone the app deletes the WebView folder of the window as soon as its process has ended, and again at its own next start and
+before a new window. So every `fw.page.open` starts logged out, also a second one in the same fetch. What earlier versions left
+in the storage of the app is removed once at the start.
 
 **The limit of this protection:** a plugin works inside the broker's page after you log in. The app has no step for orders, but
 it cannot rule out that a malicious plugin does something on that page or sends data through the servers it names. That is why every version is

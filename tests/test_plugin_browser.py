@@ -479,15 +479,19 @@ class PhonePolicy(unittest.TestCase):
 
 class PhoneStorage(unittest.TestCase):
     def test_the_storage_of_the_app_is_never_cleared_as_a_whole(self):
-        """The app keeps its data in the shared WebStorage. Only the profile of a broker's window may be emptied."""
+        """The app keeps its data in the WebStorage of its process. The broker's window has a process and a folder of its own, deleted as files."""
         folder = os.path.join(ROOT, "android", "app", "src", "main", "java", "io", "github", "migl06", "foliowarden")
         calls = []
         for name in sorted(os.listdir(folder)):
             with open(os.path.join(folder, name), encoding="utf-8") as f:
                 calls += [line.strip() for line in f if re.search(r"\.(deleteAllData|deleteBrowsingData\w*)\(", line)]
-        self.assertEqual(len(calls), 2, calls)
-        for line in calls:
-            self.assertRegex(line, r"own\.getWebStorage\(\)")
+        self.assertEqual(calls, [])
+        with open(os.path.join(folder, "BrokerData.java"), encoding="utf-8") as f:
+            suffix = re.search(r'SUFFIX = "(\w+)"', f.read())[1]
+        with open(os.path.join(ROOT, "android", "app", "src", "main", "AndroidManifest.xml"), encoding="utf-8") as f:
+            window = re.search(r'<activity android:name="\.BrokerActivity"[^>]*>', f.read())[0]
+        self.assertIn(f'android:process=":{suffix}"', window)
+        self.assertIn('android:exported="false"', window)
 
 
 if __name__ == "__main__":

@@ -6,13 +6,14 @@ database, encrypted like it (sealed.py) and only readable by the user.
 
 Protocol (one bidirectional stream): the phone sends one JSON request and finishes, the PC answers with one JSON object:
 {"ok": true, "data": ..., "stamp": ..., "changed_at": ...}. A request with "have": <stamp> gets "unchanged": true instead
-of "data" while nothing changed.
+of "data" while nothing changed. A request with "ki_values" may get the values of the AI cards in both cases (ki_phone.py).
 Counterpart: android/app/src/main/java/io/github/migl06/foliowarden/IrohSync.kt and frontend/src/local/backup.js.
 """
 import asyncio
 import ipaddress
 import json
 import logging
+import re
 import secrets
 import time
 
@@ -30,6 +31,8 @@ PAIR_TTL_S = 600
 CONFIRM_TIMEOUT_S = 90
 MAX_REQUEST = 2 << 20      # watchlists + alert rules of the phone
 MAX_PARALLEL = 4
+LOG_EVERY_S = 3600         # the same failure is written once in this time, then with its count
+MAX_FAILURES = 50          # kinds of failures kept apart; the text can come from anyone who reaches this PC
 
 _handler = None            # request dict -> fields of the reply; set by start()
 _endpoint = None
@@ -37,6 +40,7 @@ _accept_task = None
 _pairing = None            # {"key", "expires", "pending": {"id", "name", "answer"} | None}
 _paired_at = 0.0           # when the last phone was added, for the PC view
 _tasks: set = set()
+_failures: dict = {}       # what is written -> [since, how often after that]
 _lock = asyncio.Lock()
 
 
@@ -126,20 +130,54 @@ async def _accept_loop(endpoint):
 
 
 async def _serve(incoming):
+    at = {"step": "Annehmen", "peer": "Gerät unbekannt"}   # i18n-ok: log
     try:
-        await asyncio.wait_for(_exchange(incoming), CONFIRM_TIMEOUT_S + 90)
+        await asyncio.wait_for(_exchange(incoming, at), CONFIRM_TIMEOUT_S + 90)
     except Exception as e:
-        log.warning("Handy-Sync abgebrochen: %s %s", type(e).__name__, e)
+        _log_failure(f'beim {at["step"]} ({at["peer"]})', e)
 
 
-async def _exchange(incoming):
+def _reason(e):
+    """What went wrong, without ids and addresses of devices. str() of an IrohError is empty, its text is in message()."""
+    kind, text = "", str(e)
+    if isinstance(e, iroh.IrohError):
+        try:
+            kind, text = f" {e.kind().name}", e.message()
+        except Exception:   # the text of a failure must not become one itself
+            pass
+    text = re.sub(r"\b[0-9a-fA-F]{8,}\b|\b[0-9a-zA-Z]{32,}\b", "<ID>", " ".join(text.split()))
+    text = re.sub(r"\b\d{1,3}(\.\d{1,3}){3}(:\d+)?|\[?\b[0-9a-fA-F]{0,4}(:[0-9a-fA-F]{0,4}){2,}(%\w+)?\]?(:\d+)?", "<Adresse>", text)
+    return type(e).__name__ + kind, text[:200]
+
+
+def _log_failure(where, e):
+    now = time.time()
+    name, text = _reason(e)
+    for line, (since, more) in list(_failures.items()):   # also what has stopped since gets its count
+        if not 0 <= now - since < LOG_EVERY_S:
+            del _failures[line]
+            if more:
+                log.warning("Handy-Sync abgebrochen %s - noch %d-mal seit %s", line, more, time.strftime("%H:%M", time.localtime(since)))
+    line = f"{where}: {name} {text}".rstrip()
+    if line not in _failures and len(_failures) >= MAX_FAILURES:
+        line = "aus weiteren Gründen"   # i18n-ok: log
+    if line in _failures:
+        _failures[line][1] += 1
+        return
+    _failures[line] = [now, 0]
+    log.warning("Handy-Sync abgebrochen %s", line)
+
+
+async def _exchange(incoming, at):
     conn = await (await incoming.accept()).connect()
     peer = str(conn.remote_id())
+    at.update(step="Lesen", peer="gekoppelt" if peer in _load()["devices"] else "nicht gekoppelt")   # i18n-ok: log
     if peer not in _load()["devices"] and not _pairing_active():
         conn.close(1, b"unknown device")
         return
     stream = await asyncio.wait_for(conn.accept_bi(), 30)
     request = json.loads(await asyncio.wait_for(stream.recv().read_to_end(MAX_REQUEST), 30))
+    at["step"] = "Antworten"
     refusal = await _authorise(peer, request)
     if refusal:
         reply = {"ok": False, "error": refusal}

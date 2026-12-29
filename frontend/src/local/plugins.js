@@ -141,11 +141,18 @@ const of = (token) => {
   return session;
 };
 
+/** The window of the broker answers with a code if it is closed, refuses a server or cannot be opened safely (BrokerLink.java). */
+const REFUSED = { closed: () => t('sync_state.window_closed'), host: (name) => t('plug.host', { name }), no_guard: () => t('plug.no_guard') };
+async function broker(call) {
+  const { name } = session.manifest;
+  try { return await call; } catch (e) { throw new Error(REFUSED[e.message]?.(name) ?? t('plug.failed')); }
+}
+
 async function evaluate(script) {
   if (session.closed) throw new Error(t('sync_state.window_closed'));
   const state = await Native.brokerState();
   if (state.url) check(state.url);
-  const r = await Native.brokerEval({ script });
+  const r = await broker(Native.brokerEval({ script }));
   try { return JSON.parse(r.json); } catch { return null; }
 }
 const q = JSON.stringify;
@@ -155,10 +162,10 @@ const STEPS = {
     const s = session;
     check(url);
     s.listeners.push(await Native.addListener('brokerClosed', () => { s.closed = true; }), await Native.addListener('brokerCapture', () => { s.pressed = true; }));
-    await Native.brokerOpen({ url, title: title || s.manifest.name, capture: !!button, hosts: s.manifest.hosts, resources: s.manifest.resources || [] });
+    await broker(Native.brokerOpen({ url, title: title || s.manifest.name, capture: !!button, hosts: s.manifest.hosts, resources: s.manifest.resources || [] }));
     await new Promise((r) => setTimeout(r, 800));
   },
-  load: ({ url }) => Native.brokerLoad({ url: check(url) }).then(() => null),
+  load: ({ url }) => broker(Native.brokerLoad({ url: check(url) })).then(() => null),
   eval: ({ script }) => evaluate(script),
   fill: ({ selector, value }) => evaluate(/* i18n-ok: a script */ `(() => { const i = document.querySelector(${q(selector)}); if (!i) return false; i.value = ${q(String(value))};
     i.dispatchEvent(new Event('input', { bubbles: true })); i.dispatchEvent(new Event('change', { bubbles: true })); return true; })()`),

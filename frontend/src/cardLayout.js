@@ -111,7 +111,7 @@ export function stepCard(cards, groups, id, by) {
 export function stepGroup(cards, groups, id, by) {
   const list = inOrder(cards, groups), parts = segments(list, groups);
   const s = parts.findIndex((p) => p.group?.id === id);
-  const other = s < 0 ? null : parts[s + by];
+  const other = parts[s]?.cards.length ? parts[s + by] : null; // an empty group stays last
   const edge = other?.cards.at(by > 0 ? 0 : -1);
   if (!edge) return cards;
   return moveGroup(list, id, other.group ? { group: other.group.id, after: by > 0 } : { card: edge.id, after: by > 0 });

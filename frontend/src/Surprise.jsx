@@ -1,11 +1,12 @@
 // Small surprises: the banner about today or the last completed trading day and a saying about money.
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X, EyeOff, Trash2, Play } from 'lucide-react';
 import { Celebration } from './Celebration';
 import { EVENTS } from './surpriseEvents';
 import { Medal, Spark } from './SurpriseCard';
 import library from './sprueche.json';
 import { sayingsFor, isHidden } from './sayings';
+import { askFor, newState } from './bannerAsk';
 import { useData, put } from './cache';
 import { Placeholder } from './Placeholder';
 import { eur, signedEur } from './utils';
@@ -16,11 +17,10 @@ const localDay = () => new Date().toLocaleDateString('sv-SE');
 
 /* ---------------------------------------------------------------- banner */
 
-const AGAIN = 5 * 60e3; // what happens today is looked for while the app is open
 // per depot (and run): its banner until it is closed, the day this window has asked, whether its scene is still to be seen
 const states = new Map();
 const stateOf = (key) => {
-  if (!states.has(key)) states.set(key, { shown: null, asked: '', askedAt: 0, moment: false, request: null });
+  if (!states.has(key)) states.set(key, newState());
   return states.get(key);
 };
 
@@ -100,39 +100,40 @@ export function Banner({ banner, onClose }) {
   );
 }
 
-/** Asks for something to show about the depot on screen; `run` tells the runs of a simulation apart. */
-export function DayBanner({ depot, run }) {
+/** Asks for something to show about the depot on screen; `run` tells the runs of a simulation apart. `prices` changes with every price
+ *  update and `news` with every event another device has shown: then it asks at once. */
+export function DayBanner({ depot, run, prices, news }) {
   const key = `${depot}:${run || ''}`;
   const [banner, setBanner] = useState(() => stateOf(key).shown);
   const [, redraw] = useState(0);
+  const ask = useRef(() => {});
   useEffect(() => {
     let alive = true;
     const s = stateOf(key);
-    const ask = () => {
-      if (document.visibilityState !== 'visible') return;
-      if (s.asked !== localDay()) {
-        s.asked = localDay();
-        s.askedAt = 0;
-        s.shown = null;
-        setBanner(null);
-      }
-      if (Date.now() - s.askedAt >= AGAIN) {
-        s.askedAt = Date.now();
-        s.request = post('/api/surprise/banner', { depot }).then((r) => (r.ok ? r.json() : null))
-          .then((d) => { if (d?.banner) { s.shown = d.banner; s.moment = true; } }).catch(() => { s.askedAt = 0; });
-      }
-      s.request.then(() => alive && setBanner(s.shown)); // also after a switch of tabs or accounts while under way
+    const send = () => post('/api/surprise/banner', { depot }).then((r) => (r.ok ? r.json() : null)).then((d) => d?.banner);
+    ask.current = (now = false) => {
+      const under = askFor(s, send, { now, visible: document.visibilityState === 'visible', today: localDay() });
+      setBanner(s.shown);
+      // also after a switch of tabs or accounts while under way
+      under?.then(() => { if (alive) { setBanner(s.shown); if (s.want) ask.current(); } });
     };
-    ask();
-    const timer = setInterval(ask, 30e3);
-    document.addEventListener('visibilitychange', ask); // the app stays open over night
-    return () => { alive = false; clearInterval(timer); document.removeEventListener('visibilitychange', ask); };
+    const again = () => ask.current();
+    again();
+    const timer = setInterval(again, 30e3);
+    document.addEventListener('visibilitychange', again); // the app stays open over night
+    return () => { alive = false; ask.current = () => {}; clearInterval(timer); document.removeEventListener('visibilitychange', again); };
   }, [depot, key]);
+  const last = useRef([prices, news]);
+  useEffect(() => {
+    if (last.current[0] === prices && last.current[1] === news) return;
+    last.current = [prices, news];
+    ask.current(true);
+  }, [prices, news]);
   if (!banner) return null;
   return (
     <div className="mb-4">
-      <Banner banner={banner} onClose={() => { stateOf(key).shown = null; setBanner(null); }} />
-      {stateOf(key).moment && <Show banner={banner} onDone={() => { stateOf(key).moment = false; redraw((n) => n + 1); }} />}
+      <Banner banner={banner} onClose={() => { Object.assign(stateOf(key), { shown: null, moment: false }); setBanner(null); ask.current(); }} />
+      {stateOf(key).moment && <Show banner={banner} onDone={() => { stateOf(key).moment = false; redraw((n) => n + 1); ask.current(); }} />}
     </div>
   );
 }

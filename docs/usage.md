@@ -56,9 +56,9 @@ The **pencil** at the end of the tab row opens editing:
 * **Bar at the bottom:** "Add card" (all cards and ready-made AI building blocks by topic, with search), "Group", "Undo", "Restore default" (the open dashboard only, after a question), "Cancel" (the state before editing) and "Done".
 * **Keyboard:** on the handle left of the heading the arrow keys move the card, on the corner they change its size.
 
-"Done" saves. Changing the depot or tab, or closing the page, saves too. After "Done", one step back undoes the whole editing. On the phone it is a list: order, settings, remove, add.
+"Done" saves. Changing the depot or tab, or closing the page, saves too. After "Done", one step back undoes the whole editing. On the phone it is a list: order, settings, remove, add; groups can be made, renamed, moved and dissolved there too, and the arrows move cards into and out of them.
 
-The real-money account of the AI agent keeps the earlier layout; the former AI dashboards are further tabs there. The other depots start with their own default. On the phone the first dashboard shows the usual start page, you choose others at the top; there are AI cards on the PC only. After a sync the phone has the state of the PC.
+The real-money account of the AI agent keeps the earlier layout; the former AI dashboards are further tabs there. The other depots start with their own default. On the phone every dashboard starts with the depot value, today and the total gain. The first value chart and key figures card of the dashboard are part of that top (the first dashboard always has a chart there): switch between gain, return and value, the period and the comparisons, with the difference to each comparison in euros and percent below. The choice is stored in the card, so PC and phone share it. The other cards follow in the order and groups of the PC; they load shortly before they come into view, and long lists show five rows until you tap "Show all". You choose other dashboards at the top. AI cards show the values the PC calculated for the last sync, with date and time and in the PC's language; the phone calculates nothing for them and asks no AI. While nothing else changes, the automatic sync renews these values every 30 minutes at most, large ones once a day; "Sync now" always does. After a sync the phone has the state of the PC.
 
 ## Comparisons
 
@@ -93,7 +93,7 @@ On the first opening of a day every depot (your real depot, the two simulations 
 - Gains: best day ever, of the month or of the week; new high or a round figure of profit; back at the high after at least 20 trading days below it; strongest 5 days; rebound (one day makes up for a clear losing streak); winning streak of 5 days or more; best month.
 - Losses: biggest daily loss, weakest day of the month or week; biggest loss over 5 days; deepest fall from the high; losing streak of 5 days or more.
 
-While the app is open, it checks every five minutes whether something happened **today**: best or weakest day so far, new high, round figure, rebound, turn into plus or minus, and the widest swing between low and high in about a month (from hourly prices). This is the state of the moment, the day can still end differently. Each event appears only once per depot, on the PC or on the phone. The settings apply to all depots; a finished simulation reports nothing. No push message comes while the app is closed.
+While the app is open, it checks after every price update (at the latest every five minutes) whether something happened **today**: best or weakest day so far, new high, round figure, rebound, turn into plus or minus, and the widest swing between low and high in about a month (from hourly prices, fetched at most every five minutes, and the current price). This is the state of the moment, the day can still end differently. The PC and the phone each show an event once per depot; on the PC all windows count as one. What one of them shows goes to the other with the next sync and appears there on the same day, even if the prices have moved on. What was not seen that day does not come later. The settings apply to all depots; a finished simulation reports nothing. No push message comes while the app is closed.
 
 Deposits and withdrawals do not count. "Ever" needs at least 20 trading days. Each event can be switched off under "Settings → Surprises" and tried there with invented numbers. With reduced motion set in the system, you see only the card without animation.
 
@@ -193,3 +193,19 @@ The tab **Real money · AI agent** is on the phone too, as a view only: once a b
 Technology: the server listens **on `localhost` only**. Syncing runs apart from it over [iroh](https://www.iroh.computer)
 (`backend/device_sync.py`, counterpart `IrohSync.kt`): end-to-end encrypted QUIC, addressed by public key, without port forwarding.
 Only paired phones are accepted. While none is paired, iroh does not start.
+
+### What the phone has and what stays on the PC
+
+The phone builds what it shows from its own data and public prices. It asks for them when the page is opened.
+
+| Function | On the phone | Note |
+|---|---|---|
+| Depot, dashboards, trades, taxes, costs, watchlists, alarms, signals, comparisons, broker plugins, PDF import | yes | |
+| Research: search, stock view, analyst radar, swing trades, most traded | yes | |
+| Intraday comparison lines (1 day, 1 week, 1 month) in the value chart | yes | |
+| Table export as CSV | yes | saved to the downloads folder |
+| Sim-Depot and real money · AI agent | view only | the current run; earlier runs, start, end, rounds and the trading profile on the PC |
+| Orders with real money | no | PC only |
+| AI cards | view only | values of the last sync; made and changed on the PC |
+| AI questions, AI dashboard, AI models, access for other programs | no | they run on the PC |
+| Encryption and address of the PC, stored PDF documents, pairing | no | they belong to the PC |

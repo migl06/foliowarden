@@ -3,7 +3,7 @@ import { msg } from '../i18n';
 import * as Y from './yahoo';
 import { raw } from './yahoo';
 import { round, isFund } from './quant';
-import { getPositions, getTransactions, getSetting, setSetting } from './db';
+import { getPositions, getTransactions, getSetting, setSetting, kvGet, kvSet, kvUpdate } from './db';
 import { positionSymbol } from './market';
 import S from './staticData.json';
 import { positionMarketClosed, exchangeTrades } from './tradingCalendar.js';
@@ -112,11 +112,11 @@ function knownStock(isin, symbol, name) {
   return null;
 }
 
-async function liveMeta(p) {
+async function liveMeta(p, view = null) {
   const meta = { sector: 'Sonstige', country: S.ISIN_COUNTRY_MAP[(p.isin || '').slice(0, 2).toUpperCase()] || 'Sonstige', live_country: null, dividend_rate: null, dividend_yield: null, currency: 'EUR', next_ex_date: null, earnings_date: null };
   try {
-    const sym = await positionSymbol(p);
-    const sm = await Y.summary(sym);
+    const sym = await positionSymbol(p, view);
+    const sm = await Y.summary(sym, view);
     const ap = sm.assetProfile || {}, sd = sm.summaryDetail || {};
     if (ap.sector) meta.sector = S.SECTOR_MAP[ap.sector] || ap.sector;
     if (ap.country) meta.country = meta.live_country = S.COUNTRY_MAP[ap.country] || ap.country;
@@ -141,15 +141,15 @@ function profile(p, known, meta) {
   };
 }
 
-async function positionDividendInfo(p) {
+async function positionDividendInfo(p, view = null) {
   const shares = Number(p.shares) || 0, cp = Number(p.current_price || p.buy_price) || 0;
   const known = knownStock(p.isin, p.symbol, p.name);
-  const meta = await liveMeta(p);
-  const rate = await Y.eurRate(meta.currency);
+  const meta = await liveMeta(p, view);
+  const rate = await Y.eurRate(meta.currency, view);
   let perShare = 0, yieldPct = 0, freq = 'Keine', months = [], ex = null;
   if (known) {
     freq = known.frequency || 'Quartalsweise'; months = [...(known.payment_months || [])]; yieldPct = Number(known.yield_percent) || 0; ex = known.next_ex_date;
-    perShare = r2((Number(known.annual_dividend) || 0) * (await Y.eurRate(known.currency || 'EUR')));
+    perShare = r2((Number(known.annual_dividend) || 0) * (await Y.eurRate(known.currency || 'EUR', view)));
   }
   if (meta.next_ex_date) ex = meta.next_ex_date;
   if (meta.dividend_rate > 0) perShare = r2(meta.dividend_rate * rate);
@@ -164,9 +164,9 @@ async function positionDividendInfo(p) {
   };
 }
 
-export async function portfolioDividends(positions) {
+export async function portfolioDividends(positions, view = null) {
   const monthly = S.MONTH_NAMES_A.map(([m, name, short]) => ({ month: m, month_name: name, short_month: short, amount: 0, stocks: [] }));
-  const infos = await Promise.all(positions.map(positionDividendInfo));
+  const infos = await Promise.all(positions.map((p) => positionDividendInfo(p, view)));
   let income = 0, total = 0;
   positions.forEach((p, i) => {
     total += p.shares * (p.current_price || p.buy_price);
@@ -199,7 +199,7 @@ export async function allTimeProfit(positions, broker = null) {
   };
 }
 
-let lastDividends = null;
+const DIVIDENDS = 'dividends_last'; // broker ('' = all) -> { of: what is held, income: yearly income last worked out }
 
 // Keys under which a position and its booked transactions recognise the same stock.
 const stockKeys = (isin, name) => {
@@ -207,7 +207,7 @@ const stockKeys = (isin, name) => {
   return keys.filter(Boolean);
 };
 
-export async function portfolioSummary(broker = null) {
+export async function portfolioSummary(broker = null, view = null) {
   const positions = await getPositions(broker);
   // Shares bought today: their day change starts at the purchase price, not at yesterday's close
   const d = new Date(), todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -247,8 +247,15 @@ export async function portfolioSummary(broker = null) {
   }
   const at = await allTimeProfit(positions, broker);
   // dividends need one Yahoo lookup per position: never let them hold up the depot view (cold start after a sync)
-  const div = await Promise.race([portfolioDividends(positions).then((d) => { lastDividends = d; return d; }),
-    new Promise((res) => { setTimeout(() => res(lastDividends || { annual_dividend_income: null }), 1500); })]);
+  const name = broker || '', of = positions.map((p) => `${p.isin}|${p.shares}`).sort().join();
+  const last = async () => { const d = (await kvGet(DIVIDENDS, {}))[name]; return d?.of === of ? d.income : null; }; // never those of other holdings
+  const div = await Promise.race([portfolioDividends(positions, view).then(async (d) => {
+    if ((await last()) !== d.annual_dividend_income) await kvUpdate(DIVIDENDS, {}, (all) => ({ ...all, [name]: { of, income: d.annual_dividend_income } }));
+    return d;
+  }), new Promise((res) => { setTimeout(res, view ? 300 : 1500); }).then(async () => {
+    if (view) view.refreshing = true;
+    return { annual_dividend_income: await last() };
+  })]);
   const pl = r2(tv - tc);
   // weekend/holiday on which neither Tradegate nor the home market trades: no day change from the previous day
   // (Tradegate keeps quoting US stocks on US holidays, so those keep theirs); the total is only empty when nothing trades
@@ -268,10 +275,10 @@ export async function portfolioSummary(broker = null) {
 
 /* ---------------------------------------------------------------- analytics (structure) */
 
-export async function portfolioStructuring(positions) {
+export async function portfolioStructuring(positions, view = null) {
   const total = positions.reduce((s, p) => s + p.shares * (p.current_price || p.buy_price), 0);
   const sector = {}, country = {}, weights = [];
-  const metas = await Promise.all(positions.map(async (p) => ({ known: knownStock(p.isin, p.symbol, p.name), meta: await liveMeta(p) })));
+  const metas = await Promise.all(positions.map(async (p) => ({ known: knownStock(p.isin, p.symbol, p.name), meta: await liveMeta(p, view) })));
   positions.forEach((p, i) => {
     const pv = r2(p.shares * (p.current_price || p.buy_price));
     const { known, meta } = metas[i];
@@ -291,14 +298,14 @@ export async function portfolioStructuring(positions) {
   return { sector_allocation: sector, country_allocation: country, diversification: { top_1_weight: top1, top_3_weight: top3, status }, sectors_list: list(sector), countries_list: list(country) };
 }
 
-export async function portfolioAnalytics(broker = null) {
+export async function portfolioAnalytics(broker = null, view = null) {
   const positions = await getPositions(broker);
-  const [at, structuring, dividends] = await Promise.all([allTimeProfit(positions, broker), portfolioStructuring(positions), portfolioDividends(positions)]);
+  const [at, structuring, dividends] = await Promise.all([allTimeProfit(positions, broker), portfolioStructuring(positions, view), portfolioDividends(positions, view)]);
   return { summary: { ...at, annual_dividends: dividends.annual_dividend_income, dividend_yield: dividends.portfolio_dividend_yield }, structuring, dividends };
 }
 
 /** Structure tab: sectors, countries, dividends and rating, from the same data as portfolioAnalytics(). */
-export async function portfolioAnalysis() {
+export async function portfolioAnalysis(view = null) {
   const positions = await getPositions();
   const MN = S.MONTH_NAMES, MF = S.MONTH_FULL;
   const emptyCal = () => Array.from({ length: 12 }, (_, i) => ({ month: i + 1, name: MN[i], fullName: MF[i], amount: 0, stocks: [] }));
@@ -314,7 +321,7 @@ export async function portfolioAnalysis() {
   const cal = emptyCal();
   let annual = 0;
   const movers = [], divStocks = [];
-  const infos = await Promise.all(positions.map(positionDividendInfo));
+  const infos = await Promise.all(positions.map((p) => positionDividendInfo(p, view)));
   positions.forEach((p, i) => {
     const a = infos[i];
     const pv = r2(val(p));
@@ -404,32 +411,43 @@ async function baselineTransactions(txs, positions) {
   return out;
 }
 
-/** Converter (day, price) -> EUR at the rate of that day (the last one before it if the day has none). */
-async function toEur(currency = 'EUR') {
+/** Converter (day, price) -> EUR at the rate of that day (the last one before it if the day has none). `from`: no earlier day is asked for. */
+async function toEur(currency = 'EUR', view = null, from = '', tally = null) {
   const cur = (currency || 'EUR').trim();
   const [major, divisor] = { GBp: ['GBP', 100], GBX: ['GBP', 100], ILA: ['ILS', 100] }[cur] || [cur.toUpperCase(), 1];
   if (major === 'EUR') return (day, price) => price / divisor;
-  const today = await Y.eurRate(major);
-  const rows = (await Y.history(`EUR${major}=X`).catch(() => null))?.rows || [];
+  const rows = (await Y.history(`EUR${major}=X`, 12, view, tally).catch(() => null))?.rows || [];
+  const before = rows[0]?.date <= from ? null : await Y.eurRate(major, view); // for days before the first known rate
   return (day, price) => {
     let lo = 0, hi = rows.length;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid].date <= day) lo = mid + 1; else hi = mid; }
-    return (price / divisor) * (lo && rows[lo - 1].rawClose > 0 ? 1 / rows[lo - 1].rawClose : today);
+    return (price / divisor) * (lo && rows[lo - 1].rawClose > 0 ? 1 / rows[lo - 1].rawClose : before ?? 1 / rows[0].rawClose);
   };
 }
 
 /** Yahoo's daily rows for EU listings sometimes lag a day or more. A missing day would be carried forward from the older
  *  close, so the curve lags the real depot and the live point then jumps by the whole missing move.
- *  Missing recent days are therefore taken from the last 15-minute bar of that day (same source as the intraday view). */
-async function fillRecentCloses(sym, closes, eur) {
+ *  Missing recent days are therefore taken from the last 15-minute bar of that day (same source as the intraday view).
+ *  They are kept on the device: a day that is over does not change, so once it is there it is not asked for again. */
+async function fillRecentCloses(sym, closes, eur, view = null, tally = null) {
   const d = new Date();
   do d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6);
-  if (localStamp(d.getTime() / 1000).slice(0, 10) in closes) return;
-  try {
-    const lastBar = {};
-    for (const r of (await Y.chart(sym, '5d', '15m')).rows) { const day = localStamp(r.t).slice(0, 10); lastBar[day] = eur(day, r.rawClose); } // sorted by time: last bar of a day wins
-    for (const [day, px] of Object.entries(lastBar)) closes[day] ??= px;
-  } catch { /* daily rows only */ }
+  const day = localStamp(d.getTime() / 1000).slice(0, 10), key = `recent:${sym}`;
+  if (day in closes) return;
+  const stored = await kvGet(key, null);
+  let bars = stored?.bars || {};
+  const over = stored && localStamp(stored.time / 1000).slice(0, 10) > day;
+  if (!(over && (day in bars || Date.now() - stored.time < 3600e3))) {
+    const fetch = async () => {
+      const found = Object.entries(bars).slice(-10);
+      for (const r of (await Y.chart(sym, '5d', '15m')).rows) found.push([localStamp(r.t).slice(0, 10), r.rawClose]); // sorted by time: the last bar of a day wins
+      bars = Object.fromEntries(found.sort(([a], [b]) => a.localeCompare(b)));
+      await kvSet(key, { time: Date.now(), bars });
+    };
+    if (view) Y.renew(key, view, fetch);
+    else await fetch().then(() => { if (tally) tally.got++; }, () => { if (tally) tally.failed++; }); // daily rows only
+  }
+  for (const [k, px] of Object.entries(bars)) closes[k] ??= eur(k, px);
 }
 
 /** The booking in today's shares: Yahoo adjusts all past prices for later splits, so older share counts have to follow. */
@@ -456,38 +474,104 @@ export async function symbolBars(sym) {
   return c.rows.map((r) => { const t = localStamp(r.t); return [t, eur(t.slice(0, 10), r.rawClose)]; });
 }
 
-let histCache = { key: null, time: 0, data: null };
-const brokerCaches = {};
+/* The finished course is kept on the device (kv 'course', per broker 'course:<name>'), so that it is there right after a start. A display
+ * gets the last known one at once, while a new one is made in the background; everything else (banner) waits for current prices. */
+const courses = new Map(); // key -> the newest course; old: it rests on outdated prices
+let histCache = {};        // the last course of the whole depot from current prices
+const FRESH = 600e3;
+const KEEP_DAYS = 100;     // days with holdings and prices, for the intraday view and the banner
 
-export async function portfolioHistory(broker = null) {
+export const portfolioHistory = async (broker = null, view = null) => (await course(broker, view)).data;
+
+const BOOKED = ['id', 'isin', 'type', 'shares', 'price', 'total_amount', 'date'];
+/** The history with what it was made of: data, days, symbols (see build). */
+async function course(broker = null, view = null) {
   let txs = await getTransactions(null, 5000);
   let positions = await getPositions();
-  if (!txs.length) return { points: [] };
+  if (!txs.length) return { data: { points: [] } };
   txs = [...txs, ...(await baselineTransactions(txs, positions))].sort(chronological);
   if (broker !== null) { // filtered only now: the baselines must see every broker
     txs = txs.filter((t) => t.broker === broker);
     positions = positions.filter((p) => p.broker === broker);
-    if (!txs.length) return { points: [] };
+    if (!txs.length) return { data: { points: [] } };
   }
-  const cache = broker === null ? histCache : brokerCaches[broker] || {};
-  const key = JSON.stringify([txs.length, txs[txs.length - 1].id, positions.map((p) => [p.isin, p.shares])]);
-  if (cache.key === key && Date.now() - cache.time < 600e3) return withLive(cache.data, cache.tail, positions);
+  const key = broker === null ? 'course' : `course:${broker}`;
+  const today = new Date().toISOString().slice(0, 10);
+  const books = JSON.stringify([txs.map((t) => BOOKED.map((k) => t[k])), positions.map((p) => [p.isin, p.shares])]);
+  const live = (c) => ({ ...c, data: withLive(c.data, c.tail, positions) });
+  if (!courses.has(key)) {
+    const stored = await kvGet(key, null);
+    if (stored && !courses.has(key)) courses.set(key, stored);
+  }
+  const known = courses.get(key);
+  // other bookings, or one that was dated ahead: the kept course does not have it
+  const same = known?.books === books && known.day <= today && !txs.some((t) => dayKey(t.date) > known.day && dayKey(t.date) <= today);
+  if (same && !known.old && known.day === today && Math.abs(Date.now() - known.time) < FRESH) {
+    if (broker === null) histCache = known;
+    return live(known);
+  }
+  const make = (v) => build({ key, books, today, broker, txs, positions }, v);
+  if (!view) return live((await make(null)).entry);
+  if (!same) return live((await make(view)).entry);
+  Y.renew(key, view, async () => { if ((await make(null)).offline) throw new Error('offline'); });
+  return live(carried(known, today));
+}
 
+/** The last known course up to today: until new prices are there, each day since then has the last known value. */
+function carried(c, today) {
+  const points = [...c.data.points], days = { ...c.days };
+  let { tail } = c;
+  for (let at = Date.parse(c.day) + 864e5; at <= Date.parse(today); at += 864e5) {
+    const day = new Date(at), k = day.toISOString().slice(0, 10), last = points.at(-1);
+    days[k] = { ...c.days[c.day], cf: 0 };
+    if (!last || day.getUTCDay() === 0 || day.getUTCDay() === 6) continue;
+    tail = { ...tail, twr: 1 + last.twr / 100, prevValue: last.value, cf: 0 };
+    points.push({ ...last, date: k });
+  }
+  return { ...c, data: { points }, days, tail };
+}
+
+const building = new Map(); // two that wait for current prices share one course
+function build(from, view) {
+  const id = `${from.key} ${from.today} ${from.books}`;
+  if (view) return compute(from, view);
+  if (!building.has(id)) building.set(id, compute(from, null).finally(() => building.delete(id)));
+  return building.get(id);
+}
+
+/** { entry, offline }: a new course, kept for the next start unless no request was answered (then the last one stays). */
+async function compute({ key, books, today, broker, txs, positions }, view) {
+  const own = view && Y.newView(), tally = { got: 0, failed: 0 }, began = Date.now();
   const byIsin = Object.fromEntries(positions.map((p) => [p.isin, p]));
-  const isins = [...new Set(txs.map((t) => t.isin))];
+  const start = dayKey(txs[0].date), recently = new Date(Date.now() - 8 * 864e5).toISOString().slice(0, 10);
+  const bookings = {};
+  for (const t of txs) (bookings[t.isin] ??= []).push(t);
   const closes = {};
   const symbols = {}, splits = {};
-  await Promise.all(isins.map(async (isin) => {
+  /** Sold more than a week ago: prices up to the sale are enough, and those do not change any more. */
+  const longSold = (isin, h) => {
+    const last = dayKey(bookings[isin].at(-1).date);
+    if (byIsin[isin] || last >= recently || !(h.rows.at(-1)?.date >= last)) return false;
+    let shares = 0;
+    for (const t of bookings[isin].map((x) => comparable(x, h.splits))) shares = Math.max(0, shares + (t.type === 'BUY' ? t.shares : t.type === 'SELL' ? -t.shares : 0));
+    return shares <= 1e-9;
+  };
+  const load = async (isin) => {
     try {
-      const sym = await positionSymbol(byIsin[isin] || { isin, symbol: '' });
+      const sym = await positionSymbol(byIsin[isin] || { isin, symbol: '' }, own);
       symbols[isin] = sym;
-      const h = await Y.history(sym);
+      let h = byIsin[isin] ? null : (await kvGet(`hist:${sym}`))?.data;
+      const sold = !!h && longSold(isin, h);
+      if (!sold) h = await Y.history(sym, 12, own, tally);
       splits[isin] = h.splits;
-      const eur = await toEur(h.currency);
-      closes[isin] = Object.fromEntries(h.rows.map((r) => [r.date, eur(r.date, r.rawClose)]));
-      await fillRecentCloses(sym, closes[isin], eur);
-    } catch { closes[isin] = {}; }
-  }));
+      const eur = await toEur(h.currency, own, start, tally);
+      closes[isin] = Object.fromEntries(h.rows.filter((r) => r.date >= start).map((r) => [r.date, eur(r.date, r.rawClose)]));
+      if (!sold && !longSold(isin, h)) await fillRecentCloses(sym, closes[isin], eur, own, tally);
+    } catch { closes[isin] ??= {}; }
+  };
+  // what is held is on the screen: it comes first
+  await Promise.all(Object.keys(bookings).filter((i) => byIsin[i]).map(load));
+  await Promise.all(Object.keys(bookings).filter((i) => !byIsin[i]).map(load));
   txs = txs.map((t) => comparable(t, splits[t.isin]));
   const txPrice = {};
   for (const t of txs) (txPrice[t.isin] ??= {})[dayKey(t.date)] = effectivePrice(t);
@@ -500,7 +584,7 @@ export async function portfolioHistory(broker = null) {
   let realizedCum = 0;
   const points = [];
   const days = {}; // date -> holdings + cash flow, for the intraday view
-  const end = new Date(new Date().toISOString().slice(0, 10) + 'T00:00:00Z');
+  const end = new Date(today + 'T00:00:00Z'), kept = new Date(end - KEEP_DAYS * 864e5);
   for (let day = parseDate(txs[0].date); day <= end; day = new Date(day.getTime() + 864e5)) {
     const k = day.toISOString().slice(0, 10);
     for (const t of txBy[k] || []) {
@@ -523,8 +607,10 @@ export async function portfolioHistory(broker = null) {
       value += sh * px;
       cost += L.reduce((s, l) => s + l[0] * l[1], 0);
     }
-    days[k] = { holdings: Object.fromEntries(Object.entries(lots).map(([i, L]) => [i, L.reduce((s, l) => s + l[0], 0)]).filter(([, sh]) => sh > 1e-9)),
-      prices: { ...last }, cf, cost: r2(cost), realized: r2(realizedCum) };
+    if (day >= kept) {
+      const holdings = Object.fromEntries(Object.entries(lots).map(([i, L]) => [i, L.reduce((s, l) => s + l[0], 0)]).filter(([, sh]) => sh > 1e-9));
+      days[k] = { holdings, prices: Object.fromEntries(Object.keys(holdings).map((i) => [i, last[i]])), cf, cost: r2(cost), realized: r2(realizedCum) };
+    }
     const wd = day.getUTCDay();
     if ((wd >= 1 && wd <= 5) || txBy[k]) points.push({ date: k, value, cost: r2(cost), realized: r2(realizedCum), cf });
   }
@@ -538,20 +624,33 @@ export async function portfolioHistory(broker = null) {
     prev = pt.value; pt.value = r2(pt.value); delete pt.cf;
   }
   const data = { points };
-  const closeDays = Object.fromEntries(Object.entries(closes).map(([i, c]) => [i, new Set(Object.keys(c))]));
-  const entry = { key, time: Date.now(), data, days, symbols, tail, closeDays };
-  if (broker === null) histCache = entry; else brokerCaches[broker] = entry;
-  return withLive(data, tail, positions);
+  const since = new Date(kept - 7 * 864e5).toISOString().slice(0, 10);
+  const closeDays = Object.fromEntries(Object.entries(closes).map(([i, c]) => [i, Object.keys(c).filter((d) => d >= since)]));
+  // a stock Yahoo never knew says nothing about the network
+  const offline = !tally.got && (tally.failed > 0 || Object.values(closes).every((c) => !Object.keys(c).length));
+  const entry = { key, books, day: today, time: Date.now(), old: offline || !!own?.old, data, days, symbols, splits, tail, closeDays };
+  if (own) { view.old ||= own.old; view.refreshing ||= own.refreshing; }
+  // the banner reads this too, so never what rests on old values
+  if (broker === null && !own?.old) histCache = entry;
+  // a slower one for bookings that have changed meanwhile must not replace the newer one
+  if (!(offline && courses.get(key)?.books === books) && !(courses.get(key)?.time > began && courses.get(key).time <= entry.time)) {
+    courses.set(key, entry);
+    await kvSet(key, entry).catch(() => {}); // only for the next start
+  }
+  return { entry, offline };
 }
 
 /** The same course once per broker, each from its own first booking on. */
-export async function brokerHistories() {
+export async function brokerHistories(view = null) {
   const rows = [...(await getTransactions(null, 5000)), ...(await getPositions())];
   const names = [...new Set(rows.map((r) => r.broker).filter(Boolean))].sort();
   const found = [];
-  for (const broker of names) found.push({ broker, points: (await portfolioHistory(broker)).points }); // in turn: they share the price requests
+  for (const broker of names) found.push({ broker, points: (await portfolioHistory(broker, view)).points }); // in turn: they share the price requests
   return { brokers: found.filter((b) => b.points.length) };
 }
+
+/** Does the next portfolioHistory() answer from what is there, without fetching? */
+export const courseFresh = () => !!histCache.time && !histCache.old && histCache.day === new Date().toISOString().slice(0, 10) && Math.abs(Date.now() - histCache.time) < FRESH;
 
 /** Share of the depot's value on `day` (cached history) that rests on a close of the week up to then. */
 export function pricedShare(day) {
@@ -562,7 +661,7 @@ export function pricedShare(day) {
   for (const [i, sh] of Object.entries(held.holdings)) {
     const v = sh * (held.prices[i] || 0);
     total += v;
-    if (week.some((d) => histCache.closeDays[i]?.has(d))) priced += v;
+    if (week.some((d) => histCache.closeDays[i]?.includes(d))) priced += v;
   }
   return total ? priced / total : 1; // nothing held: nothing to be missing
 }
@@ -579,25 +678,53 @@ function withLive(data, tail, positions) {
 
 /* ---------------------------------------------------------------- intraday depot history (port of history.get_portfolio_intraday) */
 
-const INTRADAY = { '1D': ['1d', '5m'], '1W': ['5d', '15m'], '1M': ['1mo', '60m'] };
+const INTRADAY = { '1D': ['1d', '5m', 6], '1W': ['5d', '15m', 10], '1M': ['1mo', '60m', 35] }; // Yahoo's range and interval, calendar days it can cover
 const localStamp = (sec) => { const d = new Date(sec * 1000); return new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16); };
 
-export async function portfolioIntraday(rng) {
-  const daily = await portfolioHistory();
-  const pts = daily.points, days = histCache.days || {}, symbols = histCache.symbols || {};
-  if (!pts.length || !INTRADAY[rng]) return { points: [] };
-  const [range, interval] = INTRADAY[rng];
-  const isins = [...new Set(Object.values(days).flatMap((d) => Object.keys(d.holdings)))];
-  const bars = {};
-  await Promise.all(isins.map(async (i) => {
-    bars[i] = [];
-    if (!symbols[i]) return;
-    try {
-      const c = await Y.chart(symbols[i], range, interval);
-      const eur = await toEur(c.meta.currency);
-      bars[i] = c.rows.map((r) => { const t = localStamp(r.t); return [t, eur(t.slice(0, 10), r.rawClose)]; });
-    } catch { /* fall back to daily closes */ }
-  }));
+const sameSplits = (a, b) => JSON.stringify(a || []) === JSON.stringify(b || []);
+
+/** { bars: { isin: [[local time, price in EUR]] }, stored }: kept on the device like the course, a display gets the last known ones at
+ *  once. `newer` makes the course the new ones belong to, if the one at hand is outdated. */
+async function intradayBars(rng, isins, { symbols = {}, splits }, view, newer) {
+  const [range, interval] = INTRADAY[rng], key = `bars:${rng}`;
+  const stored = view && await kvGet(key, null), age = stored ? Date.now() - stored.time : Infinity;
+  const fetch = async () => {
+    const known = (await newer?.())?.splits || splits;
+    const found = {};
+    let failed = 0;
+    await Promise.all(isins.map(async (i) => {
+      if (!symbols[i]) { found[i] = []; return; }
+      try {
+        const c = await Y.chart(symbols[i], range, interval);
+        const eur = await toEur(c.meta.currency, null, c.rows.length ? localStamp(c.rows[0].t).slice(0, 10) : '');
+        found[i] = c.rows.map((r) => { const t = localStamp(r.t); return [t, eur(t.slice(0, 10), r.rawClose)]; });
+      } catch { failed++; }
+    }));
+    if (failed && failed === isins.filter((i) => symbols[i]).length) throw new Error('offline');
+    // one without an answer keeps the bars of the last day; older ones would hide its newer daily close
+    const kept = (i) => { const b = stored?.bars?.[i]; return b?.at(-1)?.[0] >= localStamp(Date.now() / 1000 - 86400) && sameSplits(stored.splits?.[i], known?.[i]) ? b : []; };
+    await kvSet(key, { time: Date.now(), splits: known, bars: Object.fromEntries(isins.map((i) => [i, found[i] || kept(i)])) }).catch(() => {});
+    return found;
+  };
+  // prices from before a split do not go with the shares after it
+  if (stored?.bars && age < 45 * 864e5 && isins.every((i) => i in stored.bars && sameSplits(stored.splits?.[i], splits?.[i]))) {
+    if (!(age >= 0 && age < 120e3)) Y.renew(key, view, fetch);
+    return { bars: stored.bars, stored: true };
+  }
+  return { bars: await fetch().catch(() => ({})) }; // fall back to daily closes
+}
+
+export async function portfolioIntraday(rng, view = null) {
+  let made = await course(null, view);
+  if (!made.data.points.length || !INTRADAY[rng]) return { points: [] };
+  const [, interval, span] = INTRADAY[rng], from = new Date(Date.now() - span * 864e5).toISOString().slice(0, 10);
+  const isins = [...new Set(Object.entries(made.days).filter(([d]) => d >= from).flatMap(([, d]) => Object.keys(d.holdings)))]; // sold before: not in this view
+  // today's bars on closes of an earlier day would be off by a split or by what came after the last visit: the course is renewed first
+  const behind = view && (made.old || made.day !== new Date().toISOString().slice(0, 10));
+  const { bars: found, stored } = await intradayBars(rng, isins, made, view, behind ? () => course().catch(() => null) : null);
+  if (behind && !stored) made = await course(null, view);
+  const { data: { points: pts }, days } = made;
+  const bars = Object.fromEntries(isins.map((i) => [i, found[i] || []]));
   let stamps = [...new Set(Object.values(bars).flatMap((b) => b.map(([t]) => t)))].sort();
   if (!stamps.length) return { points: [] };
   if (rng === '1D') { const lastDay = stamps[stamps.length - 1].slice(0, 10); stamps = stamps.filter((t) => t.startsWith(lastDay)); }
@@ -642,7 +769,7 @@ export async function portfolioIntraday(rng) {
   return { points: out, interval };
 }
 
-export async function portfolioStats() {
+export async function portfolioStats(view = null) {
   const txs = await getTransactions(null, 5000);
   const closed = (await closedTrades()).closed_trades.filter((c) => c.realized_profit != null);
   const fees = r2(txs.reduce((s, t) => s + (Number(t.fees) || 0), 0)), taxes = r2(txs.reduce((s, t) => s + (Number(t.taxes) || 0), 0));
@@ -656,7 +783,7 @@ export async function portfolioStats() {
   }
   const months = Object.keys(monthly).sort().map((k) => ({ month: k, ...Object.fromEntries(Object.entries(monthly[k]).map(([a, b]) => [a, r2(b)])) }));
   try {
-    const hist = await portfolioHistory();
+    const hist = await portfolioHistory(null, view);
     const pts = hist?.points || [];
     const byM = {};
     for (const p of pts) {

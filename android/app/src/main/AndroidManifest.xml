@@ -39,7 +39,9 @@
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/depot_widget_small_info" />
         </receiver>
 
-        <activity android:name=".BrokerActivity" android:exported="false" android:theme="@style/AppTheme.NoActionBar" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|uiMode" />
+        <!-- a process of its own: its proxy must not reach the other WebViews (docs/plugins.md); the name is also in BrokerData.java -->
+        <activity android:name=".BrokerActivity" android:process=":broker" android:exported="false" android:theme="@style/AppTheme.NoActionBar" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|layoutDirection|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale" />
+        <service android:name=".BrokerLink" android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

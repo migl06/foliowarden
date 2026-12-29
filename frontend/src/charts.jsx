@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, u
 import { PALETTE, GAIN, LOSS, eur, compactEur, signedEur, pct, num, share, tone } from './utils';
 import { useGrow, EASE } from './anim';
 import { t } from './i18n';
+import { tickIndexes } from './chartTicks.js';
 
 /** Pixels a chart grows beyond its usual height, to fill a card that was made taller. */
 export const ChartRoom = createContext(0);
@@ -49,7 +50,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   const x = (i) => pad.l + (i / (data.length - 1)) * iw;
   const y = (v) => pad.t + ih - ((v - min) / (max - min)) * ih;
   const ticks = niceTicks(min, max);
-  const xt = [0, 0.25, 0.5, 0.75, 1].map((f) => Math.round(f * (data.length - 1)));
+  const xt = tickIndexes(data.length, iw, (i) => xFormat(data[i].date));
   const marked = mark ? data.findIndex((d) => d.date === mark) : -1;   // a day "Zeig mir" points at
 
   // Find index by date string (robust against live price updates without resetting selection)

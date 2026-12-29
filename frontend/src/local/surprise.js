@@ -1,6 +1,8 @@
 // The banner of the day and of today, and its settings on the phone (port of backend/surprise.py - keep both in sync).
-import { getSettings, setSetting, kvGet } from './db';
-import { portfolioHistory, portfolioIntraday, pricedShare, symbolCloses, symbolBars } from './portfolio';
+// What this phone has shown is its own (kv surprise_shown) and never leaves it; what is shown today goes to the PC and comes from it
+// (kv surprise_events), so that each of them shows the same event once.
+import { getSettings, setSetting, kvGet, kvUpdate, getPositions } from './db';
+import { portfolioHistory, portfolioIntraday, pricedShare, symbolCloses, symbolBars, courseFresh } from './portfolio';
 import * as Sim from './surpriseSim';
 import { isTradingDay } from './tradingCalendar';
 import { autoSync } from './backup';
@@ -8,12 +10,15 @@ import { EVENTS } from '../surpriseEvents';
 
 const SWITCHES = ['win', 'loss', 'quotes'];
 const MIN_DAYS = 20, MIN_MONTH = 5, MIN_WEEK = 3, MIN_PRICED = 0.9;
-const PC_WAIT_MS = 5000;
+const MAX_EVENTS = 20, BARS_TTL = 300e3;
+const NEEDS = { mark: ['mark'], recovered: ['days'], run: ['amount', 'days'], rebound: ['amount', 'days'], drawdown: ['amount'], streak: ['amount', 'days'],
+  best_month: ['amount'], turnaround: ['amount'], swing: ['amount', 'days'] };
 const RUN = 5, LONG_AGO = 20, DIP = 4, MAX_MORE = 2;
 const KEEP_SEEN = 60, MIN_RANGES = 10, SPARK = 30;
 const STREAKS = [5, 7, 10, 15, 20, 25, 30, 40, 50];
 // depot of the app -> book of the simulation; each keeps its own day and seen, the settings count for all
 const SIM_DEPOTS = { sim: 'ki', regel: 'regel', live: 'live' };
+const DEPOTS = ['real', ...Object.keys(SIM_DEPOTS)];
 const named = (key, depot) => (depot === 'real' ? key : `${key}_${depot}`);
 
 const clean = (raw) => ({
@@ -39,37 +44,86 @@ export async function save(changes) {
   return next;
 }
 
-export const bannerDay = async (depot = 'real') => (await getSettings())[named('surprise_banner_day', depot)] || '';
+const localDay = () => new Date().toLocaleDateString('sv-SE');
 const list = (text) => { try { const d = JSON.parse(text || '[]'); return Array.isArray(d) ? d.map(String) : []; } catch { return []; } };
-const join = (a, b) => [...new Set([...a, ...b.map((k) => String(k).slice(0, 40))])].sort().slice(-KEEP_SEEN);
-export const joinSeen = (a, b) => JSON.stringify(join(list(a), list(b)));
-export const seenKeys = async (depot = 'real') => list((await getSettings())[named('surprise_seen', depot)]);
 const keyOf = (o) => `${o.date}:${o.tone}.${o.kind}`;
-async function remember(keys, depot) {
-  const old = await seenKeys(depot);
-  const next = join(old, keys);
-  if (next.join() !== [...old].sort().join()) await setSetting(named('surprise_seen', depot), JSON.stringify(next));
+
+const SHOWN = 'surprise_shown', SHARED = 'surprise_events';
+/** Earlier versions kept this among the settings, which an import replaces. */
+const taken = async () => {
+  const s = (await getSettings()) || {};
+  return Object.fromEntries(DEPOTS.map((d) => [d, { day: s[named('surprise_banner_day', d)] || '', seen: list(s[named('surprise_seen', d)]) }]));
+};
+/** Before settings are replaced: what has been shown here must not come again. */
+export const migrate = async () => { if (!(await kvGet(SHOWN, null))) await kvUpdate(SHOWN, null, async (all) => all || taken()); };
+const change = async (depot, fn) => {
+  await migrate();
+  return kvUpdate(SHOWN, {}, (all) => ({ ...all, [depot]: fn({ day: '', seen: [], ...all[depot] }) }));
+};
+const shown = async (depot) => { await migrate(); return { day: '', seen: [], ...(await kvGet(SHOWN, {}))[depot] }; };
+export const bannerDay = async (depot = 'real') => (await shown(depot)).day;
+export const seenKeys = async (depot = 'real') => (await shown(depot)).seen;
+
+/** Picks what this phone has not shown yet and remembers it. `day`: the look back of that day is used up with it, `once`: only if it
+ * was not before. */
+async function take(depot, found, cfg, { day = '', once = false } = {}) {
+  const choose = (s) => (once && s.day >= day ? null : pick(found.filter((o) => !s.seen.includes(keyOf(o))), cfg));
+  if (!once && !choose(await shown(depot))) return null; // asked often: nothing is written
+  let picked = null;
+  await change(depot, (s) => {
+    picked = choose(s);
+    const seen = picked ? [...new Set([...s.seen, ...[picked, ...picked.more].map(keyOf)])].sort().slice(-KEEP_SEEN) : s.seen;
+    return { day: (picked || once) && day > s.day ? day : s.day, seen };
+  });
+  return picked;
 }
 
-export async function seen(day, keys, depot = 'real') {
-  if (day && day > (await bannerDay(depot))) await setSetting(named('surprise_banner_day', depot), day);
-  if (Array.isArray(keys)) await remember(keys, depot);
+const isNumber = (v) => typeof v === 'number' && Math.abs(v) < 1e15;
+const isDay = (v) => typeof v === 'string' && /^\d{4}-\d\d-\d\d$/.test(v) && !Number.isNaN(Date.parse(v)) && iso(new Date(v)) === v;
+
+/** One occasion from another device, null if it is broken or this version does not know its kind. */
+function occasion(raw) {
+  if (!raw || typeof raw !== 'object' || !EVENTS.includes(`${raw.tone}.${raw.kind}`) || !isDay(raw.date)) return null;
+  const needs = ['change', 'profit', ...(NEEDS[raw.kind] || [])];
+  if (!needs.every((k) => isNumber(raw[k]))) return null;
+  return { ...Object.fromEntries(['tone', 'kind', 'date', ...needs].map((k) => [k, raw[k]])), ...(raw.live === true ? { live: true } : {}) };
 }
 
-/** Day and seen of the Sim-Depots, for the PC and from it. */
-export const depotStates = async () => Object.fromEntries(await Promise.all(Object.keys(SIM_DEPOTS)
-  .map(async (d) => [d, { banner_day: await bannerDay(d), seen: await seenKeys(d) }])));
-export async function seenDepots(states) {
-  for (const d of Object.keys(SIM_DEPOTS)) await seen(states?.[d]?.banner_day, states?.[d]?.seen, d);
+/** A banner from another device or the storage; only one of today counts. */
+function event(raw, today) {
+  const o = occasion(raw);
+  if (!o || raw.day !== today || !(o.live ? o.date === today : o.date < today)) return null;
+  const more = (Array.isArray(raw.more) ? raw.more : []).slice(0, MAX_MORE).map(occasion).filter((m) => m?.date === o.date);
+  const spark = (Array.isArray(raw.spark) ? raw.spark : []).slice(-SPARK - 1);
+  return { ...o, more, spark: spark.every(isNumber) ? spark : [], day: today };
 }
-/** A backup from the PC must not forget what this phone has shown. */
-export function keepShown(mine, theirs, out) {
-  for (const depot of ['real', ...Object.keys(SIM_DEPOTS)]) {
-    const s = named('surprise_seen', depot), d = named('surprise_banner_day', depot);
-    if (mine[s]) out[s] = joinSeen(mine[s], theirs?.[s]);
-    if ((mine[d] || '') > (theirs?.[d] || '')) out[d] = mine[d];
+
+function checked(data, today) {
+  const out = {};
+  for (const depot of DEPOTS) {
+    const rows = Array.isArray(data?.[depot]) ? data[depot].slice(0, MAX_EVENTS).map((r) => event(r, today)).filter(Boolean) : [];
+    if (rows.length) out[depot] = rows.filter((e, i) => rows.findIndex((x) => keyOf(x) === keyOf(e)) === i);
   }
+  return out;
 }
+
+/** { depot: [banner] } of today, shown here or on another device; this goes to the PC. */
+export const events = async () => checked(await kvGet(SHARED, null), localDay());
+/** Keeps what is new among these events of another device (an older one sends none). */
+export async function receive(theirs) {
+  const today = localDay(), found = checked(theirs, today);
+  if (!Object.keys(found).length) return;
+  await kvUpdate(SHARED, null, (all) => {
+    const mine = checked(all, today);
+    for (const [depot, rows] of Object.entries(found)) {
+      const have = mine[depot] || [];
+      mine[depot] = [...have, ...rows.filter((e) => !have.some((h) => keyOf(h) === keyOf(e)))].slice(0, MAX_EVENTS);
+    }
+    return mine;
+  });
+}
+/** Changes as soon as there is another event today, also one the background worker brought: the open app asks at once. */
+export const news = async () => Object.entries(await events()).flatMap(([depot, rows]) => rows.map((e) => `${depot}:${keyOf(e)}`)).join(' ');
 
 const iso = (d) => d.toISOString().slice(0, 10);
 const trading = (day) => isTradingDay(new Date(`${day}T12:00:00`));
@@ -248,69 +302,96 @@ export function todayOccasions(points, series, ranges, today) {
   return found;
 }
 
-async function show(points, found, cfg, depot) {
-  const picked = pick(found, cfg);
+async function show(points, found, cfg, depot, today, how) {
+  const picked = await take(depot, found, cfg, how);
   if (!picked) return null;
-  await remember([picked, ...picked.more].map(keyOf), depot);
   const spark = points.filter((p) => p.date < picked.date).slice(-SPARK).map((p) => cents(p.profit));
-  autoSync('claimed').catch(() => {}); // so that the PC knows
-  return { ...picked, spark: [...spark, picked.profit] };
+  const banner = { ...picked, spark: [...spark, picked.profit] };
+  await receive({ [depot]: [{ ...banner, day: today }] });
+  autoSync('claimed').catch(() => {}); // the PC shows it, too
+  return banner;
 }
 
-const localDay = () => new Date().toLocaleDateString('sv-SE');
+/** What another device shows today and this phone has not shown yet, the look back first. */
+async function received(cfg, depot, today) {
+  const rows = (await events())[depot] || [];
+  for (const e of [...rows].sort((a, b) => !!a.live - !!b.live)) {
+    const { more, spark } = e;
+    const picked = await take(depot, [occasion(e), ...more], cfg, { day: e.live ? '' : today });
+    if (picked) return { ...picked, spark };
+  }
+  return null;
+}
 
-const REAL = {
-  load: async () => {
-    const { points } = await portfolioHistory();
-    return { points, priced: pricedShare, intraday: async () => (await portfolioIntraday('1M')).points };
-  },
-};
+/** The banner is looked for after every price update; hourly prices are fetched at most every five minutes (sooner after a booking or
+ * if there were none). */
+const kept = new Map(); // depot -> { at, basis, bars }
+async function barsOf(depot, basis, load) {
+  const hit = kept.get(depot);
+  if (hit?.basis === basis && Date.now() - hit.at < (hit.bars.length ? BARS_TTL : 60e3)) return hit.bars;
+  const bars = await load();
+  kept.set(depot, { at: Date.now(), basis, bars });
+  return bars;
+}
 
-/** A Sim-Depot from the ledger the PC copied; without a running simulation there is nothing. */
-function simSource(book, today) {
-  return {
-    load: async () => {
-      const b = (await kvGet('sim_snapshot', null))?.books?.[book]?.surprise;
-      if (!b?.entries) return { points: [] };
-      const names = Sim.symbols(b);
-      const closes = {}, splits = {};
-      await Promise.all(names.map(async (s) => {
-        try { ({ closes: closes[s], splits: splits[s] } = await symbolCloses(s)); } catch { /* booking prices */ }
-      }));
-      const { points, priced } = Sim.daily(b, closes, splits, today);
-      const intraday = async () => {
-        const bars = {};
-        await Promise.all(names.map(async (s) => { bars[s] = await symbolBars(s).catch(() => []); }));
-        return Sim.intraday(b, bars, closes, splits, today);
-      };
-      return { points, priced: (day) => priced[day] || 0, intraday };
-    },
+async function realSource(today) {
+  const { points } = await portfolioHistory();
+  const intraday = async () => {
+    const now = points[points.length - 1]; // follows the quotes
+    const held = (await getPositions()).map((p) => `${p.isin}|${p.shares}`).sort();
+    const found = await barsOf('real', JSON.stringify([today, now.net_invested, held]), async () => (await portfolioIntraday('1M')).points);
+    if (found.at(-1)?.date.slice(0, 10) !== today || now.date !== today) return found; // nothing trades today
+    const d = new Date();
+    return [...found, { date: new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16), profit: now.profit }];
   };
+  return { points, priced: pricedShare, intraday };
 }
+
+/** A Sim-Depot from the ledger the PC copied. */
+async function simSource(b, depot, today) {
+  const names = Sim.symbols(b);
+  const closes = {}, splits = {};
+  await Promise.all(names.map(async (s) => {
+    try { ({ closes: closes[s], splits: splits[s] } = await symbolCloses(s)); } catch { /* booking prices */ }
+  }));
+  const { points, priced } = Sim.daily(b, closes, splits, today);
+  const intraday = () => barsOf(depot, JSON.stringify([today, b.entries]), async () => {
+    const bars = {};
+    await Promise.all(names.map(async (s) => { bars[s] = await symbolBars(s).catch(() => []); }));
+    return Sim.intraday(b, bars, closes, splits, today);
+  });
+  return { points, priced: (day) => priced[day] || 0, intraday };
+}
+
+const tried = new Map(); // depot -> when its own prices were last asked
 
 export async function claim(depot = 'real') {
   const today = localDay();
-  if (depot !== 'real' && !SIM_DEPOTS[depot]) return null;
-  // the PC may have shown it already: ask it first, without waiting long for one that is away
-  if ((await bannerDay(depot)) < today) await Promise.race([autoSync('open'), new Promise((r) => setTimeout(r, PC_WAIT_MS))]);
+  if (!DEPOTS.includes(depot)) return null;
   const cfg = await config();
+  const open = (await bannerDay(depot)) < today;
   if (!(cfg.win || cfg.loss)) {
-    await seen(today, null, depot);
+    if (open) await change(depot, (s) => ({ ...s, day: today }));
     return null;
   }
-  const source = await (depot === 'real' ? REAL : simSource(SIM_DEPOTS[depot], today)).load();
+  // without a running simulation there is nothing
+  const basis = depot === 'real' ? null : (await kvGet('sim_snapshot', null))?.books?.[SIM_DEPOTS[depot]]?.surprise;
+  if (depot !== 'real' && !basis?.entries) return null;
+  // the PC may have something, but nobody waits for it: what it brings is asked for as soon as it is there (news)
+  if (open) autoSync('resume').catch(() => {});
+  const theirs = await received(cfg, depot, today);
+  if (theirs) return theirs;
+  // without a network, or in a Sim-Depot whose prices only come from the hourly ones, not with every price update
+  if (!(depot === 'real' && courseFresh()) && Date.now() - (tried.get(depot) || 0) < 60e3) return null;
+  tried.set(depot, Date.now());
+  const source = await (depot === 'real' ? realSource(today) : simSource(basis, depot, today));
   const { points } = source;
   if (!points.length) return null;
   if ((await bannerDay(depot)) < today && source.priced(lastCompleted(today)) >= MIN_PRICED) {
-    await seen(today, null, depot);
-    const known = new Set(await seenKeys(depot));
-    const found = await show(points, occasions(points, today).filter((o) => !known.has(keyOf(o))), cfg, depot);
+    const found = await show(points, occasions(points, today), cfg, depot, today, { day: today, once: true });
     if (found) return found;
-    autoSync('claimed').catch(() => {});
   }
   if (!trading(today)) return null;
   const { series, ranges } = dayRanges(await source.intraday(), today);
-  const found = todayOccasions(points, series, ranges, today);
-  const known = new Set(await seenKeys(depot));
-  return show(points, found.filter((o) => !known.has(keyOf(o))), cfg, depot);
+  return show(points, todayOccasions(points, series, ranges, today), cfg, depot, today);
 }

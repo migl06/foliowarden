@@ -1,53 +1,55 @@
 package io.github.migl06.foliowarden;
 
 import android.annotation.SuppressLint;
+import android.app.ActivityManager;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.Process;
+import android.os.SystemClock;
 import android.webkit.CookieManager;
-import android.webkit.ServiceWorkerController;
 import android.webkit.WebStorage;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
-import android.webkit.WebViewDatabase;
 
-import androidx.webkit.Profile;
+import androidx.webkit.ProcessGlobalConfig;
 import androidx.webkit.ProfileStore;
-import androidx.webkit.WebStorageCompat;
-import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 
+import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
 import java.util.ArrayList;
-import java.util.Collection;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
+import java.util.Locale;
 
 /**
- * What the broker's pages store, and how it goes away. Each window gets a WebView profile of its own: emptied on close, deleted
- * at the next start (a profile cannot be deleted in the process that used it). An old WebView without profiles shares its storage
- * with the app, whose data is in IndexedDB there: then only cookies, cache and the storage of the visited hosts are removed.
- * Never call deleteAllData() on the shared WebStorage. Main thread only, except visited().
+ * What the broker's pages store, and how it goes away. The window has a process and a WebView folder of its own; both are gone
+ * after it: the app deletes the folder once the process has ended, at its own start, and before every new window.
+ * Earlier versions kept that data in the WebView folder of the app, in a profile per window or (old WebView) among the app's own
+ * data, which is in IndexedDB there: of these, start() removes the profiles, and once the cookies, cache and storage of the
+ * visited hosts. Never call deleteAllData() on the shared WebStorage.
  */
 final class BrokerData {
     private BrokerData() {}
 
+    static final String SUFFIX = "broker";      // of the WebView folders, and the name of the process in the manifest
     private static final String PREFIX = "broker-";
     private static final String PREFS = "broker_data";
     private static boolean started;
 
-    private static boolean profiles() { return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE); }
-
     private static SharedPreferences prefs(Context ctx) { return ctx.getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
 
-    /** Once per process: removes what a killed app left behind, and once the cookies of versions without profiles. */
+    /** Once per process of the app, main thread: removes what earlier versions and a killed app left behind. */
     static void start(Context ctx) {
         if (started) return;
         started = true;
-        if (profiles()) {
+        BrokerLink.clean(ctx);
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
             for (String name : ProfileStore.getInstance().getAllProfileNames()) {
                 if (!name.startsWith(PREFIX)) continue;
                 try {
@@ -60,56 +62,57 @@ final class BrokerData {
         if (prefs(ctx).getBoolean("pending", true)) cleanShared(ctx);
     }
 
-    /** Must be the first call on a new WebView. Returns the name of its profile, null if it shares the app's storage. */
-    static String separate(WebView web, Collection<String> hosts) {
-        if (profiles()) {
-            String name = PREFIX + UUID.randomUUID();
-            WebViewCompat.setProfile(web, name);
-            return name;
+    /** First call in the process of the window, before any other of WebView: no storage is shared with the app. */
+    static void separate(Context ctx) {
+        if (!delete(ctx)) throw new IllegalStateException("old data stays");
+        if (!WebViewFeature.isStartupFeatureSupported(ctx, WebViewFeature.STARTUP_FEATURE_SET_DATA_DIRECTORY_SUFFIX)) throw new IllegalStateException("no folder of its own");
+        ProcessGlobalConfig.apply(new ProcessGlobalConfig().setDataDirectorySuffix(ctx, SUFFIX));
+    }
+
+    /** Waits for the process of the window to end, after that time ends it, then deletes. In the process of the app, never on its main thread. */
+    static boolean wipe(Context ctx, long patienceMs) {
+        long end = SystemClock.elapsedRealtime() + patienceMs;
+        for (int pid; (pid = process(ctx)) != 0; SystemClock.sleep(50)) {
+            long late = SystemClock.elapsedRealtime() - end;
+            if (late > 5000) return false;
+            if (late >= 0) Process.killProcess(pid);
         }
-        prefs(web.getContext()).edit().putBoolean("pending", true).apply();
-        for (String host : hosts) visited(web.getContext(), host);
-        return null;
+        return delete(ctx);
     }
 
-    static ServiceWorkerController serviceWorkers(String profile) {
-        return profile == null ? ServiceWorkerController.getInstance() : ProfileStore.getInstance().getOrCreateProfile(profile).getServiceWorkerController();
+    /** The process of the window, 0: none. */
+    static int process(Context ctx) {
+        List<ActivityManager.RunningAppProcessInfo> all = ctx.getSystemService(ActivityManager.class).getRunningAppProcesses();
+        if (all != null) for (ActivityManager.RunningAppProcessInfo p : all) if (p.processName.equals(ctx.getPackageName() + ":" + SUFFIX)) return p.pid;
+        return 0;
     }
 
-    /** Remembers a host for the cleaning of the shared storage, also over a crash. Any thread. */
-    static synchronized void visited(Context ctx, String host) {
-        if (!foreign(host)) return;
-        Set<String> known = prefs(ctx).getStringSet("hosts", new HashSet<>());
-        if (known.contains(host)) return;
-        Set<String> more = new HashSet<>(known);
-        more.add(host);
-        prefs(ctx).edit().putStringSet("hosts", more).apply();
+    /** The folders WebView makes for the window: app_webview_broker, and below cache/ a name that ends the same. */
+    static List<File> folders(File data, File cache) {
+        List<File> all = new ArrayList<>();
+        for (File parent : new File[]{data, cache}) {
+            File[] in = parent.listFiles((dir, name) -> name.toLowerCase(Locale.ROOT).contains("webview") && name.endsWith("_" + SUFFIX));
+            if (in != null) all.addAll(Arrays.asList(in));
+        }
+        return all;
+    }
+
+    private static boolean delete(Context ctx) {
+        boolean gone = true;
+        for (File f : folders(ctx.getDataDir(), ctx.getCacheDir())) gone &= delete(f);
+        return gone;
+    }
+
+    /** Links are removed, never followed. */
+    static boolean delete(File f) {
+        File[] in = Files.isSymbolicLink(f.toPath()) ? null : f.listFiles();
+        if (in != null) for (File one : in) delete(one);
+        try { Files.deleteIfExists(f.toPath()); return true; } catch (IOException e) { return false; }
     }
 
     /** Never the app's own origin (https://localhost), whatever a manifest names. */
     static boolean foreign(String host) {
-        return host != null && host.matches("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+") && !host.toLowerCase(java.util.Locale.ROOT).endsWith(".localhost");
-    }
-
-    /** Destroys the WebView of a closing window and removes what its pages stored. */
-    static void close(Context ctx, WebView web, String profile) {
-        web.stopLoading();
-        web.clearHistory();
-        web.clearFormData();
-        web.clearCache(true);
-        web.destroy();
-        WebViewDatabase.getInstance(ctx).clearFormData();
-        if (profile == null) {
-            if (BrokerActivity.current == null) cleanShared(ctx);      // otherwise the next window is already open and cleans up for both
-            return;
-        }
-        if (!profile.startsWith(PREFIX)) throw new IllegalArgumentException(profile);
-        Profile own = ProfileStore.getInstance().getProfile(profile);
-        if (own == null) return;
-        own.getCookieManager().removeAllCookies(null);
-        own.getCookieManager().flush();
-        own.getWebStorage().deleteAllData();
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.DELETE_BROWSING_DATA)) WebStorageCompat.deleteBrowsingData(own.getWebStorage(), () -> { });
+        return host != null && host.matches("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+") && !host.toLowerCase(Locale.ROOT).endsWith(".localhost");
     }
 
     /** The app itself needs no cookies; those of the price sources are fetched again on demand. */
@@ -139,7 +142,6 @@ final class BrokerData {
         };
         Runnable next = () -> {
             if (over[0]) return;
-            if (BrokerActivity.current != null) { stop.run(); return; }     // the list stays for the close of that window
             if (!todo.hasNext()) {
                 stop.run();
                 prefs(ctx).edit().putBoolean("pending", false).remove("hosts").apply();

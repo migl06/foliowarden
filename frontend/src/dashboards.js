@@ -29,11 +29,10 @@ export function prepared(card, known) {
 }
 
 /** The cards to draw. While editing all of them; otherwise a card already shown further up (same type and settings) is
-    skipped, as are the full signal list (it is behind the bell) and in a Sim depot what only the real one has.
-    AI cards need `ki` (the PC). */
-export function shownCards(cards, { known, editing, sim, bell, ki }) {
+    skipped, as are the full signal list (it is behind the bell) and in a Sim depot what only the real one has. */
+export function shownCards(cards, { known, editing, sim, bell }) {
   const seen = new Set();
-  return cards.filter((c) => (c.type === 'ki' ? ki : known[c.type])).map((c) => prepared(c, known)).filter((c) => {
+  return cards.filter((c) => c.type === 'ki' || known[c.type]).map((c) => prepared(c, known)).filter((c) => {
     if (editing || c.type === 'ki') return true;
     if (c.type === 'signals' && (!bell || (c.opts.filter || 'all') === 'all')) return false;
     if (sim && known[c.type].realOnly) return false;

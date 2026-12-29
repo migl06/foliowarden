@@ -5,7 +5,7 @@
 // Placeholder in the final size of the content, and a short note in the same place if there is no data at all.
 import { useEffect, useState } from 'react';
 
-const entries = new Map(); // key -> { data, error, at, loader, promise, subs }
+const entries = new Map(); // key -> { data, error, at, loader, promise, subs, timer, tries, followers }
 const STALE_AFTER = 30000;  // opening a view shows the last state at once and reloads it if it is older than this
 // market data: our own changes do not affect it and it is slow to compute
 const MARKET = /^\/api\/(swing-trades|analysts\/radar|market\/|portfolio\/benchmark|search)/;
@@ -20,6 +20,45 @@ function entry(key, loader) {
 }
 const tell = (e) => e.subs.forEach((f) => f());
 
+// An answer marked `refreshing` rests on stored market data and newer data is on its way: ask again after so many seconds each.
+// Then it is over until an answer comes without the mark, so a source that never answers does not make the page ask forever.
+const AGAIN = [2, 3, 5, 8, 13, 20];
+const watchers = new Set();
+function followUp(key, e) {
+  const waited = !!e.timer;
+  plan(key, e);
+  if (waited !== !!e.timer) watchers.forEach((f) => f());
+}
+function plan(key, e) {
+  clearTimeout(e.timer);
+  e.timer = null;
+  if (!e.data?.refreshing) { e.tries = 0; return; }
+  if ((e.tries || 0) >= AGAIN.length) return;
+  e.timer = setTimeout(() => {
+    if (entries.get(key) !== e) return; // forgotten, or the app was locked
+    e.tries = (e.tries || 0) + 1;
+    load(key).then((data) => e.followers?.forEach((f) => f(data)), () => { e.timer = null; watchers.forEach((f) => f()); });
+  }, AGAIN[e.tries || 0] * 1000);
+}
+
+/** Is newer data for this answer still on its way? */
+export const awaited = (key) => !!entries.get(key)?.timer;
+export const subscribeAwaited = (f) => { watchers.add(f); return () => watchers.delete(f); };
+/** Resolves when nothing newer is on its way for these any more, after `ms` at the latest. */
+export const settled = (keys, ms = 60000) => new Promise((done) => {
+  let stop = () => {};
+  const look = () => { if (!keys.some(awaited)) { stop(); done(); } };
+  const off = subscribeAwaited(look), timer = setTimeout(() => { stop(); done(); }, ms);
+  stop = () => { off(); clearTimeout(timer); };
+  look();
+});
+
+/** For views that keep the answers in a state of their own: parts are [key, apply], called with what such a second request brings. */
+export function follow(parts) {
+  parts.forEach(([key, apply]) => { const e = entry(key); (e.followers ??= new Set()).add(apply); });
+  return () => parts.forEach(([key, apply]) => entries.get(key)?.followers?.delete(apply));
+}
+
 /** Fetches now (or joins the request under way). The old data stays if it fails. */
 export function load(key, loader) {
   const e = entry(key, loader);
@@ -28,6 +67,7 @@ export function load(key, loader) {
     if (e.promise !== p) return load(key); // outdated while it was under way
     Object.assign(e, { data, error: null, at: Date.now(), promise: null });
     tell(e);
+    followUp(key, e);
     return data;
   }, (error) => {
     if (e.promise !== p) return load(key);
@@ -77,6 +117,7 @@ export function put(key, data) {
   const e = entry(key);
   Object.assign(e, { data, error: null, at: Date.now(), promise: null });
   tell(e);
+  followUp(key, e);
 }
 
 /** [{ data, error }] per key; data is the last known state. An empty key loads nothing. */
@@ -115,7 +156,11 @@ export function refreshAll() {
 }
 
 /** The app was locked: nothing stays in memory. */
-export function clear() { entries.clear(); }
+export function clear() {
+  entries.forEach((e) => { clearTimeout(e.timer); e.timer = null; });
+  entries.clear();
+  watchers.forEach((f) => f());
+}
 
 /** Something changed (broker sync, import, own edit): old answers must not be shown as current. */
 export function invalidate(only) {
