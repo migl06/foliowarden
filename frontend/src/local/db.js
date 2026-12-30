@@ -39,11 +39,11 @@ async function ownKey(s, id) {
 
 // Encrypting takes a moment: writes of one key stay in their order, and a read waits for the writes before it
 const writes = new Map();
-function inOrder(key, job) {
-  const before = writes.get(key);
-  const next = (async () => { await before?.catch(() => {}); return job(); })();
-  writes.set(key, next);
-  const over = () => { if (writes.get(key) === next) writes.delete(key); };
+function inOrder(keys, job) {
+  const before = keys.map((key) => writes.get(key));
+  const next = (async () => { await Promise.allSettled(before); return job(); })();
+  for (const key of keys) writes.set(key, next);
+  const over = () => { for (const key of keys) if (writes.get(key) === next) writes.delete(key); };
   next.then(over, over);
   return next;
 }
@@ -58,13 +58,30 @@ export async function kvSet(key, value) {
   if (!onPhone()) return run('readwrite', (s) => reqP(s.put(value, key)));
   const box = seal(key, value);
   box.catch(() => {});      // reported by the write below
-  return inOrder(key, async () => {
+  return inOrder([key], async () => {
     const b = await box;
     return run('readwrite', async (s) => { await ownKey(s, b.id); return reqP(s.put(b, key)); });
   });
 }
 const del = (key) => run('readwrite', (s) => reqP(s.delete(key)));
-export const kvDel = (key) => (onPhone() ? inOrder(key, () => del(key)) : del(key));
+export const kvDel = (key) => (onPhone() ? inOrder([key], () => del(key)) : del(key));
+/** Several keys in one transaction, all or none; undefined removes a key. Encrypted before, as a transaction ends once it waits for anything else. */
+async function putAll(values) {
+  const rows = Object.entries(values);
+  const sealed = onPhone();
+  const boxes = Promise.all(rows.map(([key, v]) => (sealed && v !== undefined ? seal(key, v) : v)));
+  boxes.catch(() => {});      // reported by the write below
+  return inOrder(rows.map(([key]) => key), async () => {
+    const ready = await boxes;
+    return run('readwrite', async (s) => {
+      for (const [i, [key]] of rows.entries()) {
+        if (ready[i] === undefined) { await reqP(s.delete(key)); continue; }
+        if (sealed) await ownKey(s, ready[i].id);
+        await reqP(s.put(ready[i], key));
+      }
+    });
+  });
+}
 export const kvKeys = async (prefix = '') => {
   const keys = await run('readonly', (s) => reqP(s.getAllKeys()));
   return keys.filter((k) => k !== MARK && String(k).startsWith(prefix));
@@ -101,18 +118,46 @@ export async function startOver() {
   });
 }
 
-// Serialise read-modify-write updates per key inside this JS context
-const locks = new Map();
-export async function kvUpdate(key, def, fn) {
-  const prev = locks.get(key) || Promise.resolve();
-  const next = prev.then(async () => {
-    const cur = await kvGet(key, def);
-    const val = await fn(cur);
-    await kvSet(key, val);
-    return val;
-  });
-  locks.set(key, next.catch(() => {}));
+// Read-modify-write runs under a lock per key. The app and the background worker are two JS contexts on one database: Web Locks hold
+// for both. Without them (an old WebView) the order is kept inside this context only.
+const held = new Map();
+function lock(key, opts, job) {
+  if (globalThis.navigator?.locks) return navigator.locks.request(`kv:${key}`, opts, job);
+  const before = held.get(key);
+  if (before && opts.ifAvailable) return Promise.resolve(null).then(job);
+  const next = (async () => { await before; return job({}); })();
+  const over = next.catch(() => {}).then(() => { if (held.get(key) === over) held.delete(key); });
+  held.set(key, over);
   return next;
+}
+
+export const kvUpdate = (key, def, fn) => lock(key, {}, async () => {
+  const val = await fn(await kvGet(key, def));
+  await kvSet(key, val);
+  return val;
+});
+
+/** Replaces several keys at once: `make` reads what it needs with kvGet and returns { key: value }, undefined removes a key. All of it is
+ * written in one transaction or nothing; a kvUpdate of one of `keys` runs completely before or after, in either JS context. */
+export async function kvReplace(keys, make) {
+  const job = async () => {
+    const values = await make();
+    const other = Object.keys(values).find((k) => !keys.includes(k));
+    if (other) throw new Error(`kvReplace: ${other} is not locked`);      // i18n-ok
+    await putAll(values);
+  };
+  // Waits for one lock only while it holds none: an update that needs a second key (a new id) can always finish
+  for (let order = [...keys]; ;) {
+    let busy = null;
+    const take = (i) => (i === order.length ? job() : lock(order[i], i ? { ifAvailable: true } : {}, (got) => {
+      if (got) return take(i + 1);
+      busy = order[i];
+      return null;
+    }));
+    await take(0);
+    if (!busy) return;
+    order = [busy, ...order.filter((k) => k !== busy)];
+  }
 }
 
 /* ---------------------------------------------------------------- settings */
@@ -125,6 +170,7 @@ export async function getSetting(key, def = null) {
 export const setSetting = (key, value) => kvUpdate('settings', {}, (s) => ({ ...s, [key]: value == null ? value : String(value) }));
 export const setSettings = (obj) => kvUpdate('settings', {}, (s) => ({ ...s, ...Object.fromEntries(Object.entries(obj).map(([k, v]) => [k, v == null ? v : String(v)])) }));
 
+/** Only inside the update of its list: an import in between would bring the same id. */
 async function nextId(name) {
   let id;
   await kvUpdate('seq', {}, (s) => { id = (s[name] || 0) + 1; return { ...s, [name]: id }; });
@@ -147,8 +193,7 @@ export async function getPositions(broker = null) {
 
 export async function savePosition(pos) {
   const now = new Date().toISOString();
-  const id = pos.id ?? (await nextId('positions'));
-  return kvUpdate('positions', [], (list) => {
+  return kvUpdate('positions', [], async (list) => {
     const i = list.findIndex((p) => (p.isin === pos.isin && p.broker === pos.broker) || (pos.id != null && p.id === pos.id));
     if (i >= 0) {
       const old = list[i];
@@ -160,7 +205,7 @@ export async function savePosition(pos) {
         updated_at: now,
       };
     } else {
-      list.push({ currency: 'EUR', wkn: '', ...pos, id, updated_at: now });
+      list.push({ currency: 'EUR', wkn: '', ...pos, id: pos.id ?? (await nextId('positions')), updated_at: now });
     }
     return list;
   });
@@ -172,10 +217,7 @@ export const updatePositionPrices = (isin, current_price, day_change_percent, da
 
 export const deletePosition = (id) => kvUpdate('positions', [], (list) => list.filter((p) => p.id !== Number(id)));
 
-export async function clearAllPositions() {
-  await kvSet('positions', []);
-  await kvSet('transactions', []);
-}
+export const clearAllPositions = () => kvReplace(['positions', 'transactions'], () => ({ positions: [], transactions: [] }));
 
 /* ---------------------------------------------------------------- transactions */
 
@@ -198,8 +240,7 @@ export async function getTransactions(broker = null, limit = 500) {
 
 export async function addTransaction(tx) {
   tx = { taxes: 0, order_no: null, fees: 0, source_file: null, ...tx };
-  const newId = await nextId('transactions');
-  return kvUpdate('transactions', [], (list) => {
+  return kvUpdate('transactions', [], async (list) => {
     let ex = tx.order_no ? list.find((t) => t.broker === tx.broker && t.order_no === tx.order_no && t.isin === tx.isin) : null;
     if (!ex) {
       ex = list.find((t) => t.broker === tx.broker && t.isin === tx.isin && t.type === tx.type && t.shares === tx.shares && t.date === tx.date && !t.order_no);
@@ -210,7 +251,7 @@ export async function addTransaction(tx) {
         order_no: tx.order_no ?? ex.order_no, date: tx.date, source_file: tx.source_file });
       return list;
     }
-    list.push({ ...tx, id: newId, created_at: new Date().toISOString() });
+    list.push({ ...tx, id: await nextId('transactions'), created_at: new Date().toISOString() });
     return list;
   });
 }
@@ -218,7 +259,6 @@ export async function addTransaction(tx) {
 /* ---------------------------------------------------------------- sync logs */
 
 export async function logSync(broker, status, message = '') {
-  const id = await nextId('logs');
-  return kvUpdate('sync_logs', [], (l) => [...l, { id, broker, status, message, timestamp: new Date().toISOString() }].slice(-200));
+  return kvUpdate('sync_logs', [], async (l) => [...l, { id: await nextId('logs'), broker, status, message, timestamp: new Date().toISOString() }].slice(-200));
 }
 export const getLatestSyncLogs = async (limit = 20) => (await kvGet('sync_logs', [])).slice(-limit).reverse();

@@ -19,6 +19,8 @@
 - Uploaded PDF statements no longer replace another one with the same name: the second is kept as "Name (2).pdf", the same content
   only once. The app stays usable while it reads them. At most 20 MB per file and 100 files at once
 - The tax overview and the sale calculator count losses of earlier years, like the yearly view
+- Phone: an import, a sync with the PC and going back to the earlier version are saved completely or not at all, also when Android
+  ends the app in between. What is changed on the phone during a sync stays
 
 ## 0.1.0
 

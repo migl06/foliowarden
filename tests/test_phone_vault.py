@@ -16,6 +16,12 @@ class PhoneVault(unittest.TestCase):
                              capture_output=True, text=True, timeout=120)
         self.assertEqual(res.returncode, 0, res.stdout[-6000:] + res.stderr[-3000:])
 
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_import_is_all_or_nothing(self):
+        res = subprocess.run(["node", "--test", os.path.join("tests", "js", "phone_import.test.mjs")], cwd=ROOT,
+                             capture_output=True, text=True, timeout=120)
+        self.assertEqual(res.returncode, 0, res.stdout[-6000:] + res.stderr[-3000:])
+
     def test_background_runs_need_no_unlocked_phone(self):
         with open(os.path.join(JAVA, "DataKey.java"), encoding="utf-8") as f:
             text = f.read()
