@@ -140,6 +140,31 @@ public class WidgetTest {
         }
     }
 
+    /** The refresh and the app draw at any time, also while the password is being set. */
+    @Test
+    public void aPictureFromBeforeThePasswordNeverComesAfterIt() throws Exception {
+        DepotWidget.save(ctx, SEVERAL);
+        showsTheDepot();
+        for (int round = 0; round < 5; round++) {
+            java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+            Thread[] others = new Thread[3];
+            for (int i = 0; i < others.length; i++) {
+                others[i] = new Thread(() -> { while (!stop.get()) DepotWidget.renderAll(ctx); });
+                others[i].start();
+            }
+            Thread.sleep(200);
+            AppLock.of(ctx).turnOn(PASSWORD);
+            stop.set(true);
+            DepotWidget.renderAll(ctx);
+            for (Thread t : others) t.join();
+            Thread.sleep(300);
+            showsOnly("Locked", "");
+            AppLock.of(ctx).turnOff(PASSWORD);
+            DepotWidget.renderAll(ctx);
+            showsTheDepot();
+        }
+    }
+
     /** What the app saves while the widget fetches prices stays: a purchase, a sale, a new copy from the PC. */
     @Test
     public void fetchedPricesDoNotBringOldHoldingsBack() throws Exception {

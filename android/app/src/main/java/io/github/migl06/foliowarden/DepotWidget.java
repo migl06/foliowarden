@@ -220,8 +220,11 @@ public class DepotWidget extends AppWidgetProvider {
         return null;
     }
 
-    /** turned: another view of the same widget, its list starts at the top. */
-    static void render(Context ctx, int id, boolean turned) {
+    /**
+     * turned: another view of the same widget, its list starts at the top. One at a time: a picture drawn just before the password
+     * was set must not reach the home screen after the locked one.
+     */
+    static synchronized void render(Context ctx, int id, boolean turned) {
         WidgetDraw.Kind k = kindOf(ctx, id);
         if (k == null) return;
         AppWidgetManager m = AppWidgetManager.getInstance(ctx);
