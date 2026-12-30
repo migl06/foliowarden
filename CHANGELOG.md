@@ -11,6 +11,9 @@
   depots). Before Android 12 their lists show as many rows as fit instead of scrolling
 - "Today" of the real depot in a widget is the same as in the app, also for shares bought today and on days without trading
 - Phone layout: buttons large enough for a finger, no text under 11 px, fewer overlapping or cut off texts; the PC looks as before
+- PDF statements: amounts from 1,000 up are read correctly, taxes are added up, and purchase, sale or dividend comes from the title.
+  Without a clear kind, a date or an amount in euros a statement is refused with the reason. Reading the same file again corrects a
+  booking that was stored wrongly
 
 ## 0.1.0
 

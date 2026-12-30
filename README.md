@@ -113,6 +113,7 @@ run openly as automation, so a broker may refuse them, and they can break when a
 [How plugins work and how to write one](docs/plugins.md).
 
 Security statements can also be read as PDF. The text is recognised by German wording; compare the result with your broker.
+A statement that is not clear (kind, date, amount in euros) is refused with the reason.
 
 ## What may an AI see?
 

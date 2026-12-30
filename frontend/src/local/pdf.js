@@ -1,12 +1,29 @@
-// PDF import on the phone: text extraction with pdf.js + the same parsing rules as backend/pdf_parser.py.
+// PDF import on the phone: text extraction with pdf.js + the same parsing as backend/pdf_parser.py,
+// with the same patterns. tests/statements.json holds both to the same results.
+import RULES from './pdfRules.json' with { type: 'json' };
 
-const num = (v) => {
-  if (!v) return 0;
-  const s = String(v).trim();
-  if (s.includes('.') && s.includes(',')) return parseFloat(s.replace(/\./g, '').replace(',', '.')) || 0;
-  if (s.includes(',')) return parseFloat(s.replace(',', '.')) || 0;
-  return parseFloat(s) || 0;
+
+/** Why a statement is refused: key of the text for the user. */
+export class StatementError extends Error {
+  constructor(key) { super(key); this.key = key; }
+}
+
+const regex = (pattern, flags = 'gi') => {
+  while (/<[a-z_]+>/.test(pattern)) pattern = pattern.replace(/<([a-z_]+)>/g, (_, part) => RULES.parts[part]);
+  return new RegExp(pattern, flags);
 };
+const has = (text, pattern) => regex(pattern, 'i').test(text);
+const refuse = (key) => { throw new StatementError(key); };
+
+/** 1.234,56 and 1.234 are thousands, 0.123 and 12.5 decimals. null: not a number written the German way. */
+export function germanNumber(text) {
+  let s = String(text ?? '').trim();
+  if (has(s, RULES.numbers.comma)) s = s.replace(/\./g, '').replace(',', '.');
+  else if (has(s, RULES.numbers.thousands)) s = s.replace(/\./g, '');
+  else if (!has(s, RULES.numbers.point)) return null;
+  const value = Number(s);
+  return value <= 1e12 ? value : null;
+}
 
 export async function extractText(arrayBuffer) {
   const pdfjs = await import('pdfjs-dist');
@@ -31,75 +48,170 @@ export async function extractText(arrayBuffer) {
   return pages.join('\n');
 }
 
-const first = (text, patterns, flags = 'i') => {
-  for (const p of patterns) {
-    const m = text.match(new RegExp(p, flags));
-    if (m) return m;
-  }
-  return null;
-};
-
 const OTHERS = { 'trade republic': 'Trade Republic', scalable: 'Scalable Capital', comdirect: 'comdirect', consorsbank: 'Consorsbank', flatex: 'Flatex' };  // i18n-ok: names
 const brokerOf = (low, plugins) => plugins.find((m) => (m.statements || []).some((word) => low.includes(word)))?.name
   || Object.entries(OTHERS).find(([word]) => low.includes(word))?.[1] || 'Depot';  // i18n-ok: stored as the broker
 
-/** chosen: whose statement it is. Without it the words in the manifests of the installed plugins decide. */
-export function parseBrokerDocument(text, filename = '', chosen = null, plugins = []) {
-  if (!text?.trim()) return [];
-  const low = text.toLowerCase();
-  const broker = chosen || brokerOf(low, plugins);
-  let type = 'BUY';
-  if (['ertragsgutschrift', 'dividendengutschrift', 'ausschüttung', 'dividende'].some((k) => low.includes(k))) type = 'DIVIDEND';
-  else if (['wertpapierverkauf', 'verkauf', 'sale'].some((k) => low.includes(k))) type = 'SELL';
+const rounded = (value, digits) => Math.floor(value * 10 ** digits + 0.5) / 10 ** digits;
 
-  const isinM = text.match(/\b([A-Z]{2}[A-Z0-9]{9}[0-9])\b/);
-  if (!isinM) return [];
-  const isin = isinM[1].toUpperCase();
-  let name = isin;
-  for (const p of ['Wertpapierbezeichnung\\s*:?\\s*([^\\n\\r]+)', 'Bezeichnung\\s*:?\\s*([^\\n\\r]+)', 'Gattungsbezeichnung\\s*:?\\s*([^\\n\\r]+)']) {
-    const m = text.match(new RegExp(p, 'i'));
-    if (m) { const c = m[1].trim().split('  ')[0].trim(); if (c.length > 2) { name = c; break; } }
-  }
-  if (name === isin) {
-    const lines = text.split('\n');
-    const idx = lines.findIndex((l) => l.includes(isin));
-    const prev = idx > 0 ? lines[idx - 1].trim() : '';
-    if (prev.length > 3 && !['depot', 'abrechnung', 'iban', 'bic'].some((k) => prev.toLowerCase().includes(k))) name = prev;
-  }
-  const dateM = first(text, [
-    '(?:Ausführungstag|Schlusstag|Handelstag|Ausführungsdatum|Schlussnoten-Datum|Schlusstag/-zeit)\\s*:?\\s*(\\d{2}\\.\\d{2}\\.\\d{4})',
-    '(?:Zahltag|Valuta|Handelstag am)\\s*:?\\s*(\\d{2}\\.\\d{2}\\.\\d{4})', '(?:Datum|am)\\s*:?\\s*(\\d{2}\\.\\d{2}\\.\\d{4})']);
-  const date = dateM ? dateM[1] : new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric' });
+const clean = (text) => (text || '').normalize('NFC').replace(/[\u00ad\ufeff\u200b]/g, '').replace(/\r\n?/g, '\n').replace(/[^\S\n]/g, ' ')
+  .replace(/ {3,}/g, '  ').replace(/ *\n[ \n]*/g, '\n').trim();
 
-  let shares = 0, price = 0;
-  const ex = text.match(/Ausgeführt:\s*([0-9]+(?:,[0-9]+)?)\s*Stk\.?\s*zu\s*([0-9]+(?:,[0-9]+)?)\s*(?:EUR)?/i);
-  if (ex) { shares = num(ex[1]); price = num(ex[2]); }
-  if (shares <= 0) {
-    const m = first(text, ['(?:Nominale\\s*/\\s*Stück|Nominale\\s*Stück|Nominale|Stück|STK|Stk\\.)\\s*:?\\s*([0-9]+(?:[.,][0-9]+)?)', '([0-9]+(?:[.,][0-9]+)?)\\s*(?:Stück|STK|Stk\\.)']);
-    if (m) shares = num(m[1]);
-  }
-  if (price <= 0) {
-    const m = first(text, ['(?:Ausführungskurs|Kurs|Ausführungspreis)\\s*:?\\s*(?:EUR|USD)?\\s*([0-9]+(?:[.,][0-9]+)?)', '(?:zu\\s*(?:EUR|USD)?\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(?:je|pro|Stk|EUR|USD))']);
-    if (m) price = num(m[1]);
-  }
-  const totM = first(text, [
-    '(?:Endbetrag zu Ihren Lasten|Zu Ihren Lasten|Ausmachender Betrag|Abrechnungsbetrag|Endbetrag zu Ihren Gunsten|Zu Ihren Gunsten|Endbetrag|Nettobetrag|Kurswert)\\s*:?\\s*(?:EUR|USD)?\\s*([0-9]+(?:[.,][0-9]+)?)',
-    '(?:EUR|USD)\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(?:zu Ihren Lasten|zu Ihren Gunsten|Lastschrift)']);
-  let total = totM ? num(totM[1]) : 0;
-  const feeM = text.match(/(?:Provision\s*\/\s*Entgelt|Provision|Handelsplatzentgelt|Entgelt|Spesen|Transaktionsentgelt)\s*:?\s*(?:EUR|USD)?\s*([0-9]+(?:[.,][0-9]+)?)/i);
-  const fees = feeM ? num(feeM[1]) : 0;
-  const taxM = text.match(/(?:Kapitalertragsteuer|Abgeltungsteuer|Solidaritätszuschlag|Kirchensteuer|Einbehaltene Steuern)\s*:?\s*(?:EUR|USD)?\s*([0-9]+(?:[.,][0-9]+)?)/i);
-  const taxes = taxM ? num(taxM[1]) : 0;
-  if (shares > 0 && price > 0 && total <= 0) total = Math.round((shares * price + fees + taxes) * 100) / 100;
-  else if (shares > 0 && total > 0 && price <= 0) price = Math.round((total / shares) * 10000) / 10000;
-  else if (price > 0 && total > 0 && shares <= 0) shares = Math.round((total / price) * 10000) / 10000;
-  if (shares <= 0 && total <= 0) return [];
+function kinds(text) {
+  const found = Object.keys(RULES.kinds).filter((kind) => has(text, RULES.kinds[kind]));
+  return found.length ? found : has(text, RULES.plan) ? ['BUY'] : [];
+}
 
-  let orderNo = null;
-  const om = first(text, ['(?:Abrechnung(?:s)?-Nr\\.|Abrechnung\\s+Nr\\.|Auftragsnummer|Auftrags-Nr\\.|Geschäfts-Nr\\.|Order-Nr\\.|Referenz-Nr\\.)\\s*:?\\s*([A-Za-z0-9\\-/._]+)', '(?:Auftragsnummer|Abrechnung)\\s+([A-Za-z0-9\\-/]+)']);
-  // a real order/statement number contains digits ("Kauf" from "Abrechnung Kauf" is not one)
-  if (om && om[1].trim().length >= 4 && /\d/.test(om[1]) && !om[1].toLowerCase().startsWith('ausführung')) orderNo = `${broker}-${om[1].trim()}`;
-  if (!orderNo) orderNo = `${broker}-${isin}-${date.replace(/\./g, '')}-${Math.round(shares * 1000)}`;
-  return [{ broker, isin, name, type, shares: Math.round(shares * 1e5) / 1e5, price: Math.round(price * 1e4) / 1e4, total_amount: Math.round(total * 100) / 100,
-    fees: Math.round(fees * 100) / 100, taxes: Math.round(taxes * 100) / 100, order_no: orderNo, date, source_file: filename || `${broker} PDF-Abrechnung` }];
+/** Nothing but words of a title: "Wertpapierabrechnung Kauf", not a sentence that mentions a sale. */
+function isTitle(line) {
+  let rest = line;
+  for (const pattern of [RULES.plan, ...Object.values(RULES.kinds)]) rest = rest.replace(regex(pattern), ' ');
+  return kinds(line).length > 0 && (rest.match(regex('<letter>+')) || []).every((w) => RULES.title_words.includes(w.toLowerCase()));
+}
+
+/** BUY, SELL or DIVIDEND from the title or the head, never from the small print. */
+function typeOf(text, isinAt, name) {
+  const end = text.search(regex(RULES.head_end, 'i'));
+  const head = text.slice(0, end < 0 ? isinAt : Math.min(isinAt, end));
+  if (has(head, RULES.cancelled)) refuse('pdf.cancelled');
+  const titles = (part) => kinds(part.split('\n').filter(isTitle).join('\n'));
+  const found = [() => titles(head), () => kinds(head.replaceAll(name, ' ')), () => titles(text)].reduce((had, look) => (had.length ? had : look()), []);
+  return found.length === 1 ? found[0] : refuse('pdf.kind');
+}
+
+function nameOf(text, isin) {
+  for (const pattern of RULES.names) {
+    const name = text.match(regex(pattern, 'i'))?.[1].trim().split('  ')[0].trim() || '';
+    if (name.length > 2) return name;
+  }
+  const lines = text.split('\n');
+  const before = (lines[lines.findIndex((l) => l.includes(isin)) - 1] || '').trim();
+  return before.length > 3 && !RULES.not_a_name.some((w) => before.toLowerCase().includes(w)) ? before : isin;
+}
+
+function dateOf(text) {
+  for (const pattern of RULES.dates) {
+    for (const m of text.matchAll(regex(pattern))) {
+      const [d, mo, y] = m[1].split('.').map(Number), day = new Date(Date.UTC(2000, mo - 1, d));
+      day.setUTCFullYear(y, mo - 1, d);
+      if (y > 0 && day.getUTCMonth() === mo - 1 && day.getUTCDate() === d) return m[1];
+    }
+  }
+  return refuse('pdf.no_date');
+}
+
+/** [value or null if unreadable, true: euro, false: another currency, null: not said] of every match. */
+function amounts(text, pattern) {
+  const out = [];
+  for (const m of text.matchAll(regex(pattern))) {
+    const [, before, number, ...after] = m;
+    if (has(number, RULES.numbers.date)) continue;
+    const currency = before || after.find(Boolean);
+    let value = germanNumber(number), euro = currency ? ['EUR', '€'].includes(currency.toUpperCase()) : null;
+    if (euro === false) {      // "USD 110,00 EUR 100,00"
+      const also = text.slice(m.index + m[0].lastIndexOf(number) + number.length).split('\n')[0].match(regex(RULES.euro, 'i'));
+      if (also) { value = germanNumber(also[1] || also[2]); euro = true; }
+    }
+    out.push([value, euro]);
+  }
+  return out;
+}
+
+const usable = (found, onlyEuro) => found.filter(([, euro]) => euro || (euro === null && !onlyEuro)).map(([value]) => value);
+
+/** The first usable amount, 0 if there is none. One that cannot be read is no reason to guess. */
+function first(found, onlyEuro) {
+  const values = usable(found, onlyEuro), value = values.find(Boolean) || 0;
+  if (!value && values.includes(null)) refuse('pdf.number');
+  return value;
+}
+
+const isForeign = (text, found) => found.some(([, euro]) => euro === false) || has(text, RULES.exchange_rate)
+  || RULES.foreign.some((p) => [...text.matchAll(regex(p))].some((m) => !['EUR', '€'].includes(m[1].toUpperCase())));
+
+/** Capital gains tax, solidarity surcharge and church tax added up; the same tax with the same amount counts once. */
+function taxesOf(text, foreign) {
+  const of = (pattern) => {
+    const found = amounts(text, pattern);
+    first(found, foreign);
+    return [...new Set(usable(found, foreign))].reduce((sum, v) => sum + (v || 0), 0);
+  };
+  const [capital, ...others] = RULES.taxes.parts.map(of);
+  return (capital || of(RULES.taxes.flat)) + others.reduce((a, b) => a + b, 0) || of(RULES.taxes.sum);
+}
+
+function orderNoOf(text) {
+  for (const pattern of RULES.order) {
+    const m = text.match(regex(pattern, 'i'));
+    // a real order/statement number contains digits ("Kauf" from "Abrechnung Kauf" is not one)
+    if (m && m[1].length >= 4 && /[0-9]/.test(m[1])) return m[1];
+  }
+  return null;
+}
+
+/** Throws a StatementError with the reason when something needed is missing or not clear: nothing is guessed.
+    chosen: whose statement it is. Without it the words in the manifests of the installed plugins decide. */
+export function parseBrokerDocument(raw, filename = '', chosen = null, plugins = []) {
+  const text = clean(raw);
+  const broker = chosen || brokerOf(text.toLowerCase(), plugins);
+  const isinM = text.match(regex(RULES.isin, ''));
+  if (!isinM) refuse('pdf.unknown');
+  const isin = isinM[1];
+  const name = nameOf(text, isin);
+  const type = typeOf(text, isinM.index, name);
+  const date = dateOf(text);
+
+  const found = ['price', 'total', 'market_value'].map((k) => RULES[k].map((p) => amounts(text, p)));
+  const foreign = isForeign(text, found.flat(2));
+  let [price, total, marketValue] = found.map((lists) => lists.reduce((had, one) => had || first(one, foreign), 0));
+  let shares = 0;
+  for (const pattern of RULES.shares) {
+    const numbers = [...text.matchAll(regex(pattern))].map((m) => m[1]).filter((n) => !has(n, RULES.numbers.date));
+    shares ||= first(numbers.map((n) => [germanNumber(n), null]), false);
+  }
+
+  const bare = RULES.rates.reduce((s, p) => s.replace(regex(p), ''), text);
+  const fees = first(amounts(bare, RULES.fees[0]), foreign);
+  const taxes = taxesOf(bare, foreign);
+
+  // What is missing follows from the rest: a purchase costs fees and taxes on top, everything else is paid out without them
+  const costs = type === 'BUY' ? fees + taxes : -fees - taxes;
+  if (!total && !marketValue) {
+    if (foreign) refuse('pdf.no_euro');
+    total = Math.max(shares * price + costs, 0);
+  }
+  const value = marketValue || (total > costs ? total - costs : total);
+  total ||= marketValue;
+  if (!price && shares) price = value / shares;
+  else if (!shares && price && type !== 'DIVIDEND') shares = rounded(value / price, 4);
+  if (total <= 0 || (type !== 'DIVIDEND' && rounded(shares, 5) <= 0)) refuse('pdf.no_amount');
+
+  const number = orderNoOf(text) || `${isin}-${date.replace(/\./g, '')}-${Math.trunc(shares * 1000)}`;
+  return [{ broker, isin, name, type, shares: rounded(shares, 5), price: rounded(price, 4), total_amount: rounded(total, 2), fees: rounded(fees, 2),
+    taxes: rounded(taxes, 2), order_no: `${broker}-${number}`, date, source_file: filename || `${broker} PDF-Abrechnung` }];
+}
+
+const dayOf = (d) => ((d || '').includes('.') ? d.trim().split('.').reverse().join('-') : (d || '').slice(0, 10));
+
+/** The stored booking this statement belongs to, or null for a new one; the rules are explained at stored_row in backend/pdf_parser.py. */
+export function storedRow(all, tx) {
+  const start = `${tx.broker}-${tx.isin}-`, file = tx.source_file;
+  const noName = `${tx.broker} PDF-Abrechnung`;  // i18n-ok: how it is stored
+  const made = (r) => !!r.order_no?.startsWith(start) && /^[0-9]{8}-[0-9]+(?:-[A-Z]+)?$/.test(r.order_no.slice(start.length));
+  const sameDay = (r) => dayOf(r.date) === dayOf(tx.date);
+  const ofPlugin = (r) => (r.source_file || '').startsWith(`${tx.broker} `) && !made(r)
+    && !(r.order_no?.startsWith(`${tx.broker}-`) && [file, noName].includes(r.source_file));
+  const same = (r) => {
+    if (r.order_no === tx.order_no) return !made(tx) || r.type === tx.type || r.source_file === file;
+    return r.type === tx.type && Math.abs(r.shares - tx.shares) < 1e-6 && sameDay(r) && (!r.order_no || (made(r) && made(tx)));
+  };
+  const rows = all.filter((r) => r.broker === tx.broker && r.isin === tx.isin);
+  const rank = (r) => (r.order_no !== tx.order_no ? 2 : 0) + (r.source_file !== file ? 1 : 0);
+  let found = rows.filter(same).sort((a, b) => rank(a) - rank(b));
+  if (!found.length && made(tx) && file !== noName) {
+    found = rows.filter((r) => made(r) && r.source_file === file && sameDay(r));
+    if (found.length > 1) refuse('pdf.several');
+  }
+  if (found.length && ofPlugin(found[0])) refuse('pdf.known');
+  return found[0] || null;
 }

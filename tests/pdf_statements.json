@@ -1,0 +1,665 @@
+{
+ "_about": "Invented statements for tests/test_pdf_statements.py and tests/js/pdf_statements.test.mjs: PC and phone read them the same.",
+ "numbers": [
+  [
+   "12.351,50",
+   12351.5
+  ],
+  [
+   "1.234,56",
+   1234.56
+  ],
+  [
+   "1.200",
+   1200
+  ],
+  [
+   "1.234.567",
+   1234567
+  ],
+  [
+   "0.123",
+   0.123
+  ],
+  [
+   "12.5",
+   12.5
+  ],
+  [
+   "1234.567",
+   1234.567
+  ],
+  [
+   "0,5",
+   0.5
+  ],
+  [
+   "007",
+   7
+  ],
+  [
+   "",
+   null
+  ],
+  [
+   null,
+   null
+  ],
+  [
+   "1,234.56",
+   null
+  ],
+  [
+   "12.34,5",
+   null
+  ],
+  [
+   "1,2,3",
+   null
+  ],
+  [
+   "1.23.4",
+   null
+  ],
+  [
+   "abc",
+   null
+  ],
+  [
+   "1e5",
+   null
+  ],
+  [
+   "9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999",
+   null
+  ]
+ ],
+ "statements": [
+  {
+   "what": "thousands in every figure",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 1.234,56 EUR\nKurswert 12.345,60 EUR\nProvision 5,90 EUR\nEndbetrag zu Ihren Lasten 12.351,50 EUR",
+   "want": {
+    "type": "BUY",
+    "shares": 10,
+    "price": 1234.56,
+    "total_amount": 12351.5,
+    "fees": 5.9,
+    "taxes": 0,
+    "date": "05.03.2026",
+    "name": "Beispiel AG",
+    "order_no": "Depot-XX0000000001-05032026-10000"
+   }
+  },
+  {
+   "what": "a million and a point without a comma",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nNominale/Stück: 1.200\nAusführungskurs: EUR 1.234\nEndbetrag: EUR 1.480.800,00",
+   "want": {
+    "type": "BUY",
+    "shares": 1200,
+    "price": 1234,
+    "total_amount": 1480800,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "decimal points",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 0.123\nKurs 12.5\nEndbetrag 1,54",
+   "want": {
+    "type": "BUY",
+    "shares": 0.123,
+    "price": 12.5,
+    "total_amount": 1.54,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "label and number on two lines",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag\n05.03.2026\nStück\n1.200\nKurs\nEUR\n1.234,56\nZu Ihren Lasten\r\n \r\n1.481.472,00\nEUR",
+   "want": {
+    "type": "BUY",
+    "shares": 1200,
+    "price": 1234.56,
+    "total_amount": 1481472,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "savings plan in one line",
+   "text": "Musterbank Sparplanausführung\nBeispiel Fonds\nISIN XX0000000001\nAusgeführt: 1,23456 Stk. zu 1.023,45678 EUR\nDatum 05.03.2026",
+   "want": {
+    "type": "BUY",
+    "shares": 1.23456,
+    "price": 1023.4568,
+    "total_amount": 1263.52,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026",
+    "name": "Beispiel Fonds"
+   }
+  },
+  {
+   "what": "small print mentions dividends and sales",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 2\nKurs 10,00\nEndbetrag 20,00\nHinweis: Bei Verkauf oder Dividende fällt Steuer an. Eine Ausschüttung ist möglich.",
+   "want": {
+    "type": "BUY",
+    "shares": 2,
+    "price": 10,
+    "total_amount": 20,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "fund with dividend in its name",
+   "text": "Wertpapierabrechnung\nVerkauf\nBeispiel Dividende Fonds\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 2\nKurs 10,00\nEndbetrag 20,00",
+   "want": {
+    "type": "SELL",
+    "shares": 2,
+    "price": 10,
+    "total_amount": 20,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026",
+    "name": "Beispiel Dividende Fonds"
+   }
+  },
+  {
+   "what": "title below the figures",
+   "text": "ISIN XX0000000001\nStück 2\nKurs 10,00\nEndbetrag 20,00\nSchlusstag 05.03.2026\nWertpapierabrechnung Kauf\nDer Verkauf ist jederzeit möglich.",
+   "want": {
+    "type": "BUY",
+    "shares": 2,
+    "price": 10,
+    "total_amount": 20,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "three taxes, repeated on page two",
+   "text": "Muster AG Bank\nWertpapierabrechnung Verkauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 100\nKurs 50,00 EUR\nKurswert 5.000,00 EUR\nBemessungsgrundlage für die Kapitalertragsteuer 4.900,00 EUR\nKapitalertragsteuer 24,45 % auf 4.900,00 EUR 1.198,05 EUR\nSolidaritätszuschlag 5,50 % auf Kapitalertragsteuer 65,89 EUR\nKirchensteuer\n107,82- EUR\nEndbetrag zu Ihren Gunsten 3.628,24 EUR\nSeite 2\nKapitalertragsteuer 1.198,05 EUR\nSolidaritätszuschlag 65,89 EUR",
+   "want": {
+    "type": "SELL",
+    "shares": 100,
+    "price": 50,
+    "total_amount": 3628.24,
+    "fees": 0,
+    "taxes": 1371.76,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "sum of the taxes beside its parts",
+   "text": "Muster AG Bank\nWertpapierabrechnung Verkauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 1\nKurs 100,00\nKapitalertragsteuer 10,00\nSolidaritätszuschlag 0,55\nEinbehaltene Steuern 10,55\nEndbetrag 89,45",
+   "want": {
+    "type": "SELL",
+    "shares": 1,
+    "price": 100,
+    "total_amount": 89.45,
+    "fees": 0,
+    "taxes": 10.55,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "sale without a final amount",
+   "text": "Muster AG Bank\nWertpapierabrechnung Verkauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 1\nKurs 100,00\nProvision 1,00\nAbgeltungsteuer 10,00",
+   "want": {
+    "type": "SELL",
+    "shares": 1,
+    "price": 100,
+    "total_amount": 89,
+    "fees": 1,
+    "taxes": 10,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "dividend in dollars, paid in euros",
+   "text": "Dividendengutschrift\nBeispiel AG\nISIN XX0000000001\nNominale 10 Stück\nZahltag 05.03.2026\nErtrag pro Stück 0,50 USD\nBruttobetrag 5,00 USD\nDevisenkurs EUR/USD 1,2500\nKapitalertragsteuer 1,00 EUR\nZu Ihren Gunsten 3,00 EUR",
+   "want": {
+    "type": "DIVIDEND",
+    "shares": 10,
+    "price": 0.4,
+    "total_amount": 3,
+    "fees": 0,
+    "taxes": 1,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "both currencies in one line",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00 USD\nEndbetrag USD 1.100,00 EUR 1.000,00",
+   "want": {
+    "type": "BUY",
+    "shares": 10,
+    "price": 100,
+    "total_amount": 1000,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "exchange rate of one is no other currency",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 2\nDevisenkurs 1,000\nKurs 10,00\nEndbetrag 20,00",
+   "want": {
+    "type": "BUY",
+    "shares": 2,
+    "price": 10,
+    "total_amount": 20,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026"
+   }
+  },
+  {
+   "what": "real number of the statement",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nAbrechnungs-Nr. 4711-22\nStück 2\nKurs 10,00\nEndbetrag 20,00",
+   "want": {
+    "type": "BUY",
+    "shares": 2,
+    "price": 10,
+    "total_amount": 20,
+    "fees": 0,
+    "taxes": 0,
+    "date": "05.03.2026",
+    "order_no": "Depot-4711-22"
+   }
+  },
+  {
+   "what": "empty",
+   "text": "",
+   "refused": "pdf.unknown"
+  },
+  {
+   "what": "no stock",
+   "text": "Rechnung\nSchlusstag 05.03.2026\nEndbetrag 20,00",
+   "refused": "pdf.unknown"
+  },
+  {
+   "what": "only dollars",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00 USD\nEndbetrag 1.100,00 USD",
+   "refused": "pdf.no_euro"
+  },
+  {
+   "what": "exchange rate, but the amount does not say euro",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00\nDevisenkurs 1,1000\nEndbetrag 1.100,00",
+   "refused": "pdf.no_euro"
+  },
+  {
+   "what": "no date",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nStück 2\nKurs 10,00\nEndbetrag 20,00",
+   "refused": "pdf.no_date"
+  },
+  {
+   "what": "a day that does not exist",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 31.02.2026\nStück 2\nKurs 10,00\nEndbetrag 20,00",
+   "refused": "pdf.no_date"
+  },
+  {
+   "what": "no kind",
+   "text": "Muster AG Bank\nWertpapierabrechnung\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 2\nKurs 10,00\nEndbetrag 20,00\nEin Verkauf ist jederzeit möglich.",
+   "refused": "pdf.kind"
+  },
+  {
+   "what": "two kinds",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf / Verkauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 2\nKurs 10,00\nEndbetrag 20,00",
+   "refused": "pdf.kind"
+  },
+  {
+   "what": "cancellation",
+   "text": "Stornierung\nMuster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 2\nKurs 10,00\nEndbetrag 20,00",
+   "refused": "pdf.cancelled"
+  },
+  {
+   "what": "no number of shares",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nEndbetrag 20,00",
+   "refused": "pdf.no_amount"
+  },
+  {
+   "what": "no amounts",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 2",
+   "refused": "pdf.no_amount"
+  },
+  {
+   "what": "English thousands",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 1,234.56\nEndbetrag 12.345,60",
+   "refused": "pdf.number"
+  },
+  {
+   "what": "absurdly large",
+   "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\nKurs 10,00\nEndbetrag 20,00",
+   "refused": "pdf.number"
+  }
+ ],
+ "stored": [
+  {
+   "what": "nothing stored",
+   "rows": [],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "a.pdf"
+   },
+   "row": null
+  },
+  {
+   "what": "old reading of the same file",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "DIVIDEND",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-1234",
+     "source_file": "a.pdf",
+     "id": 1
+    },
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000002",
+     "type": "DIVIDEND",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-1234",
+     "source_file": "a.pdf",
+     "id": 2
+    },
+    {
+     "broker": "Beispielbank",
+     "isin": "XX0000000001",
+     "type": "DIVIDEND",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-1234",
+     "source_file": "a.pdf",
+     "id": 3
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "a.pdf"
+   },
+   "row": 1
+  },
+  {
+   "what": "another file",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "DIVIDEND",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-1234",
+     "source_file": "b.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "a.pdf"
+   },
+   "row": null
+  },
+  {
+   "what": "another month under the same file name",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "DIVIDEND",
+     "shares": 1.234,
+     "date": "05.02.2026",
+     "order_no": "Musterbroker-XX0000000001-05022026-1234",
+     "source_file": "a.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "a.pdf"
+   },
+   "row": null
+  },
+  {
+   "what": "two could be meant",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "DIVIDEND",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-1234",
+     "source_file": "a.pdf",
+     "id": 1
+    },
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "DIVIDEND",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-2000",
+     "source_file": "a.pdf",
+     "id": 2
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "a.pdf"
+   },
+   "refused": "pdf.several"
+  },
+  {
+   "what": "same booking, file renamed",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "BUY",
+     "shares": 1234.5,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+     "source_file": "b.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "a.pdf"
+   },
+   "row": 1
+  },
+  {
+   "what": "bought and sold as many on one day",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "SELL",
+     "shares": 1234.5,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+     "source_file": "b.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "a.pdf"
+   },
+   "row": null
+  },
+  {
+   "what": "real number, wrong kind and shares",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "SELL",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-4711",
+     "source_file": "a.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-4711",
+    "source_file": "a.pdf"
+   },
+   "row": 1
+  },
+  {
+   "what": "booking of a plugin with the same number",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "BUY",
+     "shares": 1234.5,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-4711",
+     "source_file": "Musterbroker Plugin",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-4711",
+    "source_file": "a.pdf"
+   },
+   "refused": "pdf.known"
+  },
+  {
+   "what": "booking of a plugin without a number",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "BUY",
+     "shares": 1234.5,
+     "date": "2026-03-05",
+     "order_no": null,
+     "source_file": "Musterbroker a.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "Musterbroker a.pdf"
+   },
+   "refused": "pdf.known"
+  },
+  {
+   "what": "plugin booking with other shares is not an old reading",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "BUY",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "77",
+     "source_file": "Musterbroker a.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "Musterbroker a.pdf"
+   },
+   "row": null
+  },
+  {
+   "what": "own file named like the broker",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "BUY",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-4711",
+     "source_file": "Musterbroker a.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-4711",
+    "source_file": "Musterbroker a.pdf"
+   },
+   "row": 1
+  }
+ ]
+}

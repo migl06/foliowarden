@@ -306,12 +306,12 @@ export function TradesView({ ctx }) {
         body: formData,
       });
       const data = await res.json();
+      const refused = (data.results || []).filter((r) => !r.success).map((r) => r.message);
       if (data.success && data.imported_count > 0) {
-        setUploadMsg({ type: 'success', text: t('views.imported', { count: data.imported_count, files: data.total_files }) });
+        setUploadMsg({ type: refused.length ? 'error' : 'success', text: [t('views.imported', { count: data.imported_count, files: data.total_files }), ...refused].join(' ') });
         if (ctx.reloadData) ctx.reloadData();
       } else {
-        const details = (data.results || []).map((r) => r.message).join('; ');
-        setUploadMsg({ type: 'error', text: details || t('views.no_bookings') });
+        setUploadMsg({ type: 'error', text: refused.join(' ') || t('views.no_bookings') });
       }
     } catch {
       setUploadMsg({ type: 'error', text: t('views.upload_failed') });
