@@ -2034,6 +2034,7 @@
   "tax.expected": "Voraussichtl. Steuer ({rate}):",
   "tax.carry": "Verlustvortrag",
   "tax.carry_from_last": "Verlustvortrag (aus Vorjahr)",
+  "tax.carry_offset": "Mit Verlusten früherer Jahre verrechnet: {amount}",
   "tax.taxable_after": "Steuerpfl. nach {allowance} Freibetrag",
   "tax.estimate": "Schätzung: {rate} auf realisierte Kursgewinne (FIFO), ohne Dividenden, Aktien-/Sonstige-Verlusttöpfe und Kirchensteuer. Verluste bei einem Broker werden von ihm nur intern verrechnet – broker-übergreifend holst du sie über die Steuererklärung (Verlustbescheinigung) zurück.",
   "tax.loading": "Lade Steuerdaten …",

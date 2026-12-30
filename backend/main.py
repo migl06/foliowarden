@@ -26,6 +26,7 @@ import demo
 import i18n
 from i18n import t
 import paths
+import tax
 import rulebook
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
 
@@ -1398,45 +1399,24 @@ def get_tax_lots():
     return {"positions": open_lots(get_positions())}
 
 
+def _allowance():
+    try:
+        return float(get_setting("sparerpauschbetrag", "1000.0") or 1000.0)
+    except ValueError:
+        return 1000.0
+
+
 @app.get("/api/tax/yearly")
 def get_tax_yearly():
     """Per year: realized gains/losses per broker, netted overall (Verlustverrechnung), allowance, carryforward, est. tax."""
     from trade_history import calculate_closed_trades, parse_date
-    try:
-        allowance = float(get_setting("sparerpauschbetrag", "1000.0") or 1000.0)
-    except ValueError:
-        allowance = 1000.0
-    rate = 0.26375
-    closed = [c for c in calculate_closed_trades().get("closed_trades", []) if c.get("realized_profit") is not None]
-    years = {}
-    for c in closed:
-        y = str(parse_date(c.get("sell_date", "")).year)
-        b = years.setdefault(y, {}).setdefault(c.get("broker") or "?", {"gains": 0.0, "losses": 0.0, "trades": 0})
-        p_ = c["realized_profit"]
-        if p_ > 0: b["gains"] += p_
-        else: b["losses"] += p_
-        b["trades"] += 1
     paid = {}
     for t in get_transactions(limit=None):
         if t.get("taxes"):
             y = str(parse_date(t.get("date", "")).year)
             paid[y] = paid.get(y, 0.0) + float(t["taxes"])
-    out, carry = [], 0.0
-    for y in sorted(years):
-        brokers = {k: {"gains": round(v["gains"], 2), "losses": round(v["losses"], 2),
-                       "net": round(v["gains"] + v["losses"], 2), "trades": v["trades"]} for k, v in years[y].items()}
-        gains = sum(v["gains"] for v in brokers.values()); losses = sum(v["losses"] for v in brokers.values())
-        net = gains + losses
-        after_carry = net - carry if net > 0 else net   # earlier-year loss carryforward eats this year's gain
-        used_carry = min(carry, net) if net > 0 else 0.0
-        taxable = max(0.0, net - used_carry - allowance)
-        new_carry = carry - used_carry + (-net if net < 0 else 0.0)
-        out.append({"year": y, "brokers": brokers, "gains": round(gains, 2), "losses": round(losses, 2), "net": round(net, 2),
-                    "offset": round(min(gains, -losses), 2), "carry_in": round(carry, 2), "carry_used": round(used_carry, 2),
-                    "carry_out": round(new_carry, 2), "allowance": allowance, "taxable": round(taxable, 2),
-                    "tax_due": round(taxable * rate, 2), "tax_paid": round(paid.get(y, 0.0), 2)})
-        carry = new_carry
-    return {"years": out, "rate_percent": rate * 100}
+    closed = calculate_closed_trades().get("closed_trades", [])
+    return {"years": tax.yearly(closed, _allowance(), paid), "rate_percent": tax.RATE * 100}
 
 
 @app.get("/api/tax/summary")
@@ -1444,49 +1424,8 @@ def get_tax_summary():
     """
     Returns German capital gains tax (Abgeltungsteuer) and Sparerpauschbetrag summary for current year.
     """
-    from datetime import datetime
-    from trade_history import calculate_closed_trades, parse_date
-
-    try:
-        allowance_total = float(get_setting("sparerpauschbetrag", "1000.0") or 1000.0)
-    except ValueError:
-        allowance_total = 1000.0
-
-    current_year = datetime.now().year
-    closed_data = calculate_closed_trades()
-    closed = closed_data.get("closed_trades", [])
-
-    ytd_trades = [c for c in closed if parse_date(c.get("sell_date", "")).year == current_year]
-    realized_gains_ytd = sum(c["realized_profit"] for c in ytd_trades if c.get("realized_profit") and c["realized_profit"] > 0)
-    realized_losses_ytd = sum(c["realized_profit"] for c in ytd_trades if c.get("realized_profit") and c["realized_profit"] < 0)
-    net_realized_ytd = round(realized_gains_ytd + realized_losses_ytd, 2)
-
-    total_taxable_income = max(0.0, net_realized_ytd)
-    allowance_used = min(allowance_total, total_taxable_income)
-    allowance_remaining = round(max(0.0, allowance_total - allowance_used), 2)
-    allowance_percent = round((allowance_used / allowance_total) * 100, 2) if allowance_total > 0 else 0.0
-
-    # 25% KapESt + 5.5% Soli = 26.375%
-    tax_rate = 26.375
-    taxable_above_allowance = max(0.0, total_taxable_income - allowance_total)
-    estimated_tax_paid = round(taxable_above_allowance * (tax_rate / 100), 2)
-    loss_carryforward = round(abs(net_realized_ytd), 2) if net_realized_ytd < 0 else 0.0
-
-    return {
-        "year": current_year,
-        "allowance_total": allowance_total,
-        "allowance_used": allowance_used,
-        "allowance_remaining": allowance_remaining,
-        "allowance_percent": allowance_percent,
-        "realized_gains_ytd": round(realized_gains_ytd, 2),
-        "realized_losses_ytd": round(abs(realized_losses_ytd), 2),
-        "net_realized_ytd": net_realized_ytd,
-        "tax_rate_percent": tax_rate,
-        "estimated_tax_paid": estimated_tax_paid,
-        "loss_carryforward": loss_carryforward,
-        "trades_count_ytd": len(ytd_trades),
-        "closed_trades_ytd": ytd_trades,
-    }
+    from trade_history import calculate_closed_trades
+    return tax.summary(calculate_closed_trades().get("closed_trades", []), _allowance(), date.today().year)
 
 
 class TaxSimulateRequest(BaseModel):
@@ -1518,18 +1457,14 @@ def simulate_tax(req: TaxSimulateRequest):
     capital_gain = round(proceeds - cost, 2)
 
     # losses of this year and carried over from earlier ones are offset first, then the allowance
-    years = get_tax_yearly()["years"]
-    losses = years[-1]["carry_out"] if years else 0.0
-    this_year = next((y for y in years if y["year"] == str(date.today().year)), None)
-    allowance = get_tax_summary()["allowance_total"]
-    used = max(0.0, this_year["net"] - this_year["carry_used"]) if this_year else 0.0
-    rem_allowance = round(max(0.0, allowance - used), 2)
+    state = get_tax_summary()
+    losses, rem_allowance = state["loss_carryforward"], state["allowance_remaining"]
     loss_applied = round(min(max(capital_gain, 0.0), losses), 2)
 
     if capital_gain > 0:
         allowance_applied = round(min(capital_gain - loss_applied, rem_allowance), 2)
         taxable_gain = round(capital_gain - loss_applied - allowance_applied, 2)
-        estimated_tax = round(taxable_gain * 0.26375, 2)
+        estimated_tax = round(taxable_gain * tax.RATE, 2)
         net_proceeds = round(proceeds - estimated_tax, 2)
         effective_tax_pct = round((estimated_tax / capital_gain) * 100, 2) if capital_gain > 0 else 0.0
         new_rem_allowance = round(max(0.0, rem_allowance - allowance_applied), 2)

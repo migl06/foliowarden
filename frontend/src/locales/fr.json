@@ -2034,6 +2034,7 @@
   "tax.expected": "Impôt attendu ({rate}) :",
   "tax.carry": "Report de pertes",
   "tax.carry_from_last": "Report de pertes (de l’an dernier)",
+  "tax.carry_offset": "Compensé avec des pertes des années précédentes : {amount}",
   "tax.taxable_after": "Imposable après l’abattement de {allowance}",
   "tax.estimate": "Estimation : {rate} sur les gains réalisés (FIFO), sans dividendes, sans les comptes de pertes séparés pour actions et autres revenus, ni l’impôt d’église. Un courtier ne compense les pertes qu’en interne : entre courtiers, vous les récupérez via la déclaration d’impôts (avec une attestation de pertes, « Verlustbescheinigung »).",
   "tax.loading": "Chargement des données fiscales …",

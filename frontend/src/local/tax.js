@@ -11,36 +11,16 @@ async function allowance() {
   return Number.isFinite(v) ? v : 1000;
 }
 
-export async function taxSummary() {
-  const total = await allowance();
-  const year = new Date().getFullYear();
-  const ytd = (await closedTrades()).closed_trades.filter((c) => parseDate(c.sell_date).getUTCFullYear() === year);
-  const gains = ytd.reduce((s, c) => s + (c.realized_profit > 0 ? c.realized_profit : 0), 0);
-  const losses = ytd.reduce((s, c) => s + (c.realized_profit < 0 ? c.realized_profit : 0), 0);
-  const net = r2(gains + losses);
-  const taxable = Math.max(0, net);
-  const used = Math.min(total, taxable);
-  return {
-    year, allowance_total: total, allowance_used: used, allowance_remaining: r2(Math.max(0, total - used)),
-    allowance_percent: total > 0 ? Math.round((used / total) * 10000) / 100 : 0,
-    realized_gains_ytd: r2(gains), realized_losses_ytd: r2(Math.abs(losses)), net_realized_ytd: net,
-    tax_rate_percent: RATE * 100, estimated_tax_paid: r2(Math.max(0, taxable - total) * RATE),
-    loss_carryforward: net < 0 ? r2(Math.abs(net)) : 0, trades_count_ytd: ytd.length, closed_trades_ytd: ytd,
-  };
-}
-
-export async function taxYearly() {
-  const al = await allowance();
-  const years = {};
-  for (const c of (await closedTrades()).closed_trades) {
+// Same as yearly() in backend/tax.py: per year, oldest first, the loss carried from year to year. `include` gets a row even without a sale.
+function yearly(closed, al, paid = {}, include = null) {
+  const years = include ? { [include]: {} } : {};
+  for (const c of closed) {
     if (c.realized_profit == null) continue;
     const y = String(parseDate(c.sell_date).getUTCFullYear());
     const b = ((years[y] ??= {})[c.broker || '?'] ??= { gains: 0, losses: 0, trades: 0 });
     if (c.realized_profit > 0) b.gains += c.realized_profit; else b.losses += c.realized_profit;
     b.trades += 1;
   }
-  const paid = {};
-  for (const t of await db.getTransactions(null, null)) if (t.taxes) { const y = String(parseDate(t.date).getUTCFullYear()); paid[y] = (paid[y] || 0) + Number(t.taxes); }
   const out = [];
   let carry = 0;
   for (const y of Object.keys(years).sort()) {
@@ -54,7 +34,30 @@ export async function taxYearly() {
       carry_out: r2(newCarry), allowance: al, taxable: r2(taxable), tax_due: r2(taxable * RATE), tax_paid: r2(paid[y] || 0) });
     carry = newCarry;
   }
-  return { years: out, rate_percent: RATE * 100 };
+  return out;
+}
+
+export async function taxSummary() {
+  const total = await allowance();
+  const year = new Date().getFullYear();
+  const closed = (await closedTrades()).closed_trades;
+  const row = yearly(closed, total, {}, year).find((y) => y.year === String(year));
+  const used = r2(Math.min(total, Math.max(0, row.net - row.carry_used)));
+  const sales = closed.filter((c) => parseDate(c.sell_date).getUTCFullYear() === year);
+  return {
+    year, allowance_total: total, allowance_used: used, allowance_remaining: r2(Math.max(0, total - used)),
+    allowance_percent: total > 0 ? Math.round((used / total) * 10000) / 100 : 0,
+    realized_gains_ytd: row.gains, realized_losses_ytd: Math.abs(row.losses), net_realized_ytd: row.net,
+    tax_rate_percent: RATE * 100, estimated_tax_paid: row.tax_due,
+    loss_carry_in: row.carry_in, loss_carry_used: row.carry_used, loss_carryforward: row.carry_out,
+    trades_count_ytd: sales.length, closed_trades_ytd: sales,
+  };
+}
+
+export async function taxYearly() {
+  const paid = {};
+  for (const t of await db.getTransactions(null, null)) if (t.taxes) { const y = String(parseDate(t.date).getUTCFullYear()); paid[y] = (paid[y] || 0) + Number(t.taxes); }
+  return { years: yearly((await closedTrades()).closed_trades, await allowance(), paid), rate_percent: RATE * 100 };
 }
 
 // Same as open_lots in backend/trade_history.py.
@@ -95,10 +98,9 @@ export async function taxSimulate({ isin, broker, shares, price }) {
   const cur = price > 0 ? Number(price) : Number(pos.current_price) || buy;
   const proceeds = r2(sell * cur), cost = r2(sell * buy), gain = r2(proceeds - cost);
   // losses of this year and carried over from earlier ones are offset first, then the allowance
-  const { years } = await taxYearly();
-  const thisYear = years.find((y) => y.year === String(new Date().getFullYear()));
-  const rem = r2(Math.max(0, (await allowance()) - (thisYear ? Math.max(0, thisYear.net - thisYear.carry_used) : 0)));
-  const lossApplied = r2(Math.min(Math.max(gain, 0), years.at(-1)?.carry_out || 0));
+  const state = await taxSummary();
+  const rem = state.allowance_remaining;
+  const lossApplied = r2(Math.min(Math.max(gain, 0), state.loss_carryforward));
   const applied = gain > 0 ? r2(Math.min(gain - lossApplied, rem)) : 0;
   const taxableGain = gain > 0 ? r2(gain - lossApplied - applied) : 0;
   const tax = r2(taxableGain * RATE);

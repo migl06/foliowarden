@@ -2034,6 +2034,7 @@
   "tax.expected": "Expected tax ({rate}):",
   "tax.carry": "Loss carried forward",
   "tax.carry_from_last": "Loss carried forward (from last year)",
+  "tax.carry_offset": "Offset against losses of earlier years: {amount}",
   "tax.taxable_after": "Taxable after {allowance} allowance",
   "tax.estimate": "Estimate: {rate} on realized price gains (FIFO), without dividends, the separate loss pots for shares and other income, and church tax. A broker offsets losses only internally: across brokers you get them back through your tax return (with a loss certificate, “Verlustbescheinigung”).",
   "tax.loading": "Loading tax data …",

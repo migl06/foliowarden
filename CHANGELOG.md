@@ -16,6 +16,7 @@
   booking that was stored wrongly
 - Gains, tax, costs and history now use every booking, not only the newest ones. The list of bookings says how many there are
   and loads more on request
+- The tax overview and the sale calculator count losses of earlier years, like the yearly view
 
 ## 0.1.0
 

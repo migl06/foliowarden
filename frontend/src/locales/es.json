@@ -2034,6 +2034,7 @@
   "tax.expected": "Impuesto previsto ({rate}):",
   "tax.carry": "Compensación de pérdidas pendiente",
   "tax.carry_from_last": "Pérdidas pendientes (del año pasado)",
+  "tax.carry_offset": "Compensado con pérdidas de años anteriores: {amount}",
   "tax.taxable_after": "Tributable tras la exención de {allowance}",
   "tax.estimate": "Estimación: {rate} sobre las ganancias realizadas (FIFO), sin dividendos, sin las bolsas de pérdidas separadas para acciones y otros rendimientos, ni impuesto eclesiástico. Un bróker solo compensa pérdidas internamente: entre brókeres se recuperan con la declaración de la renta (con un certificado de pérdidas, «Verlustbescheinigung»).",
   "tax.loading": "Cargando datos fiscales …",
