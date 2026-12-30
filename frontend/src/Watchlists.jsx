@@ -7,15 +7,10 @@ import { useLiveRefresh } from './live';
 import { load as fetchNow, useData } from './cache';
 import { Placeholder } from './Placeholder';
 import { preset, t } from './i18n';
+import { attempt, send } from './send';
 import { marketText } from './market_texts';
 
-const api = (url, method = 'GET', body) => fetch(url, {
-  method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
-}).then(async (r) => {
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.detail || t('common.error_status', { status: r.status }));
-  return d;
-});
+const api = (url, method = 'GET', body) => send(url, body, { method });
 
 const DEFAULT_LIST = 'Meine Watchlist'; // i18n-ok: stored id
 const listName = (w) => preset('watchlist.default_name', w.name);
@@ -101,10 +96,10 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
   const [note, setNote] = useState(it.note || '');
   const [target, setTarget] = useState(it.target_price ?? '');
   const save = async () => {
-    await api(`/api/watchlists/${encodeURIComponent(listId)}/items`, 'POST', { symbol: it.symbol, note, target_price: target === '' ? 0 : Number(String(target).replace(',', '.')) });
+    if (!await attempt(() => api(`/api/watchlists/${encodeURIComponent(listId)}/items`, 'POST', { symbol: it.symbol, note, target_price: target === '' ? 0 : Number(String(target).replace(',', '.')) }))) return;
     setEdit(false); onChanged();
   };
-  const del = async () => { await api(`/api/watchlists/${encodeURIComponent(listId)}/items/${encodeURIComponent(it.symbol)}`, 'DELETE'); onChanged(); };
+  const del = async () => { await attempt(() => api(`/api/watchlists/${encodeURIComponent(listId)}/items/${encodeURIComponent(it.symbol)}`, 'DELETE')); onChanged(); };
 
   return (
     <div className="rounded-xl bg-slate-950/60 border border-slate-800 p-3">
@@ -166,18 +161,21 @@ export default function WatchlistView({ openStock, refreshSec }) {
   const cur = lists.find((w) => w.id === active) || lists[0];
 
   const createList = async () => {
-    const wl = await api('/api/watchlists', 'POST', { name: newName });
-    setNewName(null); setActive(wl.id); load();
+    await attempt(async () => {
+      const wl = await api('/api/watchlists', 'POST', { name: newName });
+      setNewName(null); setActive(wl.id); load();
+    });
   };
-  const renameList = async () => { await api(`/api/watchlists/${cur.id}/update`, 'POST', { name: renaming }); setRenaming(null); load(); };
-  const togglePrivate = async () => { await api(`/api/watchlists/${cur.id}/update`, 'POST', { private: !cur.private }); load(); };
+  const renameList = async () => { if (await attempt(() => api(`/api/watchlists/${cur.id}/update`, 'POST', { name: renaming }))) { setRenaming(null); load(); } };
+  const togglePrivate = async () => { await attempt(() => api(`/api/watchlists/${cur.id}/update`, 'POST', { private: !cur.private })); load(); };
   const openAlarm = (pre) => { setAlarmPrefill(pre); setView('alarms'); };
   const deleteList = async () => {
     if (!(await confirmDialog(t('watchlist.delete_question', { name: listName(cur) }), { confirmLabel: t('common.delete'), danger: true }))) return;
-    await api(`/api/watchlists/${cur.id}`, 'DELETE'); setActive(null); load();
+    if (await attempt(() => api(`/api/watchlists/${cur.id}`, 'DELETE'))) setActive(null);
+    load();
   };
   const addStock = async (item) => {
-    await api(`/api/watchlists/${encodeURIComponent(cur?.id || DEFAULT_LIST)}/items`, 'POST', { symbol: item.symbol, name: item.name });
+    await attempt(() => api(`/api/watchlists/${encodeURIComponent(cur?.id || DEFAULT_LIST)}/items`, 'POST', { symbol: item.symbol, name: item.name }));
     load();
   };
 

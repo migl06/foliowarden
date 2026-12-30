@@ -3357,5 +3357,8 @@
   "crash.reload": "Neu laden",
   "crash.details": "Technische Details",
   "crash.copy": "Kopieren",
-  "crash.copied": "Kopiert"
+  "crash.copied": "Kopiert",
+  "save.failed": "Nicht gespeichert: {x}",
+  "save.refused": "Das Dashboard wurde nicht gespeichert: {x}",
+  "save.retrying": "Das Dashboard ist noch nicht gespeichert. Es wird erneut versucht."
 }

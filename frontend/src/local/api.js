@@ -125,7 +125,9 @@ on('POST', '/api/depot-marks', ({ b }) => DM.save(b.marks));
 on('GET', '/api/comparisons', () => C.view());
 on('POST', '/api/comparisons', ({ b }) => C.save(b.items));
 on('GET', '/api/dashboards', () => D.view());
-on('POST', '/api/dashboards', async ({ b }) => ({ success: true, dashboards: await D.save(b.depot, b.dashboards) }));
+on('POST', '/api/dashboards', async ({ b }) => {
+  try { return { success: true, dashboards: await D.save(b.depot, b.dashboards) }; } catch (e) { if (e.status) return fail(e.status, e.message); throw e; }
+});
 on('GET', '/api/language', () => L.settings());
 on('POST', '/api/language', ({ b }) => L.save(b));
 on('GET', '/api/network-info', () => ({ local_mode: true }));

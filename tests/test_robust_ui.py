@@ -17,7 +17,7 @@ def answers():
             "/api/dashboards": {"depots": {"real": [{"id": "a", "name": "Mine", "cards": CARDS}]}},
             "/api/portfolio": {"summary": {"total_value": 4711.5}, "positions": []},
             "/api/transactions": [None],   # a booking that is nothing: whatever lists bookings fails
-            "/api/settings": {"sync_mode": "manual"}}
+            "/api/settings": {"sync_mode": "manual"}, "/api/sync/device/status": {"devices": []}}
 
 
 class BuiltApp(unittest.TestCase):
@@ -96,3 +96,30 @@ class Crashes(BuiltApp):
         page = self.open({"/api/dashboards": {"depots": {"real": [{"id": "a"}]}}})   # a dashboard without cards
         page.get_by_role("button", name="Reload").wait_for()
         self.assertNotIn("4,711", page.inner_text("body"))
+
+
+BOOKING = {"id": 1, "date": "2026-01-02", "type": "BUY", "name": "Muster AG", "symbol": "MUS", "shares": 1, "price": 2, "amount": 2}
+
+
+class Saving(BuiltApp):
+    def test_a_dashboard_the_server_did_not_get_is_sent_again(self):
+        page = self.open({"/api/transactions": [BOOKING], "POST /api/dashboards": (500, {})})
+        page.locator("[data-edit]").click()
+        page.locator('[data-id="l"] [data-remove]').click()
+        page.locator("[data-edit]").click()
+        notice = page.locator("[data-save-notice]")
+        notice.wait_for()
+        self.api["POST /api/dashboards"] = {"success": True}
+        notice.wait_for(state="detached", timeout=15000)
+        cards = [body["dashboards"][0]["cards"] for path, body in self.posts if path == "/api/dashboards"]
+        self.assertGreaterEqual(len(cards), 2)
+        self.assertEqual([c["id"] for c in cards[-1]], ["g"])
+
+    def test_a_setting_that_was_not_saved_goes_back(self):
+        page = self.open({"/api/transactions": [], "POST /api/settings": (403, {"detail": "Not on this computer."})})
+        page.get_by_role("button", name="Sync").click()
+        chosen, refused = page.get_by_role("button", name="Only by hand"), page.get_by_role("button", name="Every 15 min")
+        refused.click()
+        page.locator("[data-save-notice]", has_text="Not on this computer.").wait_for()
+        self.assertIn("bg-sky-500/15", chosen.get_attribute("class"))
+        self.assertNotIn("bg-sky-500/15", refused.get_attribute("class"))

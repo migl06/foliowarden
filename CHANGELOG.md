@@ -23,6 +23,8 @@
   ends the app in between. What is changed on the phone during a sync stays
 - A card or tab that fails to show no longer empties the whole app: the rest stays usable, with "Try again" and copyable
   technical details (error text and component names, no amounts). Nothing is sent
+- A change that could not be saved no longer goes unnoticed: dashboards are sent again until they arrive, settings jump back
+  to the stored value, and the app says what went wrong
 
 ## 0.1.0
 

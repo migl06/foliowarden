@@ -1,17 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
 import { date, fmtNumber, has, t } from './i18n';
+import { attempt, send } from './send';
 import { Rich } from './lang';
 import { load as fetchNow, useData } from './cache';
 import { Placeholder } from './Placeholder';
 import { Bell, BellOff, Bot, Plus, Trash2, Loader2, Play } from 'lucide-react';
 
-const api = (url, method = 'GET', body) => fetch(url, {
-  method, headers: body ? { 'Content-Type': 'application/json' } : undefined, body: body ? JSON.stringify(body) : undefined,
-}).then(async (r) => {
-  const d = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(d.detail || t('common.error_status', { status: r.status }));
-  return d;
-});
+const api = (url, method = 'GET', body) => send(url, body, { method });
 
 const metricName = (k, m) => (has(`metric.${k}`) ? t(`metric.${k}`) : m?.label || k);
 
@@ -80,8 +75,8 @@ export default function AlarmsPanel({ prefill, onPrefillUsed }) {
   }, []);
   useEffect(() => { if (prefill) { setForm(prefill); onPrefillUsed?.(); } }, [prefill, onPrefillUsed]);
 
-  const toggle = async (r) => { await api('/api/alert-rules', 'POST', { id: r.id, enabled: off || !r.enabled }); load(); };
-  const del = async (r) => { await api(`/api/alert-rules/${r.id}`, 'DELETE'); load(); };
+  const toggle = async (r) => { await attempt(() => api('/api/alert-rules', 'POST', { id: r.id, enabled: off || !r.enabled })); load(); };
+  const del = async (r) => { await attempt(() => api(`/api/alert-rules/${r.id}`, 'DELETE')); load(); };
   const checkNow = async () => {
     setChecking(true); setMsg(null);
     try {

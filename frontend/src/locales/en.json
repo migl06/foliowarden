@@ -3357,5 +3357,8 @@
   "crash.reload": "Reload",
   "crash.details": "Technical details",
   "crash.copy": "Copy",
-  "crash.copied": "Copied"
+  "crash.copied": "Copied",
+  "save.failed": "Not saved: {x}",
+  "save.refused": "The dashboard was not saved: {x}",
+  "save.retrying": "The dashboard is not saved yet. Trying again."
 }

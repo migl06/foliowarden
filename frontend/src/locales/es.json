@@ -3357,5 +3357,8 @@
   "crash.reload": "Recargar",
   "crash.details": "Detalles técnicos",
   "crash.copy": "Copiar",
-  "crash.copied": "Copiado"
+  "crash.copied": "Copiado",
+  "save.failed": "No se ha guardado: {x}",
+  "save.refused": "No se ha guardado el panel: {x}",
+  "save.retrying": "El panel aún no se ha guardado. Se volverá a intentar."
 }

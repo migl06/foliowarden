@@ -3357,5 +3357,8 @@
   "crash.reload": "Recharger",
   "crash.details": "Détails techniques",
   "crash.copy": "Copier",
-  "crash.copied": "Copié"
+  "crash.copied": "Copié",
+  "save.failed": "Non enregistré : {x}",
+  "save.refused": "Le tableau de bord n’a pas été enregistré : {x}",
+  "save.retrying": "Le tableau de bord n’est pas encore enregistré. Nouvelle tentative en cours."
 }
