@@ -182,6 +182,23 @@ public class WidgetTest {
         assertEquals("12:34", WidgetDepot.real(DEPOT).asOf(new Texts(ctx)));
     }
 
+    /** The same sums as in the app (frontend/src/local/portfolio.js), also for shares bought today and on a day without trading. */
+    @Test
+    public void todayOfTheRealDepotIsThatOfTheApp() throws Exception {
+        String data = "{\"depots\":[{\"id\":\"real\",\"today\":\"%s\",\"holdings\":[{\"shares\":10,\"price\":110,\"prev\":%d,\"buy_price\":90,\"bought\":4,\"bought_price\":105},"
+                + "{\"shares\":1,\"price\":50,\"prev\":%d,\"buy_price\":50}]}]}";
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+        WidgetDepot d = WidgetDepot.real(String.format(Locale.US, data, today, 100, 40));
+        assertEquals(6 * 10 + 4 * 5 + 10, d.day, 1e-6);
+        assertEquals(90 / 1060.0 * 100, d.dayPct, 1e-6);
+        assertEquals(80 / 1020.0 * 100, d.positions.get(0).dayPct, 1e-6);
+        assertEquals("on the next day they are like the others", 10 * 10 + 10, WidgetDepot.real(String.format(Locale.US, data, "2020-01-02", 100, 40)).day, 1e-6);
+        WidgetDepot closed = WidgetDepot.real(String.format(Locale.US, data, "2020-01-02", 0, 0));
+        assertTrue(Double.isNaN(closed.day) && Double.isNaN(closed.dayPct) && Double.isNaN(closed.positions.get(0).dayPct));
+        assertEquals(1150, closed.value, 0);
+        assertEquals(200, closed.total, 1e-6);
+    }
+
     @Test
     public void roundsInTheLanguageOfTheApp() throws Exception {
         String[][] want = {{"en", "€0", "€950", "€1.00K", "€12.3K", "€1.00M", "-€123M", "€4.57B"}, {"de", "0 €", "950 €", "1,00 Tsd. €", "12,3 Tsd. €", "1,00 Mio. €", "-123 Mio. €", "4,57 Mrd. €"},

@@ -1,11 +1,11 @@
 // What the app sends to the home-screen widgets (frontend/src/local/widget.js): every depot with data, copies with their own time.
 // Run by tests/test_phone_lock.py, or: node --test tests/js/widget.test.mjs
-import { test, beforeEach } from 'node:test';
+import { test, beforeEach, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
 const stubs = {
-  './db': `export const getPositions = async () => globalThis.positions; export const kvGet = async (k, d) => (k === 'sim_snapshot' ? globalThis.snap : d);
+  './db': `export const getPositions = async () => globalThis.positions; export const getTransactions = async () => globalThis.transactions; export const kvGet = async (k, d) => (k === 'sim_snapshot' ? globalThis.snap : d);
     export const getSettings = async () => globalThis.settings; export const setSetting = async () => {};`,
   './net': 'export const isNative = true; export const Native = { updateWidget: async ({ data }) => { globalThis.sent = JSON.parse(data); } };',
 };
@@ -30,6 +30,7 @@ const send = async () => { globalThis.sent = null; await refreshWidget(); return
 beforeEach(() => {
   globalThis.positions = [{ isin: 'XX0000000001', name: 'Real Corp', shares: 2, current_price: 50, buy_price: 40, day_change_amount: 0 }, { name: 'Sold', shares: 0 }];
   globalThis.settings = {};
+  globalThis.transactions = [];
   globalThis.snap = { saved_at: new Date().toISOString(), books: { ki: { account: account() }, regel: { account: { sim: {}, portfolio: null } }, live: { account: { error: 'broken' } } } };
 });
 
@@ -58,4 +59,23 @@ test('nothing synced, no holdings or a broken copy: the others are still sent', 
   }
   globalThis.positions = [];
   assert.deepEqual((await send()).depots, []);
+});
+
+test('shares bought today count from their price, a closed day has no change at all', async () => {
+  const day = (iso) => { mock.timers.enable({ apis: ['Date'], now: new Date(iso) }); };
+  const held = async () => (await send()).depots[0].holdings[0];
+  globalThis.positions = [{ isin: 'XX0000000001', name: 'Real Corp', shares: 10, current_price: 110, buy_price: 90, day_change_amount: 10 }];
+  try {
+    day('2026-03-04T12:00:00');
+    globalThis.transactions = [{ type: 'BUY', isin: 'XX0000000001', shares: 4, total_amount: 420, date: '2026-03-04' }, { type: 'BUY', isin: 'XX0000000001', shares: 6, price: 80, date: '03.03.2026' },
+      { type: 'SELL', isin: 'XX0000000001', shares: 1, price: 80, date: '2026-03-04' }, { type: 'BUY', shares: 9 }];
+    const { bought, bought_price, prev } = await held();
+    assert.deepEqual([bought, bought_price, prev], [4, 105, 100]);
+    globalThis.transactions[0].shares = 12;      // all of them, the rest is sold again: as in the app from the price in the depot
+    assert.deepEqual([(await held()).bought, (await held()).bought_price], [10, 90]);
+    mock.timers.reset();
+    day('2026-03-07T12:00:00');      // a Saturday
+    const closed = await held();
+    assert.deepEqual([closed.prev, closed.bought, closed.price], [0, undefined, 110]);
+  } finally { mock.timers.reset(); }
 });

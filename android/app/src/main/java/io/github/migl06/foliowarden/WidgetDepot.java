@@ -87,30 +87,35 @@ final class WidgetDepot {
 
     /**
      * The real depot is computed from its holdings, because the widget refreshes their prices: today = change vs. previous close,
-     * total = current value vs. purchase cost of the shares held now (unrealized gain).
+     * (shares bought today: vs. their price), total = current value vs. purchase cost of the shares held now (unrealized gain).
      */
     private static WidgetDepot held(JSONObject d) throws JSONException {
         JSONArray hold = d.optJSONArray("holdings");
         if (hold == null || hold.length() == 0) return null;
         WidgetDepot w = described(d);
         double cost = 0, day = 0;
+        boolean trades = false, boughtToday = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()).equals(d.optString("today"));
         boolean hasCost = true;  // data saved by an older app version has no purchase prices: show "–", not 0
         for (int i = 0; i < hold.length(); i++) {
             JSONObject h = hold.getJSONObject(i);
             double sh = h.optDouble("shares", 0), px = h.optDouble("price", 0), prev = h.optDouble("prev", 0), buy = h.optDouble("buy_price", 0);
+            double fresh = boughtToday ? Math.min(sh, h.optDouble("bought", 0)) : 0;
+            double from = fresh > 0 ? ((sh - fresh) * prev + fresh * h.optDouble("bought_price", 0)) / sh : prev;
             Position p = new Position();
             p.name = h.optString("name");
             p.value = sh * px;
-            p.dayPct = prev > 0 ? (px - prev) / prev * 100 : 0;
+            if (from > 0) p.dayPct = (px - from) / from * 100;
             if (buy > 0) p.totalPct = (px - buy) / buy * 100;
             else hasCost = false;
             w.value += p.value;
             cost += sh * buy;
-            if (prev > 0) day += sh * (px - prev);
+            if (from > 0) { day += sh * (px - from); trades = true; }
             w.positions.add(p);
         }
-        w.day = day;
-        w.dayPct = w.value - day > 0 ? day / (w.value - day) * 100 : 0;
+        if (trades) {      // otherwise nothing trades today, the app shows "–" then
+            w.day = day;
+            w.dayPct = w.value - day > 0 ? day / (w.value - day) * 100 : 0;
+        }
         if (hasCost) {
             w.total = w.value - cost;
             w.totalPct = cost > 0 ? w.total / cost * 100 : 0;

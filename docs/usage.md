@@ -78,7 +78,7 @@ The Android app has seven widgets: four small ones for a single depot (compact, 
 
 When you add one, it asks which depot it shows and which figures: value, today, total, and the positions in the large one. Only what fits is offered, and "Cancel" adds no widget. To change it later, touch and hold the widget (Android 12 or later) or open **Settings → Widgets** in the app. A widget with a simulation says so.
 
-The real depot refreshes its prices while the screen is on and the exchange is open. The other depots are copies of the last sync and show its time, or its day if that was not today. Lists scroll from Android 12 on; before that they show as many rows as fit. If the chosen depot has no data any more, the widget says so. While the app has a password, no widget and no widget setting shows an amount or a name.
+The real depot refreshes its prices while the screen is on and the exchange is open. Its total is the gain of the shares held now ("Open positions" in the app); that of the other depots is the gain since their start. The other depots are copies of the last sync and show its time, or its day if that was not today. Lists scroll from Android 12 on; before that they show as many rows as fit. If the chosen depot has no data any more, the widget says so. While the app has a password, no widget and no widget setting shows an amount or a name.
 
 ## Settings
 

@@ -3,7 +3,8 @@
 // copy of the last sync: finished figures with the time of that copy (at), which no refresh on the phone makes newer.
 import { positionMarketClosed, tradegateHolidays } from './tradingCalendar.js';
 import { Native, isNative } from './net';
-import { getPositions, kvGet } from './db';
+import { getPositions, getTransactions, kvGet } from './db';
+import { localDay, sharesBoughtToday } from './trades';
 import { view as depotMarks } from './depotMarks';
 import { currentDay } from './simDay';
 import { DEPOTS, kindOf } from '../depots.js';
@@ -17,15 +18,20 @@ const TEXTS = ['updated', 'today', 'total', 'position', 'open_app', 'locked', 'c
 const nativeTexts = () => ({ locale: locale(), euro: LOCALES[getLang()]._meta.euro, percent: LOCALES[getLang()]._meta.percent,
   ...Object.fromEntries(TEXTS.map((k) => [k, t(`native.${k}`)])) });
 
-const real = (positions) => ({
-  at: Date.now(),
-  holdings: positions.filter((p) => Number(p.shares) > 0).map((p) => {
-    const price = Number(p.current_price || p.buy_price) || 0;
-    // same day change as the app's summary: shares x day_change_amount (per share)
-    return { isin: p.isin, name: p.name, shares: Number(p.shares), price, prev: price - (positionMarketClosed(p.isin) ? 0 : Number(p.day_change_amount) || 0),
-      buy_price: Number(p.buy_price) || 0 };
-  }),
-});
+/** Today's change as in the app's summary (portfolio.js): from the close before, for shares bought today from their price; none (prev 0) while nothing trades. */
+const real = (positions, transactions) => {
+  const boughtToday = sharesBoughtToday(transactions);
+  return {
+    at: Date.now(),
+    today: localDay(),
+    holdings: positions.filter((p) => Number(p.shares) > 0).map((p) => {
+      const shares = Number(p.shares), buy = Number(p.buy_price) || 0, price = Number(p.current_price || p.buy_price) || 0;
+      const closed = positionMarketClosed(p.isin), b = closed ? null : boughtToday(p);
+      return { isin: p.isin, name: p.name, shares, price, prev: closed ? 0 : price - (Number(p.day_change_amount) || 0), buy_price: buy,
+        ...(b?.shares > 0 ? { bought: Math.min(b.shares, shares), bought_price: b.shares >= shares ? buy : b.amount / b.shares } : {}) };
+    }),
+  };
+};
 
 /** The figures the app shows for a depot copied from the PC; null without a run. */
 function copied(snap, book) {
@@ -39,10 +45,10 @@ function copied(snap, book) {
 }
 
 export async function widgetData() {
-  const [positions, snap, { marks }] = await Promise.all([getPositions(), kvGet('sim_snapshot', null), depotMarks()]);
+  const [positions, transactions, snap, { marks }] = await Promise.all([getPositions(), getTransactions(null, 200), kvGet('sim_snapshot', null), depotMarks()]);
   const depots = DEPOTS.map((d) => {
     let data = null;
-    try { data = d.id === 'real' ? real(positions) : copied(snap, d.id); } catch { /* a broken copy must not take the other depots along */ }
+    try { data = d.id === 'real' ? real(positions, transactions) : copied(snap, d.id); } catch { /* a broken copy must not take the other depots along */ }
     return data && (!data.holdings || data.holdings.length) ? { id: d.id, name: t(d.label), kind: kindOf(marks, d.id), ...data } : null;
   });
   return { texts: nativeTexts(), holidays: tradegateHolidays(), depots: depots.filter(Boolean) };
