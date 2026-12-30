@@ -140,6 +140,24 @@ public class WidgetTest {
         }
     }
 
+    /** What the app saves while the widget fetches prices stays: a purchase, a sale, a new copy from the PC. */
+    @Test
+    public void fetchedPricesDoNotBringOldHoldingsBack() throws Exception {
+        Map<String, double[]> quotes = new java.util.HashMap<>();
+        quotes.put("XX0000000001", new double[]{120, Double.NaN});
+        quotes.put("XX0000000002", new double[]{7, 6});      // sold meanwhile
+        DepotWidget.save(ctx, "{" + TEXTS + ",\"depots\":[" + SIM + ",{\"id\":\"real\",\"at\":1000,\"holdings\":[{\"isin\":\"XX0000000001\",\"shares\":3,\"price\":110,\"prev\":100,\"buy_price\":50}]}]}");
+        assertTrue(DepotWidget.priced(ctx, quotes));
+        List<WidgetDepot> all = WidgetDepot.all(WidgetData.read(ctx));
+        assertEquals(2, all.size());
+        assertEquals(77777, WidgetDepot.find(all, "ki").value, 0);
+        assertEquals(360, WidgetDepot.find(all, "real").value, 0);
+        assertEquals(60, WidgetDepot.find(all, "real").day, 0);
+        WidgetData.forget(ctx);      // started over: nothing comes back
+        assertFalse(DepotWidget.priced(ctx, quotes));
+        assertEquals("{}", WidgetData.read(ctx));
+    }
+
     @Test
     public void leavesNoOldAmountsWhenTheDataIsGone() throws Exception {
         for (String none : new String[]{"\"holdings\":[]", "\"holdings\":[null]", "\"depots\":[]", "\"depots\":[null,{\"id\":\"real\"}," + SIM + "]"}) {

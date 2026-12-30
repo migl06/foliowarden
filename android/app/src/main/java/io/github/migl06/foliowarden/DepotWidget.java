@@ -15,6 +15,7 @@ import android.util.SizeF;
 import android.widget.RemoteViews;
 
 import org.json.JSONArray;
+import org.json.JSONException;
 import org.json.JSONObject;
 
 import java.text.SimpleDateFormat;
@@ -45,7 +46,7 @@ public class DepotWidget extends AppWidgetProvider {
     private static final long TICK_MS = 2 * 60_000L;
 
     static void save(Context ctx, String json) {
-        WidgetData.write(ctx, json);
+        synchronized (DepotWidget.class) { WidgetData.write(ctx, json); }
         renderAll(ctx);
         schedule(ctx);
     }
@@ -158,8 +159,7 @@ public class DepotWidget extends AppWidgetProvider {
 
     private static void refreshQuotes(Context ctx) throws Exception {
         JSONObject d = new JSONObject(WidgetData.read(ctx));
-        JSONObject real = WidgetDepot.realPart(d);      // the others are copies from the PC and stay as old as they are
-        JSONArray hold = real.optJSONArray("holdings");
+        JSONArray hold = WidgetDepot.realPart(d).optJSONArray("holdings");
         if (hold == null || hold.length() == 0) return;
         // On a holiday Tradegate still answers with the last trading day's change: keep what the app saved
         JSONArray holidays = d.optJSONArray("holidays");
@@ -173,19 +173,32 @@ public class DepotWidget extends AppWidgetProvider {
         }
         ex.shutdown();
         ex.awaitTermination(8, TimeUnit.SECONDS);
-        boolean any = false;
+        Map<String, double[]> quotes = new HashMap<>();
         for (int i = 0; i < hold.length(); i++) {
             double[] q = fs.get(i).isDone() ? fs.get(i).get() : null;
-            if (q == null) continue;
+            if (q != null) quotes.put(hold.getJSONObject(i).optString("isin"), q);
+        }
+        if (priced(ctx, quotes)) renderAll(ctx);
+    }
+
+    /** Puts the prices into what is saved now: the app may have saved other holdings or depots while they were fetched. */
+    static synchronized boolean priced(Context ctx, Map<String, double[]> quotes) throws JSONException {
+        JSONObject d = new JSONObject(WidgetData.read(ctx));
+        JSONObject real = WidgetDepot.realPart(d);      // the others are copies from the PC and stay as old as they are
+        JSONArray hold = real.optJSONArray("holdings");
+        boolean any = false;
+        for (int i = 0; hold != null && i < hold.length(); i++) {
             JSONObject h = hold.getJSONObject(i);
+            double[] q = quotes.get(h.optString("isin"));
+            if (q == null) continue;
             h.put("price", q[0]);
             if (q[1] > 0) h.put("prev", q[1]);
             any = true;
         }
-        if (!any) return;
+        if (!any) return false;
         real.put("at", System.currentTimeMillis());
         WidgetData.write(ctx, d.toString());
-        renderAll(ctx);
+        return true;
     }
 
     /* ---------------------------------------------------------------- rendering */
