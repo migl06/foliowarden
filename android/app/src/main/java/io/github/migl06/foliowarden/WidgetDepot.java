@@ -60,9 +60,19 @@ final class WidgetDepot {
     }
 
     /** Null without data. */
-    static WidgetDepot real(String json) {
-        for (WidgetDepot d : all(json)) if (REAL.equals(d.id)) return d;
+    static WidgetDepot real(String json) { return find(all(json), REAL); }
+
+    static WidgetDepot find(List<WidgetDepot> all, String id) {
+        for (WidgetDepot d : all) if (d.id.equals(id)) return d;
         return null;
+    }
+
+    /** Today's biggest gainers (or losers), the biggest first. */
+    List<Position> movers(boolean up) {
+        List<Position> out = new ArrayList<>();
+        for (Position p : positions) if (up ? p.dayPct > 0.004 : p.dayPct < -0.004) out.add(p);
+        Collections.sort(out, (a, b) -> up ? Double.compare(b.dayPct, a.dayPct) : Double.compare(a.dayPct, b.dayPct));
+        return out;
     }
 
     private static WidgetDepot described(JSONObject d) {

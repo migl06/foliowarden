@@ -56,6 +56,24 @@
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/depot_widget_column_info" />
         </receiver>
+        <receiver android:name=".DepotWidgetOverview" android:exported="false" android:label="@string/widget_overview_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/depot_widget_overview_info" />
+        </receiver>
+        <receiver android:name=".DepotWidgetPages" android:exported="false" android:label="@string/widget_pages_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/depot_widget_pages_info" />
+        </receiver>
+        <!-- not exported: Android itself opens it for the home screen, the app from its settings -->
+        <activity android:name=".WidgetSettings" android:exported="false" android:label="@string/native_widgets" android:theme="@style/AppTheme.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
 
         <!-- a process of its own: its proxy must not reach the other WebViews (docs/plugins.md); the name is also in BrokerData.java -->
         <activity android:name=".BrokerActivity" android:process=":broker" android:exported="false" android:theme="@style/AppTheme.NoActionBar" android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|layoutDirection|smallestScreenSize|screenLayout|uiMode|navigation|density|fontScale" />

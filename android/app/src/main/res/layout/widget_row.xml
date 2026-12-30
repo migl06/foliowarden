@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- WidgetDraw.java sets the paddings that make the columns, and measures the height of a row -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/w_row" android:layout_width="match_parent" android:layout_height="wrap_content"
-    android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="5dp" android:paddingBottom="2dp">
-    <TextView android:id="@+id/w_name" android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:textColor="#E2E8F0" android:textSize="12sp" android:maxLines="1" android:ellipsize="end" />
-    <TextView android:id="@+id/w_day" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:maxLines="1" android:textColor="#94A3B8" android:textSize="12sp" />
-    <TextView android:id="@+id/w_gain" android:layout_width="wrap_content" android:layout_height="wrap_content" android:gravity="end" android:maxLines="1" android:textColor="#94A3B8" android:textSize="12sp" android:textStyle="bold" />
+    android:orientation="horizontal" android:gravity="center_vertical" android:paddingTop="6dp" android:paddingBottom="3dp">
+    <TextView android:id="@+id/w_name" android:layout_width="0dp" android:layout_height="wrap_content" android:textColor="#E2E8F0" android:textSize="12sp" android:includeFontPadding="false" android:maxLines="1" android:layout_weight="1" android:ellipsize="end" />
+    <TextView android:id="@+id/w_day" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#94A3B8" android:textSize="12sp" android:includeFontPadding="false" android:maxLines="1" />
+    <TextView android:id="@+id/w_gain" android:layout_width="wrap_content" android:layout_height="wrap_content" android:textColor="#94A3B8" android:textSize="12sp" android:includeFontPadding="false" android:maxLines="1" android:textStyle="bold" />
 </LinearLayout>

@@ -11,4 +11,6 @@
     android:initialLayout="@layout/widget_mini"
     android:previewLayout="@layout/widget_mini"
     android:description="@string/widget_mini_description"
+    android:configure="io.github.migl06.foliowarden.WidgetSettings"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />

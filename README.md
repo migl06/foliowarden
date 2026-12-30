@@ -98,7 +98,8 @@ uninstall it first.
 - **Portfolio:** positions, transactions, history, allocation, dividends, taxes (German rules), watchlists and alarms.
 - **Your dashboard:** choose, move and resize cards. Compare your portfolio with any stock, ETF, index or a fixed rate.
 - **Notifications:** all off by default; choose each kind and how it reaches you (in the app, system, ntfy).
-- **Phone:** the Android app computes on the phone and syncs with your PC, end-to-end encrypted, without open ports.
+- **Phone:** the Android app computes on the phone and syncs with your PC, end-to-end encrypted, without open ports. Its
+  [home-screen widgets](docs/usage.md#widgets-on-the-phone) show the depot and the figures you choose.
 - **Languages:** English, German, French and Spanish (the last two translated automatically), in the app and in the terminal
   messages of install, start and checks.
 

@@ -4,18 +4,13 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import android.appwidget.AppWidgetHost;
 import android.appwidget.AppWidgetHostView;
-import android.appwidget.AppWidgetManager;
-import android.content.ComponentName;
 import android.content.Context;
 import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Rect;
 import android.os.Build;
-import android.os.Bundle;
-import android.os.ParcelFileDescriptor;
 import android.text.Layout;
 import android.view.View;
 import android.view.ViewGroup;
@@ -35,8 +30,8 @@ import org.junit.runner.RunWith;
 
 import java.io.File;
 import java.io.FileOutputStream;
-import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Locale;
@@ -53,21 +48,15 @@ public class WidgetTest {
     private static final String PASSWORD = "invented password";
 
     private final Context ctx = Phone.ctx();
-    private AppWidgetHost home;
+    private HomeScreen home;
     private final Map<WidgetDraw.Kind, AppWidgetHostView> widgets = new EnumMap<>(WidgetDraw.Kind.class);
 
     @Before
     public void placeWidgets() throws Exception {
         Phone.fresh();
-        ParcelFileDescriptor done = InstrumentationRegistry.getInstrumentation().getUiAutomation()
-                .executeShellCommand("appwidget grantbind --package " + ctx.getPackageName() + " --user 0");
-        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(done)) { while (in.read() >= 0) { /* until it has ended */ } }
         WidgetData.forget(ctx);
+        home = new HomeScreen();
         Phone.onMain(() -> {
-            home = new AppWidgetHost(ctx, 1);
-            home.deleteHost();
-            home = new AppWidgetHost(ctx, 1);
-            home.startListening();
             place(WidgetDraw.Kind.LARGE, 320, 260);
             place(WidgetDraw.Kind.SMALL, 160, 200);
             place(WidgetDraw.Kind.BAR, 330, 56);
@@ -79,31 +68,19 @@ public class WidgetTest {
 
     @After
     public void removeWidgets() throws Exception {
-        if (home != null) Phone.onMain(() -> { home.stopListening(); home.deleteHost(); return null; });
+        if (home != null) home.close();
     }
 
     private void place(WidgetDraw.Kind kind, int width, int height) {
-        AppWidgetManager m = AppWidgetManager.getInstance(ctx);
-        int id = home.allocateAppWidgetId();
-        assertTrue("not allowed to place a widget", m.bindAppWidgetIdIfAllowed(id, new ComponentName(ctx, kind.widget), options(width, height)));
-        widgets.put(kind, home.createView(ctx, id, m.getAppWidgetInfo(id)));
+        widgets.put(kind, home.place(kind, width, height));
     }
 
-    private static Bundle options(int width, int height) {
-        Bundle b = new Bundle();
-        b.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width);
-        b.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width);
-        b.putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, height);
-        b.putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, height);
-        return b;
-    }
-
-    private static String text(View root, int id) throws Exception {
+    static String text(View root, int id) throws Exception {
         return Phone.onMain(() -> { TextView v = root.findViewById(id); return v == null ? "" : v.getText().toString(); });
     }
 
     /** Everything that is written on it, seen or not. */
-    private static String all(View v) {
+    static String all(View v) {
         if (v instanceof TextView) return ((TextView) v).getText() + "\n";
         StringBuilder s = new StringBuilder();
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) s.append(all(((ViewGroup) v).getChildAt(i)));
@@ -212,7 +189,7 @@ public class WidgetTest {
         double[] values = {-0.3, 950.4, 999.6, 12_345.67, 999_999, -123_456_789, 4_567_000_000d};
         WidgetData.forget(ctx);
         for (String[] w : want) {
-            Texts t = new Texts(in(w[0], 1));
+            Texts t = new Texts(in(ctx, w[0], 1));
             for (int i = 0; i < values.length; i++) assertEquals(w[i + 1], t.euroRounded(values[i], 3, false));
             assertEquals("–", t.percentShort(Double.NaN, 2));
         }
@@ -220,14 +197,14 @@ public class WidgetTest {
 
     /* ---------------------------------------------------------------- every size */
 
-    private Context in(String language, float font) {
+    static Context in(Context ctx, String language, float font) {
         Configuration c = new Configuration(ctx.getResources().getConfiguration());
         c.setLocale(Locale.forLanguageTag(language));
         c.fontScale = font;
         return ctx.createConfigurationContext(c);
     }
 
-    private static String depot(double shares, double price, double prev, double buy) {
+    static String depot(double shares, double price, double prev, double buy) {
         StringBuilder s = new StringBuilder("{\"depots\":[{\"id\":\"real\",\"at\":" + (System.currentTimeMillis() - 3 * 86_400_000L) + ",\"holdings\":[");
         for (int i = 1; i <= 6; i++) s.append(i == 1 ? "" : ",").append(String.format(Locale.US,
                 "{\"name\":\"Invented Corporation %d\",\"shares\":%f,\"price\":%f,\"prev\":%f,\"buy_price\":%f}", i, shares / i, price, prev, buy));
@@ -237,17 +214,17 @@ public class WidgetTest {
     @Test
     public void nothingIsCutOffInAnySize() throws Exception {
         int[][][] sizes = {{{250, 200}, {320, 260}, {420, 640}}, {{110, 110}, {160, 200}, {420, 420}}, {{110, 40}, {330, 56}, {640, 110}},
-                {{80, 40}, {160, 56}, {420, 110}}, {{40, 60}, {40, 110}, {64, 130}, {110, 300}}};
+                {{80, 40}, {160, 56}, {420, 110}}, {{40, 60}, {40, 110}, {64, 130}, {110, 300}}, {{180, 80}, {250, 110}, {420, 300}}, {{180, 110}, {250, 200}, {420, 420}}};
         String[] depots = {depot(50, 100.9, 99.67, 80.1), depot(2_000_000, 251.37, 263.99, 987.65), depot(3_000_000, 412.5, 40.1, 0.5), depot(3, 412.5, 0.0123, 0.0001)};
         String where = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir");
         if (where != null) assertTrue(new File(where).isDirectory() || new File(where).mkdirs());
         List<String> wrong = new ArrayList<>();
         WidgetData.forget(ctx);      // so that the texts come from the language of the phone
         for (String look : new String[]{"en 1.0", "de 1.0", "de 1.3", "en 1.3", "fr 1.3", "es 1.3", "fr 2.0"}) {
-            Context c = in(look.substring(0, 2), Float.parseFloat(look.substring(3)));
+            Context c = in(ctx, look.substring(0, 2), Float.parseFloat(look.substring(3)));
             float dp = c.getResources().getDisplayMetrics().density;
             for (int n = 0; n < depots.length + 2; n++) {
-                Bitmap sheet = Bitmap.createBitmap(1800, 2500, Bitmap.Config.ARGB_8888);
+                Bitmap sheet = Bitmap.createBitmap(1800, 3500, Bitmap.Config.ARGB_8888);
                 Canvas canvas = new Canvas(sheet);
                 canvas.scale(1.5f / dp, 1.5f / dp);
                 canvas.drawColor(0xFF51708A);
@@ -256,12 +233,12 @@ public class WidgetTest {
                     float x = 10 * dp, tallest = 0;
                     for (int[] size : sizes[kind.ordinal()]) {
                         String what = look + (n == depots.length ? " locked " : n > depots.length ? " empty " : " depot " + n + " ") + kind + " " + size[0] + "x" + size[1];
-                        WidgetDraw draw = new WidgetDraw(c, kind, n < depots.length ? WidgetDepot.real(depots[n]) : null, n == depots.length);
+                        WidgetDraw draw = new WidgetDraw(c, kind, 1, new WidgetChoice(kind.standard), n > depots.length ? new ArrayList<>() : WidgetDepot.all(depots[Math.min(n, depots.length - 1)]), n == depots.length, true);
                         View v = Phone.onMain(() -> drawn(c, draw.at(size[0], size[1]), size, dp));
                         String shown = Phone.onMain(() -> all(v));
                         if (n >= depots.length) assertTrue("neither words nor a lock", !text(v, R.id.w_total).isEmpty() || n == depots.length && v.findViewById(R.id.w_lock).getVisibility() == View.VISIBLE);
-                        else if (!text(v, R.id.w_total).matches(".*\\d.*")) wrong.add(what + " shows no value: " + shown);
-                        if (n < 3 && size != sizes[kind.ordinal()][0] && text(v, R.id.w_today_pct).isEmpty()) wrong.add(what + " leaves out today: " + shown);
+                        else if (kind != WidgetDraw.Kind.OVERVIEW && !text(v, R.id.w_total).matches(".*\\d.*")) wrong.add(what + " shows no value: " + shown);
+                        if (n < 3 && kind != WidgetDraw.Kind.OVERVIEW && size != sizes[kind.ordinal()][0] && text(v, R.id.w_today_pct).isEmpty()) wrong.add(what + " leaves out today: " + shown);
                         if (n < depots.length && !look.endsWith("2.0") && kind == WidgetDraw.Kind.LARGE && size[1] > 200 && Build.VERSION.SDK_INT >= 31 && !shown.contains("Invented Corporation 2")) wrong.add(what + " has no list");
                         checkTexts(what, v, wrong);
                         float left = x, top = y;
@@ -279,7 +256,7 @@ public class WidgetTest {
         assertEquals(String.join("\n", wrong), 0, wrong.size());
     }
 
-    private static View drawn(Context c, RemoteViews views, int[] size, float dp) {
+    static View drawn(Context c, RemoteViews views, int[] size, float dp) {
         AppWidgetHostView screen = new AppWidgetHostView(c);      // only in such a one Android fills the list
         View v = views.apply(c, screen);
         screen.addView(v, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
@@ -294,8 +271,10 @@ public class WidgetTest {
         if (v instanceof ViewGroup) for (int i = 0; i < ((ViewGroup) v).getChildCount(); i++) texts(((ViewGroup) v).getChildAt(i), out);
     }
 
+    private static final List<Integer> ROW = Arrays.asList(R.id.w_day, R.id.w_gain, R.id.w_day_abs, R.id.w_gain_abs, R.id.w_when, R.id.w_value);
+
     /** Every text is drawn completely, inside the widget and clear of the others. Only a name in the list may end in "…", and the list scrolls. */
-    private static void checkTexts(String what, View root, List<String> wrong) throws Exception {
+    static void checkTexts(String what, View root, List<String> wrong) throws Exception {
         Phone.onMain(() -> {
             List<TextView> all = new ArrayList<>();
             texts(root, all);
@@ -304,7 +283,8 @@ public class WidgetTest {
             for (TextView v : all) {
                 String about = what + ": '" + v.getText() + "'";
                 Layout l = v.getLayout();
-                boolean name = v.getId() == R.id.w_name, row = name || v.getId() == R.id.w_day || v.getId() == R.id.w_gain;
+                boolean name = v.getId() == R.id.w_name, row = ((View) v.getParent()).getId() == R.id.w_row || name || ROW.contains(v.getId());
+                boolean scrolls = list != null && list.getVisibility() == View.VISIBLE;
                 if (v.getText().toString().split("\n").length != l.getLineCount()) wrong.add(about + " has other lines");
                 Rect r = new Rect(0, 0, 0, 0);
                 for (int i = 0; i < l.getLineCount(); i++) {
@@ -317,7 +297,11 @@ public class WidgetTest {
                 r.bottom = v.getHeight();
                 ((ViewGroup) root).offsetDescendantRectToMyCoords(v, r);
                 Rect place = new Rect(0, 0, root.getWidth(), root.getHeight());
-                if (row) { place = new Rect(0, 0, list.getWidth(), 1_000_000); ((ViewGroup) root).offsetDescendantRectToMyCoords(list, place); }
+                if (row) {
+                    View box = scrolls ? list : root.findViewById(R.id.w_list);
+                    place = new Rect(0, 0, box.getWidth(), scrolls ? 1_000_000 : box.getHeight());
+                    ((ViewGroup) root).offsetDescendantRectToMyCoords(box, place);
+                }
                 if (!place.contains(r)) wrong.add(about + " sticks out: " + r + " of " + place);
                 for (int i = 0; i < places.size(); i++) if (Rect.intersects(places.get(i), r)) wrong.add(about + " overlaps '" + all.get(i).getText() + "'");
                 places.add(r);

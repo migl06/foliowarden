@@ -4,6 +4,7 @@ import android.app.AlarmManager;
 import android.app.PendingIntent;
 import android.appwidget.AppWidgetManager;
 import android.appwidget.AppWidgetProvider;
+import android.appwidget.AppWidgetProviderInfo;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -57,8 +58,15 @@ public class DepotWidget extends AppWidgetProvider {
 
     @Override
     public void onAppWidgetOptionsChanged(Context ctx, AppWidgetManager m, int id, Bundle options) {
-        for (WidgetDraw.Kind k : WidgetDraw.Kind.values()) if (k.widget == getClass()) render(ctx, m, k, id);
+        render(ctx, id, false);
     }
+
+    @Override
+    public void onDeleted(Context ctx, int[] ids) { WidgetChoice.forget(ctx, ids); }
+
+    /** onUpdate with the new numbers follows. */
+    @Override
+    public void onRestored(Context ctx, int[] before, int[] now) { WidgetChoice.renumber(ctx, before, now); }
 
     @Override
     public void onDisabled(Context ctx) {
@@ -88,9 +96,7 @@ public class DepotWidget extends AppWidgetProvider {
     }
 
     private static boolean hasWidgets(Context ctx) {
-        AppWidgetManager m = AppWidgetManager.getInstance(ctx);
-        for (WidgetDraw.Kind k : WidgetDraw.Kind.values()) if (m.getAppWidgetIds(new ComponentName(ctx, k.widget)).length > 0) return true;
-        return false;
+        return !ids(ctx).isEmpty();
     }
 
     private static boolean isInteractive(Context ctx) {
@@ -184,18 +190,37 @@ public class DepotWidget extends AppWidgetProvider {
 
     /* ---------------------------------------------------------------- rendering */
 
-    static void renderAll(Context ctx) {
+    static void renderAll(Context ctx) { for (int id : ids(ctx)) render(ctx, id, false); }
+
+    /** Every widget on a home screen, also one that is just being added. */
+    static List<Integer> ids(Context ctx) {
         AppWidgetManager m = AppWidgetManager.getInstance(ctx);
-        for (WidgetDraw.Kind k : WidgetDraw.Kind.values()) for (int id : m.getAppWidgetIds(new ComponentName(ctx, k.widget))) render(ctx, m, k, id);
+        List<Integer> all = new ArrayList<>();
+        for (WidgetDraw.Kind k : WidgetDraw.Kind.values()) for (int id : m.getAppWidgetIds(new ComponentName(ctx, k.widget))) all.add(id);
+        return all;
     }
 
-    private static void render(Context ctx, AppWidgetManager m, WidgetDraw.Kind k, int id) { m.updateAppWidget(id, build(ctx, k, m.getAppWidgetOptions(id))); }
+    /** Null if the number is not one of our widgets. */
+    static WidgetDraw.Kind kindOf(Context ctx, int id) {
+        AppWidgetProviderInfo info = AppWidgetManager.getInstance(ctx).getAppWidgetInfo(id);
+        for (WidgetDraw.Kind k : WidgetDraw.Kind.values()) if (info != null && new ComponentName(ctx, k.widget).equals(info.provider)) return k;
+        return null;
+    }
+
+    /** turned: another view of the same widget, its list starts at the top. */
+    static void render(Context ctx, int id, boolean turned) {
+        WidgetDraw.Kind k = kindOf(ctx, id);
+        if (k == null) return;
+        AppWidgetManager m = AppWidgetManager.getInstance(ctx);
+        m.updateAppWidget(id, build(ctx, k, id, m.getAppWidgetOptions(id), turned));
+    }
 
     /** The widget for every size the home screen shows it in (upright, sideways, folded). While the app has a password: no amounts, no names. */
-    static RemoteViews build(Context ctx, WidgetDraw.Kind kind, Bundle options) {
+    static RemoteViews build(Context ctx, WidgetDraw.Kind kind, int id, Bundle options, boolean turned) {
         boolean locked = AppLock.of(ctx).on();
-        WidgetDepot depot = locked ? null : WidgetDepot.real(WidgetData.read(ctx));
-        WidgetDraw draw = new WidgetDraw(ctx, kind, depot, locked);
+        List<WidgetDepot> depots = locked ? new ArrayList<>() : WidgetDepot.all(WidgetData.read(ctx));
+        WidgetDraw draw = new WidgetDraw(ctx, kind, id, WidgetChoice.of(ctx, kind, id), depots, locked, Build.VERSION.SDK_INT >= 31);
+        draw.turned = turned;
         if (Build.VERSION.SDK_INT >= 31) {
             List<SizeF> sizes = options.getParcelableArrayList(AppWidgetManager.OPTION_APPWIDGET_SIZES);
             Map<SizeF, RemoteViews> views = new HashMap<>();

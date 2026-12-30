@@ -42,7 +42,7 @@ class PhoneLock(unittest.TestCase):
                          (applock.FIRST_WAIT_S * 1000, applock.MAX_WAIT_S * 1000, applock.FETCH_S * 1000))
 
     def test_nothing_shows_outside_the_app(self):
-        for name in ("MainActivity.java", "BrokerActivity.java"):
+        for name in ("MainActivity.java", "BrokerActivity.java", "WidgetSettings.java"):
             self.assertIn("keepSecret(this)", read(name))
         widget = read("DepotWidget.java")
         build = widget[widget.index("static RemoteViews build("):]
@@ -54,7 +54,7 @@ class PhoneLock(unittest.TestCase):
             listed = re.findall(r'<receiver android:name="\.(\w+)"', f.read())
         kinds = re.search(r"enum Kind \{(.*?);", read("WidgetDraw.java"), re.S)[1]
         self.assertEqual(sorted(re.findall(r"(\w+)\.class", kinds)), sorted(listed))
-        self.assertLessEqual({"DepotWidget", "DepotWidgetSmall"}, set(listed))      # renamed, they vanish from the home screens
+        self.assertLessEqual({"DepotWidget", "DepotWidgetSmall", "DepotWidgetBar", "DepotWidgetMini", "DepotWidgetColumn"}, set(listed))      # renamed, they vanish from the home screens
 
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_what_the_app_sends_to_the_widgets(self):

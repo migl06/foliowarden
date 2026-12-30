@@ -9,6 +9,10 @@
     <string name="widget_bar_description">Valeur du portefeuille, aujourd’hui et au total sur une ligne</string>
     <string name="widget_mini_description">Valeur du portefeuille et aujourd’hui, petit format</string>
     <string name="widget_column_description">Valeur du portefeuille (arrondie) et aujourd’hui, format étroit</string>
+    <string name="widget_overview_label">FolioWarden portefeuilles</string>
+    <string name="widget_overview_description">Tous les portefeuilles : valeur, aujourd’hui et total</string>
+    <string name="widget_pages_label">FolioWarden vues</string>
+    <string name="widget_pages_description">Portefeuille, positions, hausses et baisses, tous les portefeuilles : touchez les flèches</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
     <string name="native_locale">fr-FR</string>
     <string name="native_euro">{n} €</string>
@@ -31,4 +35,25 @@
     <string name="native_thousand">{n} k</string>
     <string name="native_million">{n} M</string>
     <string name="native_billion">{n} Md</string>
+    <string name="native_simulation">Simulation</string>
+    <string name="native_real">Réel</string>
+    <string name="native_depot">PORTEFEUILLE</string>
+    <string name="native_value">Valeur</string>
+    <string name="native_positions">Positions</string>
+    <string name="native_movers">Hausses et baisses</string>
+    <string name="native_gainers">HAUSSES</string>
+    <string name="native_losers">BAISSES</string>
+    <string name="native_all_depots">Tous les portefeuilles</string>
+    <string name="native_depot_gone">Portefeuille sans données</string>
+    <string name="native_no_positions">Aucune position</string>
+    <string name="native_no_movers">Aucun mouvement aujourd’hui</string>
+    <string name="native_next_view">Vue suivante</string>
+    <string name="native_previous_view">Vue précédente</string>
+    <string name="native_widget_depot">Quel portefeuille</string>
+    <string name="native_widget_figures">Ce qu’il affiche</string>
+    <string name="native_widget_two">Deux tiennent dans ce widget. Pour changer, décochez-en d’abord une autre.</string>
+    <string name="native_widget_save">Enregistrer</string>
+    <string name="native_widget_locked">Tant que l’app a un mot de passe, les widgets n’affichent ni montants ni noms, et il n’y a rien à choisir ici.</string>
+    <string name="native_widget_none">Il n’y a pas encore de widget sur l’écran d’accueil. Appuyez longuement sur l’écran d’accueil pour en ajouter un.</string>
+    <string name="native_widgets">Widgets</string>
 </resources>

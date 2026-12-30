@@ -12,7 +12,8 @@ import { getLang, locale, t } from '../i18n';
 
 // texts of the widget, the notification channels and the broker window, see Texts.java
 const TEXTS = ['updated', 'today', 'total', 'position', 'open_app', 'locked', 'capture', 'cancel', 'sign_in', 'pair_data_missing', 'pc_unreachable',
-  'channel_alerts', 'channel_alerts_text', 'channel_info', 'channel_info_text', 'thousand', 'million', 'billion'];
+  'channel_alerts', 'channel_alerts_text', 'channel_info', 'channel_info_text', 'thousand', 'million', 'billion',
+  'simulation', 'real', 'depot', 'value', 'positions', 'movers', 'gainers', 'losers', 'all_depots', 'depot_gone', 'no_positions', 'no_movers', 'next_view', 'previous_view', 'widget_depot', 'widget_figures', 'widget_two', 'widget_save', 'widget_locked', 'widget_none', 'widgets'];
 const nativeTexts = () => ({ locale: locale(), euro: LOCALES[getLang()]._meta.euro, percent: LOCALES[getLang()]._meta.percent,
   ...Object.fromEntries(TEXTS.map((k) => [k, t(`native.${k}`)])) });
 
