@@ -132,10 +132,10 @@ function RangeBar({ p }) {
         {p.protect_price && <div className="absolute -top-1 h-4 w-0.5 bg-emerald-400" style={{ left: x(p.protect_price) }} title={t('sim.bar_protect', { protect_price: eur(p.protect_price), protect_pct: num(p.protect_pct, 0) })} />}
         <div className="absolute -top-1.5 h-5 w-5 -ml-2.5 rounded-full border-2 border-slate-950 bg-sky-400" style={{ left: x(p.price) }} title={t('sim.bar_price', { price: eur(p.price) })} />
       </div>
-      <div className="relative text-[11px] text-slate-500 mt-2 h-4">
-        <span className="absolute left-0 text-rose-300">{t('sim.stop_at', { stop: eur(p.stop) })}</span>
-        <span className="absolute -translate-x-1/2" style={{ left: x(p.avg_price) }}>{t('sim.entry')}</span>
-        <span className="absolute right-0 text-emerald-300">{p.target_mid_price && p.target_mid_price >= (p.protect_price || p.take_profit_price) ? t('sim.target_at', { target_mid_price: eur(p.target_mid_price) }) : t('sim.protection_at', { x: eur(p.protect_price || p.take_profit_price) })}</span>
+      <div className="relative text-[11px] text-slate-500 mt-2 md:h-4 max-md:flex max-md:flex-wrap max-md:justify-between max-md:gap-x-3">
+        <span className="md:absolute md:left-0 text-rose-300">{t('sim.stop_at', { stop: eur(p.stop) })}</span>
+        <span className="md:absolute md:-translate-x-1/2" style={{ left: x(p.avg_price) }}>{t('sim.entry')}</span>
+        <span className="md:absolute md:right-0 text-emerald-300">{p.target_mid_price && p.target_mid_price >= (p.protect_price || p.take_profit_price) ? t('sim.target_at', { target_mid_price: eur(p.target_mid_price) }) : t('sim.protection_at', { x: eur(p.protect_price || p.take_profit_price) })}</span>
       </div>
     </div>
   );

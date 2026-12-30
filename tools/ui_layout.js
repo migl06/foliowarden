@@ -180,7 +180,8 @@
     if (!text) continue;
     pen.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
     const room = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - (select && s.appearance !== 'none' ? 18 : 0);
-    if (pen.measureText(text).width > room + 2) found.push([numeric(text) ? 'Shortened number' : 'Cut off', `field "${short(text)}"`, where(el)]);
+    // as for other text: "…" may end words, never a number
+    if (pen.measureText(text).width > room + 2 && (numeric(text) || select || s.textOverflow !== 'ellipsis')) found.push([numeric(text) ? 'Shortened number' : 'Cut off', `field "${short(text)}"`, where(el)]);
   }
 
   // buttons of their own, not words in a sentence

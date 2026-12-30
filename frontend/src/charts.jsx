@@ -27,6 +27,9 @@ const niceTicks = (min, max, n = 4) => {
   return Array.from({ length: n + 1 }, (_, i) => min + step * i);
 };
 
+// room left of a chart for its values; a phone shows them in a larger font
+const axisRoom = () => (window.innerWidth < 768 ? 62 : 52);
+
 /** Multi-series line/area chart with hover tooltip and 2-point range measurement. series: [{key,label,color,area,dashed}] */
 export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFormat = compactEur, tipFormat = eur, zeroLine = false, rangeMeasure = true, mark = null }) {
   const room = useContext(ChartRoom);
@@ -40,7 +43,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   const clipId = `reveal-${useId().replace(/:/g, '')}`;
 
   if (!data || data.length < 2) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">{t('chart.too_little')}</div>;
-  const pad = { l: 52, r: 10, t: 10, b: 24 };
+  const pad = { l: axisRoom(), r: 10, t: 10, b: 24 };
   const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const vals = data.flatMap((d) => series.map((s) => d[s.key]).filter((v) => v != null));
   let min = Math.min(...vals), max = Math.max(...vals);
@@ -50,7 +53,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   const x = (i) => pad.l + (i / (data.length - 1)) * iw;
   const y = (v) => pad.t + ih - ((v - min) / (max - min)) * ih;
   const ticks = niceTicks(min, max);
-  const xt = tickIndexes(data.length, iw, (i) => xFormat(data[i].date));
+  const xt = tickIndexes(data.length, window.innerWidth < 768 ? iw * 0.75 : iw, (i) => xFormat(data[i].date));
   const marked = mark ? data.findIndex((d) => d.date === mark) : -1;   // a day "Zeig mir" points at
 
   // Find index by date string (robust against live price updates without resetting selection)
@@ -389,7 +392,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
   const [grown, growRef] = useGrow();
   const [hover, setHover] = useState(null);
   if (!data || !data.length) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">{t('common.no_data')}</div>;
-  const pad = { l: 52, r: 8, t: 10, b: 24 };
+  const pad = { l: axisRoom(), r: 8, t: 10, b: 24 };
   const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const vals = data.map((d) => d.value);
   const min = Math.min(0, ...vals), max = Math.max(0, ...vals);
@@ -398,7 +401,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
   const bw = Math.min(46, (iw / data.length) * 0.65);
   const cx = (i) => pad.l + (i + 0.5) * (iw / data.length);
   const ticks = niceTicks(min, max);
-  const every = Math.max(1, Math.ceil(44 / (iw / data.length))); // narrow charts label only every n-th bar
+  const every = Math.max(1, Math.ceil((window.innerWidth < 768 ? 60 : 44) / (iw / data.length))); // narrow charts label only every n-th bar
   return (
     <div ref={ref} className="relative w-full min-w-0">
       <svg ref={growRef} data-room={room} width={width} height={height}>
@@ -416,7 +419,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
               <rect x={cx(i) - iw / data.length / 2} y={pad.t} width={iw / data.length} height={ih} fill="transparent" />
               <rect x={cx(i) - bw / 2} y={top} width={bw} height={h} rx="4" fill={colorByTone ? (d.value >= 0 ? GAIN : LOSS) : color} opacity={hover == null || hover === i ? 1 : 0.5}
                 style={{ transformBox: 'fill-box', transformOrigin: d.value >= 0 ? 'bottom' : 'top', transform: grown ? 'scaleY(1)' : 'scaleY(0)', transition: `transform .9s ${EASE} ${Math.min(i, 24) * 25}ms, opacity .15s` }} />
-              {i % every === 0 && <text x={cx(i)} y={height - 6} textAnchor="middle" fontSize="10" fill="#64748b">{d.label}</text>}
+              {i % every === 0 && <text x={window.innerWidth < 768 ? Math.min(cx(i), width - 24) : cx(i)} y={height - 6} textAnchor="middle" fontSize="10" fill="#64748b">{d.label}</text>}
             </g>
           );
         })}

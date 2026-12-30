@@ -137,6 +137,8 @@ class Layout(unittest.TestCase):
     def test_fields(self):
         self.assertEqual(self.kinds("<input style='width:60px' placeholder='Search for a name or a ticker'>"), ["Cut off"])
         self.assertEqual(self.kinds("<input style='width:300px' placeholder='Search'><input type=checkbox>"), [])
+        self.assertEqual(self.kinds("<input style='width:60px;text-overflow:ellipsis' placeholder='Search for a name or a ticker'>"), [])
+        self.assertEqual(self.kinds("<input style='width:60px;text-overflow:ellipsis' value='1.234.567,89 €'>"), ["Shortened number"])
 
     def test_under_the_fixed_bars(self):
         bar = "<nav style='position:fixed;left:0;right:0;{}:0;height:50px;background:#000;color:#fff'>Bar</nav>"

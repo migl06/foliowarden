@@ -102,3 +102,16 @@ html[data-ki-side] main { padding-right: max(1.5rem, calc(var(--ki-side) - max(0
   .ki-ring, .ki-square, .ki-building, .ki-building i, [data-ki-live] [data-drop="card"]::after, [data-drop="card"]:has(> [data-mark="new"]) { animation: none; }
   .ki-knob { transition: none; }
 }
+
+/* The phone layout (below Tailwind's md, as useNarrow): everything to tap is finger-sized and no text is under 11 px. */
+@media (max-width: 767px) {
+  button:not([role="switch"]), [role="tab"], [role="menuitem"], summary, select,
+  input:not([type="checkbox"], [type="radio"]) { min-height: 44px; }
+  button[aria-label]:not([role="switch"]), button[title], button:has(> svg:only-child) { min-width: 44px; }
+  [data-range] { min-width: 40px; }
+  /* long hints in narrow fields end with … instead of being cut */
+  input { text-overflow: ellipsis; }
+  /* the switch looks as before, its area is taller */
+  button[role="switch"] { height: 44px; border-block: 10px solid transparent; background-clip: padding-box; }
+  .text-\[9px\], .text-\[10px\], .text-\[10\.5px\], svg text { font-size: 11px; }
+}

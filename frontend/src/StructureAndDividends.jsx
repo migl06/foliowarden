@@ -192,9 +192,9 @@ export default function StructureAndDividends({
         {/* 4 Stat Metric Pillars */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 pt-6 relative z-10">
           {/* Card 1: Offene Buchgewinne */}
-          <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
+          <div className="p-4 max-md:p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800/80">
             <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.open_gains')}</span>
-            <div className={`text-lg md:text-xl font-black ${
+            <div className={`text-base md:text-xl font-black ${
               unrealizedProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
             }`}>
               {formatCurrency(unrealizedProfit)}
@@ -207,9 +207,9 @@ export default function StructureAndDividends({
           </div>
 
           {/* Card 2: Realisierte Gewinne */}
-          <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
+          <div className="p-4 max-md:p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800/80">
             <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.realized_gains')}</span>
-            <div className={`text-lg md:text-xl font-black ${
+            <div className={`text-base md:text-xl font-black ${
               realizedProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'
             }`}>
               {formatCurrency(realizedProfit)}
@@ -226,9 +226,9 @@ export default function StructureAndDividends({
           </div>
 
           {/* Card 3: Erwartete Dividende */}
-          <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
+          <div className="p-4 max-md:p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800/80">
             <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.expected_div')}</span>
-            <div className="text-lg md:text-xl font-black text-amber-400">
+            <div className="text-base md:text-xl font-black text-amber-400">
               {formatCurrency(annualDividends)}
             </div>
             <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
@@ -239,9 +239,9 @@ export default function StructureAndDividends({
           </div>
 
           {/* Card 4: Depot-Marktwert vs. Investiertes Kapital */}
-          <div className="p-4 rounded-2xl bg-slate-950/60 border border-slate-800/80">
+          <div className="p-4 max-md:p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800/80">
             <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.value_capital')}</span>
-            <div className="text-lg md:text-xl font-black text-white">
+            <div className="text-base md:text-xl font-black text-white">
               {formatCurrency(totalValue)}
             </div>
             <div className="flex flex-wrap items-center gap-x-1 text-[11px] text-slate-400 mt-0.5 font-medium whitespace-nowrap">
@@ -348,7 +348,7 @@ export default function StructureAndDividends({
       </div>
 
       {/* 3. BRANCHEN- & SEKTORENSYMMETRIE + LÄNDERSTRUKTUR */}
-      <div className="grid lg:grid-cols-12 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* SEKTOR-ALLOKATION MIT INTERAKTIVEM DONUT-CHART (7 Cols) */}
         <div className="lg:col-span-7 p-6 rounded-3xl bg-slate-900 border border-slate-800 shadow-xl flex flex-col justify-between">
           <div>
@@ -708,7 +708,7 @@ export default function StructureAndDividends({
             </div>
 
             {/* Sort Toggle */}
-            <div className="flex items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs self-start">
+            <div className="flex flex-wrap items-center gap-1.5 bg-slate-950 p-1 rounded-xl border border-slate-800 text-xs self-start max-w-full">
               <span className="text-slate-500 text-[10px] uppercase font-bold px-2">{t('structure.sort')}</span>
               <button
                 onClick={() => setDividendSort('payout')}

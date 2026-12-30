@@ -10,6 +10,7 @@
 - Two more widgets: an overview of all depots, and one with four views to page through (depot, positions, gainers and losers, all
   depots). Before Android 12 their lists show as many rows as fit instead of scrolling
 - "Today" of the real depot in a widget is the same as in the app, also for shares bought today and on days without trading
+- Phone layout: buttons large enough for a finger, no text under 11 px, fewer overlapping or cut off texts; the PC looks as before
 
 ## 0.1.0
 

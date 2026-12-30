@@ -671,13 +671,13 @@ export default function App() {
         </Fragment>
       </main>
 
-      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 grid grid-cols-5 pb-[env(safe-area-inset-bottom)]">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 bg-slate-950/95 backdrop-blur-xl border-t border-slate-800 flex pb-[env(safe-area-inset-bottom)]">
         {barTabs.map(({ id, label, icon: Icon }) => (
-          <button key={id} onClick={() => go(id)} className={`flex flex-col items-center gap-1 py-2.5 text-[11px] ${tab === id && !stock && !more ? 'text-sky-400' : 'text-slate-400'}`}>
+          <button key={id} onClick={() => go(id)} className={`flex-auto flex flex-col items-center gap-1 py-2.5 text-[11px] ${tab === id && !stock && !more ? 'text-sky-400' : 'text-slate-400'}`}>
             <Icon size={20} />{label}
           </button>
         ))}
-        <button onClick={() => setMore(!more)} aria-expanded={more} className={`relative flex flex-col items-center gap-1 py-2.5 text-[11px] ${more || moreTabs.some((t) => t.id === tab) ? 'text-sky-400' : 'text-slate-400'}`}>
+        <button onClick={() => setMore(!more)} aria-expanded={more} className={`flex-auto relative flex flex-col items-center gap-1 py-2.5 text-[11px] ${more || moreTabs.some((t) => t.id === tab) ? 'text-sky-400' : 'text-slate-400'}`}>
           {syncing ? <Loader2 size={20} className="animate-spin" /> : more ? <X size={20} /> : <Menu size={20} />}{t('header.more')}
         </button>
       </nav>

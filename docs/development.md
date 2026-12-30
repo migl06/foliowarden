@@ -43,6 +43,12 @@ removes it afterwards, with all its data. The tests refuse to run on a real phon
 
 Preparation for F-Droid: [fdroid.md](fdroid.md).
 
+## Phone layout
+
+Below 768 px (`useNarrow`, Tailwind's `md`) the rules at the end of `frontend/src/index.css` apply: what is tapped is at least
+44 px high, icon buttons also 44 px wide, and no text is under 11 px. Text may end with "…", a number never. Check with
+`tools/ui_check.py`; `LayoutTest` looks at the same in the real app.
+
 ## Name of the app
 
 The visible name is in `frontend/src/appname.json`. To change it:
