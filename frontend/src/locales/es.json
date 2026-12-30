@@ -1721,6 +1721,9 @@
 
   "pdf.only": "Solo se admiten archivos PDF.",
   "pdf.failed": "Error al procesar: {error}",
+  "pdf.too_big": "«{name}» supera los {mb} MB. No se ha importado.",
+  "pdf.too_many": "«{name}»: como máximo {n} archivos a la vez. Vuelve a subir este.",
+  "pdf.broken_upload": "La subida no ha llegado completa. Inténtalo de nuevo.",
   "pdf.unknown": "No se reconoce ninguna liquidación de valores en «{name}».",
   "pdf.cancelled": "«{name}» es una anulación y no se importa.",
   "pdf.kind": "«{name}»: no está claro si es una compra, una venta o un dividendo. No se ha importado.",

@@ -7,11 +7,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date
 from typing import Any, Optional
 from urllib.parse import quote
-from fastapi import Body, FastAPI, HTTPException, BackgroundTasks, UploadFile, File, Form, Request
+from fastapi import Body, FastAPI, HTTPException, BackgroundTasks, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.trustedhost import TrustedHostMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel, SecretStr
+from starlette.concurrency import run_in_threadpool
 from starlette.routing import Route
 
 import ai_cli
@@ -74,6 +75,7 @@ import plugin_run
 import plugins
 import surprise
 import surprise_sim
+import uploads
 import profile_form
 import logging
 
@@ -487,30 +489,16 @@ def list_transactions(broker: Optional[str] = None, all: bool = False):
     return get_transactions(broker=broker, limit=None if all else 500)
 
 @app.post("/api/transactions/upload-pdf")
-async def upload_pdf_transactions(files: list[UploadFile] = File(...), broker: Optional[str] = Form(None)):
+async def upload_pdf_transactions(request: Request):
     """
-    Imports security statements (PDF). broker: whose they are; without it the text of the statement decides.
+    Imports security statements (PDF, form field "files"). Field "broker": whose they are; without it the text of the statement decides.
     """
-    upload_dir = paths.ensure_dir(paths.pdf_dir())
-    
-    results = []
-    total_imported = 0
-    for file in files:
-        if not file.filename.lower().endswith(".pdf"):
-            results.append({"filename": file.filename, "success": False, "message": t("pdf.only")})
-            continue
-        try:
-            content = await file.read()
-            # Save copy to disk for safety & archive
-            save_path = os.path.join(upload_dir, os.path.basename(file.filename.replace("\\", "/")))   # never outside the folder
-            sealed.write(save_path, content, sealed.DOCUMENT)
-            
-            res = import_pdf_document(content, filename=file.filename, broker=broker)
-            results.append(res)
-            if res.get("success"):
-                total_imported += res.get("count", 0)
-        except Exception as e:
-            results.append({"filename": file.filename, "success": False, "message": t("pdf.failed", error=str(e))})
+    try:
+        files, broker = await uploads.receive(request)
+    except uploads.Broken:
+        raise HTTPException(status_code=400, detail=t("pdf.broken_upload"))
+    results = await run_in_threadpool(uploads.evaluate, files, broker, import_pdf_document)
+    total_imported = sum(r.get("count", 0) for r in results if r.get("success"))
 
     return {
         "success": total_imported > 0 or any(r.get("success") for r in results),

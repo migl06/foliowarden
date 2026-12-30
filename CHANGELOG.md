@@ -16,6 +16,8 @@
   booking that was stored wrongly
 - Gains, tax, costs and history now use every booking, not only the newest ones. The list of bookings says how many there are
   and loads more on request
+- Uploaded PDF statements no longer replace another one with the same name: the second is kept as "Name (2).pdf", the same content
+  only once. The app stays usable while it reads them. At most 20 MB per file and 100 files at once
 - The tax overview and the sale calculator count losses of earlier years, like the yearly view
 
 ## 0.1.0

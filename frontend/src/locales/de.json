@@ -1721,6 +1721,9 @@
 
   "pdf.only": "Nur PDF-Dateien werden unterstützt.",
   "pdf.failed": "Fehler beim Verarbeiten: {error}",
+  "pdf.too_big": "'{name}' ist größer als {mb} MB. Nicht importiert.",
+  "pdf.too_many": "'{name}': höchstens {n} Dateien auf einmal. Diese bitte noch einmal hochladen.",
+  "pdf.broken_upload": "Der Upload kam nicht vollständig an. Bitte noch einmal versuchen.",
   "pdf.unknown": "Keine Wertpapierabrechnung in '{name}' erkannt.",
   "pdf.cancelled": "'{name}' ist eine Stornierung und wird nicht importiert.",
   "pdf.kind": "'{name}': nicht eindeutig, ob Kauf, Verkauf oder Dividende. Nicht importiert.",

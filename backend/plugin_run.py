@@ -123,7 +123,7 @@ class Session:
         body = await r.body()
         if not body.startswith(b"%PDF"):
             return {"state": "other", "text": body[:2_000_000].decode("utf-8", "replace")}
-        sealed.write(target, body, sealed.DOCUMENT, "postbox/" + os.path.basename(target))
+        sealed.keep(os.path.dirname(target), os.path.basename(target), body, sealed.DOCUMENT, "postbox/")     # two steps may run at once
         return {"state": "saved"}
 
     async def pressed(self, **_):

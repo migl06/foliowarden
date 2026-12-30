@@ -126,6 +126,7 @@ foliowarden/
 │   ├── demo.py          # invented depot to try out
 │   ├── paths.py         # the only place for all data paths; move_data.py moves data/
 │   ├── sealed.py        # encrypted files beside the database: login data, PDFs, AI logs
+│   ├── uploads.py       # uploaded PDF statements: limits while reading, then archive and import
 │   ├── encrypt_data.py  # encrypt existing data and back (foliowarden.sh encrypt|decrypt|encryption)
 │   ├── applock.py       # optional password for the app on the PC
 │   ├── safety.py        # backups, data check, reference replay (CLI: backup|check|list|restore|golden-update)

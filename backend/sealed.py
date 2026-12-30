@@ -6,9 +6,11 @@ first bytes say, so a folder may hold both kinds; only the user converts existin
 Each purpose has a key of its own, derived from the key of the data folder. The name of the file is bound to its content: a file
 that was renamed or put in the place of another one does not open. The name itself and the size stay visible.
 """
+import fcntl
 import hashlib
 import io
 import os
+import re
 import secrets
 from typing import NamedTuple
 
@@ -19,6 +21,8 @@ import paths
 
 MAGIC = b"FOLIOWARDEN SEALED 1\n"
 _MARK, _NONCE = 16, 12          # after the start: which key, then the nonce
+_TAG = 16                       # AES-GCM adds it to the content
+_LONGEST = 220                  # bytes of a name, the file system allows 255: room for a number and the temporary file
 PROVIDER, SYNC, BROKER, DOCUMENT = "provider", "sync", "broker", "document"
 
 
@@ -143,6 +147,37 @@ def write(path, data, purpose, name=None):
     if datakey.beside(db):
         data = seal(data, purpose, name or os.path.basename(path), db)
     paths.write_private(path, data, sync=True)
+
+
+def _holds(path, data, purpose, name):
+    """Whether the file has this content. The size decides first, so only likely ones are opened."""
+    try:
+        return os.path.getsize(path) - len(data) in (0, len(MAGIC) + _MARK + _NONCE + _TAG) and read(path, purpose, name) == data
+    except (OSError, Damaged, datakey.Unavailable):
+        return False
+
+
+def keep(folder, name, data, purpose, below=""):
+    """Stores a document and never replaces another one: the same content under this name is kept once, any other gets a name
+    like "Name (2).pdf". below: what stands before the name that is bound to the content. Returns the path."""
+    stem, end = name[:-4], name[-4:]        # .pdf
+    while len(os.fsencode(stem + end)) > _LONGEST:
+        stem = stem[:-1]
+    lock = os.open(paths.ensure_dir(folder), os.O_RDONLY)
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX)        # also against another process; ends with the file
+        family = re.compile(re.escape(stem) + r"( \([0-9]+\))?" + re.escape(end))
+        for other in os.listdir(folder):
+            if family.fullmatch(other) and _holds(os.path.join(folder, other), data, purpose, below + other):
+                return os.path.join(folder, other)
+        n, free = 1, stem + end
+        while os.path.lexists(os.path.join(folder, free)):
+            n += 1
+            free = f"{stem} ({n}){end}"
+        write(os.path.join(folder, free), data, purpose, below + free)
+        return os.path.join(folder, free)
+    finally:
+        os.close(lock)
 
 
 def convert(file, encrypt, db):
