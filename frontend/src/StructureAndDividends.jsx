@@ -400,8 +400,8 @@ export default function StructureAndDividends({
                 </svg>
 
                 {/* Center Label inside Donut */}
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-4">
-                  <span className="text-[10px] uppercase font-bold text-slate-400 tracking-wider">
+                <div data-ring-label className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-[21%]">
+                  <span className="max-w-full text-[10px] uppercase font-bold text-slate-400 tracking-wider hyphens-auto [overflow-wrap:anywhere]">
                     {activeSector ? term('sector', activeSector.name) : t('structure.depot_value')}
                   </span>
                   <span className="text-sm font-black text-white mt-0.5">

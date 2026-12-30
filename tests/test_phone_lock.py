@@ -42,11 +42,29 @@ class PhoneLock(unittest.TestCase):
                          (applock.FIRST_WAIT_S * 1000, applock.MAX_WAIT_S * 1000, applock.FETCH_S * 1000))
 
     def test_nothing_shows_outside_the_app(self):
-        for name in ("MainActivity.java", "BrokerActivity.java"):
+        for name in ("MainActivity.java", "BrokerActivity.java", "WidgetSettings.java"):
             self.assertIn("keepSecret(this)", read(name))
         widget = read("DepotWidget.java")
         build = widget[widget.index("static RemoteViews build("):]
         self.assertLess(build.index("AppLock.of(ctx).on()"), build.index("WidgetData.read"))
+        self.assertNotIn("WidgetData.", read("WidgetDraw.java"))
+
+    def test_every_widget_is_known_to_the_refresh_and_the_lock(self):
+        with open(os.path.join(ROOT, "android", "app", "src", "main", "AndroidManifest.xml"), encoding="utf-8") as f:
+            listed = re.findall(r'<receiver android:name="\.(\w+)"', f.read())
+        kinds = re.search(r"enum Kind \{(.*?);", read("WidgetDraw.java"), re.S)[1]
+        self.assertEqual(sorted(re.findall(r"(\w+)\.class", kinds)), sorted(listed))
+        self.assertLessEqual({"DepotWidget", "DepotWidgetSmall", "DepotWidgetBar", "DepotWidgetMini", "DepotWidgetColumn"}, set(listed))      # renamed, they vanish from the home screens
+
+    def test_other_apps_cannot_reach_the_newer_widgets(self):
+        with open(os.path.join(ROOT, "android", "app", "src", "main", "AndroidManifest.xml"), encoding="utf-8") as f:
+            opened = re.findall(r'<receiver android:name="\.(\w+)" android:exported="true"', f.read())
+        self.assertLessEqual(set(opened), {"DepotWidget", "DepotWidgetSmall"})      # Android itself reaches a closed one too
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_what_the_app_sends_to_the_widgets(self):
+        res = subprocess.run(["node", "--test", os.path.join("tests", "js", "widget.test.mjs")], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        self.assertEqual(res.returncode, 0, res.stdout[-6000:] + res.stderr[-3000:])
 
     def test_the_window_stays_dark_behind_the_bars(self):
         # Capacitor paints it in the colour of the theme after onCreate; the icons of the bars are always light

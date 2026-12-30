@@ -1,6 +1,6 @@
 import { useState } from 'react';
-import { isNative } from './local/net';
-import { AppWindow, Bell, Bot, Languages, Lock, PartyPopper, Scale, ShieldCheck, Tags } from 'lucide-react';
+import { Native, isNative } from './local/net';
+import { AppWindow, Bell, Bot, Languages, LayoutGrid, Lock, PartyPopper, Scale, ShieldCheck, Tags } from 'lucide-react';
 import { Card } from './Views';
 import Notifications from './Notifications';
 import { SurpriseSettings } from './Surprise';
@@ -91,11 +91,23 @@ function AiSwitchCard() {
   );
 }
 
+/** The phone's own screen: before Android 12 a home screen offers it only while a widget is being added. */
+function WidgetsCard() {
+  return (
+    <Card title={t('widgets.title')}>
+      <p className="text-sm text-slate-300">{t('widgets.note')}</p>
+      <button data-widget-settings onClick={() => Native.widgetSettings()}
+        className="mt-3 px-4 py-2.5 rounded-xl text-sm font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25">{t('widgets.open')}</button>
+    </Card>
+  );
+}
+
 // AI access, the encryption and the address of the app exist on the PC only
 const PAGES = [
   { id: 'notify', icon: Bell, get label() { return t('settings.tab_notify'); } },
   { id: 'surprise', icon: PartyPopper, get label() { return t('settings.tab_surprise'); } },
   { id: 'depots', icon: Tags, get label() { return t('depot_kind.title'); } },
+  { id: 'widgets', icon: LayoutGrid, native: true, get label() { return t('widgets.title'); } },
   { id: 'language', icon: Languages, get label() { return t('language.title'); } },
   { id: 'ai', icon: Bot, pc: true, get label() { return t('settings.tab_ai'); } },
   { id: 'data', icon: Lock, pc: true, get label() { return t('settings.tab_data'); } },
@@ -105,7 +117,7 @@ const PAGES = [
 ];
 
 export function SettingsView({ page, onPage, phone }) {
-  const pages = PAGES.filter((p) => (!p.pc || !phone) && (!p.lock || !phone || isNative));
+  const pages = PAGES.filter((p) => (!p.pc || !phone) && (!p.lock || !phone || isNative) && (!p.native || isNative));
   const open = pages.some((p) => p.id === page) ? page : 'notify';
   return (
     <div className="max-w-5xl mx-auto">
@@ -123,6 +135,7 @@ export function SettingsView({ page, onPage, phone }) {
           {open === 'notify' ? <Notifications phone={phone} />
             : open === 'surprise' ? <SurpriseSettings />
             : open === 'depots' ? <DepotKindCard />
+            : open === 'widgets' ? <WidgetsCard />
             : open === 'language' ? <LanguageCard />
             : open === 'ai' ? <><AiSwitchCard /><AiModels /><AiAccess /></>
             : open === 'data' ? <EncryptionCard Card={Card} />

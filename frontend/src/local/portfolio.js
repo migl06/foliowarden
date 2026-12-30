@@ -7,24 +7,11 @@ import { getPositions, getTransactions, getSetting, setSetting, kvGet, kvSet, kv
 import { positionSymbol } from './market';
 import S from './staticData.json';
 import { positionMarketClosed, exchangeTrades } from './tradingCalendar.js';
+import { dayKey, effectivePrice, parseDate, sharesBoughtToday } from './trades';
+
+export { effectivePrice, parseDate };
 
 const r2 = (v) => round(v, 2);
-
-export function parseDate(s) {
-  if (!s) return new Date(0);
-  if (s.includes('.')) {
-    const [d, m, y] = s.trim().split('.');
-    return new Date(Date.UTC(+y, +m - 1, +d));
-  }
-  const d = new Date(`${s.slice(0, 10)}T00:00:00Z`);
-  return Number.isNaN(d.getTime()) ? new Date(0) : d;
-}
-const dayKey = (s) => parseDate(s).toISOString().slice(0, 10);
-
-export function effectivePrice(t) {
-  const sh = Number(t.shares) || 0, tot = Number(t.total_amount) || 0;
-  return sh > 0 && tot > 0 ? tot / sh : Number(t.price) || 0;
-}
 
 /* ---------------------------------------------------------------- FIFO */
 
@@ -201,27 +188,9 @@ export async function allTimeProfit(positions, broker = null) {
 
 const DIVIDENDS = 'dividends_last'; // broker ('' = all) -> { of: what is held, income: yearly income last worked out }
 
-// Keys under which a position and its booked transactions recognise the same stock.
-const stockKeys = (isin, name) => {
-  const up = String(name || '').trim().toUpperCase(), keys = [isin, `name:${up}`];
-  return keys.filter(Boolean);
-};
-
 export async function portfolioSummary(broker = null, view = null) {
   const positions = await getPositions(broker);
-  // Shares bought today: their day change starts at the purchase price, not at yesterday's close
-  const d = new Date(), todayKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  const boughtToday = {};
-  for (const t of await getTransactions(broker, 200)) {
-    const type = String(t.type || '').toUpperCase();
-    if (!(type.includes('BUY') || type.includes('KAUF')) || !t.date || dayKey(t.date) !== todayKey) continue;
-    const sh = Number(t.shares) || 0;
-    // placeholder ISINs (…_NAME) differ from the transaction's ISIN, so also key by name and alias
-    for (const k of stockKeys(t.isin, t.name)) {
-      const b = (boughtToday[k] ??= { shares: 0, amount: 0 });
-      b.shares += sh; b.amount += sh * effectivePrice(t);
-    }
-  }
+  const boughtToday = sharesBoughtToday(await getTransactions(broker, 200));
   let tv = 0, tc = 0, tday = 0;
   const closedFlags = []; // per position: its home market is closed today
   const byBroker = {};
@@ -230,7 +199,7 @@ export async function portfolioSummary(broker = null, view = null) {
     const closed = positionMarketClosed(p.isin); // nothing trades today: no day change
     closedFlags.push(closed);
     const cost = r2(sh * bp), value = r2(sh * cp), pl = r2(value - cost), amt = closed ? 0 : Number(p.day_change_amount) || 0;
-    const bt = boughtToday[stockKeys(p.isin, p.name).find((k) => k in boughtToday)], nNew = bt && !closed ? Math.min(bt.shares, sh) : 0;
+    const bt = boughtToday(p), nNew = bt && !closed ? Math.min(bt.shares, sh) : 0;
     // bought entirely today: same number as profit/loss; partly today: old shares vs. yesterday, new ones vs. purchase price
     const newPrice = nNew >= sh ? bp : bt && bt.shares > 0 ? bt.amount / bt.shares : cp;
     const dayTot = nNew > 0 ? r2((sh - nNew) * amt + nNew * (cp - newPrice)) : r2(sh * amt);

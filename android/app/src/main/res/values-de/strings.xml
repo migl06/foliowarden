@@ -3,6 +3,16 @@
     <string name="widget_small_label">FolioWarden kompakt</string>
     <string name="widget_description">Depotwert, heute und gesamt – mit deinen Positionen</string>
     <string name="widget_small_description">Depotwert, heute und gesamt</string>
+    <string name="widget_bar_label">FolioWarden Leiste</string>
+    <string name="widget_mini_label">FolioWarden mini</string>
+    <string name="widget_column_label">FolioWarden Säule</string>
+    <string name="widget_bar_description">Depotwert, heute und gesamt in einer Zeile</string>
+    <string name="widget_mini_description">Depotwert und heute, klein</string>
+    <string name="widget_column_description">Depotwert (gerundet) und heute, schmal</string>
+    <string name="widget_overview_label">FolioWarden Depots</string>
+    <string name="widget_overview_description">Alle Depots mit Wert, heute und gesamt</string>
+    <string name="widget_pages_label">FolioWarden Ansichten</string>
+    <string name="widget_pages_description">Depot, Positionen, Gewinner und Verlierer, alle Depots: auf die Pfeile tippen</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
     <string name="native_locale">de-DE</string>
     <string name="native_euro">{n} €</string>
@@ -22,4 +32,28 @@
     <string name="native_channel_alerts_text">Wichtige Signale der automatischen Depot-Analyse</string>
     <string name="native_channel_info">Infos</string>
     <string name="native_channel_info_text">Weniger wichtige Hinweise (Termine, Bewegungen)</string>
+    <string name="native_thousand">{n} Tsd.</string>
+    <string name="native_million">{n} Mio.</string>
+    <string name="native_billion">{n} Mrd.</string>
+    <string name="native_simulation">Simulation</string>
+    <string name="native_real">Echt</string>
+    <string name="native_depot">DEPOT</string>
+    <string name="native_value">Wert</string>
+    <string name="native_positions">Positionen</string>
+    <string name="native_movers">Gewinner und Verlierer</string>
+    <string name="native_gainers">GEWINNER</string>
+    <string name="native_losers">VERLIERER</string>
+    <string name="native_all_depots">Alle Depots</string>
+    <string name="native_depot_gone">Depot ohne Daten</string>
+    <string name="native_no_positions">Keine Positionen</string>
+    <string name="native_no_movers">Heute keine Änderungen</string>
+    <string name="native_next_view">Nächste Ansicht</string>
+    <string name="native_previous_view">Vorige Ansicht</string>
+    <string name="native_widget_depot">Welches Depot</string>
+    <string name="native_widget_figures">Was es zeigt</string>
+    <string name="native_widget_two">In dieses Widget passen zwei. Zum Tauschen erst eine andere abwählen.</string>
+    <string name="native_widget_save">Speichern</string>
+    <string name="native_widget_locked">Solange die App ein Passwort hat, zeigen Widgets keine Beträge und keine Namen, und hier gibt es nichts auszuwählen.</string>
+    <string name="native_widget_none">Auf dem Startbildschirm liegt noch kein Widget. Halte den Startbildschirm gedrückt, um eines hinzuzufügen.</string>
+    <string name="native_widgets">Widgets</string>
 </resources>

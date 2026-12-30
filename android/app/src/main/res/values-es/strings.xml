@@ -3,6 +3,16 @@
     <string name="widget_small_label">FolioWarden compacto</string>
     <string name="widget_description">Valor de la cartera, hoy y en total, con sus posiciones</string>
     <string name="widget_small_description">Valor de la cartera, hoy y en total</string>
+    <string name="widget_bar_label">FolioWarden barra</string>
+    <string name="widget_mini_label">FolioWarden mini</string>
+    <string name="widget_column_label">FolioWarden columna</string>
+    <string name="widget_bar_description">Valor de la cartera, hoy y en total en una línea</string>
+    <string name="widget_mini_description">Valor de la cartera y hoy, pequeño</string>
+    <string name="widget_column_description">Valor de la cartera (redondeado) y hoy, estrecho</string>
+    <string name="widget_overview_label">FolioWarden carteras</string>
+    <string name="widget_overview_description">Todas las carteras con valor, hoy y total</string>
+    <string name="widget_pages_label">FolioWarden vistas</string>
+    <string name="widget_pages_description">Cartera, posiciones, subidas y bajadas, todas las carteras: toque las flechas</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
     <string name="native_locale">es-ES</string>
     <string name="native_euro">{n} €</string>
@@ -22,4 +32,28 @@
     <string name="native_channel_info">Avisos</string>
     <string name="native_channel_info_text">Avisos menos importantes (fechas, movimientos)</string>
     <string name="native_sign_in">Iniciar sesión</string>
+    <string name="native_thousand">{n} mil</string>
+    <string name="native_million">{n} M</string>
+    <string name="native_billion">{n} mil M</string>
+    <string name="native_simulation">Simulación</string>
+    <string name="native_real">Real</string>
+    <string name="native_depot">CARTERA</string>
+    <string name="native_value">Valor</string>
+    <string name="native_positions">Posiciones</string>
+    <string name="native_movers">Subidas y bajadas</string>
+    <string name="native_gainers">SUBIDAS</string>
+    <string name="native_losers">BAJADAS</string>
+    <string name="native_all_depots">Todas las carteras</string>
+    <string name="native_depot_gone">Cartera sin datos</string>
+    <string name="native_no_positions">Sin posiciones</string>
+    <string name="native_no_movers">Hoy sin cambios</string>
+    <string name="native_next_view">Vista siguiente</string>
+    <string name="native_previous_view">Vista anterior</string>
+    <string name="native_widget_depot">Qué cartera</string>
+    <string name="native_widget_figures">Qué muestra</string>
+    <string name="native_widget_two">En este widget caben dos. Para cambiar, desmarque primero otra.</string>
+    <string name="native_widget_save">Guardar</string>
+    <string name="native_widget_locked">Mientras la app tenga contraseña, los widgets no muestran importes ni nombres, y aquí no hay nada que elegir.</string>
+    <string name="native_widget_none">Todavía no hay ningún widget en la pantalla de inicio. Manténgala pulsada para añadir uno.</string>
+    <string name="native_widgets">Widgets</string>
 </resources>

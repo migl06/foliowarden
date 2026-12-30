@@ -376,6 +376,13 @@ public class DepotNativePlugin extends Plugin {
         call.resolve();
     }
 
+    /** The widgets on the home screen, to choose what each shows; before Android 12 a home screen offers that only when adding one. */
+    @PluginMethod
+    public void widgetSettings(PluginCall call) {
+        getActivity().startActivity(new Intent(getContext(), WidgetSettings.class));
+        call.resolve();
+    }
+
     /** Loads the URL in an invisible WebView (Chrome network stack) and returns the page text. */
     @PluginMethod
     public void webGet(PluginCall call) {

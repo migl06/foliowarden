@@ -9,4 +9,6 @@
     android:initialLayout="@layout/widget_depot_small"
     android:previewLayout="@layout/widget_depot_small"
     android:description="@string/widget_small_description"
+    android:configure="io.github.migl06.foliowarden.WidgetSettings"
+    android:widgetFeatures="reconfigurable"
     android:widgetCategory="home_screen" />
