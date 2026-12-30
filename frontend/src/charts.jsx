@@ -185,7 +185,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
         onTouchEnd={onTouch}
         onTouchCancel={onTouch}
         onClick={handleClick}
-        style={{ cursor: isLocked ? 'pointer' : 'crosshair', touchAction: 'pan-y' }}
+        style={{ cursor: isLocked ? 'pointer' : 'crosshair', touchAction: 'pan-y pinch-zoom' }}
       >
         <defs>
           <clipPath id={clipId}><rect x="0" y="0" height={height} style={{ width: grown ? width : 0, transition: `width 1.4s ${EASE}` }} /></clipPath>

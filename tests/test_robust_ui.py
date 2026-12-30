@@ -123,3 +123,18 @@ class Saving(BuiltApp):
         page.locator("[data-save-notice]", has_text="Not on this computer.").wait_for()
         self.assertIn("bg-sky-500/15", chosen.get_attribute("class"))
         self.assertNotIn("bg-sky-500/15", refused.get_attribute("class"))
+
+
+class Zoom(BuiltApp):
+    def test_the_page_can_be_zoomed_and_no_field_makes_it_zoom_by_itself(self):
+        page = self.open({"/api/transactions": [BOOKING], "/api/watchlists": {"lists": []}}, phone=True)
+        meta = page.get_attribute('meta[name="viewport"]', "content")
+        self.assertNotIn("maximum-scale", meta)
+        self.assertNotIn("user-scalable", meta)
+        size = """(classes) => { const made = ['input', 'select', 'textarea'].map((tag) => {
+            const el = document.body.appendChild(document.createElement(tag)); el.className = classes; return el; });
+          const got = made.map((el) => parseFloat(getComputedStyle(el).fontSize)); made.forEach((el) => el.remove()); return got; }"""
+        page.locator("header").wait_for()
+        self.assertEqual(page.evaluate(size, "text-xs"), [16, 16, 16])
+        page.set_viewport_size({"width": 1024, "height": 768})   # a tablet: still a finger
+        self.assertEqual(page.evaluate(size, "text-xs"), [16, 16, 16])

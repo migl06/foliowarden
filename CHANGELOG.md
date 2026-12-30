@@ -25,6 +25,8 @@
   technical details (error text and component names, no amounts). Nothing is sent
 - A change that could not be saved no longer goes unnoticed: dashboards are sent again until they arrive, settings jump back
   to the stored value, and the app says what went wrong
+- Zooming with two fingers is possible, also in the Android app. Input fields on phones have larger text, so that tapping one
+  does not zoom in by itself
 
 ## 0.1.0
 
