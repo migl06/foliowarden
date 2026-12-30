@@ -1,4 +1,6 @@
 """The built interface in a browser, with invented answers in place of a server: what happens when something fails."""
+import fcntl
+import functools
 import os
 import shutil
 import subprocess
@@ -20,6 +22,20 @@ def answers():
             "/api/settings": {"sync_mode": "manual"}, "/api/sync/device/status": {"devices": []}}
 
 
+@functools.cache
+def built():
+    """The folder with the built interface, one per process. Vite refuses a second build of the project at the same time, so
+    test processes running side by side take turns."""
+    out = tempfile.TemporaryDirectory()
+    with open(os.path.join(FRONTEND, "package.json")) as turn:
+        fcntl.flock(turn, fcntl.LOCK_EX)
+        done = subprocess.run(["npx", "--no-install", "vite", "build", "--outDir", out.name, "--emptyOutDir"], cwd=FRONTEND,
+                              capture_output=True, text=True, timeout=300)
+    if done.returncode:
+        raise AssertionError(f"vite build failed: {done.stderr[-2000:]}")
+    return out
+
+
 class BuiltApp(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -29,10 +45,7 @@ class BuiltApp(unittest.TestCase):
             raise unittest.SkipTest("playwright not installed")
         if not (os.path.exists(VITE) or os.path.exists(os.path.join(ROOT, "node_modules", ".bin", "vite"))) or not shutil.which("npx"):
             raise unittest.SkipTest("frontend packages not installed")
-        cls.out = tempfile.TemporaryDirectory()
-        cls.addClassCleanup(cls.out.cleanup)
-        subprocess.run(["npx", "--no-install", "vite", "build", "--outDir", cls.out.name, "--emptyOutDir"], cwd=FRONTEND,
-                       check=True, capture_output=True, timeout=300)
+        cls.out = built()
         cls.playwright = sync_playwright().start()
         cls.addClassCleanup(cls.playwright.stop)
         if not os.path.exists(cls.playwright.chromium.executable_path):
