@@ -59,8 +59,8 @@ function StartChart({ ctx, opts: saved, onOpts }) {
           <LineChart {...chart} height={CHART_H} />
         </> : <Placeholder h={CHART_H + 56} pending={!!ctx.pending?.history}>{ctx.pending?.history ? t('compare.loading_history') : t('phone.no_history')}</Placeholder>}
       </div>
-      <div className="mt-1 grid grid-cols-5 gap-1" role="group" aria-label={t('common.period')}>
-        {ranges.map((v) => <button key={v} type="button" data-range={v} aria-pressed={opts.range === v} onClick={() => set({ range: v })} className={key(opts.range === v)}>{t(`range_btn.${v}`)}</button>)}
+      <div className="mt-1 flex flex-wrap gap-1" role="group" aria-label={t('common.period')}>
+        {ranges.map((v) => <button key={v} type="button" data-range={v} aria-pressed={opts.range === v} onClick={() => set({ range: v })} className={`flex-auto basis-[17%] ${key(opts.range === v)}`}>{t(`range_btn.${v}`)}</button>)}
       </div>
       {opts.range === 'CUSTOM' && (
         <div className="mt-2 flex items-center gap-2 text-xs text-slate-400">

@@ -295,14 +295,14 @@ export function useValueChart(ctx, saved, onOpts) {
 function ValueChart({ ctx, opts: saved, onOpts }) {
   const { opts, set, ranges, modes, lines: availableBenchmarks, active: activeBenchmarks, toggle: toggleBenchmark, gone, prices: bmDataMap, names: bmLookup,
     first, last, statPair, chart } = useValueChart(ctx, saved, onOpts);
-  const chip = (active) => `px-2.5 py-1 max-md:px-3 max-md:py-2.5 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
+  const chip = (active) => `px-2.5 py-1 max-md:px-3 max-md:py-2.5 max-md:min-w-10 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
   const inp = 'bg-slate-800 border border-slate-700 rounded-lg px-2 py-1 text-xs text-slate-100';
 
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-2">
         <div className="flex gap-1 flex-wrap">{modes.map(([v, l]) => <button key={v} className={chip(opts.mode === v)} onClick={() => set({ mode: v })}>{t(l)}</button>)}</div>
-        <div className="flex gap-1 flex-wrap sm:ml-auto">{ranges.map((v) => <button key={v} className={chip(opts.range === v)} onClick={() => set({ range: v })}>{t(`range_btn.${v}`)}</button>)}</div>
+        <div className="flex gap-1 flex-wrap sm:ml-auto">{ranges.map((v) => <button key={v} className={`max-md:min-w-10 ${chip(opts.range === v)}`} onClick={() => set({ range: v })}>{t(`range_btn.${v}`)}</button>)}</div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
         <span className="text-slate-500 text-[11px] font-semibold mr-1">{t('chart.benchmark')}</span>
@@ -487,7 +487,7 @@ function MonthlyBars({ ctx, opts, onOpts }) {
   }));
 
   const chip = (active) =>
-    `px-2 py-0.5 max-md:px-3 max-md:py-2.5 rounded-lg text-xs font-medium transition ${
+    `px-2 py-0.5 max-md:px-3 max-md:py-2.5 max-md:min-w-10 rounded-lg text-xs font-medium transition ${
       active ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30' : 'text-slate-400 hover:bg-slate-800'
     }`;
 
@@ -1028,7 +1028,7 @@ function CompareWidget({ ctx, opts, onOpts }) {
   const rank = all.findIndex((r) => r.me) + 1;
   const maxAbs = Math.max(1, ...all.map((r) => Math.abs(r.ret)));
   const beaten = all.length - rank;
-  const chip = (active) => `px-2.5 py-1 max-md:px-3 max-md:py-2.5 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
+  const chip = (active) => `px-2.5 py-1 max-md:px-3 max-md:py-2.5 max-md:min-w-10 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
 
   return (
     <div>
@@ -1099,7 +1099,7 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
   const ok = (rows || []).filter((r) => r.ret != null);
   const [listed, more] = useShort(ok);
   if (!ctx.positions.length) return <Empty>{t('common.no_positions')}</Empty>;
-  const chip = (active) => `px-2.5 py-1 max-md:px-3 max-md:py-2.5 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
+  const chip = (active) => `px-2.5 py-1 max-md:px-3 max-md:py-2.5 max-md:min-w-10 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
   const maxAbs = Math.max(1, ...ok.map((r) => Math.abs(r.ret)));
   const avg = ok.length ? ok.reduce((s, r) => s + r.ret, 0) / ok.length : null;
   const best = ok[0], worst = ok[ok.length - 1];
@@ -1209,7 +1209,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
   const tag = (id) => id !== 'msci' && <KindTag kind={kindOf(marks, id)} />;
 
   const BASE_CAPITAL = 10000;
-  const chip = (active) => `px-2.5 py-1 max-md:px-3 max-md:py-2.5 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
+  const chip = (active) => `px-2.5 py-1 max-md:px-3 max-md:py-2.5 max-md:min-w-10 rounded-lg text-xs transition ${active ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`;
   const vals = (series?.items || []).map((i) => i.r?.ret).filter((v) => v != null);
   const best = vals.length > 1 ? Math.max(...vals) : null;
   const showBest = best != null && vals.filter((v) => Math.abs(v - best) < 0.005).length === 1;

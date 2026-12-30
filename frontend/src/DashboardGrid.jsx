@@ -164,7 +164,7 @@ function Offer({ option, ctx, opts, onChange }) {
           const on = shown.includes(v);
           return (
             <button key={v} type="button" aria-pressed={on} disabled={!on && shown.length >= max} onClick={() => pick(v)}
-              className={`rounded-lg px-2.5 py-1 border disabled:opacity-35 ${on ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>{l}</button>
+              className={`rounded-lg px-2.5 py-1 max-md:min-w-10 border disabled:opacity-35 ${on ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>{l}</button>
           );
         })}
         {option.comparisons && <ManageComparisons />}

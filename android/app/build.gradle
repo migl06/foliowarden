@@ -21,6 +21,9 @@ android {
         }
     }
     // Tests on an emulator that Gradle downloads, starts and deletes: ./gradlew api34DebugAndroidTest (docs/development.md)
+    sourceSets {
+        androidTest.assets.srcDir '../../tools'      // LayoutTest looks with ui_layout.js, as tools/ui_check.py does
+    }
     testOptions {
         execution "ANDROIDX_TEST_ORCHESTRATOR"      // every test in a process of its own, so that a restart is a real one
         managedDevices {
