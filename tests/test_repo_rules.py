@@ -109,7 +109,7 @@ class InARepository(unittest.TestCase):
         self.assertEqual(self.run_in(sys.executable, script, "--commits", "none..HEAD", ok=False).returncode, 2)
 
     def test_the_hook_cleans_and_refuses(self):
-        for name in (".githooks/commit-msg", "tools/ai_notes.py", "tools/privacy_check.py", "backend/paths.py"):
+        for name in (".githooks/commit-msg", "tools/ai_notes.py", "tools/privacy_check.py", "backend/paths.py", "backend/system.py"):
             os.makedirs(os.path.dirname(os.path.join(self.repo, name)), exist_ok=True)
             shutil.copy(os.path.join(ROOT, name), os.path.join(self.repo, name))
         self.run_in("git", "config", "core.hooksPath", ".githooks")

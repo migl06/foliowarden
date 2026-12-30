@@ -23,6 +23,7 @@ import move_data
 import paths
 import safety
 import simulation
+import system
 from tests import ROOT
 from tests.fake_keyring import FakeKeyring
 from tests.support import TempDb
@@ -397,6 +398,105 @@ class RealKeyring(unittest.TestCase):
              self.assertRaises(datakey.Unavailable) as e, self.assertLogs(datakey.log):
             datakey.SecretService().get("x")
         self.assertEqual(e.exception.kind, "no_service")
+
+
+class Vault:
+    """win32cred with its documented limit. Names do not tell upper from lower case."""
+    CRED_TYPE_GENERIC, CRED_PERSIST_SESSION, CRED_PERSIST_LOCAL_MACHINE, CRED_PERSIST_ENTERPRISE = 1, 1, 2, 3
+
+    class error(Exception):
+        def __init__(self, code, function):
+            super().__init__(code, function)
+            self.winerror, self.funcname = code, function
+
+    def __init__(self):
+        self.entries, self.broken = {}, None
+
+    def _find(self, function, target):
+        if self.broken or target.lower() not in self.entries:
+            raise self.error(self.broken or 1168, function)
+        return target.lower()
+
+    def CredRead(self, TargetName, Type):
+        return dict(self.entries[self._find("CredRead", TargetName)])
+
+    def CredWrite(self, credential, flags):
+        blob = credential["CredentialBlob"].encode("utf-16-le")
+        if self.broken or len(blob) > 2560:
+            raise self.error(self.broken or 1783, "CredWrite")
+        self.entries[credential["TargetName"].lower()] = {**credential, "CredentialBlob": blob}
+
+    def CredDelete(self, TargetName, Type):
+        del self.entries[self._find("CredDelete", TargetName)]
+
+
+class OnWindows(Folders):
+    """The same as with the ring above, but with keyring's code for Windows on a stand-in for the Credential Manager."""
+
+    def setUp(self):
+        import keyring.backends.Windows as backend
+        super().setUp()
+        self.vault, self.backend = Vault(), backend
+        for p in (mock.patch.object(backend, "win32cred", self.vault, create=True), mock.patch.object(backend, "missing_deps", None),
+                  mock.patch.object(backend, "pywintypes", self.vault, create=True), mock.patch.object(datakey, "store", datakey.WindowsVault()),
+                  mock.patch.dict(os.environ, PYTHON_KEYRING_BACKEND="keyrings.alt.file.PlaintextKeyring", KEYRING_PROPERTY_PERSIST="session")):
+            p.start()
+            self.addCleanup(p.stop)
+
+    # these look into the ring itself or need none
+    test_a_folder_with_unencrypted_data_stays_as_it_is = test_a_demo_needs_no_keyring = None
+    test_recovery_code = test_without_a_code_the_text_does_not_ask_for_one = None
+    test_check_characters_find_every_simple_typo = None
+
+    def test_no_keyring_never_means_unencrypted(self):
+        for missing, broken, kind in ((True, None, "package"), (None, 1312, "no_service")):      # 1312: ERROR_NO_SUCH_LOGON_SESSION
+            self.vault.broken = broken
+            with mock.patch.object(self.backend, "missing_deps", missing):
+                self.assertEqual(dbaccess.problem(self.db, prompt=True).kind, kind)
+                with self.assertRaises(datakey.Unavailable):
+                    dbaccess.connect(paths.ensure_private_file(self.db))
+            self.assertEqual(os.path.getsize(self.db), 0)
+        self.assertFalse(os.path.exists(paths.data_key_path(self.db)))
+
+    def test_an_entry_for_each_key_on_this_computer_only(self):
+        names = ["a" * 32, "b" * 32]
+        for name in names:
+            datakey.store.set(name, name * 2)
+        self.assertEqual([datakey.store.get(n) for n in names], [n * 2 for n in names])
+        self.assertEqual(sorted(self.vault.entries), [f"foliowarden/{n}" for n in names])
+        self.assertEqual({e["Persist"] for e in self.vault.entries.values()}, {self.vault.CRED_PERSIST_LOCAL_MACHINE})
+        datakey.store.delete(names[0])
+        self.assertIsNone(datakey.store.get(names[0]))
+        with self.assertRaises(datakey.Unavailable):
+            datakey.store.delete(names[0])
+        with self.assertRaises(datakey.Unavailable):
+            datakey.store.set(names[0], "x" * 1281)
+        datakey.forget(names[0])
+
+    def test_a_folder_opens_under_the_other_system_with_the_code(self):
+        for here, there in ((self.ring, datakey.store), (datakey.store, self.ring)):
+            old, new = (os.path.join(tempfile.mkdtemp(dir=self.dir), name) for name in ("depotlive", "FolioWarden"))
+            db = os.path.join(old, "depot.db")
+            with mock.patch.object(datakey, "store", here), mock.patch.object(system, "default_data_dir", lambda: old):
+                self.make(paths.ensure_dir(old) and db)
+                code = datakey.new_recovery_code(db)
+                datakey.confirm_recovery_code(db, code)
+            shutil.copytree(old, new)
+            self.forget()
+            with self.subTest(type(there).__name__), mock.patch.object(datakey, "store", there), \
+                    mock.patch.object(system, "default_data_dir", lambda: new), mock.patch.dict(os.environ):
+                for name in ("DEPOTLIVE_HOME", "DEPOTLIVE_DB"):
+                    os.environ.pop(name, None)
+                self.assertEqual(paths.db_path(), os.path.join(new, "depot.db"))
+                self.assertEqual(dbaccess.problem(paths.db_path()).kind, "missing")
+                with self.assertRaises(ValueError):
+                    datakey.recover(paths.db_path(), datakey._new_code())
+                datakey.recover(paths.db_path(), code)
+                self.forget()
+                self.assertIsNone(dbaccess.problem(paths.db_path()))
+                conn = dbaccess.connect(paths.db_path())
+                self.assertEqual(conn.execute("SELECT count(*) FROM t").fetchone()[0], 0)
+                conn.close()
 
 
 class Page(Encrypted):

@@ -15,6 +15,7 @@ import move_data
 import appinfo
 import paths
 import safety
+import system
 from tests import ROOT
 from tests.support import TempDb
 
@@ -35,6 +36,7 @@ class Installation:
         os.makedirs(self.data)
         os.mkdir(os.path.join(self.root, "backend"))
         shutil.copy(paths.__file__, os.path.join(self.root, "backend", "paths.py"))
+        shutil.copy(system.__file__, os.path.join(self.root, "backend", "system.py"))
         env = {k: v for k, v in os.environ.items() if not k.startswith("DEPOTLIVE_")}
         p = mock.patch.dict(os.environ, {**env, "HOME": self.tmp}, clear=True)
         p.start()

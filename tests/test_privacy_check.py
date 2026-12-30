@@ -226,7 +226,7 @@ class InARepo(unittest.TestCase):
 
     def test_the_hooks_stop_a_commit(self):
         shutil.copytree(os.path.join(ROOT, ".githooks"), os.path.join(self.repo, ".githooks"))
-        for name in ("tools/privacy_check.py", "tools/ai_notes.py", "backend/paths.py"):
+        for name in ("tools/privacy_check.py", "tools/ai_notes.py", "backend/paths.py", "backend/system.py"):
             self.write(name, "")
             shutil.copy(os.path.join(ROOT, name), os.path.join(self.repo, name))
         self.git("config", "core.hooksPath", ".githooks")

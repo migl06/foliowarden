@@ -15,7 +15,6 @@ kinds, because every file says itself what it is (dbaccess.py). Started again, i
 """
 import os
 import re
-import shlex
 import shutil
 import subprocess
 import sys
@@ -69,10 +68,9 @@ def _elsewhere():
 
 def command(action):
     """What to type in a terminal so that it works on the same data as this process."""
-    env = [f"{k}={shlex.quote(v)}" for k, v in paths.moved_by_env().items()]
     port = os.environ.get("DEPOTLIVE_PORT", "8642")
-    env += [f"DEPOTLIVE_PORT={shlex.quote(port)}"] if port != "8642" else []
-    return " ".join([*env, shlex.quote(os.path.join(paths.ROOT, "foliowarden.sh")), action])
+    env = {**paths.moved_by_env(), **({"DEPOTLIVE_PORT": port} if port != "8642" else {})}
+    return system.script_command(paths.ROOT, "encrypt_data.py", [action], env)
 
 
 def state(db):
@@ -84,7 +82,7 @@ def state(db):
     kind = "demo" if _demo(db) else "encrypted" if files and all(every) else "partly" if any(every) else "plain"
     copies = plain_copies(db)
     return {"kind": kind, "files": files, "others": {"all": len(others), "encrypted": sum(others)}, "recovery": datakey.recovery_state(db)["recovery"], "folder": folder,
-            "copies": [{"file": n, "size": os.path.getsize(os.path.join(folder, n)),
+            "open_folder": paths.open_folder(db), "copies": [{"file": n, "size": os.path.getsize(os.path.join(folder, n)),
                         "time": datetime.fromtimestamp(os.path.getmtime(os.path.join(folder, n))).isoformat(timespec="seconds")} for n in copies],
             "can_delete": bool(files) and all(files.values()), "elsewhere": _elsewhere(),
             "commands": {a: command(a) for a in ("encrypt", "decrypt")}}

@@ -30,6 +30,8 @@ ADDS_CODE = ("vite", "rolldown")                       # build tools that put sm
 # only where the package itself does not say it in a usable way
 PYTHON_LICENSES = {"iroh": "MIT OR Apache-2.0", "jaraco.classes": "MIT", "peewee": "MIT", "sqlcipher3": "Zlib",
                    "webencodings": "BSD-3-Clause", "text-unidecode": "Artistic License OR GPL-2.0-or-later"}
+# never installed on Linux, where this runs: version, license, author and the file in license_texts copied from the wheel
+OTHER_SYSTEMS = {"pywin32-ctypes": ("0.2.3", "BSD-3-Clause", "Enthought Inc.", "pywin32-ctypes.txt")}
 MAVEN_DEFAULTS = {"androidx.": ("Apache-2.0", "The Android Open Source Project"),
                   "com.google.guava": ("Apache-2.0", "The Guava Authors"),
                   "org.jetbrains": ("Apache-2.0", "JetBrains s.r.o. and contributors"),
@@ -152,6 +154,12 @@ def python_license(name, meta):
 def python_parts():
     have = installed()
     for name, version in requirements().items():
+        if name in OTHER_SYSTEMS:
+            known, license, author, file = OTHER_SYSTEMS[name]
+            if known != version:
+                raise Missing(f"{name} {version}: compare OTHER_SYSTEMS and license_texts/{file} with the new wheel")
+            yield part("python", name, version, license, [read(os.path.join(TEXTS, file))], author)
+            continue
         dist = have.get(_normal(name))
         if dist is None or dist.version != version:
             raise Missing(f"{name} {version} is not installed in .venv: pip install -r requirements.txt")

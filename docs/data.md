@@ -8,9 +8,9 @@ Program and data are kept apart. `python backend/paths.py` shows the folder in u
 
 1. `DEPOTLIVE_HOME` from the environment. It then has to be set for the server **and** all systemd services, otherwise they work on different data.
 2. `data/` in the project, if it holds a `depot.db` (or its copy `depot-kopie.db`): older installations keep working unchanged.
-3. `~/.local/share/depotlive/`, created on the first start.
+3. `~/.local/share/depotlive/`, on Windows `%LOCALAPPDATA%\foliowarden`, created on the first start.
 
-It holds database, backups, round logs, cache and `pdf_uploads/` (in case 2, `pdf_uploads/` stays next to `data/`). Where `data/…` appears below, this folder is meant. New folders, databases and backups can be read by your user only.
+It holds database, backups, round logs, cache and `pdf_uploads/` (in case 2, `pdf_uploads/` stays next to `data/`). Where `data/…` appears below, this folder is meant. New folders, databases and backups can be read by your user only. On Windows an existing folder you choose yourself keeps its rights: if other users get into it, the log and "Settings → Encryption" say so.
 
 **Moving away from `data/`:**
 
@@ -28,7 +28,7 @@ The script stops while a program still uses the data (also an MCP server in an o
 
 **New data folders** are encrypted (SQLCipher, AES-256): `depot.db`, its copy, the backups, `mcp_access.db` and `broker_orders.db`. **Existing unencrypted folders stay as they are**, also after an update, until you convert them yourself (below). Single files beside them are encrypted too (AES-256-GCM): `ai_provider.json`, `device_sync.json`, `broker_live.json`, the PDFs in `pdf_uploads/` and the logs in `sim_agent/` and `sim_agent_live/`. Not encrypted are `profil/` (you edit it by hand), the kill switch file `KILL_LIVE` (it works without a key), `app.json` and other files, see [SECURITY.md](../SECURITY.md#where-data-lives). A sample depot (`demo.py`) is not encrypted either.
 
-* **Key:** random, one per data folder. It lies in the system's keyring (Secret Service: GNOME Keyring, KWallet, KeePassXC). `datakey.json` next to the database only names the entry. Each process fetches the key itself.
+* **Key:** random, one per data folder. It lies in the system's keyring (Secret Service: GNOME Keyring, KWallet, KeePassXC), on Windows in the Credential Manager, for this computer only. `datakey.json` next to the database only names the entry. Each process fetches the key itself.
 * **Recovery code:** the app shows it once after the first start. It opens a second, encrypted copy of the key in `datakey.json`, for example on a new computer. Until you have confirmed it, the app offers a new one at every opening; the previous one then no longer counts. You make a new code under "Settings → Encryption" or with `./foliowarden.sh encryption new-code`; the old one counts until the new one is confirmed. Older copies of `datakey.json` are still opened by the old one.
 * **To another computer:** copy the whole data folder, start the app, enter the code. Or only a backup: copy the folder `backups/` (it holds `datakey.json`, without it the code is no help), run `safety.py restore <file>` there and enter the code. The data gets the key of the new folder, and the app offers a new code for it.
 * **No key** (keyring locked, not reachable, entry gone): the app says what to do and creates nothing unencrypted. Background runs end with the reason in the log and open no window.

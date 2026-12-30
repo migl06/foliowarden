@@ -5,9 +5,12 @@
     start_detached                  a program that outlives this one
     run_apart                       Python code nobody has checked, with little time and memory
     create_private, only_mine       files only the user can read
+    make_private_dir, open_to_others    the same for folders
     replace, sync_dir               a new name for a file that survives a power failure
     read_at, CLOSING_DROPS_LOCKS    reading a file somebody holds locks on
     session_bus, stop_server
+    default_data_dir, default_install_dir, KEY_STORE    where things are kept
+    TEXT_FORM, script_command       what people read about it
 
 The Windows half follows Microsoft's documentation of the functions it calls. A limit or a lock that cannot be had is an OSError,
 never a run without it.
@@ -16,6 +19,7 @@ import contextlib
 import functools
 import io
 import os
+import shlex
 import signal
 import stat
 import subprocess
@@ -27,6 +31,18 @@ if sys.platform != "win32":
 
     CLOSING_DROPS_LOCKS = True      # closing any descriptor of a file drops all locks the process holds on it (POSIX)
     OUT_OF_TIME = -signal.SIGXCPU   # exit code of run_apart
+    KEY_STORE = "SecretService"     # the class in datakey.py
+    TEXT_FORM = ""                  # i18n.py takes the text <key><TEXT_FORM> if there is one
+
+    def default_data_dir():
+        return os.path.join(os.path.expanduser("~"), ".local", "share", "depotlive")
+
+    def default_install_dir():
+        return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "depotlive-install")
+
+    def script_command(root, script, args, env):
+        """What to type in a terminal to run a script of the app with these variables."""
+        return " ".join([*(f"{k}={shlex.quote(v)}" for k, v in env.items()), shlex.quote(os.path.join(root, "foliowarden.sh")), *args])
 
     def lock(file, shared=False, wait=True):
         """Locks an open file until it is closed or the process ends. BlockingIOError: wait is False and somebody else has it."""
@@ -65,6 +81,14 @@ if sys.platform != "win32":
         """Whether the open file belongs to the user and nobody else may read or change it."""
         info = os.fstat(file.fileno())
         return info.st_uid == os.getuid() and not stat.S_IMODE(info.st_mode) & 0o077
+
+    def make_private_dir(path):
+        """A new folder only the user can enter. FileExistsError if there is one."""
+        os.mkdir(path, 0o700)
+
+    def open_to_others(folder):
+        """Whether others get at what is created in this folder. Never here: each file has a mode of its own."""
+        return False
 
     def start_program(cmd, **more):
         """Like subprocess.Popen; kill_program ends it with everything it started."""
@@ -116,6 +140,8 @@ else:
 
     CLOSING_DROPS_LOCKS = False     # the locks belong to the handle; and an open file can be neither replaced nor deleted
     OUT_OF_TIME = 1816              # ERROR_NOT_ENOUGH_QUOTA, documented for a whole job. The timeout of run_apart comes first anyway
+    KEY_STORE = "WindowsVault"
+    TEXT_FORM = ".windows"
     _LOCK_NAME = "foliowarden.lock"
     _DWORD, _BOOL, _SIZE, _TEXT, _PTR = ctypes.c_uint32, ctypes.c_int, ctypes.c_size_t, ctypes.c_wchar_p, ctypes.c_void_p
     _INVALID_HANDLE = ctypes.c_void_p(-1).value
@@ -127,6 +153,7 @@ else:
             "UnlockFileEx": (_BOOL, _PTR, _DWORD, _DWORD, _DWORD, _PTR),
             "MoveFileExW": (_BOOL, _TEXT, _TEXT, _DWORD),
             "CreateFileW": (_PTR, _TEXT, _DWORD, _DWORD, _PTR, _DWORD, _DWORD, _PTR),
+            "CreateDirectoryW": (_BOOL, _TEXT, _PTR),
             "CloseHandle": (_BOOL, _PTR),
             "LocalFree": (_PTR, _PTR),
             "GetCurrentProcess": (_PTR,),
@@ -149,6 +176,7 @@ else:
             "ConvertStringSecurityDescriptorToSecurityDescriptorW": (_BOOL, _TEXT, _DWORD, _PTR, _PTR),
             "ConvertSecurityDescriptorToStringSecurityDescriptorW": (_BOOL, _PTR, _DWORD, _DWORD, _PTR, _PTR),
             "GetSecurityInfo": (_DWORD, _PTR, ctypes.c_int, _DWORD, _PTR, _PTR, _PTR, _PTR, _PTR),
+            "GetNamedSecurityInfoW": (_DWORD, _TEXT, ctypes.c_int, _DWORD, _PTR, _PTR, _PTR, _PTR, _PTR),
         },
     }
 
@@ -187,6 +215,25 @@ else:
         if not result or result == _INVALID_HANDLE:
             raise _error()
         return result
+
+    # ------------------------------------------------------------ places
+    # In small letters like all technical names, which stay when the app is renamed; to Windows both spellings are the same folder.
+
+    def _app_data():
+        folder = os.environ.get("LOCALAPPDATA")      # missing where a program starts us with an almost empty environment
+        return folder if folder and os.path.isabs(folder) else os.path.join(os.path.expanduser("~"), "AppData", "Local")
+
+    def default_data_dir():
+        return os.path.join(_app_data(), "foliowarden")
+
+    def default_install_dir():
+        return os.path.join(_app_data(), "foliowarden-install")
+
+    def script_command(root, script, args, env):
+        """For PowerShell: in single quotes only the quote itself is special."""
+        quote = lambda s: "'" + re.sub("(['\u2018-\u201b])", r"\1\1", s) + "'"      # noqa: E731 - it takes curly ones for quotes too
+        run = " ".join(["&", quote(sys.executable), quote(os.path.join(root, "backend", script)), *args])
+        return "; ".join([*(f"$env:{k} = {quote(v)}" for k, v in env.items()), run])
 
     # ------------------------------------------------------------ files
 
@@ -234,6 +281,7 @@ else:
     # ------------------------------------------------------------ who may read a file
 
     _SYSTEM, _ADMINS, _OWNER_RIGHTS = "S-1-5-18", "S-1-5-32-544", "S-1-3-4"
+    _CREATOR = "S-1-3-0"        # in a folder: stands for whoever creates a file there
 
     def _taken(pointer):
         """The text a function allocated for us."""
@@ -268,19 +316,30 @@ else:
         finally:
             _dll("kernel32").CloseHandle(token)
 
-    def create_private(path):
-        import msvcrt
+    @contextlib.contextmanager
+    def _only_for_me(inherit=""):
+        """The attributes of a new file or folder. inherit: OICI passes the rights on to everything created inside."""
         descriptor = _PTR()
-        rights = "D:P" + "".join(f"(A;;FA;;;{who})" for who in (_SYSTEM, _ADMINS, _user()))      # P: nothing from the folder
+        rights = "D:P" + "".join(f"(A;{inherit};FA;;;{who})" for who in (_SYSTEM, _ADMINS, _user()))      # P: nothing from the folder above
         _ok(_dll("advapi32").ConvertStringSecurityDescriptorToSecurityDescriptorW(rights, 1, ctypes.byref(descriptor), None))
         try:
-            attributes = _SecurityAttributes(ctypes.sizeof(_SecurityAttributes), descriptor, False)
+            yield _SecurityAttributes(ctypes.sizeof(_SecurityAttributes), descriptor, False)
+        finally:
+            _dll("kernel32").LocalFree(descriptor)
+
+    def make_private_dir(path):
+        """os.mkdir(path, 0o700) does this only in newer versions of Python."""
+        with _only_for_me("OICI") as attributes:
+            if not _dll("kernel32").CreateDirectoryW(path, ctypes.byref(attributes)):
+                raise _error(None, path)
+
+    def create_private(path):
+        import msvcrt
+        with _only_for_me() as attributes:
             # GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, CREATE_NEW, FILE_ATTRIBUTE_NORMAL
             handle = _dll("kernel32").CreateFileW(path, 0x40000000, 3, ctypes.byref(attributes), 1, 0x80, None)
             if handle in (None, _INVALID_HANDLE):
                 raise _error(None, path)
-        finally:
-            _dll("kernel32").LocalFree(descriptor)
         return msvcrt.open_osfhandle(handle, os.O_WRONLY | os.O_BINARY)
 
     def _private(rights, user):
@@ -290,14 +349,14 @@ else:
             return False
         for entry in re.findall(r"\(([^()]*)\)", found[3]):
             kind, *_, who = entry.split(";")
-            if kind != "D" and (kind != "A" or _full_sid(who) not in (user, _SYSTEM, _ADMINS, _OWNER_RIGHTS)):
+            if kind != "D" and (kind != "A" or _full_sid(who) not in (user, _SYSTEM, _ADMINS, _OWNER_RIGHTS, _CREATOR)):
                 return False
         return True
 
-    def only_mine(file):
+    def _is_private(function, target):
         descriptor, text = _PTR(), _PTR()
         what = 1 | 4        # OWNER_SECURITY_INFORMATION, DACL_SECURITY_INFORMATION; the 1 before it is SE_FILE_OBJECT
-        code = _dll("advapi32").GetSecurityInfo(_handle(file), 1, what, None, None, None, None, ctypes.byref(descriptor))
+        code = getattr(_dll("advapi32"), function)(target, 1, what, None, None, None, None, ctypes.byref(descriptor))
         if code:
             raise _error(code)
         try:
@@ -305,6 +364,16 @@ else:
         finally:
             _dll("kernel32").LocalFree(descriptor)
         return _private(_taken(text), _user())
+
+    def only_mine(file):
+        return _is_private("GetSecurityInfo", _handle(file))
+
+    def open_to_others(folder):
+        """In doubt yes. New files, among them SQLite's journals, take on the rights of the folder."""
+        try:
+            return os.path.isdir(folder) and not _is_private("GetNamedSecurityInfoW", folder)
+        except OSError:
+            return True
 
     # ------------------------------------------------------------ programs
 

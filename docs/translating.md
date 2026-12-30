@@ -54,6 +54,7 @@ Values may have a type and are then written only when shown: `{ eur: 12.5 }`, `{
 
 - Never write out the name of the app: `{app}` inserts it (`APP` in `i18n.js`, `appinfo.NAME` in the server).
 - Keys: `area.short_in_english`, the area is usually the file (`tax.`, `chart.`). For words like "Save" look in `common.*` first.
+- A text that would be wrong on Windows (keyring, `./foliowarden.sh`) gets a second one, `<key>.windows`. `t()` chooses, no other code asks.
 - Translate whole sentences, never assemble them from pieces. Singular and plural through `one`/`other`, not through `n === 1 ? …`.
 - Never compare with a shown text. Compare with an identifier or, if the server sends text only, with `t('the.same.key')`.
 - Never call `t()` while a file loads (`const X = [t('…')]`), otherwise the language of the start stays. Use a function or getter

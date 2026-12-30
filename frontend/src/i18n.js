@@ -5,9 +5,13 @@
 //   t('x.days', { n: 3 })               {n} is filled in; a text with "one" and "other" is chosen by n
 //   msg('x.days', { n: 3 })             the same as data {k, v}, for texts that are stored or shown later: tx() turns it into text
 // Values may be typed, so that they are formatted when shown: {n, d, s}, {eur, d, s}, {pct, d, s}, {date, f}, {term: [kind, name]} or another msg().
-// A text missing in the language appears in English, never as its key.
+// A text missing in the language appears in English, never as its key. Where Windows needs other words there is a second text,
+// <key>.windows; only raw() chooses.
 import { LOCALES } from './locales/index.js';
 import appName from './appname.json' with { type: 'json' };
+
+// the app runs on the computer whose browser shows it; only there do the two differ, never on the phone
+export const WINDOWS = typeof navigator !== 'undefined' && /\bWindows NT\b/.test(navigator.userAgent);
 
 export const APP = appName.name;   // the visible name; texts say {app}
 
@@ -127,7 +131,8 @@ function value(v) {
   if ('n' in v) return v.n == null ? '–' : v.s ? signed(v.n, number(v.n, v.d ?? 0)) : number(v.n, v.d ?? 0);
   return '';
 }
-const raw = (key) => LOCALES[lang][key] ?? LOCALES[FALLBACK][key];
+const find = (key) => LOCALES[lang][key] ?? LOCALES[FALLBACK][key];
+const raw = (key) => (WINDOWS ? find(`${key}.windows`) : undefined) ?? find(key);
 export const has = (key) => raw(key) !== undefined;
 
 export function t(key, vars) {

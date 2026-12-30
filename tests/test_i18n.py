@@ -84,6 +84,34 @@ class Files(unittest.TestCase):
             listed = set(re.findall(r"from '\./(\w+)\.json'", f.read()))
         self.assertEqual(listed, set(i18n.LOCALES))
 
+    def test_windows_gets_texts_that_are_true_there(self):
+        linux = re.compile(r"foliowarden\.sh|/run/user|systemctl|journalctl|Secret Service|keyring|Schlüsselbund|llavero|trousseau")
+        elsewhere = re.compile(r"(install|run)\.|(backup\.shrunk|key\.locked|crypt\.units)$")      # only said on Linux, or on the phone
+        for lang, texts in i18n.LOCALES.items():
+            for key, text in texts.items():
+                if key != "_meta" and not elsewhere.match(key):
+                    if key.endswith(".windows"):
+                        self.assertIn(key.removesuffix(".windows"), texts)
+                    if any(linux.search(p) for p in _parts(text).values()):
+                        self.assertFalse(key.endswith(".windows"), f"{lang} {key}")
+                        self.assertIn(f"{key}.windows", texts, lang)
+
+    def test_one_place_chooses_the_text(self):
+        ask = "const m = await import('./frontend/src/i18n.js'); const c = await import('./frontend/src/pcCommand.js');" \
+              "console.log(JSON.stringify([m.t('key.missing'), m.t('crypt.copies', { n: 2 }), m.t('key.locked'), c.pcCommand('check')]))"
+        for form, agent in (("", "Mozilla/5.0 (X11; Linux x86_64)"), (".windows", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)")):
+            with self.subTest(form), mock.patch.object(i18n, "TEXT_FORM", form):
+                here = [i18n.t("key.missing", "en"), i18n.t("crypt.copies", "en", n=2), i18n.t("key.locked", "en")]
+                self.assertEqual("Credential Manager" in here[0], bool(form))
+                self.assertEqual("foliowarden.sh" in here[1], not form)
+                self.assertTrue(here[2])
+                self.assertEqual(i18n.t("no.such_key", "en"), "")
+                if NODE:
+                    agent = f"Object.defineProperty(globalThis, 'navigator', {{ value: {{ language: 'en', userAgent: {json.dumps(agent)} }} }});"
+                    *there, command = _node("--input-type=module", "-e", agent + ask)
+                    self.assertEqual(there, here)
+                    self.assertEqual("foliowarden.sh" in command, not form)
+
     def test_no_key_twice(self):
         for lang in i18n.LOCALES:
             with open(os.path.join(SRC, "locales", f"{lang}.json"), encoding="utf-8") as f:

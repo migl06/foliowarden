@@ -3,12 +3,14 @@
 Data folder, first match wins:
     1. DEPOTLIVE_HOME from the environment
     2. data/ inside the project, if a depot database lies there (installations from before the split)
-    3. ~/.local/share/depotlive
+    3. ~/.local/share/depotlive, on Windows %LOCALAPPDATA%\\foliowarden (system.py)
 
 DEPOTLIVE_DB moves the database alone; the files that belong to it (backups, references, broker files) stay beside it.
 Command line:  python backend/paths.py    prints the data folder in use
 """
 import os
+
+import system
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DB_NAME = "depot.db"
@@ -23,7 +25,7 @@ def project_data_dir(root=ROOT):
 
 
 def default_dir():
-    return os.path.join(os.path.expanduser("~"), ".local", "share", "depotlive")
+    return system.default_data_dir()
 
 
 def data_dir(root=ROOT):
@@ -85,7 +87,7 @@ def browser_store_path():
 
 def install_state_dir():
     """What `foliowarden.sh install` wrote and what was there before. Not part of the data."""
-    return os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"), "depotlive-install")
+    return system.default_install_dir()
 
 
 def plugins_dir():
@@ -174,7 +176,6 @@ def kill_path(db):
 
 
 # ---------------------------------------------------------------- creating things only the user can read
-# system.py is loaded only here: asking where the data live needs nothing but this file
 
 def ensure_dir(path):
     """Creates the folder and its missing parents with mode 700. Existing folders keep their mode."""
@@ -182,16 +183,22 @@ def ensure_dir(path):
     if not os.path.isdir(path):
         ensure_dir(os.path.dirname(path))
         try:
-            os.mkdir(path, 0o700)
+            system.make_private_dir(path)
         except FileExistsError:      # another process was faster
             pass
     return path
 
 
+def open_folder(db):
+    """The folder with the user's data that others on this computer get into, None if there is none. The default one lies in the
+    user's profile, where the system keeps them out."""
+    folders = dict.fromkeys((os.path.dirname(os.path.abspath(db)), data_dir()))
+    return next((f for f in folders if f != default_dir() and system.open_to_others(f)), None)
+
+
 def ensure_private_file(path):
     """Creates an empty file with mode 600 if there is none. SQLite takes it as a new database and gives its journal the same
     mode. An existing file is left alone."""
-    import system
     try:
         os.close(system.create_private(path))
     except FileExistsError:
@@ -201,14 +208,12 @@ def ensure_private_file(path):
 
 def sync_dir(path):
     """After this a new or replaced name in the folder survives a power failure."""
-    import system
     system.sync_dir(path)
 
 
 def write_private(path, content, sync=False, check=None):
     """Replaces the file in one step, readable by the user only. sync: old or new content, also after a power failure.
     check(new file) may refuse the change with an exception."""
-    import system
     ensure_dir(os.path.dirname(path))
     tmp = f"{path}.{os.getpid()}.neu"
     with open(ensure_private_file(tmp), "wb") as f:

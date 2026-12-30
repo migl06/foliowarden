@@ -1,5 +1,4 @@
 """A keyring for the tests. As a program it runs a backend script with that keyring:  python fake_keyring.py <keys.json> <script> [args]"""
-import fcntl
 import json
 import os
 import runpy
@@ -7,6 +6,7 @@ import sys
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "backend"))
 import datakey  # noqa: E402
+import system  # noqa: E402
 
 
 class FakeKeyring:
@@ -21,7 +21,7 @@ class FakeKeyring:
         if self.fails:
             raise datakey.Unavailable(self.fails)
         with open(self.path, "a+", encoding="utf-8") as f:
-            fcntl.flock(f, fcntl.LOCK_EX)
+            system.lock(f)
             f.seek(0)
             keys = json.loads(f.read() or "{}")
             result = change(keys)

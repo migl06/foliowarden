@@ -35,6 +35,7 @@ export default function EncryptionCard({ Card }) {
       <Card title={t('crypt.title')}>
         <div className="space-y-3 text-sm text-slate-300">
           <p data-encryption={kind} className={kind === 'encrypted' ? 'text-emerald-300' : kind === 'partly' ? 'text-amber-300' : 'text-slate-200'}>{text}</p>
+          {data.open_folder && <p role="alert" className="text-amber-300 break-words">{t('crypt.folder_open', { folder: data.open_folder })}</p>}
           {todo && <>
             <p className="text-slate-400">{t('crypt.why')}</p>
             <ol className="list-decimal pl-5 space-y-2">

@@ -500,7 +500,8 @@ class Backups(Existing):
         self.change()
         root = os.path.join(tempfile.mkdtemp(dir=os.path.dirname(self.ring.path)), "projekt")
         os.makedirs(os.path.join(root, "backend"))
-        shutil.copyfile(os.path.join(ROOT, "backend", "paths.py"), os.path.join(root, "backend", "paths.py"))
+        for name in ("paths.py", "system.py"):
+            shutil.copyfile(os.path.join(ROOT, "backend", name), os.path.join(root, "backend", name))
         shutil.copytree(self._dir, os.path.join(root, "data"))
         os.rename(os.path.join(root, "data", "pdf_uploads"), os.path.join(root, "pdf_uploads"))      # where old installations have it
         before = self.content()

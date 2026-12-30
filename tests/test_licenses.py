@@ -67,6 +67,11 @@ class Generator(unittest.TestCase):
             with mock.patch.object(licenses, "read", return_value=broken), self.assertRaises(licenses.Missing):
                 licenses.requirements()
 
+    def test_a_package_of_another_system_needs_a_look_when_it_changes(self):
+        with mock.patch.object(licenses, "requirements", return_value={"pywin32-ctypes": "0.0.1"}), \
+                mock.patch.object(licenses, "installed", return_value={}), self.assertRaises(licenses.Missing):
+            list(licenses.python_parts())
+
     def test_equal_texts_are_stored_once_and_odd_ones_survive(self):
         odd = 'quote " and \\ and \u2028\n' * 5000
         out = json.loads(licenses.render([licenses.part("web", n, "1", "X", [odd + "\r\n"]) for n in "ab"]))
