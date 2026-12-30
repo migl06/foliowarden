@@ -77,6 +77,13 @@ READ = """() => {
     if (shown(el) && el.clientWidth && el.scrollWidth > el.clientWidth + 1 && s.textOverflow !== 'ellipsis' && s.overflowX === 'visible' && el.innerText)
       wide.push(`${el.tagName.toLowerCase()} "${el.innerText.slice(0, 50)}" text +${el.scrollWidth - el.clientWidth}px`);
   }
+  // the label in the middle of the ring must not reach into the ring (its hole is 0.66 of the radius)
+  for (const el of document.querySelectorAll('[data-ring-label] > span')) {
+    const box = el.parentElement.getBoundingClientRect(), range = document.createRange();
+    range.selectNodeContents(el);
+    if (shown(el) && [...range.getClientRects()].some((r) => Math.hypot(Math.max(box.left + box.width / 2 - r.left, r.right - box.left - box.width / 2), Math.max(box.top + box.height / 2 - r.bottom, r.top - box.top - box.height / 2, 0)) > box.width * .33))
+      wide.push(`ring label "${el.innerText.slice(0, 50)}" reaches into the ring`);
+  }
   const nav = document.querySelector('header nav');
   if (nav && shown(nav)) {
     const next = nav.nextElementSibling.getBoundingClientRect();
