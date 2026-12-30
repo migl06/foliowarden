@@ -140,7 +140,8 @@ def texts(lang):
 def context_for(browser, size, scale=1, **options):
     """A browser that reaches nothing but the test server and lives on the same day as the app."""
     context = browser.new_context(viewport={"width": size[0], "height": size[1]}, device_scale_factor=scale,
-                                  timezone_id="Europe/Berlin", service_workers="block", **options)
+                                  timezone_id="Europe/Berlin", service_workers="block",
+                                  bypass_csp=True, **options)   # shot() adds a style
     context.route(lambda url: not url.startswith(ui_check.URL), lambda route: route.abort())
     context.add_init_script(f"""(() => {{
   const Real = Date, offset = new Real('{NOW}').getTime() - Real.now();
