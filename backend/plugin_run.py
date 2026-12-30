@@ -336,7 +336,7 @@ def save(manifest, result):
     for x in booked:
         add_transaction(x)
     own = {p["isin"]: p for p in get_positions(broker=broker)}
-    known = [((x.get("name") or "").upper().strip(), x["isin"]) for x in get_transactions(limit=5000) + get_positions()
+    known = [((x.get("name") or "").upper().strip(), x["isin"]) for x in get_transactions(limit=None) + get_positions()
              if ISIN.fullmatch(x.get("isin") or "")]
     merged = {}
     for p in positions:

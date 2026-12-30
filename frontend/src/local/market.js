@@ -115,7 +115,7 @@ function isinFromTransactions(p, txs) {
 
 export async function updateAllQuotes() {
   const positions = await getPositions();
-  const txs = await getTransactions(null, 5000);
+  const txs = await getTransactions(null, null);
   const out = [];
   await Promise.all(positions.map(async (p) => {
     try {

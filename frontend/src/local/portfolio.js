@@ -20,7 +20,7 @@ const sells = (t) => (/BUY|^KAUF/.test(String(t.type).toUpperCase()) ? 0 : 1);
 const chronological = (a, b) => parseDate(a.date) - parseDate(b.date) || sells(a) - sells(b) || a.id - b.id;
 
 export async function openLotCostBasis(isin, broker = null) {
-  const txs = (await getTransactions(broker, 5000)).filter((t) => t.isin === isin).sort(chronological);
+  const txs = (await getTransactions(broker, null)).filter((t) => t.isin === isin).sort(chronological);
   const lots = [];
   for (const t of txs) {
     const sh = Number(t.shares) || 0;
@@ -39,7 +39,7 @@ export async function openLotCostBasis(isin, broker = null) {
 }
 
 export async function closedTrades(broker = null) {
-  const txs = (await getTransactions(broker, 1000)).sort(chronological);
+  const txs = (await getTransactions(broker, null)).sort(chronological);
   const byInst = new Map();
   for (const t of txs) {
     const k = `${t.broker}|${t.isin || t.name}`; // FIFO applies per depot
@@ -190,7 +190,7 @@ const DIVIDENDS = 'dividends_last'; // broker ('' = all) -> { of: what is held, 
 
 export async function portfolioSummary(broker = null, view = null) {
   const positions = await getPositions(broker);
-  const boughtToday = sharesBoughtToday(await getTransactions(broker, 200));
+  const boughtToday = sharesBoughtToday(await getTransactions(broker, null));
   let tv = 0, tc = 0, tday = 0;
   const closedFlags = []; // per position: its home market is closed today
   const byBroker = {};
@@ -455,7 +455,7 @@ export const portfolioHistory = async (broker = null, view = null) => (await cou
 const BOOKED = ['id', 'isin', 'type', 'shares', 'price', 'total_amount', 'date'];
 /** The history with what it was made of: data, days, symbols (see build). */
 async function course(broker = null, view = null) {
-  let txs = await getTransactions(null, 5000);
+  let txs = await getTransactions(null, null);
   let positions = await getPositions();
   if (!txs.length) return { data: { points: [] } };
   txs = [...txs, ...(await baselineTransactions(txs, positions))].sort(chronological);
@@ -611,7 +611,7 @@ async function compute({ key, books, today, broker, txs, positions }, view) {
 
 /** The same course once per broker, each from its own first booking on. */
 export async function brokerHistories(view = null) {
-  const rows = [...(await getTransactions(null, 5000)), ...(await getPositions())];
+  const rows = [...(await getTransactions(null, null)), ...(await getPositions())];
   const names = [...new Set(rows.map((r) => r.broker).filter(Boolean))].sort();
   const found = [];
   for (const broker of names) found.push({ broker, points: (await portfolioHistory(broker, view)).points }); // in turn: they share the price requests
@@ -739,7 +739,7 @@ export async function portfolioIntraday(rng, view = null) {
 }
 
 export async function portfolioStats(view = null) {
-  const txs = await getTransactions(null, 5000);
+  const txs = await getTransactions(null, null);
   const closed = (await closedTrades()).closed_trades.filter((c) => c.realized_profit != null);
   const fees = r2(txs.reduce((s, t) => s + (Number(t.fees) || 0), 0)), taxes = r2(txs.reduce((s, t) => s + (Number(t.taxes) || 0), 0));
   const monthly = {};

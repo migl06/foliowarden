@@ -2667,6 +2667,8 @@
   "views.before_sync": "Before the first sync",
   "views.shares": "{shares} shares",
   "views.show_more": "Show {n} more",
+  "views.tx_count": {"one":"{n} booking","other":"{n} bookings"},
+  "views.closed_count": {"one":"{n} closed trade","other":"{n} closed trades"},
   "views.imported": "{count} booking(s) imported from {files} PDF document(s).",
   "views.positive_months": "{some} / {all} positive",
   "views.monthly_intro": "Monthly return and gains since records began ({first}).",

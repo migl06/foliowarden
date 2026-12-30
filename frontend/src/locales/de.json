@@ -2667,6 +2667,8 @@
   "views.before_sync": "Vor Sync-Beginn",
   "views.shares": "{shares} Stück",
   "views.show_more": "{n} weitere anzeigen",
+  "views.tx_count": {"one":"{n} Buchung","other":"{n} Buchungen"},
+  "views.closed_count": {"one":"{n} abgeschlossener Trade","other":"{n} abgeschlossene Trades"},
   "views.imported": "{count} Buchung(en) aus {files} PDF-Dokument(en) erfolgreich importiert!",
   "views.positive_months": "{some} / {all} positiv",
   "views.monthly_intro": "Monatliche Rendite und Gewinne seit Beginn der Aufzeichnung ({first}).",

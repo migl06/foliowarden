@@ -2667,6 +2667,8 @@
   "views.before_sync": "Avant la première synchronisation",
   "views.shares": "{shares} titres",
   "views.show_more": "Afficher {n} de plus",
+  "views.tx_count": {"one":"{n} écriture","other":"{n} écritures"},
+  "views.closed_count": {"one":"{n} transaction clôturée","other":"{n} transactions clôturées"},
   "views.imported": "{count} écriture(s) importée(s) de {files} document(s) PDF.",
   "views.positive_months": "{some} / {all} positifs",
   "views.monthly_intro": "Rendement mensuel et gains depuis le début des relevés ({first}).",

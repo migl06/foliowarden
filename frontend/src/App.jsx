@@ -351,7 +351,7 @@ export default function App() {
     await loadTogether([
       ['/api/portfolio', mine((v) => { setPortfolio(v); setLoading(false); refreshWidget(); })],
       ['/api/portfolio/closed-trades', mine(setTradeHistory)],
-      ['/api/transactions', mine((v) => { setTransactions(v); setBookedNothing(!v.length); })],
+      ['/api/transactions?all=1', mine((v) => { setTransactions(v); setBookedNothing(!v.length); })],
       ['/api/portfolio/analysis', mine(setAnalysis)], ['/api/portfolio/analytics', mine(setAnalytics)],
       ['/api/portfolio/history', mine((v) => setHistory(v.points || []))], ['/api/portfolio/stats', mine(setStats)],
     ], 500);

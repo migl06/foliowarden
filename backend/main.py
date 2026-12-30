@@ -266,7 +266,7 @@ def _bought_today(broker=None):
     from database import _tx_date_key
     today_key = _date.today().isoformat()
     bought = {}
-    for t in get_transactions(broker, 200):
+    for t in get_transactions(broker, None):
         if "BUY" not in str(t.get("type", "")).upper() and "KAUF" not in str(t.get("type", "")).upper():
             continue
         if _tx_date_key(t.get("date") or "") != today_key:
@@ -482,8 +482,8 @@ def positions_read_only(position_id: Optional[int] = None):
 
 
 @app.get("/api/transactions")
-def list_transactions(broker: Optional[str] = None):
-    return get_transactions(broker=broker, limit=500)
+def list_transactions(broker: Optional[str] = None, all: bool = False):
+    return get_transactions(broker=broker, limit=None if all else 500)
 
 @app.post("/api/transactions/upload-pdf")
 async def upload_pdf_transactions(files: list[UploadFile] = File(...), broker: Optional[str] = Form(None)):
@@ -1166,7 +1166,7 @@ def _sim_look(book):
 
 ki_dashboard.LOADERS.update(
     portfolio=lambda: calculate_portfolio_summary(get_positions()), history=lambda: get_portfolio_history(), stats=lambda: get_portfolio_stats(),
-    closed=lambda: calculate_closed_trades(), analytics=lambda: get_portfolio_analytics(), trades=lambda: get_transactions(limit=100000),
+    closed=lambda: calculate_closed_trades(), analytics=lambda: get_portfolio_analytics(), trades=lambda: get_transactions(limit=None),
     watchlists=lambda: watchlists.with_quotes(), sim=_sim_payload, benchmark=lambda name: get_benchmark_endpoint(name),
     tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: get_costs_yearly(), lots=lambda: get_tax_lots(),
     alerts=lambda: notifications.visible(advisor.list_alerts(active_only=False, limit=500)), alert_rules=lambda: alert_rules.load()["rules"],
@@ -1362,7 +1362,7 @@ def get_costs_yearly():
     """Fees (Spesen) and taxes per year, split by transaction type and broker, plus the biggest cost items."""
     from collections import defaultdict
     from database import _tx_date_key
-    txs = get_transactions(limit=10**7)
+    txs = get_transactions(limit=None)
     years = {}
     for t in txs:
         fees, taxes = float(t.get("fees") or 0), float(t.get("taxes") or 0)
@@ -1417,7 +1417,7 @@ def get_tax_yearly():
         else: b["losses"] += p_
         b["trades"] += 1
     paid = {}
-    for t in get_transactions(limit=10**7):
+    for t in get_transactions(limit=None):
         if t.get("taxes"):
             y = str(parse_date(t.get("date", "")).year)
             paid[y] = paid.get(y, 0.0) + float(t["taxes"])

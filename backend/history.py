@@ -238,7 +238,7 @@ def get_portfolio_history(broker=None):
 
 def _course(broker=None):
     """The history with what it was made of: data, days, symbols, tail, close_days (see the end)."""
-    txs = sorted(get_transactions(limit=5000), key=chronological)
+    txs = sorted(get_transactions(limit=None), key=chronological)
     positions = get_positions()
     if not txs:
         return {"data": {"points": []}}
@@ -364,7 +364,7 @@ def _course(broker=None):
 
 def get_broker_histories():
     """The same course once per broker, each from its own first booking on."""
-    names = sorted({row["broker"] for row in get_transactions(limit=5000) + get_positions() if row.get("broker")})
+    names = sorted({row["broker"] for row in get_transactions(limit=None) + get_positions() if row.get("broker")})
     found = [{"broker": name, "points": get_portfolio_history(name)["points"]} for name in names]
     return {"brokers": [b for b in found if b["points"]]}
 
@@ -373,7 +373,7 @@ def get_stock_history():
     """What each held share was worth on every day of the course."""
     course = _course()
     points, days = course["data"]["points"], course.get("days") or {}
-    names = {row["isin"]: row["name"] for row in get_transactions(limit=5000) + get_positions()}   # a position's name wins
+    names = {row["isin"]: row["name"] for row in get_transactions(limit=None) + get_positions()}   # a position's name wins
     return [{"date": p["date"], "name": names.get(isin, isin), "shares": shares, "price": price, "value": round(shares * price, 2)}
             for p in points if p["date"] in days
             for isin, shares in days[p["date"]]["holdings"].items()
@@ -492,7 +492,7 @@ def get_portfolio_intraday(rng):
 
 
 def get_portfolio_stats():
-    txs = get_transactions(limit=5000)
+    txs = get_transactions(limit=None)
     closed_data = calculate_closed_trades()
     closed = [c for c in closed_data["closed_trades"] if c.get("realized_profit") is not None]
 

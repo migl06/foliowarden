@@ -187,12 +187,13 @@ export const txDateKey = (d) => {
   return (d || '').slice(0, 10);
 };
 
+// Newest first. `limit = null` gives every booking, which anything that calculates needs.
 export async function getTransactions(broker = null, limit = 500) {
   const all = await kvGet('transactions', []);
   return all
     .filter((t) => !broker || t.broker === broker)
     .sort((a, b) => (txDateKey(b.date).localeCompare(txDateKey(a.date))) || b.id - a.id)
-    .slice(0, limit);
+    .slice(0, limit ?? undefined);
 }
 
 export async function addTransaction(tx) {

@@ -356,6 +356,7 @@ def correct_transaction(row_id, tx):
         conn.close()
 
 def get_transactions(broker=None, limit=500):
+    """Newest first. `limit=None` gives every booking, which anything that calculates needs."""
     conn = get_connection()
     cursor = conn.cursor()
     if broker:

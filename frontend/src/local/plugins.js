@@ -249,7 +249,7 @@ export async function save(manifest, result) {
   for (const x of booked) await db.addTransaction(x);
   const before = await db.getPositions();
   const own = Object.fromEntries(before.filter((p) => p.broker === broker).map((p) => [p.isin, p]));
-  const known = [...(await db.getTransactions(null, 5000)), ...before].filter((x) => ISIN.test(x.isin || '')).map((x) => [(x.name || '').toUpperCase().trim(), x.isin]);
+  const known = [...(await db.getTransactions(null, null)), ...before].filter((x) => ISIN.test(x.isin || '')).map((x) => [(x.name || '').toUpperCase().trim(), x.isin]);
   const byName = (name) => { const up = name.toUpperCase().trim(); return known.find(([n]) => n && (up.includes(n) || n.includes(up)))?.[1]; };
   const merged = {};
   for (const p of positions) {

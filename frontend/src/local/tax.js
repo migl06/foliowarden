@@ -40,7 +40,7 @@ export async function taxYearly() {
     b.trades += 1;
   }
   const paid = {};
-  for (const t of await db.getTransactions(null, 1e7)) if (t.taxes) { const y = String(parseDate(t.date).getUTCFullYear()); paid[y] = (paid[y] || 0) + Number(t.taxes); }
+  for (const t of await db.getTransactions(null, null)) if (t.taxes) { const y = String(parseDate(t.date).getUTCFullYear()); paid[y] = (paid[y] || 0) + Number(t.taxes); }
   const out = [];
   let carry = 0;
   for (const y of Object.keys(years).sort()) {
@@ -59,7 +59,7 @@ export async function taxYearly() {
 
 // Same as open_lots in backend/trade_history.py.
 export async function openLots() {
-  const txs = (await db.getTransactions(null, 1e7)).sort((a, b) => parseDate(a.date) - parseDate(b.date) || isSale(a) - isSale(b) || a.id - b.id);
+  const txs = (await db.getTransactions(null, null)).sort((a, b) => parseDate(a.date) - parseDate(b.date) || isSale(a) - isSale(b) || a.id - b.id);
   const positions = (await db.getPositions()).map((p) => {
     const lots = [];
     for (const x of txs) {
@@ -117,7 +117,7 @@ export async function setAllowance(v) {
 }
 
 export async function costsYearly() {
-  const txs = await db.getTransactions(null, 1e7);
+  const txs = await db.getTransactions(null, null);
   const years = {};
   for (const t of txs) {
     const fees = Number(t.fees) || 0, taxes = Number(t.taxes) || 0;

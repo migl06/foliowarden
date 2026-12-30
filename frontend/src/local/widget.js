@@ -45,7 +45,7 @@ function copied(snap, book) {
 }
 
 export async function widgetData() {
-  const [positions, transactions, snap, { marks }] = await Promise.all([getPositions(), getTransactions(null, 200), kvGet('sim_snapshot', null), depotMarks()]);
+  const [positions, transactions, snap, { marks }] = await Promise.all([getPositions(), getTransactions(null, null), kvGet('sim_snapshot', null), depotMarks()]);
   const depots = DEPOTS.map((d) => {
     let data = null;
     try { data = d.id === 'real' ? real(positions, transactions) : copied(snap, d.id); } catch { /* a broken copy must not take the other depots along */ }
