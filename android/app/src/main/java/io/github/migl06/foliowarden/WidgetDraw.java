@@ -426,7 +426,8 @@ final class WidgetDraw {
             return views(R.layout.widget_pages);
         } else if (choice.view == 1) positions();
         else movers();
-        if (rows.isEmpty()) return note(choice.view == 1 ? t.get("no_positions", R.string.native_no_positions) : t.get("no_movers", R.string.native_no_movers));
+        // today is not known in a copy of an earlier day, that is not "no changes"
+        if (rows.isEmpty()) return note(choice.view == 1 ? t.get("no_positions", R.string.native_no_positions) : Double.isNaN(d.day) && Double.isNaN(d.dayPct) ? "–" : t.get("no_movers", R.string.native_no_movers));
         if (!rowsFit(height - dp(20), everything)) return note("–");
         return views(R.layout.widget_pages);
     }

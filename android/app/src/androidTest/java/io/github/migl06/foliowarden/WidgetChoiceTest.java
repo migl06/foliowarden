@@ -344,6 +344,20 @@ public class WidgetChoiceTest {
     }
 
     @Test
+    public void anEarlierDayIsNotADayWithoutChanges() throws Exception {
+        String quiet = copy("ki", "AI agent", 5000).replace("\"day_pct\":3", "\"day_pct\":0");
+        AppWidgetHostView w = place(WidgetDraw.Kind.PAGES, 320, 260);
+        WidgetChoice c = WidgetChoice.of(ctx, WidgetDraw.Kind.PAGES, w.getAppWidgetId());
+        c.depot = "ki";
+        c.view = 2;
+        c.save(ctx, w.getAppWidgetId());
+        DepotWidget.save(ctx, depots(real(), quiet));
+        untilShows(w, "No changes today");
+        DepotWidget.save(ctx, depots(real(), quiet.replaceFirst("\"at\":\\d+", "\"at\":" + (System.currentTimeMillis() - 3 * 86_400_000L))));
+        Phone.until("not known", () -> WidgetTest.text(w, R.id.w_total).equals("–"));
+    }
+
+    @Test
     public void theOverviewListsEveryDepotAlsoOfAnOlderApp() throws Exception {
         AppWidgetHostView w = place(WidgetDraw.Kind.OVERVIEW, 320, 200);
         DepotWidget.save(ctx, depots(copy("ki", "AI agent", 5000), "{\"id\":\"regel\"}", copy("live", "Third", 7000)));
