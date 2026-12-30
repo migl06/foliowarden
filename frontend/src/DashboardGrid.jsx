@@ -14,6 +14,7 @@ import { COLS, MAX_H, MIN_H, STEP_H, snapHeight, snapSpan } from './cardLayout';
 import { known, preset, t } from './i18n';
 import { foreignDepot } from './dashboards.js';
 import { DepotTag } from './depotKind';
+import { ErrorBoundary } from './ErrorBoundary';
 
 const GAP = 12;
 const colsPer = () => (window.matchMedia('(min-width: 80rem)').matches ? COLS / 4 : COLS / 2); // two quarters fill a narrower window
@@ -217,7 +218,7 @@ export function WidgetOptions({ card, ctx, onUpdate, onAskAi }) {
   const def = WIDGETS[card.type];
   return (
     <div data-nodrag className="mb-4 p-3 rounded-xl bg-slate-950/60 border border-slate-800 cursor-auto">
-      <OptionsEditor def={def} ctx={ctx} opts={card.opts} onChange={(opts) => onUpdate({ opts })} />
+      <ErrorBoundary><OptionsEditor def={def} ctx={ctx} opts={card.opts} onChange={(opts) => onUpdate({ opts })} /></ErrorBoundary>
       {onAskAi && def.options.some((o) => o.type === 'multi') && (
         <p className="mt-3 text-xs text-slate-500">{t('widget.ai_hint')}{' '}
           <button type="button" onClick={onAskAi} className="text-orange-300 hover:text-orange-200 underline underline-offset-2">{t('widget.ai_ask')}</button></p>
@@ -265,11 +266,13 @@ export function WidgetCard({ card, column, ctx, editing, preview, mark, fresh, s
       {editing && showOpts && <WidgetOptions card={card} ctx={ctx} onUpdate={onUpdate} onAskAi={onAskAi} />}
       {/* while editing a pull anywhere moves the card, nothing in it reacts */}
       <div ref={body} inert={editing || preview} className={MARKS[mark]?.faded}>
+        <ErrorBoundary resetKey={JSON.stringify(card.opts)}>
         {card.type === 'signals' && !ctx.advisor?.data?.bell
           ? <p className="text-sm text-slate-500 py-6 text-center">{t('dash.hidden_notify')}</p>
           : ctx.account === 'sim' && def.realOnly
           ? <p className="text-sm text-slate-500 py-6 text-center">{t('dash.hidden_broker')}</p>
           : phone ? <Near id={`${ctx.account}:${ctx.book}:${card.id}`} type={card.type}>{content}</Near> : <ChartRoom value={room}>{content}</ChartRoom>}
+        </ErrorBoundary>
       </div>
       {frame && <Frames frame={frame} />}
       {editing && <ResizeCorner span={card.span} height={card.height || 0} body={body} frame={frame} onFrame={setFrame}
@@ -307,7 +310,7 @@ export function KiCard({ card: saved, phone, depot, column, d, editing, preview,
             </div>
           )}
         </header>
-        <div inert={editing || preview} className={fixed ? 'flex-1 min-h-0 overflow-auto' : ''}>{phone ? <Near id={`${depot}:${card.id}`} type="ki">{body}</Near> : body}</div>
+        <div inert={editing || preview} className={fixed ? 'flex-1 min-h-0 overflow-auto' : ''}><ErrorBoundary resetKey={body}>{phone ? <Near id={`${depot}:${card.id}`} type="ki">{body}</Near> : body}</ErrorBoundary></div>
       </div>
       {frame && <Frames frame={frame} />}
       {editing && <ResizeCorner span={card.span} height={card.height || 0} frame={frame} onFrame={setFrame}

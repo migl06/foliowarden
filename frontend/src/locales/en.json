@@ -3350,5 +3350,12 @@
   "licenses.group_web": "Web interface (PC and phone)",
   "licenses.group_android": "Android app",
   "licenses.group_rust": "Rust libraries inside iroh",
-  "licenses.group_python": "Python packages (PC)"
+  "licenses.group_python": "Python packages (PC)",
+  "crash.app": "The app could not be shown.",
+  "crash.part": "This part could not be shown.",
+  "crash.retry": "Try again",
+  "crash.reload": "Reload",
+  "crash.details": "Technical details",
+  "crash.copy": "Copy",
+  "crash.copied": "Copied"
 }

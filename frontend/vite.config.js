@@ -8,6 +8,8 @@ export default defineConfig({
     react(),
     tailwindcss(),
   ],
+  // the error boundary names the components (ErrorBoundary.jsx)
+  build: { rolldownOptions: { output: { keepNames: true } } },
   server: {
     host: 'localhost', // dev only; the phone app syncs via the temporary LAN listener of the backend
     port: 5173,

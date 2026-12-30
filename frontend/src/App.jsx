@@ -28,6 +28,7 @@ import { DepotTag } from './depotKind';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
+import { ErrorBoundary } from './ErrorBoundary';
 import { beforeLock, lock, lockState, subscribeLock } from './lock';
 import { RecoveryCode } from './RecoveryCode';
 import { DayBanner, DailyQuote } from './Surprise';
@@ -632,6 +633,7 @@ export default function App() {
         {!isSim && !loading && !stock && DEPOT_TABS.includes(tab) && <Freshness positions={portfolio.positions} seconds={refreshSec} busy={quotesBusy || refreshing} />}
         {/* keyed: nothing of one depot is carried over into another */}
         <Fragment key={`${lang} ${account}`}>
+        <ErrorBoundary resetKey={`${tab} ${stock?.symbol || ''} ${settingsPage}`}>
         {/* a Sim-Depot only with its running simulation on screen, not with an earlier run */}
         {!loading && !stock && (account === 'real' || (sim?.book === bookOf(account) && sim.run?.active)) &&
           <DayBanner key={`${account}:${sim?.run?.run_id || ''}`} depot={account} run={account === 'real' ? null : sim.run.run_id}
@@ -668,6 +670,7 @@ export default function App() {
             {tab === 'sync' && !isSim && <SyncView settings={settings} setSettings={setSettings} reloadAll={reloadAll} />}
           </>
         )}
+        </ErrorBoundary>
         </Fragment>
       </main>
 

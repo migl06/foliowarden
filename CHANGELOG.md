@@ -21,6 +21,8 @@
 - The tax overview and the sale calculator count losses of earlier years, like the yearly view
 - Phone: an import, a sync with the PC and going back to the earlier version are saved completely or not at all, also when Android
   ends the app in between. What is changed on the phone during a sync stays
+- A card or tab that fails to show no longer empties the whole app: the rest stays usable, with "Try again" and copyable
+  technical details (error text and component names, no amounts). Nothing is sent
 
 ## 0.1.0
 
