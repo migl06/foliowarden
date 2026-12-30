@@ -98,7 +98,7 @@ Then:
 3. Exempt identifiers that the tool reports wrongly with `// i18n-ok` at the end of the line.
 4. `npm run build`, `npx oxlint src`, `tests.test_i18n`. Then `.venv/bin/python -m tests.test_i18n lower`: it lowers the allowed number of fixed texts in
    `tests/i18n_baseline.json`. It must never rise, or the test fails.
-5. Look at it: all languages, on the PC and at 390 px width. German must look as before.
+5. Look at it: all languages, on the PC and on a phone screen (`tools/ui_check.py`). German must look as before.
 
 For the server `.venv/bin/python tools/backend_texts.py list backend/analytics.py` shows the places; you replace them by hand.
 
@@ -109,12 +109,18 @@ Finished examples: `Dashboard.jsx` and `Glance.jsx` (view), `Sync.jsx` and `Noti
 
 ```bash
 cd frontend && npm run build && cd ..
-DEPOTLIVE_PORT=8650 .venv/bin/python tools/ui_check.py /tmp/pictures      # folder for screenshots, optional
+.venv/bin/python tools/ui_check.py /tmp/pictures                  # folder for screenshots, optional
+.venv/bin/python tools/ui_check.py --phone --lang de              # only the phone sizes, only one language
+.venv/bin/python tools/ui_check.py --lang fr --view 'real/trades' # only some views: a name, its beginning or a pattern with *
 ```
 
-Starts the app with the invented depot and an invented simulation (without internet, without AI), opens the views in every language at 1280
-and 390 px and reports German texts in the other languages and everything that sticks out over the edge. Needs Playwright with Chromium. What the
-invented data does not show, it does not see: above all the analysis of a real share, sync flows with a broker, answers of the AI and the phone.
+Starts the app with the invented depot and an invented simulation (without internet, without AI) and opens the views, dialogs and menus in every
+language: at 1280 px, and as on a phone at 360 and 412 px and at 360 px with the text at 130 % (as Android's WebView enlarges it), there also the app's
+own phone mode (`?local=1`), empty and with the depot. It reports German texts in the other languages and everything that sticks out over the edge,
+and on the phone also overlapping or cut off text, shortened numbers, text under the fixed bars, buttons under 40 px and text under 11 px. Each
+finding is listed once, with languages, sizes and views. Up to four browsers run at the same time; everything takes about 20 minutes. Needs
+Playwright with Chromium. What the invented data does not show, it does not see: above all the analysis of a real share, sync flows with a broker,
+answers of the AI and a real phone.
 
 ## What is still German
 
