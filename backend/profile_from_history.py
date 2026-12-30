@@ -15,6 +15,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import paths  # noqa: E402
 import rulebook  # noqa: E402
+import system  # noqa: E402
 
 REV = "b5d96aa745b072a75785978cf7b80989b09656be"      # last commit with the rules in the code
 NUM = r"(-?\d+(?:\.\d+)?)"
@@ -206,7 +207,7 @@ def write(files, folder):
         path = os.path.join(folder, name)
         paths.ensure_dir(os.path.dirname(path))
         try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            fd = system.create_private(path)
         except FileExistsError:
             with open(path, encoding="utf-8", newline="") as f:
                 print(f"{name}: {'unverändert' if f.read() == content else 'ist schon da und weicht ab, bleibt wie sie ist'}")

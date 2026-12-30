@@ -6,7 +6,6 @@ first bytes say, so a folder may hold both kinds; only the user converts existin
 Each purpose has a key of its own, derived from the key of the data folder. The name of the file is bound to its content: a file
 that was renamed or put in the place of another one does not open. The name itself and the size stay visible.
 """
-import fcntl
 import hashlib
 import io
 import os
@@ -18,6 +17,7 @@ import database
 import datakey
 import dbaccess
 import paths
+import system
 
 MAGIC = b"FOLIOWARDEN SEALED 1\n"
 _MARK, _NONCE = 16, 12          # after the start: which key, then the nonce
@@ -163,9 +163,7 @@ def keep(folder, name, data, purpose, below=""):
     stem, end = name[:-4], name[-4:]        # .pdf
     while len(os.fsencode(stem + end)) > _LONGEST:
         stem = stem[:-1]
-    lock = os.open(paths.ensure_dir(folder), os.O_RDONLY)
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX)        # also against another process; ends with the file
+    with system.guarded(paths.ensure_dir(folder)):
         family = re.compile(re.escape(stem) + r"( \([0-9]+\))?" + re.escape(end))
         for other in os.listdir(folder):
             if family.fullmatch(other) and _holds(os.path.join(folder, other), data, purpose, below + other):
@@ -176,8 +174,6 @@ def keep(folder, name, data, purpose, below=""):
             free = f"{stem} ({n}){end}"
         write(os.path.join(folder, free), data, purpose, below + free)
         return os.path.join(folder, free)
-    finally:
-        os.close(lock)
 
 
 def convert(file, encrypt, db):

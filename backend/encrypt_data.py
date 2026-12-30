@@ -29,6 +29,7 @@ import move_data  # noqa: E402
 import paths  # noqa: E402
 import safety  # noqa: E402
 import sealed  # noqa: E402
+import system  # noqa: E402
 from i18n import t  # noqa: E402
 
 YES = ("j", "ja", "y", "yes", "o", "oui", "s", "si", "sí")
@@ -208,7 +209,7 @@ def _swap(db, todo, stage, marks, encrypt):
             placed = True
             paths.sync_dir(folder)
         for path in todo:
-            os.replace(os.path.join(os.path.dirname(stage), os.path.basename(path)), path)
+            system.replace(os.path.join(os.path.dirname(stage), os.path.basename(path)), path)
             swapped.append(path)
             paths.sync_dir(folder)
     except BaseException as e:

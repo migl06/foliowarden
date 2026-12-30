@@ -23,6 +23,7 @@ import requests
 import urllib3
 
 import paths
+import system
 from i18n import t
 
 _SOURCE = os.path.join(paths.ROOT, "frontend", "src", "plugins", "source.json")
@@ -196,7 +197,7 @@ def install(plugin_id):
     with open(os.path.join(fresh, "manifest.json"), "w", encoding="utf-8") as f:
         json.dump({k: v for k, v in entry.items() if k != "downloads"}, f, ensure_ascii=False, indent=1)
     shutil.rmtree(folder, ignore_errors=True)
-    os.rename(fresh, folder)
+    system.replace(fresh, folder)
     return entry
 
 

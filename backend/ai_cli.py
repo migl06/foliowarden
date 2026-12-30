@@ -11,8 +11,6 @@ import json
 import logging
 import os
 import shutil
-import signal
-import stat
 import subprocess
 import sys
 import tempfile
@@ -23,6 +21,7 @@ import ai_models
 import ai_provider
 import database
 import paths
+import system
 from ai_provider import AskError
 from i18n import t
 
@@ -65,8 +64,7 @@ def own_command():
     """The command in the user's file as a list. ValueError with a text for the user if there is none that may be used."""
     try:
         with open(_path(), encoding="utf-8") as f:
-            info = os.fstat(f.fileno())
-            if info.st_uid != os.getuid() or stat.S_IMODE(info.st_mode) & 0o077:
+            if not system.only_mine(f):
                 raise ValueError(t("cli.file_open", file=_path()))
             text = f.read(20000)
     except FileNotFoundError:
@@ -245,18 +243,15 @@ class Run:
         with self._lock:
             if self.killed:
                 raise AskError(t("kid.cancelled"))
-            self._proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                                          encoding="utf-8", errors="replace", start_new_session=True, **more)
+            self._proc = system.start_program(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                                              encoding="utf-8", errors="replace", **more)
         return self._proc
 
     def end(self):
         """Also what the program left running: its MCP server, or a child that holds the output open."""
         with self._lock:
             if self._proc:
-                try:
-                    os.killpg(self._proc.pid, signal.SIGKILL)
-                except (ProcessLookupError, PermissionError):
-                    pass
+                system.kill_program(self._proc)
 
     def kill(self):
         self.killed = True

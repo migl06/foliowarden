@@ -31,6 +31,7 @@ import dbaccess  # noqa: E402
 import paths  # noqa: E402
 import i18n  # noqa: E402
 import rulebook  # noqa: E402
+import system  # noqa: E402
 from i18n import msg, t  # noqa: E402
 
 logger = logging.getLogger(__name__)
@@ -161,14 +162,14 @@ def backup(reason="manuell", min_interval_s=0):
     suspect = bool(best) and (f["transactions"] < best["transactions"] * 0.8 or (best["positions"] and not f["positions"])
                               or any(f["ledgers"].get(t, {}).get("count", 0) < best["ledgers"].get(t, {}).get("count", 0)
                                      for t in set(f["ledgers"]) | set(best["ledgers"])))
-    os.replace(tmp, final)
+    system.replace(tmp, final)
     with open(paths.ensure_private_file(final[:-3] + ".json"), "w", encoding="utf-8") as fh:
         json.dump({"created": datetime.now().isoformat(timespec="seconds"), "reason": reason, "suspect": suspect, "facts": f}, fh, indent=1)
     if suspect:
         logger.warning(t("check.suspect", file=os.path.basename(final)))
     else:   # a wiped or damaged database never replaces the good second copy
         shutil.copyfile(final, paths.ensure_private_file(copy_path() + ".tmp"))
-        os.replace(copy_path() + ".tmp", copy_path())
+        system.replace(copy_path() + ".tmp", copy_path())
     if dbaccess.is_encrypted(src_path):
         datakey.copy_to_backups(src_path)
     rotate()
@@ -282,7 +283,7 @@ def restore(file, force=False, ask=None):
         aside = f"{live}.defekt-{datetime.now():%Y%m%d-%H%M%S}"
         for end in ("-journal", "-wal", ""):
             if os.path.exists(live + end):
-                os.replace(live + end, aside + end)
+                system.replace(live + end, aside + end)
     source, tmp = path, live + ".zurueck"
     dst = dbaccess.connect(database.db_file(), timeout=30)
     try:

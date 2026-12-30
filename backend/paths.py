@@ -174,6 +174,7 @@ def kill_path(db):
 
 
 # ---------------------------------------------------------------- creating things only the user can read
+# system.py is loaded only here: asking where the data live needs nothing but this file
 
 def ensure_dir(path):
     """Creates the folder and its missing parents with mode 700. Existing folders keep their mode."""
@@ -190,8 +191,9 @@ def ensure_dir(path):
 def ensure_private_file(path):
     """Creates an empty file with mode 600 if there is none. SQLite takes it as a new database and gives its journal the same
     mode. An existing file is left alone."""
+    import system
     try:
-        os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+        os.close(system.create_private(path))
     except FileExistsError:
         pass
     return path
@@ -199,16 +201,14 @@ def ensure_private_file(path):
 
 def sync_dir(path):
     """After this a new or replaced name in the folder survives a power failure."""
-    fd = os.open(path, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
+    import system
+    system.sync_dir(path)
 
 
 def write_private(path, content, sync=False, check=None):
     """Replaces the file in one step, readable by the user only. sync: old or new content, also after a power failure.
     check(new file) may refuse the change with an exception."""
+    import system
     ensure_dir(os.path.dirname(path))
     tmp = f"{path}.{os.getpid()}.neu"
     with open(ensure_private_file(tmp), "wb") as f:
@@ -222,7 +222,7 @@ def write_private(path, content, sync=False, check=None):
         except BaseException:
             os.remove(tmp)
             raise
-    os.replace(tmp, path)
+    system.replace(tmp, path)
     if sync:
         sync_dir(os.path.dirname(path) or ".")
 

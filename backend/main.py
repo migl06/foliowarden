@@ -76,6 +76,7 @@ import plugin_run
 import plugins
 import surprise
 import surprise_sim
+import system
 import uploads
 import profile_form
 import logging
@@ -233,7 +234,6 @@ async def auto_exit_watcher():
     """Stops the server once every DepotLive tab has been closed (only after a tab was open at all), unless paired phones
     are to reach it in the background."""
     import time
-    import signal
     import logging
     while True:
         await asyncio.sleep(5)
@@ -248,7 +248,7 @@ async def auto_exit_watcher():
             _TABS_SEEN["empty_since"] = now
         elif now - _TABS_SEEN["empty_since"] >= EXIT_GRACE_S:
             logging.getLogger(__name__).info("Alle %s-Tabs geschlossen – beende Server.", appinfo.NAME)
-            os.kill(os.getpid(), signal.SIGTERM)
+            system.stop_server()
             return
 
 # Pydantic Schemas
@@ -1673,8 +1673,8 @@ def live_agent_run():
         raise HTTPException(status_code=409, detail=t("sim.agent_running"))
     if not simulation.any_market_open():
         raise HTTPException(status_code=400, detail=t("sim.closed_live"))
-    subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "sim_agent.py"), "--book", "live", "--manual"],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    system.start_detached([sys.executable, os.path.join(os.path.dirname(__file__), "sim_agent.py"), "--book", "live", "--manual"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {"started": True, "message": t("sim.round_started_live")}
 
 
@@ -1688,8 +1688,8 @@ def sim_agent_run():
         raise HTTPException(status_code=409, detail=t("sim.agent_running"))
     if not simulation.any_market_open():
         raise HTTPException(status_code=400, detail=t("sim.closed"))
-    subprocess.Popen([sys.executable, os.path.join(os.path.dirname(__file__), "sim_agent.py"), "--manual"],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    system.start_detached([sys.executable, os.path.join(os.path.dirname(__file__), "sim_agent.py"), "--manual"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {"started": True, "message": t("sim.round_started")}
 
 
