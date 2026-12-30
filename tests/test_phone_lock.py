@@ -56,6 +56,11 @@ class PhoneLock(unittest.TestCase):
         self.assertEqual(sorted(re.findall(r"(\w+)\.class", kinds)), sorted(listed))
         self.assertLessEqual({"DepotWidget", "DepotWidgetSmall", "DepotWidgetBar", "DepotWidgetMini", "DepotWidgetColumn"}, set(listed))      # renamed, they vanish from the home screens
 
+    def test_other_apps_cannot_reach_the_newer_widgets(self):
+        with open(os.path.join(ROOT, "android", "app", "src", "main", "AndroidManifest.xml"), encoding="utf-8") as f:
+            opened = re.findall(r'<receiver android:name="\.(\w+)" android:exported="true"', f.read())
+        self.assertLessEqual(set(opened), {"DepotWidget", "DepotWidgetSmall"})      # Android itself reaches a closed one too
+
     @unittest.skipUnless(shutil.which("node"), "node not installed")
     def test_what_the_app_sends_to_the_widgets(self):
         res = subprocess.run(["node", "--test", os.path.join("tests", "js", "widget.test.mjs")], cwd=ROOT, capture_output=True, text=True, timeout=120)
