@@ -72,9 +72,17 @@ The card shows every depot that has data (your real depot, AI agent, algorithm, 
 
 Each depot carries a sign "Simulation" or "Real" in the card and in the depot menu, changeable under **Settings → Depot signs**. It is display only: no order, lock or warning depends on it (the real-money notes always stay visible), and no AI learns about it. PC and phone sync the choice.
 
+## Widgets on the phone
+
+The Android app has seven widgets: four small ones for a single depot (compact, bar, mini, column), a large one with its positions, an overview of all depots, and one with four views to page through with its arrows (depot, positions, gainers and losers of the day, all depots).
+
+When you add one, it asks which depot it shows and which figures: value, today, total, and the positions in the large one. Only what fits is offered, and "Cancel" adds no widget. To change it later, touch and hold the widget (Android 12 or later) or open **Settings → Widgets** in the app. A widget with a simulation says so.
+
+The real depot refreshes its prices while the screen is on and the exchange is open. Its total is the gain of the shares held now ("Open positions" in the app); that of the other depots is the gain since their start. The other depots are copies of the last sync and show its time, or its day if that was not today. Lists scroll from Android 12 on; before that they show as many rows as fit. If the chosen depot has no data any more, the widget says so. While the app has a password, no widget and no widget setting shows an amount or a name.
+
 ## Settings
 
-They are behind the gear at the top right, on the phone under "More", and can be reached from every depot: notifications, surprises, depot signs, language and security; on the PC also AI, encryption and address and window. Broker, phone sync or backup and price updates stay under "Sync".
+They are behind the gear at the top right, on the phone under "More", and can be reached from every depot: notifications, surprises, depot signs, language and security; on the phone also widgets; on the PC also AI, encryption and address and window. Broker, phone sync or backup and price updates stay under "Sync".
 
 ## Notifications
 

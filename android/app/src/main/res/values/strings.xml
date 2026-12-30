@@ -7,6 +7,16 @@
     <string name="widget_small_label">FolioWarden compact</string>
     <string name="widget_description">Depot value, today and in total, with your positions</string>
     <string name="widget_small_description">Depot value, today and in total</string>
+    <string name="widget_bar_label">FolioWarden bar</string>
+    <string name="widget_mini_label">FolioWarden mini</string>
+    <string name="widget_column_label">FolioWarden column</string>
+    <string name="widget_bar_description">Depot value, today and in total in one line</string>
+    <string name="widget_mini_description">Depot value and today, small</string>
+    <string name="widget_column_description">Depot value (rounded) and today, narrow</string>
+    <string name="widget_overview_label">FolioWarden depots</string>
+    <string name="widget_overview_description">All depots with value, today and total</string>
+    <string name="widget_pages_label">FolioWarden views</string>
+    <string name="widget_pages_description">Depot, positions, gainers and losers, all depots: tap the arrows</string>
     <!-- Until the app has sent the texts of its own language (Texts.java); the same as native.* in frontend/src/locales -->
     <string name="native_locale">en-GB</string>
     <string name="native_euro">€{n}</string>
@@ -26,4 +36,28 @@
     <string name="native_channel_alerts_text">Important signals of the automatic depot analysis</string>
     <string name="native_channel_info">Information</string>
     <string name="native_channel_info_text">Less important hints (dates, moves)</string>
+    <string name="native_thousand">{n}K</string>
+    <string name="native_million">{n}M</string>
+    <string name="native_billion">{n}B</string>
+    <string name="native_simulation">Simulation</string>
+    <string name="native_real">Real</string>
+    <string name="native_depot">DEPOT</string>
+    <string name="native_value">Value</string>
+    <string name="native_positions">Positions</string>
+    <string name="native_movers">Gainers and losers</string>
+    <string name="native_gainers">GAINERS</string>
+    <string name="native_losers">LOSERS</string>
+    <string name="native_all_depots">All depots</string>
+    <string name="native_depot_gone">No depot data</string>
+    <string name="native_no_positions">No positions</string>
+    <string name="native_no_movers">No changes today</string>
+    <string name="native_next_view">Next view</string>
+    <string name="native_previous_view">Previous view</string>
+    <string name="native_widget_depot">Which depot</string>
+    <string name="native_widget_figures">What it shows</string>
+    <string name="native_widget_two">Two fit in this widget. To swap one, first untick another.</string>
+    <string name="native_widget_save">Save</string>
+    <string name="native_widget_locked">While the app has a password, widgets show no amounts and no names, and there is nothing to choose here.</string>
+    <string name="native_widget_none">There is no widget on the home screen yet. Touch and hold the home screen to add one.</string>
+    <string name="native_widgets">Widgets</string>
 </resources>

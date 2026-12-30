@@ -3,6 +3,13 @@
 ## Unreleased
 
 - README, project page, store listing and the invented demo portfolio are English only. The app keeps its four languages
+- Three small Android widgets: a bar (4x1), a mini one (2x1) and a narrow column (1x2). The two existing ones are lighter. At every
+  size a widget leaves out the least important first and never cuts off a number; data of an earlier day show that day
+- Each widget can show another depot and other figures: asked when it is added, changed later by touching and holding it (Android 12
+  or later) or under "Settings → Widgets" in the phone app. Widgets already placed stay as they are
+- Two more widgets: an overview of all depots, and one with four views to page through (depot, positions, gainers and losers, all
+  depots). Before Android 12 their lists show as many rows as fit instead of scrolling
+- "Today" of the real depot in a widget is the same as in the app, also for shares bought today and on days without trading
 
 ## 0.1.0
 
