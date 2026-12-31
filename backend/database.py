@@ -342,6 +342,19 @@ def add_transaction(tx):
     conn.commit()
     conn.close()
 
+def correct_transaction(row_id, tx):
+    """Replaces what a stored booking says, its type included."""
+    conn = get_connection()
+    try:
+        conn.execute("""
+        UPDATE transactions SET name = :name, type = :type, shares = :shares, price = :price, total_amount = :total_amount,
+            fees = :fees, taxes = :taxes, order_no = :order_no, date = :date, source_file = :source_file
+        WHERE id = :id
+        """, {**tx, "id": row_id})
+        conn.commit()
+    finally:
+        conn.close()
+
 def get_transactions(broker=None, limit=500):
     conn = get_connection()
     cursor = conn.cursor()

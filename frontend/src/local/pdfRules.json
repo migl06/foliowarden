@@ -1,0 +1,127 @@
+{
+  "_about": "How a German statement is read. backend/pdf_parser.py and frontend/src/local/pdf.js share these patterns, so only syntax that Python and JavaScript have in common. <name> stands for an entry of parts.",
+  "parts": {
+    "letter": "[A-Za-zÀ-ÖØ-öø-ÿ]",
+    "cur": "((?:EUR|USD|GBP|GBX|CHF|JPY|CAD|AUD|NZD|SEK|NOK|DKK|ISK|PLN|CZK|HUF|RON|HKD|SGD|CNY|CNH|KRW|TWD|INR|ZAR|TRY|ILS|MXN|BRL)(?!<letter>)|[€$£¥])",
+    "num": "(?<![0-9.,])([0-9]+(?:[.,][0-9]+)*)(?![0-9]|[.,][0-9])",
+    "amount": "\\s*:?\\s*(?:in\\s+)?[(]?<cur>?[)]?\\s*:?\\s*[-–+]?\\s*<num>(?!\\s*%)(?:[ ]?<cur>|\\s*<cur>(?!\\s*[-–+]?[0-9]))?",
+    "share_unit": "(?:Stück|STK|Stk\\.?)(?!<letter>)"
+  },
+  "numbers": {
+    "comma": "^(?:[0-9]+|[0-9]{1,3}(?:\\.[0-9]{3})+),[0-9]+$",
+    "thousands": "^[1-9][0-9]{0,2}(?:\\.[0-9]{3})+$",
+    "point": "^[0-9]+(?:\\.[0-9]+)?$",
+    "date": "^[0-9]{1,2}\\.[0-9]{1,2}\\.(?:[0-9]{4}|[0-9]{2})?$"
+  },
+  "isin": "(?<![A-Za-z0-9])([A-Z]{2}[A-Z0-9]{9}[0-9])(?![A-Za-z0-9])",
+  "head_end": "(?<!<letter>)(?:ISIN|WKN|Wertpapier-Kenn|Wertpapier-?bezeichnung|Gattungsbezeichnung|Bezeichnung|Nominale|Stück|Stk|Kurs|Kurswert|Endbetrag)(?!<letter>)",
+  "kinds": {
+    "DIVIDEND": "(?<!<letter>)(?:(?:Bar|Sonder|Wahl)?Dividende(?:ngutschrift|nabrechnung|nzahlung)?|Ertrags(?:gutschrift|abrechnung|ausschüttung)|Erträgnis(?:gutschrift|abrechnung)|Ausschüttung(?:sabrechnung)?)(?!<letter>)",
+    "SELL": "(?<!<letter>)(?:(?:Wertpapier|Fonds|Aktien|Teil)?Verkauf(?:s?abrechnung|s?auftrag|s?order)?|Sale)(?!<letter>)",
+    "BUY": "(?<!<letter>)(?:Wertpapier|Fonds|Aktien)?Kauf(?:s?abrechnung|s?auftrag|s?order)?(?!<letter>)"
+  },
+  "plan": "(?<!<letter>)(?:Wertpapier|Fonds|ETF-)?Sparplan(?:s|ausführung|abrechnung|kauf|rate)?(?!<letter>)",
+  "cancelled": "(?<!<letter>)(?:Storno(?:abrechnung|rechnung|buchung)?|Stornierung|storniert)(?!<letter>)",
+  "title_words": [
+    "abrechnung",
+    "abrechnungsart",
+    "aktie",
+    "aktien",
+    "am",
+    "auftrag",
+    "auftragsart",
+    "aus",
+    "ausführung",
+    "bestätigung",
+    "börse",
+    "den",
+    "der",
+    "des",
+    "die",
+    "fonds",
+    "für",
+    "geschäft",
+    "geschäftsart",
+    "gutschrift",
+    "ihr",
+    "ihre",
+    "im",
+    "investmentfonds",
+    "limit",
+    "market",
+    "nr",
+    "nummer",
+    "order",
+    "orderart",
+    "transaktion",
+    "transaktionsart",
+    "uhr",
+    "um",
+    "vom",
+    "von",
+    "wertpapier",
+    "wertpapierabrechnung",
+    "wertpapiere",
+    "wertpapieren",
+    "wertpapiersparplan",
+    "über"
+  ],
+  "names": [
+    "Wertpapier-?bezeichnung\\s*:?\\s*([^\\n]+)",
+    "Bezeichnung\\s*:?\\s*([^\\n]+)"
+  ],
+  "not_a_name": [
+    "depot",
+    "abrechnung",
+    "iban",
+    "bic"
+  ],
+  "dates": [
+    "(?:Ausführungstag|Schlusstag/-zeit|Schlusstag|Handelstag|Ausführungsdatum|Schlussnoten-Datum)\\s*:?\\s*([0-9]{2}\\.[0-9]{2}\\.[0-9]{4})",
+    "(?:Zahltag|Valuta|Handelstag am)\\s*:?\\s*([0-9]{2}\\.[0-9]{2}\\.[0-9]{4})",
+    "(?:Datum|am)\\s*:?\\s*([0-9]{2}\\.[0-9]{2}\\.[0-9]{4})"
+  ],
+  "shares": [
+    "Ausgeführt\\s*:?\\s*<num>\\s*<share_unit>\\s*zu",
+    "(?:Nominale\\s*/?\\s*Stück|Nominale|(?<!pro\\s)(?<!je\\s)(?<!per\\s)<share_unit>)\\s*:?\\s*[-–+]?\\s*<num>(?!\\s*%)(?!\\s*<cur>(?!\\s*[0-9]))",
+    "(?<!<letter>)<num>\\s*<share_unit>"
+  ],
+  "price": [
+    "Ausgeführt\\s*:?\\s*[0-9.,]+\\s*<share_unit>\\s*zu<amount>",
+    "(?:(?<!Devisen)(?<!Devisen-)(?<!Umrechnungs)(?<!Wechsel)(?<!Währungs)Kurs|Ausführungspreis)(?:\\s+(?:je|pro|per)\\s+(?:Stück|Anteil))?<amount>",
+    "(?<!<letter>)(?<!bis\\s)zu\\s*<cur>?\\s*<num>\\s*(?:<cur>|(?:je|pro|Stk)(?!<letter>))"
+  ],
+  "total": [
+    "(?:Zu Ihren (?:Lasten|Gunsten)|Ausmachender Betrag|Abrechnungsbetrag|Endbetrag|Nettobetrag)<amount>",
+    "<cur>?\\s*<num>[ ]?<cur>?\\s*(?:zu Ihren Lasten|zu Ihren Gunsten|Lastschrift)"
+  ],
+  "market_value": [
+    "Kurswert<amount>"
+  ],
+  "fees": [
+    "(?:Provision\\s*/\\s*Entgelt|Provision|Entgelt|Spesen)<amount>"
+  ],
+  "taxes": {
+    "parts": [
+      "(?<!für\\s)(?<!für\\sdie\\s)(?<!vor\\s)(?<!nach\\s)Kapitalertrags?steuer<amount>",
+      "(?<!vor\\s)(?<!nach\\s)Solidaritätszuschlag<amount>",
+      "(?<!vor\\s)(?<!nach\\s)Kirchensteuer<amount>"
+    ],
+    "flat": "(?<!für\\s)(?<!für\\sdie\\s)(?<!vor\\s)(?<!nach\\s)Abgeltungs?steuer<amount>",
+    "sum": "Einbehaltene Steuern<amount>"
+  },
+  "rates": [
+    "\\s+auf\\s+(?:die\\s+)?(?:Kapitalertrag|Abgeltung)s?steuer(?!<letter>)",
+    "[(]?(?<![0-9.,])[0-9]+(?:[.,][0-9]+)?\\s*%[)]?(?:\\s*(?:auf|von|aus)\\s+<cur>?\\s*<num>\\s*(?:<cur>(?!\\s*[0-9]))?)?"
+  ],
+  "euro": "(?:EUR|€)\\s*<num>|<num>\\s*(?:EUR|€)",
+  "foreign": [
+    "<cur>\\s*[0-9.]*,[0-9]",
+    "[0-9],[0-9]+\\s?<cur>"
+  ],
+  "exchange_rate": "(?:Devisen-?|Umrechnungs|Wechsel)kurs[^0-9]{0,30}(?!1,0+(?![0-9]))[0-9]+[.,][0-9]",
+  "order": [
+    "(?:Abrechnungs?-Nr\\.|Abrechnung\\s+Nr\\.|Auftragsnummer|Auftrags-Nr\\.|Geschäfts-Nr\\.|Order-Nr\\.|Referenz-Nr\\.)\\s*:?\\s*([A-Za-z0-9\\-/._]+)",
+    "(?:Auftragsnummer|Abrechnung)\\s+([A-Za-z0-9\\-/]+)"
+  ]
+}

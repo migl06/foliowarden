@@ -14,7 +14,6 @@
   "move_data.py": 22,
   "notifications.py": 1,
   "paths.py": 1,
-  "pdf_parser.py": 11,
   "profile_from_history.py": 11,
   "safety.py": 2,
   "sim_account.py": 1
@@ -32,7 +31,7 @@
   "local/compare.js": 8,
   "local/market.js": 93,
   "local/net.js": 2,
-  "local/pdf.js": 10,
+  "local/pdf.js": 1,
   "local/portfolio.js": 15,
   "local/positionCompare.js": 3,
   "local/strategy.js": 10,

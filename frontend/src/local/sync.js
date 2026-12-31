@@ -1,10 +1,24 @@
 // PDF import on the phone and background scheduling. Fetching from a broker: plugins.js.
 import { Native, isNative } from './net';
 import * as db from './db';
-import { extractText, parseBrokerDocument } from './pdf';
+import { extractText, parseBrokerDocument, storedRow } from './pdf';
 import { t } from '../i18n';
 
 /* ---------------------------------------------------------------- PDF import */
+
+/** Corrects the booking an earlier reading of this statement stored, or adds a new one. */
+async function store(booking) {
+  let corrected = false;
+  await db.kvUpdate('transactions', [], async (list) => {
+    const row = storedRow(list, booking);      // throws if the statement is refused
+    corrected = !!row;
+    await db.kvSet('local_depot_at', Date.now());   // the automatic sync must not overwrite this with older data of the PC
+    if (row) Object.assign(row, booking);
+    else if (list.some((r) => r.broker === booking.broker && r.isin === booking.isin && r.order_no === booking.order_no)) booking.order_no += `-${booking.type}`;
+    return list;
+  });
+  if (!corrected) await db.addTransaction(booking);
+}
 
 export async function importPdfFiles(form) {
   const files = form?.getAll ? form.getAll('files') : [];
@@ -15,17 +29,15 @@ export async function importPdfFiles(form) {
     if (!f.name.toLowerCase().endsWith('.pdf')) { results.push({ filename: f.name, success: false, message: t('pdf.only') }); continue; }
     try {
       const txs = parseBrokerDocument(await extractText(await f.arrayBuffer()), f.name, chosen, plugins);
-      if (!txs.length) { results.push({ filename: f.name, success: false, message: t('pdf.unknown', { name: f.name }) }); continue; }
-      await db.kvSet('local_depot_at', Date.now());   // the automatic sync must not overwrite this with older data of the PC
       for (const booking of txs) {
-        await db.addTransaction(booking);
+        await store(booking);
         // a real statement replaces the start lot
         await db.kvUpdate('transactions', [], (l) => l.filter((x) => !(x.broker === booking.broker && x.order_no === `${booking.broker}-${booking.isin}` && x.isin === booking.isin)));
       }
       imported += txs.length;
       results.push({ filename: f.name, success: true, count: txs.length, message: t('pdf.imported_from', { n: txs.length, name: f.name }), transactions: txs });
     } catch (e) {
-      results.push({ filename: f.name, success: false, message: t('pdf.failed', { error: e?.message || String(e) }) });
+      results.push({ filename: f.name, success: false, message: e?.key ? t(e.key, { name: f.name }) : t('pdf.failed', { error: e?.message || String(e) }) });
     }
   }
   return { success: imported > 0, total_files: files.length, imported_count: imported, results, message: t('pdf.imported', { n: imported }) };

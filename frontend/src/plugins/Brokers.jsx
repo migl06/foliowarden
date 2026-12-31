@@ -48,7 +48,8 @@ function PdfButton({ plugin }) {
     form.append('broker', plugin.name);
     try {
       const d = await (await fetch('/api/transactions/upload-pdf', { method: 'POST', body: form })).json();
-      setState({ ok: d.success, text: d.message || t('sync.pdf_failed') });
+      const refused = (d.results || []).filter((r) => !r.success).map((r) => r.message);
+      setState({ ok: d.success && !refused.length, text: [d.message, ...refused].filter(Boolean).join(' ') || t('sync.pdf_failed') });
       if (d.success) invalidate();
     } catch { setState({ ok: false, text: t('sync.pdf_network') }); }
   };

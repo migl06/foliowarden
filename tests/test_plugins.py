@@ -247,7 +247,7 @@ class Result(Base):
         self.assertEqual([t["source_file"] for t in database.get_transactions()], ["a.pdf"])
 
     def test_statement_belongs_to_the_installed_plugin_that_knows_its_words(self):
-        text = f"Muster AG Bank Kauf ISIN {A} Stück 1 Kurs 10,00"
+        text = f"Muster AG Bank Kauf ISIN {A} Stück 1 Kurs 10,00 Datum 02.03.2026"
         self.assertEqual(pdf_parser.parse_broker_document(text)[0]["broker"], "Depot")
         plugins.install("musterbroker")
         self.assertEqual(pdf_parser.parse_broker_document(text)[0]["broker"], "Musterbroker")
