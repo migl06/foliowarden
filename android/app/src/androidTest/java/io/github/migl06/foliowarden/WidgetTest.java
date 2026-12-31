@@ -255,6 +255,25 @@ public class WidgetTest {
         assertEquals(200, closed.total, 1e-6);
     }
 
+    /** Prices in euro with two rates, the costs converted by the app (tests/js/widget.test.mjs sends the same). */
+    @Test
+    public void theRealDepotInAnotherCurrency() throws Exception {
+        String data = "{\"depots\":[{\"id\":\"real\",\"at\":%d,\"today\":\"%s\",\"currency\":\"CHF\",\"rate\":0.9,\"rate_before\":0.8,\"rate_at\":%d,"
+                + "\"holdings\":[{\"shares\":10,\"price\":110,\"prev\":100,\"buy_price\":95}]}]}";
+        String today = new java.text.SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new java.util.Date());
+        long now = System.currentTimeMillis(), day = 86_400_000L;
+        WidgetDepot d = WidgetDepot.real(String.format(Locale.US, data, now, today, now - 5 * day));
+        assertEquals("CHF", d.currency);
+        assertEquals(990, d.value, 1e-6);
+        assertEquals(990 - 800, d.day, 1e-6);
+        assertEquals(990 - 950, d.total, 1e-6);
+        assertEquals("yesterday's rate is only known on the day it was sent", 990 - 900, WidgetDepot.real(String.format(Locale.US, data, now, "2020-01-02", now)).day, 1e-6);
+        Texts t = new Texts(ctx);
+        assertEquals(t.moment(now), d.asOf(t));
+        assertEquals("an old rate makes the figures old", t.moment(now - 30 * day), WidgetDepot.real(String.format(Locale.US, data, now, today, now - 30 * day)).asOf(t));
+        assertEquals("euro as before", "", WidgetDepot.real(SEVERAL).currency);
+    }
+
     @Test
     public void roundsInTheLanguageOfTheApp() throws Exception {
         String[][] want = {{"en", "€0", "€950", "€1.00K", "€12.3K", "€1.00M", "-€123M", "€4.57B"}, {"de", "0 €", "950 €", "1,00 Tsd. €", "12,3 Tsd. €", "1,00 Mio. €", "-123 Mio. €", "4,57 Mrd. €"},

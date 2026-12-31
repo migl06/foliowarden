@@ -61,6 +61,22 @@ final class Texts {
         return ccy.isEmpty() || ccy.equals("EUR") ? euroRounded(v, digits, sign) : filled(pattern(ccy), rounded(v, digits, sign));
     }
 
+    /** The sign alone: €, CHF, US$. */
+    String sign(String ccy) {
+        return (ccy.isEmpty() || ccy.equals("EUR") ? get("euro", R.string.native_euro) : pattern(ccy)).replace("{n}", "").trim();
+    }
+
+    /** {number, unit, shorter unit} of an amount, to put them below each other where the language has a space between them. No unit: "". */
+    static String[] split(String amount, String sign) {
+        int lead = sign.length();
+        if (amount.startsWith(sign) && amount.length() > lead && Character.isSpaceChar(amount.charAt(lead))) return new String[]{amount.substring(lead + 1), sign, sign};
+        int end = amount.length();
+        while (end > 0 && !Character.isDigit(amount.charAt(end - 1))) end--;
+        if (end == 0 || end == amount.length() || !Character.isSpaceChar(amount.charAt(end))) return new String[]{amount, "", ""};
+        String unit = amount.substring(end + 1), word = unit.endsWith(sign) ? unit.substring(0, unit.length() - lead).trim() : unit;      // the word matters more than the currency
+        return new String[]{amount.substring(0, end), unit, word.isEmpty() ? unit : word};
+    }
+
     private JSONObject format(String ccy) {
         JSONObject all = sent.optJSONObject("money"), one = all == null ? null : all.optJSONObject(ccy);
         return one == null ? new JSONObject() : one;
