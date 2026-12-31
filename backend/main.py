@@ -66,6 +66,7 @@ import key_page
 import mcp_access
 import market_store
 import mcp_share
+import web_headers
 import simulation
 import safety
 import sealed
@@ -112,7 +113,11 @@ class SafeJSONResponse(JSONResponse):
             self.raw_headers.append((b"x-depotlive-sanitized", b"1"))
 
 
-app = FastAPI(title=f"{appinfo.NAME} API", description="Portfolio tracker", default_response_class=SafeJSONResponse)
+class _App(web_headers.SecurityHeaders, FastAPI):
+    pass
+
+
+app = _App(title=f"{appinfo.NAME} API", description="Portfolio tracker", default_response_class=SafeJSONResponse)
 
 # The main server only listens on localhost. Only the desktop UI (and the Vite dev server) may call it,
 # so other websites open in the browser cannot read the depot via fetch() or DNS rebinding.
@@ -532,7 +537,7 @@ def open_document(name: str):
         raise HTTPException(status_code=409, detail=str(e))
     return Response(content, media_type="application/pdf", headers={
         "Content-Disposition": f"inline; filename*=UTF-8''{quote(os.path.basename(name), safe='')}",
-        "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+        "Cache-Control": "no-store"})
 
 @app.get("/api/portfolio/closed-trades")
 def get_closed_trades(broker: Optional[str] = None):
@@ -1734,6 +1739,7 @@ async def serve_spa(full_path: str, request: Request):
         "Cache-Control": "no-cache, no-store, must-revalidate",
         "Pragma": "no-cache",
         "Expires": "0",
+        "Content-Security-Policy": web_headers.PAGE,
     }
     if file_path and not full_path.endswith(".html"):
         return FileResponse(file_path)

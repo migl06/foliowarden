@@ -6,8 +6,8 @@
 
 Phone screens are 360 and 412 px wide, and 360 px with the text enlarged to 130 % the way Android's WebView does it; there the
 app is also opened in its own phone mode (?local=1), empty and with the depot. Views reports German texts in the other languages,
-whatever reaches beyond the screen, and on the phone: overlapping or cut off text, shortened numbers, text under the fixed bars,
-small buttons and small text (ui_layout.js). Every test server gets its own data and home folder, no internet, and stand-ins for
+whatever reaches beyond the screen or is blocked by the page's content policy, and on the phone: overlapping or cut off text,
+shortened numbers, text under the fixed bars, small buttons and small text (ui_layout.js). Every test server gets its own data and home folder, no internet, and stand-ins for
 programs that would reach outside (claude, systemctl, notify-send).
 
 --view takes a name as printed, or its beginning, or a pattern with *: 'real/settings', 'local/*', '*/stock*'.
@@ -148,10 +148,10 @@ CALM = """
 window.__changed = performance.now();
 new MutationObserver(() => { window.__changed = performance.now(); }).observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
 addEventListener('DOMContentLoaded', () => {
-  const style = document.createElement('style');
-  style.textContent = '*, *::before, *::after { transition: none !important; animation-duration: 1ms !important; animation-delay: 0s !important; }'
-    + '.celebrate, div.fixed.right-4.z-\\\\[60\\\\] { display: none !important; }';
-  document.head.append(style);
+  const style = new CSSStyleSheet();   // a style element would be against the policy of the page
+  style.replaceSync('*, *::before, *::after { transition: none !important; animation-duration: 1ms !important; animation-delay: 0s !important; }'
+    + '.celebrate, div.fixed.right-4.z-\\\\[60\\\\] { display: none !important; }');
+  document.adoptedStyleSheets.push(style);
 });
 """
 QUIET = """() => performance.now() - window.__changed > 180
@@ -692,6 +692,7 @@ def run_job(job, patterns, shots):
                     context.route(re.compile(r"/api/dev/proxy\?url=.*index\.json"), lambda route: route.fulfill(json=PLUGINS))
                 page = context.new_page()
                 page.on("pageerror", lambda e: found.append(("Error", str(e)[:200], "", "")))
+                page.on("console", lambda m: found.append(("Blocked", m.text[:300], "", "")) if "Content Security Policy" in m.text else None)
                 page.goto(URL + ("/?local=1" if tour == "local" else ""))
                 if wide:
                     tour_views = wide_views(page)
