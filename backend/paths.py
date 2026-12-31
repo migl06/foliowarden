@@ -105,6 +105,11 @@ def plugins_dir():
     return os.path.join(data_dir(), "plugins")
 
 
+def tax_own_path():
+    """Tax rules the user wrote down, see tax_own.py."""
+    return os.path.join(data_dir(), "tax_own.json")
+
+
 def tax_profiles_path():
     """Tax profiles loaded on request, see tax_profiles.py."""
     return os.path.join(data_dir(), "tax_profiles.json")
