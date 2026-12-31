@@ -13,7 +13,7 @@ import math
 import re
 import urllib.request
 from bisect import bisect_right
-from datetime import date
+from datetime import date, timedelta
 
 import market_store
 from currency import CURRENCIES, EURO
@@ -63,6 +63,16 @@ class Rates:
             return 1.0, None
         return (self.rows[-1][1], self.rows[-1][0]) if self.rows else None
 
+    def covers(self, day):
+        """Does every day from this one on have a rate?"""
+        if self.ccy == EURO:
+            return True
+        found, today = self.on(day), date.today().isoformat()
+        if not found:
+            return False
+        rows = [d for d in self._days if found[1] <= d <= today]
+        return all((date.fromisoformat(b) - date.fromisoformat(a)).days <= GAP for a, b in zip(rows, rows[1:]))
+
     def _times(self, amount, found):
         if amount is None or found is None:
             return None
@@ -73,6 +83,13 @@ class Rates:
 
     def now(self, amount):
         return self._times(amount, self.latest())
+
+    def day_percent(self, percent):
+        """A change since yesterday in percent of the euro price: yesterday's price counts at yesterday's rate."""
+        before, now = self.on(date.today() - timedelta(days=1)), self.latest()
+        if percent is None or self.ccy == EURO or not before or not now:
+            return percent
+        return round(((1 + percent / 100) * now[0] / before[0] - 1) * 100, 2)
 
 
 def parse(text):

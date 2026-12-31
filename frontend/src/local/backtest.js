@@ -4,7 +4,7 @@ import { ROUNDTRIP_COST_PCT, SWING_HORIZON_DAYS, wilderRsiSeries, round } from '
 import { swingSetup } from './market';
 import { getStats, setStats } from './stats';
 import { kvGet } from './db';
-import S from './staticData.json';
+import S from './staticData.json' with { type: 'json' };
 
 export const STATE = { running: false, progress: '', last_error: null };
 const tick = () => new Promise((r) => setTimeout(r, 0));

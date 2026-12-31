@@ -4,6 +4,7 @@
 import { history, chart } from './yahoo';
 import { getJson } from './net';
 import { kvGet, kvSet } from './db';
+import { rates } from './fx';
 import { msg, t as text } from '../i18n';
 
 const DAY = 864e5;
@@ -41,8 +42,11 @@ async function priceRows({ symbol, ccy }, view) {
   return rows.map((r) => ({ ...r, close: r.close / rowAt(fx, r.date).close }));
 }
 
-async function yahooReturn(source, from, to, view) {
-  const rows = await priceRows(source, view);
+/** `fx`: the rates of the currency the depot is shown in (fx.js), null for euro. */
+async function yahooReturn(source, from, to, view, fx) {
+  const own = fx && source.ccy?.toUpperCase() === fx.ccy; // quoted in it already
+  let rows = await priceRows(own ? { ...source, ccy: null } : source, view);
+  if (fx && !own && !source.symbol.startsWith('^')) rows = rows?.map((r) => ({ ...r, close: fx.convert(r.close, r.date) })).filter((r) => r.close != null);
   if (!rows?.length) throw new Error('no prices');
   const a = rowAt(rows, from), b = rowAt(rows, to);
   if (!(a.close > 0) || !(b.close > 0)) throw new Error('no prices');
@@ -186,14 +190,17 @@ export async function benchmarkLine({ symbol, ccy }, range, view = null, now = D
 /**
  * Returns [{...comparison, sub, ret (%), error?, note? (a msg)}] for the period from..to (ISO dates).
  * Every one loads independently, so one failing source never blanks the whole list.
+ * `ccy`: the currency of the depot, nothing for euro. Prices follow it, each at the rate of its day. Interest, bonds, inflation and
+ * house prices are those of the euro area in every currency; `euro` marks them.
  */
-export async function compareReturns(from, to, items, view = null) {
+export async function compareReturns(from, to, items, view = null, ccy = null) {
   const f = from.slice(0, 10), t = to.slice(0, 10);
+  const fx = ccy ? await rates(ccy, view) : null;
   return Promise.all(items.map(async (item) => {
     const s = item.source, a = { ...item, label: item.name, sub: item.hint };
     try {
       let r;
-      if (s.type === 'price') r = await yahooReturn(s, f, t, view);
+      if (s.type === 'price') r = await yahooReturn(s, f, t, view, fx);
       else if (s.type === 'rate') r = { ret: rateReturn(s.rate, f, t), fixed: s.rate };
       else if (s.type === 'hicp') r = await hicpReturn(s.geo, f, t);
       else if (s.type === 'ecb_deposit') r = await depositReturn(f, t);
@@ -205,7 +212,7 @@ export async function compareReturns(from, to, items, view = null) {
       else if (r.rateNow != null) note = msg('cmp.note_rate', { rate: { pct: r.rateNow } });
       else if (r.fixed != null) note = msg('cmp.note_fixed', { rate: { pct: r.fixed } });
       else if (r.asOf) note = msg('cmp.note_as_of', { when: r.asOf });
-      return { ...a, ret: r.ret, note };
+      return { ...a, ret: r.ret, note, ...(fx && s.type !== 'price' ? { euro: true } : {}) };
     } catch (e) {
       return { ...a, ret: null, error: e?.message || 'not available' };
     }

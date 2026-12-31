@@ -7,8 +7,9 @@ import { getPositions, getSettings, setSetting, kvGet, kvUpdate } from './db';
 import { positionSymbol, liveQuote, updateAllQuotes } from './market';
 import { getStats } from './stats';
 import * as N from './notify';
+import { amount, newest } from './converted';
 import { t, msg, tx, localized } from '../i18n';
-import S from './staticData.json';
+import S from './staticData.json' with { type: 'json' };
 
 export const SEVERITY_RANK = { info: 0, medium: 1, high: 2 };
 export const DEFAULTS = {
@@ -34,7 +35,7 @@ export async function alertSettings() {
 // values of a text, formatted when it is shown
 const pct = (v, d = 2, sign = false) => ({ pct: round(v ?? 0, d), d, ...(sign ? { s: true } : {}) });
 const sgn = (v, d = 1) => pct(v, d, true);
-const eur = (v) => ({ eur: Math.round(v), d: 0 });
+const amountOf = (v, fx) => amount(fx ? v : Math.round(v), fx, 0); // what is stored keeps its currency
 
 /* ---------------------------------------------------------------- alerts storage */
 
@@ -147,6 +148,7 @@ export function brokerDue(positions, settings, days, now = new Date()) {
 
 export async function analyse() {
   const saleTax = await saleEstimator();
+  const fx = await newest();
   const stats = await getStats();
   const momBt = stats.momentum || {}, tbBt = stats.trend_break || {}, rsiBt = stats.rsi_oversold || {};
   const maxWeight = Number(await setting('alerts_max_weight')) || 0;
@@ -197,7 +199,7 @@ export async function analyse() {
       signals.push({ key: `concentration:${h.isin}`, type: 'concentration', action: 'REDUCE', severity: weight > maxWeight + 15 ? 'high' : 'medium', symbol: h.yf, name: h.name,
         title: msg('alert.weight_title', { name: h.name, weight: pct(weight) }),
         message: msg(tax > 0 ? 'alert.weight_text_tax' : 'alert.weight_text', { limit: pct(maxWeight, 0), target: pct(target, 0),
-          shares: { n: round(trimSh, 2), d: 2 }, value: eur(trimVal), ...(tax > 0 ? { tax: eur(tax) } : {}) }),
+          shares: { n: round(trimSh, 2), d: 2 }, value: amountOf(trimVal, fx), ...(tax > 0 ? { tax: amountOf(tax, fx) } : {}) }),
         evidence: msg('alert.weight_reason'),
         data: { weight: round(weight, 1), trim_shares: round(trimSh, 3), trim_value: round(trimVal, 2), tax: round(tax, 2) } });
     }

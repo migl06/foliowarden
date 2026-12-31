@@ -8,6 +8,7 @@ from datetime import datetime, timedelta
 import yfinance as yf
 
 import json
+import converted
 import demo
 import market_store
 from database import get_positions, get_transactions, get_setting, set_setting
@@ -183,6 +184,105 @@ def _comparable(t, splits):
     return t
 
 
+def known_splits(position):
+    """The splits of a held share as far as they are stored; nothing is fetched. A display asks again if they are not there yet."""
+    symbol = position.get("symbol") or ""
+    if len(symbol) == 12:      # ETFs are stored with their ISIN as symbol
+        symbol = _SYMBOL_CACHE.get(position.get("isin")) or market_store.peek("symbol", position.get("isin")) or ""
+    if demo.is_demo(symbol):
+        return []
+    stored = market_store.peek("closes", symbol)
+    if stored is None and market_store.showing():
+        market_store.current().refreshing = True
+    return [tuple(s) for s in (stored or {}).get("splits", [])]
+
+
+def _book(lots, t):
+    """Adds a purchase to the open lots [[shares, price], …] of its share or takes a sale from the oldest ones."""
+    if t["type"] == "BUY":
+        lots.append([float(t["shares"] or 0), effective_price(t)])
+    elif t["type"] == "SELL":
+        rem = float(t["shares"] or 0)
+        while rem > 1e-9 and lots:
+            q = min(lots[0][0], rem)
+            lots[0][0] -= q
+            rem -= q
+            if lots[0][0] <= 1e-9:
+                lots.pop(0)
+
+
+def _cash(t):
+    """What a booking puts into the depot, negative for what it takes out."""
+    return (float(t.get("total_amount") or 0) or float(t["shares"] or 0) * float(t["price"] or 0)) * (1 if t["type"] == "BUY" else -1)
+
+
+def _by_day(txs):
+    out = defaultdict(list)
+    for t in txs:
+        out[parse_date(t["date"]).strftime("%Y-%m-%d")].append(t)
+    return out
+
+
+def _realized_by_day(broker, table=None):
+    out = defaultdict(float)
+    for c in calculate_closed_trades(broker, table)["closed_trades"]:
+        if c.get("realized_profit") is not None:
+            out[parse_date(c["sell_date"]).strftime("%Y-%m-%d")] += c["realized_profit"]
+    return out
+
+
+def _performance(points, single):
+    """Profit = value - net cash invested; TWR chains daily returns, so deposits do not count. `single`: the course of one broker."""
+    net_cash = 0.0
+    twr = 1.0
+    prev_value = 0.0
+    tail = None
+    for i, pt in enumerate(points):
+        net_cash += pt["cf"]
+        if i == len(points) - 1:  # what the live last point is chained onto (re-applied on every call)
+            tail = {"twr": twr, "prev_value": prev_value, "cf": pt["cf"], "net": net_cash}
+        if prev_value > 1e-6:
+            twr *= (pt["value"] - pt["cf"]) / prev_value
+        elif single and pt["cf"] > 1e-6:   # per broker the first day counts too, or euros and percent can disagree
+            twr *= pt["value"] / pt["cf"]
+        pt["profit"] = round(pt["value"] - net_cash, 2)
+        pt["twr"] = round((twr - 1) * 100, 3)
+        pt["net_invested"] = round(net_cash, 2)
+        prev_value = pt["value"]
+        pt["value"] = round(pt["value"], 2)
+        del pt["cf"]
+    return tail
+
+
+def _in_currency(course, table, broker=None):
+    """The course in the chosen currency (converted.py): each day's value at the rate of the day, deposits, purchases and sales at
+    the rate of their booking. The course in euro is what is fetched and kept; `days` keeps its prices in euro."""
+    points = course["data"]["points"]
+    if table is None or not points:
+        return course
+    txs = _by_day(converted.bookings(course["txs"], table))
+    realized = _realized_by_day(broker, table)
+    lots, done, out, days = defaultdict(list), 0.0, [], {}
+    for p in points:      # every day with a booking has a point
+        booked = txs.get(p["date"], [])
+        for t in booked:
+            _book(lots[t["isin"]], t)
+        done += realized.get(p["date"], 0.0)
+        cost = round(sum(shares * price for ls in lots.values() for shares, price in ls), 2)
+        last = p is points[-1]      # the value of now
+        cash = sum(map(_cash, booked))
+        out.append({"date": p["date"], "value": p["value"] * (table.latest() if last else table.on(p["date"]))[0], "cost": cost,
+                    "realized": round(done, 2), "cf": cash})
+        days[p["date"]] = {"cost": cost, "realized": round(done, 2), "cf": cash}
+    _performance(out, broker is not None)
+    changed, dates = {}, [p["date"] for p in out]
+    for key, kept in course["days"].items():
+        i = bisect_right(dates, key)      # a weekend has no point: nothing was booked
+        last = days[dates[i - 1]] if i else {"cost": 0.0, "realized": 0.0}
+        changed[key] = {**kept, **last, **({} if key in days else {"cf": 0.0})}
+    return {**course, "data": {"points": out}, "days": changed}
+
+
 def _baseline_transactions(txs, positions):
     """
     Brokers that deliver holdings but no transactions would appear out of nowhere on the
@@ -232,8 +332,8 @@ def _baseline_transactions(txs, positions):
     return synthetic
 
 
-def get_portfolio_history(broker=None):
-    return _course(broker)["data"]
+def get_portfolio_history(broker=None, table=None):
+    return _in_currency(_course(broker), table, broker)["data"]
 
 
 def _course(broker=None):
@@ -273,15 +373,8 @@ def _course(broker=None):
     for t in txs:
         tx_price[t["isin"]][parse_date(t["date"]).strftime("%Y-%m-%d")] = effective_price(t)
 
-    closed = calculate_closed_trades(broker)["closed_trades"]
-    realized_by_day = defaultdict(float)
-    for c in closed:
-        if c.get("realized_profit") is not None:
-            realized_by_day[parse_date(c["sell_date"]).strftime("%Y-%m-%d")] += c["realized_profit"]
-
-    tx_by_day = defaultdict(list)
-    for t in txs:
-        tx_by_day[parse_date(t["date"]).strftime("%Y-%m-%d")].append(t)
+    realized_by_day = _realized_by_day(broker)
+    tx_by_day = _by_day(txs)
 
     day = start.date()
     lots = defaultdict(list)       # isin -> [[shares, unit_cost]]
@@ -292,20 +385,9 @@ def _course(broker=None):
     while day <= today:
         key = day.strftime("%Y-%m-%d")
         for t in tx_by_day.get(key, []):
-            sh = float(t["shares"] or 0)
-            if t["type"] == "BUY":
-                lots[t["isin"]].append([sh, effective_price(t)])
-            elif t["type"] == "SELL":
-                rem = sh
-                while rem > 1e-9 and lots[t["isin"]]:
-                    q = min(lots[t["isin"]][0][0], rem)
-                    lots[t["isin"]][0][0] -= q
-                    rem -= q
-                    if lots[t["isin"]][0][0] <= 1e-9:
-                        lots[t["isin"]].pop(0)
+            _book(lots[t["isin"]], t)
         realized_cum += realized_by_day.get(key, 0.0)
-        cf_day = sum((float(t.get("total_amount") or 0) or float(t["shares"] or 0) * float(t["price"] or 0)) * (1 if t["type"] == "BUY" else -1)
-                     for t in tx_by_day.get(key, []))
+        cf_day = sum(map(_cash, tx_by_day.get(key, [])))
 
         value = cost = 0.0
         for isin, ls in lots.items():
@@ -330,29 +412,10 @@ def _course(broker=None):
             points.append({"date": key, "value": value, "cost": round(cost, 2), "realized": round(realized_cum, 2), "cf": cf_day})
         day += timedelta(days=1)
 
-    # Performance without deposits: profit = value - net cash invested; TWR chains daily returns
-    net_cash = 0.0
-    twr = 1.0
-    prev_value = 0.0
-    tail = None
-    for i, pt in enumerate(points):
-        net_cash += pt["cf"]
-        if i == len(points) - 1:  # what the live last point is chained onto (re-applied on every call)
-            tail = {"twr": twr, "prev_value": prev_value, "cf": pt["cf"], "net": net_cash}
-        if prev_value > 1e-6:
-            twr *= (pt["value"] - pt["cf"]) / prev_value
-        elif broker is not None and pt["cf"] > 1e-6:   # per broker the first day counts too, or euros and percent can disagree
-            twr *= pt["value"] / pt["cf"]
-        pt["profit"] = round(pt["value"] - net_cash, 2)
-        pt["twr"] = round((twr - 1) * 100, 3)
-        pt["net_invested"] = round(net_cash, 2)
-        prev_value = pt["value"]
-        pt["value"] = round(pt["value"], 2)
-        del pt["cf"]
-
+    tail = _performance(points, broker is not None)
     data = {"points": points}
     _apply_live(points, tail, positions)
-    made = {"key": cache_key, "time": now, "data": data, "days": days, "symbols": symbols, "tail": tail,
+    made = {"key": cache_key, "time": now, "data": data, "days": days, "symbols": symbols, "tail": tail, "txs": txs,
             "close_days": {i: set(closes.get(s, {})) for i, s in symbols.items()}}
     view = market_store.current()
     if view is None:
@@ -362,10 +425,10 @@ def _course(broker=None):
     return made
 
 
-def get_broker_histories():
+def get_broker_histories(table=None):
     """The same course once per broker, each from its own first booking on."""
     names = sorted({row["broker"] for row in get_transactions(limit=None) + get_positions() if row.get("broker")})
-    found = [{"broker": name, "points": get_portfolio_history(name)["points"]} for name in names]
+    found = [{"broker": name, "points": get_portfolio_history(name, table)["points"]} for name in names]
     return {"brokers": [b for b in found if b["points"]]}
 
 
@@ -431,10 +494,10 @@ def _intraday_bars(sym, period, interval):
     return bars
 
 
-def get_portfolio_intraday(rng):
+def get_portfolio_intraday(rng, table=None):
     """Depot value in 5-min (1D), 15-min (1W) or hourly (1M) steps with the holdings of each day,
     same fields as get_portfolio_history() so the chart can show gain / TWR without deposits."""
-    course = _course()
+    course = _in_currency(_course(), table)
     pts, days, symbols = course["data"]["points"], course.get("days") or {}, course.get("symbols") or {}
     if not pts or rng not in INTRADAY:
         return {"points": []}
@@ -468,6 +531,8 @@ def get_portfolio_intraday(rng):
                 last_px[i] = b[idx[i]][1]
                 idx[i] += 1
         value = sum(sh * (last_px.get(i) or d["prices"].get(i) or 0) for i, sh in d["holdings"].items())
+        if table:
+            value = table.convert(value, key)
         cf = d["cf"] if key != cur_day and key in days else 0.0
         cur_day = key
         if prev_value > 1e-6:
@@ -481,6 +546,8 @@ def get_portfolio_intraday(rng):
     positions = get_positions()
     if out and positions:
         live = sum(float(p["shares"]) * float(p["current_price"] or p["buy_price"]) for p in positions)
+        if table:
+            live = table.now(live)
         now_s = datetime.now().strftime("%Y-%m-%dT%H:%M")
         if now_s > out[-1]["date"] and now_s[:10] == out[-1]["date"][:10]:
             twr *= live / prev_value if prev_value > 1e-6 else 1
@@ -491,9 +558,9 @@ def get_portfolio_intraday(rng):
     return {"points": out, "interval": interval}
 
 
-def get_portfolio_stats():
-    txs = get_transactions(limit=None)
-    closed_data = calculate_closed_trades()
+def get_portfolio_stats(table=None):
+    txs = converted.bookings(get_transactions(limit=None), table)
+    closed_data = calculate_closed_trades(table=table)
     closed = [c for c in closed_data["closed_trades"] if c.get("realized_profit") is not None]
 
     fees = round(sum(float(t.get("fees") or 0) for t in txs), 2)
@@ -511,7 +578,7 @@ def get_portfolio_stats():
     months = [{"month": k, **{kk: round(vv, 2) for kk, vv in v.items()}} for k, v in sorted(monthly.items())]
 
     try:
-        hist = get_portfolio_history()
+        hist = get_portfolio_history(table=table)
         pts = hist.get("points") or []
         by_m = defaultdict(list)
         for p in pts:

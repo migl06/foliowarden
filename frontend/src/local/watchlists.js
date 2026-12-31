@@ -4,6 +4,7 @@
 // Two-way sync with the PC: merge() = union, newer edit wins, explicit deletions (tombstones) win.
 import { kvGet, kvUpdate } from './db';
 import { liveQuote, resolveSymbol } from './market';
+import { dayPercent } from './converted';
 import { t } from '../i18n';
 
 const DEFAULT_NAME = 'Meine Watchlist';
@@ -97,17 +98,27 @@ export async function removeItem(ref, symbol) {
   return { success: ok };
 }
 
-export async function withQuotes() {
+/** The amounts of a row: the price when it was added at the rate of that day. Where the stock is quoted in the chosen currency its own
+ *  price counts. */
+function inCurrency(row, fx) {
+  const raw = row.raw_currency === fx.ccy ? row.raw_price : null;
+  return { ...row, price: raw || fx.now(row.price), added_price: fx.convert(row.added_price, row.added_at), target_price: fx.now(row.target_price),
+    target_price_eur: row.target_price ?? null, currency: fx.ccy, ...(raw ? {} : { day_change_percent: dayPercent(row.day_change_percent, fx) }) };
+}
+
+/** fx: see converted.js. */
+export async function withQuotes(fx = null) {
   const data = await load();
   const syms = [...new Set(data.lists.flatMap((w) => w.items.map((i) => i.symbol)))];
   const quotes = Object.fromEntries(await Promise.all(syms.map(async (s) => [s, await liveQuote(s).catch(() => null)])));
   const lists = data.lists.map((wl) => ({
     ...wl,
-    items: wl.items.map((it) => {
-      const q = quotes[it.symbol] || {};
-      const px = q.price;
+    items: wl.items.map((stored) => {
+      const q = quotes[stored.symbol] || {};
+      const row = { ...stored, price: q.price ?? null, day_change_percent: q.day_change_percent ?? null, raw_price: q.raw_price, raw_currency: q.raw_currency };
+      const it = fx ? inCurrency(row, fx) : row, px = it.price;
       return {
-        ...it, price: px ?? null, day_change_percent: q.day_change_percent ?? null, raw_price: q.raw_price, raw_currency: q.raw_currency,
+        ...it,
         since_added_percent: px && it.added_price ? Math.round((px / it.added_price - 1) * 10000) / 100 : null,
         to_target_percent: px && it.target_price ? Math.round((it.target_price / px - 1) * 10000) / 100 : null,
       };

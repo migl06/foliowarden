@@ -5,6 +5,7 @@ import * as Y from './yahoo';
 import { liveQuote } from './market';
 import { features } from './quant';
 import { nowIso, mergeRemoved, pruneRemoved } from './watchlists';
+import { amount, newest } from './converted';
 import { t, msg, tx } from '../i18n';
 
 /** metric -> unit; the names are metric.<name> in the language files */
@@ -79,14 +80,15 @@ export function merge(a, b) {
   return { rules: [...rules.values()].filter((r) => (removed[r.id] || '') < (r.updated_at || '~')), removed: pruneRemoved(removed) };
 }
 
-/** The condition as values of a msg(): "{who}: {what} above {limit}" */
-function spoken(r) {
+/** The condition as values of a msg(): "{who}: {what} above {limit}". The limit of a price is stored in euro; with `fx` the text names
+ *  it in the chosen currency (converted.js). */
+export function spoken(r, fx = null) {
   const unit = METRICS[r.metric] ?? '';
   const d = Math.min((String(r.value).split('.')[1] || '').length, 4);
   return {
     who: r.symbol.toUpperCase() === 'DEPOT' ? msg('rule.depot') : (r.name || r.symbol),
     what: r.metric === 'change_pct' ? msg('metric.change_pct_days', { n: Number(r.days) }) : r.metric in METRICS ? msg(`metric.${r.metric}`) : r.metric,
-    limit: unit === '%' ? { pct: r.value, d } : unit ? msg('rule.with_unit', { x: { n: r.value, d }, unit }) : { n: r.value, d },
+    limit: fx && unit === '€' ? amount(r.value, fx, Math.max(2, d)) : unit === '%' ? { pct: r.value, d } : unit ? msg('rule.with_unit', { x: { n: r.value, d }, unit }) : { n: r.value, d },
   };
 }
 
@@ -166,10 +168,10 @@ export async function evaluate(notify) {
       if ((cur.repeat || 'once') === 'once') { cur.enabled = false; cur.updated_at = ts; }
     }
   });
-  const out = [];
+  const out = [], fx = await newest();
   for (const [r, v] of fired) {
-    const title = msg(`rule.fired_${r.op}`, spoken(r));
-    const own = r.message?.trim(), value = { n: Math.round(v * 100) / 100, d: 2 };
+    const title = msg(`rule.fired_${r.op}`, spoken(r, fx));
+    const own = r.message?.trim(), value = fx && r.metric === 'price' ? amount(v, fx) : { n: Math.round(v * 100) / 100, d: 2 };
     const message = own ? msg('rule.own_text', { text: own, value }) : msg('rule.value', { value });
     const evidence = msg(r.created_by === 'ki' ? 'rule.by_ai' : 'rule.by_user');
     const alert = { title: tx(title), message: tx(message), evidence: tx(evidence), data: { rule_id: r.id, i18n: { title, message, evidence } } };

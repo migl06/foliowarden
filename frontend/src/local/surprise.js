@@ -1,12 +1,16 @@
 // The banner of the day and of today, and its settings on the phone (port of backend/surprise.py - keep both in sync).
 // What this phone has shown is its own (kv surprise_shown) and never leaves it; what is shown today goes to the PC and comes from it
-// (kv surprise_events), so that each of them shows the same event once.
+// (kv surprise_events), so that each of them shows the same event once. An event of the real depot is in the chosen currency
+// (converted.js) and keeps it: `currency`, and `day` then reads "2026-12-31 CHF". An older app takes that for another day and leaves
+// the event out, instead of showing the amount in euro.
 import { getSettings, setSetting, kvGet, kvUpdate, getPositions } from './db';
 import { portfolioHistory, portfolioIntraday, pricedShare, symbolCloses, symbolBars, courseFresh } from './portfolio';
 import * as Sim from './surpriseSim';
 import { isTradingDay } from './tradingCalendar';
 import { autoSync } from './backup';
 import { EVENTS } from '../surpriseEvents';
+import { depot as depotRates } from './converted';
+import { known } from '../currency.js';
 
 const SWITCHES = ['win', 'loss', 'quotes'];
 const MIN_DAYS = 20, MIN_MONTH = 5, MIN_WEEK = 3, MIN_PRICED = 0.9;
@@ -86,16 +90,17 @@ function occasion(raw) {
   if (!raw || typeof raw !== 'object' || !EVENTS.includes(`${raw.tone}.${raw.kind}`) || !isDay(raw.date)) return null;
   const needs = ['change', 'profit', ...(NEEDS[raw.kind] || [])];
   if (!needs.every((k) => isNumber(raw[k]))) return null;
-  return { ...Object.fromEntries(['tone', 'kind', 'date', ...needs].map((k) => [k, raw[k]])), ...(raw.live === true ? { live: true } : {}) };
+  return { ...Object.fromEntries(['tone', 'kind', 'date', ...needs].map((k) => [k, raw[k]])), ...(known(raw.currency) ? { currency: raw.currency } : {}), ...(raw.live === true ? { live: true } : {}) };
 }
+const stamp = (o, today) => (o.currency ? `${today} ${o.currency}` : today);
 
 /** A banner from another device or the storage; only one of today counts. */
 function event(raw, today) {
   const o = occasion(raw);
-  if (!o || raw.day !== today || !(o.live ? o.date === today : o.date < today)) return null;
-  const more = (Array.isArray(raw.more) ? raw.more : []).slice(0, MAX_MORE).map(occasion).filter((m) => m?.date === o.date);
+  if (!o || raw.day !== stamp(o, today) || !(o.live ? o.date === today : o.date < today)) return null;
+  const more = (Array.isArray(raw.more) ? raw.more : []).slice(0, MAX_MORE).map(occasion).filter((m) => m?.date === o.date && m.currency === o.currency);
   const spark = (Array.isArray(raw.spark) ? raw.spark : []).slice(-SPARK - 1);
-  return { ...o, more, spark: spark.every(isNumber) ? spark : [], day: today };
+  return { ...o, more, spark: spark.every(isNumber) ? spark : [], day: raw.day };
 }
 
 function checked(data, today) {
@@ -302,12 +307,13 @@ export function todayOccasions(points, series, ranges, today) {
   return found;
 }
 
-async function show(points, found, cfg, depot, today, how) {
-  const picked = await take(depot, found, cfg, how);
+async function show(source, found, cfg, depot, today, how) {
+  const { points, currency } = source;
+  const picked = await take(depot, currency ? found.map((o) => ({ ...o, currency })) : found, cfg, how);
   if (!picked) return null;
   const spark = points.filter((p) => p.date < picked.date).slice(-SPARK).map((p) => cents(p.profit));
   const banner = { ...picked, spark: [...spark, picked.profit] };
-  await receive({ [depot]: [{ ...banner, day: today }] });
+  await receive({ [depot]: [{ ...banner, day: stamp(banner, today) }] });
   autoSync('claimed').catch(() => {}); // the PC shows it, too
   return banner;
 }
@@ -335,16 +341,17 @@ async function barsOf(depot, basis, load) {
 }
 
 async function realSource(today) {
-  const { points } = await portfolioHistory();
+  const fx = await depotRates();
+  const { points } = await portfolioHistory(null, null, fx);
   const intraday = async () => {
     const now = points[points.length - 1]; // follows the quotes
     const held = (await getPositions()).map((p) => `${p.isin}|${p.shares}`).sort();
-    const found = await barsOf('real', JSON.stringify([today, now.net_invested, held]), async () => (await portfolioIntraday('1M')).points);
+    const found = await barsOf('real', JSON.stringify([today, fx?.ccy, now.net_invested, held]), async () => (await portfolioIntraday('1M', null, fx)).points);
     if (found.at(-1)?.date.slice(0, 10) !== today || now.date !== today) return found; // nothing trades today
     const d = new Date();
     return [...found, { date: new Date(d.getTime() - d.getTimezoneOffset() * 60e3).toISOString().slice(0, 16), profit: now.profit }];
   };
-  return { points, priced: pricedShare, intraday };
+  return { points, priced: pricedShare, intraday, currency: fx?.ccy };
 }
 
 /** A Sim-Depot from the ledger the PC copied. */
@@ -388,10 +395,10 @@ export async function claim(depot = 'real') {
   const { points } = source;
   if (!points.length) return null;
   if ((await bannerDay(depot)) < today && source.priced(lastCompleted(today)) >= MIN_PRICED) {
-    const found = await show(points, occasions(points, today), cfg, depot, today, { day: today, once: true });
+    const found = await show(source, occasions(points, today), cfg, depot, today, { day: today, once: true });
     if (found) return found;
   }
   if (!trading(today)) return null;
   const { series, ranges } = dayRanges(await source.intraday(), today);
-  return show(points, todayOccasions(points, series, ranges, today), cfg, depot, today);
+  return show(source, todayOccasions(points, series, ranges, today), cfg, depot, today);
 }

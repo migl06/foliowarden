@@ -15,10 +15,22 @@ export function effectivePrice(t) {
   return sh > 0 && tot > 0 ? tot / sh : Number(t.price) || 0;
 }
 
+// Bookings carry only the date: on the same day the buy comes first, or a day trade reads as a sale of shares not owned yet
+const sells = (t) => (/BUY|^KAUF/.test(String(t.type).toUpperCase()) ? 0 : 1);
+export const chronological = (a, b) => parseDate(a.date) - parseDate(b.date) || sells(a) - sells(b) || a.id - b.id;
+
+/** The booking in today's shares: Yahoo adjusts all past prices for later splits, so older share counts have to follow. */
+export function comparable(t, splits = []) {
+  let shares = Number(t.shares) || 0, price = Number(t.price) || 0;
+  if (/Direkt-Depot$/.test(t.source_file || '') && price > 0 && t.total_amount > 0) shares = t.total_amount / price; // older syncs updated the amount, but not the count
+  for (const s of splits) if (s.date > dayKey(t.date)) { shares *= s.ratio; price /= s.ratio; }
+  return { ...t, shares, price };
+}
+
 /** The tax by which the payout of a sale or dividend is smaller; 0 if the amount was booked before tax. */
 export function withheldTax(t) {
   const total = Number(t.total_amount) || 0, before = (Number(t.shares) || 0) * (Number(t.price) || 0) - (Number(t.fees) || 0);
-  return total <= 0 || Math.abs(before - total) < 0.02 ? 0 : Number(t.taxes) || 0;
+  return total <= 0 || Math.abs(before - total) < 0.02 * (t.fx ?? 1) ? 0 : Number(t.taxes) || 0;
 }
 
 // Keys under which a position and its booked transactions recognise the same stock.

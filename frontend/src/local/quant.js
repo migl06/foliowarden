@@ -1,5 +1,5 @@
 // Indicators + Monte-Carlo barrier model (port of backend/quant.py). Works on ratios, so currency doesn't matter.
-import S from './staticData.json';
+import S from './staticData.json' with { type: 'json' };
 
 export const TRADING_DAYS = 252;
 export const EQUITY_DRIFT_PA = 0.07;

@@ -63,6 +63,7 @@ import watchlists
 import alert_rules
 import notifications
 import comparisons
+import converted
 import depot_marks
 import currency
 import fx
@@ -290,13 +291,13 @@ def _stock_keys(isin, name):
     return [k for k in keys if k]
 
 
-def _bought_today(broker=None):
+def _bought_today(broker=None, table=None):
     """Shares bought today and what they cost, per stock key: their day change starts at the purchase price, not at yesterday's close."""
     from datetime import date as _date
     from database import _tx_date_key
     today_key = _date.today().isoformat()
     bought = {}
-    for t in get_transactions(broker, None):
+    for t in converted.bookings(get_transactions(broker, None), table):
         if "BUY" not in str(t.get("type", "")).upper() and "KAUF" not in str(t.get("type", "")).upper():
             continue
         if _tx_date_key(t.get("date") or "") != today_key:
@@ -311,7 +312,9 @@ def _bought_today(broker=None):
     return bought
 
 
-def calculate_portfolio_summary(positions, broker=None):
+def calculate_portfolio_summary(positions, broker=None, table=None):
+    """The depot as the pages show it. table: see converted.py."""
+    positions = converted.holdings(positions, table)
     total_value = 0.0
     total_cost = 0.0
     total_day_change_amount = 0.0
@@ -321,7 +324,7 @@ def calculate_portfolio_summary(positions, broker=None):
     enriched_positions = []
     closed_flags = []  # per position: its home market is closed today
 
-    bought_today = _bought_today(broker)
+    bought_today = _bought_today(broker, table)
 
     for pos in positions:
         shares = float(pos.get("shares", 0.0))
@@ -410,8 +413,8 @@ def calculate_portfolio_summary(positions, broker=None):
         by_broker[b]["profit_loss_percent"] = round((by_broker[b]["profit_loss"] / cost * 100), 2) if cost > 0 else 0.0
 
     # All-time and dividend metrics
-    all_time = calculate_all_time_profit(positions, broker=broker)
-    dividends = get_portfolio_dividends(positions)
+    all_time = calculate_all_time_profit(positions, broker=broker, table=table)
+    dividends = get_portfolio_dividends(positions, table)
     div_by_isin = {d["isin"]: d for d in dividends.get("position_dividends", [])}
 
     for pos in enriched_positions:
@@ -441,7 +444,9 @@ def calculate_portfolio_summary(positions, broker=None):
         "by_broker": by_broker
     }
 
-    return {"summary": summary, "positions": enriched_positions}
+    if any(p.get("cost_day_missing") for p in positions):
+        summary["cost_day_missing"] = True
+    return {"summary": converted.marked(summary, table), "positions": enriched_positions}
 
 def _shown(make, *args, today=False, **kwargs):
     """An answer for the depot's own pages: it may rest on stored market data. While newer data is on its way it carries
@@ -451,52 +456,60 @@ def _shown(make, *args, today=False, **kwargs):
     return {**out, "refreshing": True} if view.refreshing else out
 
 
+def _depot_view(make, *args, today=False, **kwargs):
+    """_shown() in the chosen currency, which the answer names; in euro it says nothing about it."""
+    def run():
+        table = converted.depot()
+        return converted.marked(make(*args, table=table, **kwargs), table)
+    return _shown(run, today=today)
+
+
 @app.get("/api/portfolio")
 def get_portfolio(broker: Optional[str] = None):
-    return _shown(calculate_portfolio_summary, get_positions(broker=broker), broker=broker)
+    return _depot_view(calculate_portfolio_summary, get_positions(broker=broker), broker=broker)
 
 @app.get("/api/portfolio/analytics")
 def get_portfolio_analytics_endpoint(broker: Optional[str] = None):
-    return _shown(get_portfolio_analytics, broker=broker)
+    return _depot_view(get_portfolio_analytics, broker=broker)
 
 @app.post("/api/portfolio/refresh-prices")
 def refresh_portfolio_prices():
     update_all_positions_quotes(force=True)
-    return _shown(calculate_portfolio_summary, get_positions())
+    return _depot_view(calculate_portfolio_summary, get_positions())
 
 @app.get("/api/search")
 def search_endpoint(q: str = "", limit: int = 10):
     if not q or not q.strip():
         return {"results": []}
-    return {"results": search_stocks(q.strip(), limit=limit)}
+    return {"results": converted.listed(search_stocks(q.strip(), limit=limit), converted.newest())}
 
 @app.get("/api/market/hot-stocks")
 def hot_stocks_endpoint():
     from market_data import get_hot_stocks
-    return get_hot_stocks()
+    return converted.traded(get_hot_stocks(), converted.newest())
 
 @app.get("/api/analysts/radar")
 def analyst_radar_endpoint():
-    return {"radar": get_analyst_radar()}
+    return {"radar": converted.listed(get_analyst_radar(), converted.newest())}
 
 @app.get("/api/swing-trades")
 def swing_trades_endpoint():
-    return {"swings": get_swing_trades_radar()}
+    return {"swings": converted.listed(get_swing_trades_radar(), converted.newest())}
 
 @app.get("/api/stock-analysis/{symbol_or_isin}")
 def get_single_stock_analysis(symbol_or_isin: str, period: str = "1mo"):
     data = get_stock_analysis(symbol_or_isin, period=period)
     if not data:
         raise HTTPException(status_code=404, detail=t("err.stock"))
-    return data
+    return converted.stock(data, converted.newest())
 
 @app.get("/api/portfolio/analysis")
 def get_portfolio_analysis_summary():
-    return _shown(get_portfolio_analysis)
+    return _depot_view(get_portfolio_analysis)
 
 @app.get("/api/portfolio/health-check")
 def get_portfolio_health_check_summary():
-    return get_portfolio_health_check()
+    return converted.advised(get_portfolio_health_check(), "items", converted.depot())
 
 # Positions are read-only: they come exclusively from the broker sync and PDF statements.
 _READ_ONLY = "err.read_only"
@@ -513,7 +526,7 @@ def positions_read_only(position_id: Optional[int] = None):
 
 @app.get("/api/transactions")
 def list_transactions(broker: Optional[str] = None, all: bool = False):
-    return get_transactions(broker=broker, limit=None if all else 500)
+    return converted.bookings(get_transactions(broker=broker, limit=None if all else 500), converted.depot())
 
 @app.post("/api/transactions/upload-pdf")
 async def upload_pdf_transactions(request: Request):
@@ -563,7 +576,8 @@ def open_document(name: str):
 
 @app.get("/api/portfolio/closed-trades")
 def get_closed_trades(broker: Optional[str] = None):
-    return calculate_closed_trades(broker=broker)
+    table = converted.depot()
+    return converted.marked(calculate_closed_trades(broker, table), table)
 
 # ---------------------------------------------------------------- plugins: the shop and the fetches (plugins.py, plugin_run.py)
 
@@ -797,7 +811,7 @@ def advisor_overview():
     res = advisor.get_last_result()
     last = res.get("run", {}).get("time")
     nxt = next_advisor_run(last_run=datetime.fromisoformat(last) if last else None)
-    return {
+    return converted.advised({
         "bell": notifications.in_app(),
         "alerts": alerts,
         "unread": sum(1 for a in alerts if not a["read"]),
@@ -808,7 +822,7 @@ def advisor_overview():
         "next_run": nxt.isoformat(timespec="minutes") if nxt else None,
         "running": advisor.STATE["running"],
         "backtest_state": backtest.STATE,
-    }
+    }, "holdings", converted.depot())
 
 
 @app.post("/api/advisor/run")
@@ -894,10 +908,12 @@ def currency_set(body: dict[str, Any]):
 
 @app.get("/api/currency/rate")
 def currency_rate():
-    """The newest rate of the chosen currency and its day; for euro nobody is asked."""
+    """The newest rate of the chosen currency and its day, and `missing` if the depot stays in euro all the same (converted.py);
+    for euro nobody is asked."""
     def newest(code):
         rate, day = fx.rates(code).latest() or (None, None)
-        return {"currency": code, "rate": rate, "day": day}
+        gap = converted.missing()
+        return {"currency": code, "rate": rate, "day": day, **({"missing": gap["day"]} if gap else {})}
     return _shown(newest, currency.view()["currency"])
 
 
@@ -1090,7 +1106,8 @@ class WatchItemIn(BaseModel):
 
 @app.get("/api/watchlists")
 def watchlists_get():
-    return watchlists.with_quotes()
+    table = converted.newest()
+    return converted.marked(watchlists.with_quotes(table=table), table)
 
 
 @app.post("/api/watchlists")
@@ -1153,19 +1170,22 @@ def alert_rules_check():
 
 @app.get("/api/portfolio/history/brokers")
 def portfolio_history_brokers():
-    return _shown(history.get_broker_histories)
+    return _depot_view(history.get_broker_histories)
 
 @app.get("/api/portfolio/history")
-def portfolio_history(range: Optional[str] = None):
-    """Daily history; range=1D|1W|1M returns intraday points (5 min / 15 min / hourly)."""
+def portfolio_history(range: Optional[str] = None, currency: Optional[str] = None):
+    """Daily history; range=1D|1W|1M returns intraday points (5 min / 15 min / hourly). currency=EUR: in euro whatever is chosen,
+    to stand beside the simulation."""
+    if currency == "EUR":
+        return _shown(get_portfolio_history)
     if range in ("1D", "1W", "1M"):
         # today's bars on closes of an earlier day would be off by a split or by what came after the last visit
-        return _shown(history.get_portfolio_intraday, range, today=True)
-    return _shown(get_portfolio_history)
+        return _depot_view(history.get_portfolio_intraday, range, today=True)
+    return _depot_view(get_portfolio_history)
 
 @app.get("/api/portfolio/stats")
 def portfolio_stats():
-    return _shown(get_portfolio_stats)
+    return _depot_view(get_portfolio_stats)
 
 @app.get("/api/health")
 def health():
@@ -1216,7 +1236,7 @@ ki_dashboard.LOADERS.update(
     portfolio=lambda: calculate_portfolio_summary(get_positions()), history=lambda: get_portfolio_history(), stats=lambda: get_portfolio_stats(),
     closed=lambda: calculate_closed_trades(), analytics=lambda: get_portfolio_analytics(), trades=lambda: get_transactions(limit=None),
     watchlists=lambda: watchlists.with_quotes(), sim=_sim_payload, benchmark=lambda name: get_benchmark_endpoint(name),
-    tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: get_costs_yearly(), lots=lambda: get_tax_lots(),
+    tax=lambda: get_tax_yearly(), tax_now=lambda: get_tax_summary(), costs=lambda: _costs_yearly(get_transactions(limit=None)), lots=lambda: get_tax_lots(),
     alerts=lambda: notifications.visible(advisor.list_alerts(active_only=False, limit=500)), alert_rules=lambda: alert_rules.load()["rules"],
     metric=lambda key: alert_rules.METRICS.get(key, (key,))[0], health=lambda: get_portfolio_health_check(), backtest=lambda: backtest.get_stats(),
     radar=lambda: get_analyst_radar(), swings=lambda: get_swing_trades_radar(), book=_sim_look,
@@ -1373,9 +1393,14 @@ def update_check():
 
 
 @app.get("/api/portfolio/benchmark")
+def benchmark_line(id: str = "sp500", range: Optional[str] = None, currency: Optional[str] = None):
+    """A line for the value chart, in the currency of the depot it is drawn with."""
+    return converted.line(get_benchmark_endpoint(id, range), converted.asked(currency))
+
+
 def get_benchmark_endpoint(id: str = "sp500", range: Optional[str] = None):
     """
-    Returns close points of one comparison (comparisons.py), or of another depot.
+    Returns close points of one comparison (comparisons.py), or of another depot, in euro.
     Supports intraday range=1D, 1W, 1M or daily history.
     """
     if id in ("sim_ki", "sim_regel"):  # the other Sim-Depot as comparison line in the value chart
@@ -1394,10 +1419,14 @@ def get_benchmark_endpoint(id: str = "sp500", range: Optional[str] = None):
 
 @app.get("/api/costs/yearly")
 def get_costs_yearly():
+    table = converted.depot()
+    return converted.marked(_costs_yearly(converted.bookings(get_transactions(limit=None), table)), table)
+
+
+def _costs_yearly(txs):
     """Fees (Spesen) and taxes per year, split by transaction type and broker, plus the biggest cost items."""
     from collections import defaultdict
     from database import _tx_date_key
-    txs = get_transactions(limit=None)
     years = {}
     for t in txs:
         fees, taxes = float(t.get("fees") or 0), float(t.get("taxes") or 0)

@@ -5,19 +5,16 @@ import { raw } from './yahoo';
 import { round, isFund } from './quant';
 import { getPositions, getTransactions, getSetting, setSetting, kvGet, kvSet, kvUpdate } from './db';
 import { positionSymbol } from './market';
-import S from './staticData.json';
+import S from './staticData.json' with { type: 'json' };
 import { positionMarketClosed, exchangeTrades } from './tradingCalendar.js';
-import { dayKey, effectivePrice, parseDate, sharesBoughtToday, withheldTax } from './trades';
+import { chronological, comparable, dayKey, effectivePrice, parseDate, sharesBoughtToday, withheldTax } from './trades';
+import * as CV from './converted';
 
-export { effectivePrice, parseDate };
+export { chronological, effectivePrice, parseDate };
 
 const r2 = (v) => round(v, 2);
 
 /* ---------------------------------------------------------------- FIFO */
-
-// Bookings carry only the date: on the same day the buy comes first, or a day trade reads as a sale of shares not owned yet
-const sells = (t) => (/BUY|^KAUF/.test(String(t.type).toUpperCase()) ? 0 : 1);
-export const chronological = (a, b) => parseDate(a.date) - parseDate(b.date) || sells(a) - sells(b) || a.id - b.id;
 
 export async function openLotCostBasis(isin, broker = null) {
   const txs = (await getTransactions(broker, null)).filter((t) => t.isin === isin).sort(chronological);
@@ -38,8 +35,8 @@ export async function openLotCostBasis(isin, broker = null) {
   return open > 0 ? [open, lots.reduce((s, l) => s + l[0] * l[1], 0) / open] : [0, 0];
 }
 
-export async function closedTrades(broker = null) {
-  const txs = (await getTransactions(broker, null)).sort(chronological);
+export async function closedTrades(broker = null, fx = null) {
+  const txs = CV.bookings(await getTransactions(broker, null), fx).sort(chronological);
   const byInst = new Map();
   for (const t of txs) {
     const k = `${t.broker}|${t.isin || t.name}`; // FIFO applies per depot
@@ -129,15 +126,17 @@ function profile(p, known, meta) {
   };
 }
 
-async function positionDividendInfo(p, view = null) {
+/** `fx`: the position is converted already (converted.js), what is expected follows at the newest rate. */
+async function positionDividendInfo(p, view = null, fx = null) {
   const shares = Number(p.shares) || 0, cp = Number(p.current_price || p.buy_price) || 0;
   const known = knownStock(p.isin, p.symbol, p.name);
   const meta = await liveMeta(p, view);
-  const rate = await Y.eurRate(meta.currency, view);
+  const own = (euros) => (fx ? fx.now(euros) : euros);
+  const rate = own(await Y.eurRate(meta.currency, view));
   let perShare = 0, yieldPct = 0, freq = 'Keine', months = [], ex = null;
   if (known) {
     freq = known.frequency || 'Quartalsweise'; months = [...(known.payment_months || [])]; yieldPct = Number(known.yield_percent) || 0; ex = known.next_ex_date;
-    perShare = r2((Number(known.annual_dividend) || 0) * (await Y.eurRate(known.currency || 'EUR', view)));
+    perShare = r2((Number(known.annual_dividend) || 0) * own(await Y.eurRate(known.currency || 'EUR', view)));
   }
   if (meta.next_ex_date) ex = meta.next_ex_date;
   if (meta.dividend_rate > 0) perShare = r2(meta.dividend_rate * rate);
@@ -152,9 +151,9 @@ async function positionDividendInfo(p, view = null) {
   };
 }
 
-export async function portfolioDividends(positions, view = null) {
+export async function portfolioDividends(positions, view = null, fx = null) {
   const monthly = S.MONTH_NAMES_A.map(([m, name, short]) => ({ month: m, month_name: name, short_month: short, amount: 0, stocks: [] }));
-  const infos = await Promise.all(positions.map((p) => positionDividendInfo(p, view)));
+  const infos = await Promise.all(positions.map((p) => positionDividendInfo(p, view, fx)));
   let income = 0, total = 0;
   positions.forEach((p, i) => {
     total += p.shares * (p.current_price || p.buy_price);
@@ -170,11 +169,11 @@ export async function portfolioDividends(positions, view = null) {
 
 /* ---------------------------------------------------------------- summary */
 
-export async function allTimeProfit(positions, broker = null) {
+export async function allTimeProfit(positions, broker = null, fx = null) {
   let oc = 0, ov = 0;
   for (const p of positions) { oc += p.shares * p.buy_price; ov += p.shares * (p.current_price || p.buy_price); }
   oc = r2(oc); ov = r2(ov);
-  const ct = await closedTrades(broker);
+  const ct = await closedTrades(broker, fx);
   const realized = r2(ct.summary.total_realized_profit);
   const closedCost = r2(ct.closed_trades.reduce((s, t) => s + (t.cost_basis || 0), 0));
   const allTime = r2(ov - oc + realized);
@@ -189,9 +188,10 @@ export async function allTimeProfit(positions, broker = null) {
 
 const DIVIDENDS = 'dividends_last'; // broker ('' = all) -> { of: what is held, income: yearly income last worked out }
 
-export async function portfolioSummary(broker = null, view = null) {
-  const positions = await getPositions(broker);
-  const boughtToday = sharesBoughtToday(await getTransactions(broker, null));
+/** The depot as the pages show it. fx: see converted.js. */
+export async function portfolioSummary(broker = null, view = null, fx = null) {
+  const positions = await CV.holdings(await getPositions(broker), fx, view);
+  const boughtToday = sharesBoughtToday(CV.bookings(await getTransactions(broker, null), fx));
   let tv = 0, tc = 0, tday = 0;
   const closedFlags = []; // per position: its home market is closed today
   const byBroker = {};
@@ -215,11 +215,11 @@ export async function portfolioSummary(broker = null, view = null) {
     b.value = r2(b.value); b.cost = r2(b.cost); b.profit_loss = r2(b.profit_loss);
     b.profit_loss_percent = b.cost > 0 ? r2((b.profit_loss / b.cost) * 100) : 0;
   }
-  const at = await allTimeProfit(positions, broker);
+  const at = await allTimeProfit(positions, broker, fx);
   // dividends need one Yahoo lookup per position: never let them hold up the depot view (cold start after a sync)
-  const name = broker || '', of = positions.map((p) => `${p.isin}|${p.shares}`).sort().join();
+  const name = broker || '', of = [...positions.map((p) => `${p.isin}|${p.shares}`).sort(), ...(fx ? [fx.ccy] : [])].join();
   const last = async () => { const d = (await kvGet(DIVIDENDS, {}))[name]; return d?.of === of ? d.income : null; }; // never those of other holdings
-  const div = await Promise.race([portfolioDividends(positions, view).then(async (d) => {
+  const div = await Promise.race([portfolioDividends(positions, view, fx).then(async (d) => {
     if ((await last()) !== d.annual_dividend_income) await kvUpdate(DIVIDENDS, {}, (all) => ({ ...all, [name]: { of, income: d.annual_dividend_income } }));
     return d;
   }), new Promise((res) => { setTimeout(res, view ? 300 : 1500); }).then(async () => {
@@ -232,13 +232,14 @@ export async function portfolioSummary(broker = null, view = null) {
   enriched.forEach((p, i) => { if (closedFlags[i]) { p.day_change_percent = null; p.day_change_total = null; } });
   const closed = closedFlags.length ? closedFlags.every(Boolean) : !exchangeTrades('TG');
   return {
-    summary: {
+    summary: CV.marked({
       total_value: r2(tv), total_cost: r2(tc), total_profit_loss: pl, total_profit_loss_percent: tc > 0 ? r2((pl / tc) * 100) : 0,
       unrealized_profit: pl, realized_profit: at.realized_profit, total_realized_profit: at.realized_profit,
       all_time_profit: at.all_time_profit, all_time_profit_percent: at.all_time_return_percent, all_time_return_percent: at.all_time_return_percent,
       annual_dividends: div.annual_dividend_income, day_change_amount: closed ? null : r2(tday),
       day_change_percent: closed ? null : tv - tday > 0 ? r2((tday / (tv - tday)) * 100) : 0, by_broker: byBroker,
-    },
+      ...(positions.some((p) => p.cost_day_missing) ? { cost_day_missing: true } : {}),
+    }, fx),
     positions: enriched,
   };
 }
@@ -268,15 +269,15 @@ export async function portfolioStructuring(positions, view = null) {
   return { sector_allocation: sector, country_allocation: country, diversification: { top_1_weight: top1, top_3_weight: top3, status }, sectors_list: list(sector), countries_list: list(country) };
 }
 
-export async function portfolioAnalytics(broker = null, view = null) {
-  const positions = await getPositions(broker);
-  const [at, structuring, dividends] = await Promise.all([allTimeProfit(positions, broker), portfolioStructuring(positions, view), portfolioDividends(positions, view)]);
+export async function portfolioAnalytics(broker = null, view = null, fx = null) {
+  const positions = await CV.holdings(await getPositions(broker), fx, view);
+  const [at, structuring, dividends] = await Promise.all([allTimeProfit(positions, broker, fx), portfolioStructuring(positions, view), portfolioDividends(positions, view, fx)]);
   return { summary: { ...at, annual_dividends: dividends.annual_dividend_income, dividend_yield: dividends.portfolio_dividend_yield }, structuring, dividends };
 }
 
 /** Structure tab: sectors, countries, dividends and rating, from the same data as portfolioAnalytics(). */
-export async function portfolioAnalysis(view = null) {
-  const positions = await getPositions();
+export async function portfolioAnalysis(view = null, fx = null) {
+  const positions = await CV.holdings(await getPositions(), fx, view);
   const MN = S.MONTH_NAMES, MF = S.MONTH_FULL;
   const emptyCal = () => Array.from({ length: 12 }, (_, i) => ({ month: i + 1, name: MN[i], fullName: MF[i], amount: 0, stocks: [] }));
   if (!positions.length) {
@@ -291,7 +292,7 @@ export async function portfolioAnalysis(view = null) {
   const cal = emptyCal();
   let annual = 0;
   const movers = [], divStocks = [];
-  const infos = await Promise.all(positions.map((p) => positionDividendInfo(p, view)));
+  const infos = await Promise.all(positions.map((p) => positionDividendInfo(p, view, fx)));
   positions.forEach((p, i) => {
     const a = infos[i];
     const pv = r2(val(p));
@@ -420,14 +421,6 @@ async function fillRecentCloses(sym, closes, eur, view = null, tally = null) {
   for (const [k, px] of Object.entries(bars)) closes[k] ??= eur(k, px);
 }
 
-/** The booking in today's shares: Yahoo adjusts all past prices for later splits, so older share counts have to follow. */
-function comparable(t, splits = []) {
-  let shares = Number(t.shares) || 0, price = Number(t.price) || 0;
-  if (/Direkt-Depot$/.test(t.source_file || '') && price > 0 && t.total_amount > 0) shares = t.total_amount / price; // older syncs updated the amount, but not the count
-  for (const s of splits) if (s.date > dayKey(t.date)) { shares *= s.ratio; price /= s.ratio; }
-  return { ...t, shares, price };
-}
-
 /** Daily closes in EUR and the splits of a Yahoo symbol (the banner of the Sim-Depots). */
 export async function symbolCloses(sym) {
   const h = await Y.history(sym);
@@ -451,7 +444,7 @@ let histCache = {};        // the last course of the whole depot from current pr
 const FRESH = 600e3;
 const KEEP_DAYS = 100;     // days with holdings and prices, for the intraday view and the banner
 
-export const portfolioHistory = async (broker = null, view = null) => (await course(broker, view)).data;
+export const portfolioHistory = async (broker = null, view = null, fx = null) => (await inCurrency(await course(broker, view), fx, broker)).data;
 
 const BOOKED = ['id', 'isin', 'type', 'shares', 'price', 'total_amount', 'date'];
 /** The history with what it was made of: data, days, symbols (see build). */
@@ -468,7 +461,7 @@ async function course(broker = null, view = null) {
   const key = broker === null ? 'course' : `course:${broker}`;
   const today = new Date().toISOString().slice(0, 10);
   const books = JSON.stringify([txs.map((t) => BOOKED.map((k) => t[k])), positions.map((p) => [p.isin, p.shares])]);
-  const live = (c) => ({ ...c, data: withLive(c.data, c.tail, positions) });
+  const live = (c) => ({ ...c, txs, data: withLive(c.data, c.tail, positions) });
   if (!courses.has(key)) {
     const stored = await kvGet(key, null);
     if (stored && !courses.has(key)) courses.set(key, stored);
@@ -499,6 +492,70 @@ function carried(c, today) {
     points.push({ ...last, date: k });
   }
   return { ...c, data: { points }, days, tail };
+}
+
+/** Adds a purchase to the open lots [[shares, price], …] of its share or takes a sale from the oldest ones. */
+function book(lots, t) {
+  const sh = Number(t.shares) || 0;
+  if (t.type === 'BUY') lots.push([sh, effectivePrice(t)]);
+  else if (t.type === 'SELL') {
+    let rem = sh;
+    while (rem > 1e-9 && lots.length) { const q = Math.min(lots[0][0], rem); lots[0][0] -= q; rem -= q; if (lots[0][0] <= 1e-9) lots.shift(); }
+  }
+}
+
+/** What a booking puts into the depot, negative for what it takes out. */
+const cash = (t) => (Number(t.total_amount) || Number(t.shares) * Number(t.price)) * (t.type === 'BUY' ? 1 : -1);
+
+function byDay(txs) {
+  const out = {};
+  for (const t of txs) (out[dayKey(t.date)] ??= []).push(t);
+  return out;
+}
+
+async function realizedByDay(broker, fx = null) {
+  const out = {};
+  for (const c of (await closedTrades(broker, fx)).closed_trades) if (c.realized_profit != null) out[dayKey(c.sell_date)] = (out[dayKey(c.sell_date)] || 0) + c.realized_profit;
+  return out;
+}
+
+/** Profit = value - net cash invested; TWR chains daily returns, so deposits do not count. `single`: the course of one broker. */
+function performance(points, single) {
+  let net = 0, twr = 1, prev = 0, tail = null;
+  for (const [i, pt] of points.entries()) {
+    net += pt.cf;
+    if (i === points.length - 1) tail = { twr, prevValue: prev, cf: pt.cf, net }; // what the live last point is chained onto
+    if (prev > 1e-6) twr *= (pt.value - pt.cf) / prev;
+    else if (single && pt.cf > 1e-6) twr *= pt.value / pt.cf; // per broker the first day counts too, or euros and percent can disagree
+    pt.profit = r2(pt.value - net); pt.twr = round((twr - 1) * 100, 3); pt.net_invested = r2(net);
+    prev = pt.value; pt.value = r2(pt.value); delete pt.cf;
+  }
+  return tail;
+}
+
+/** The course in the chosen currency (converted.js): each day's value at the rate of the day, deposits, purchases and sales at the rate
+ *  of their booking. The course in euro is what is fetched and kept; `days` keeps its prices in euro. */
+export async function inCurrency(made, fx, broker = null) {
+  const { points } = made.data;
+  if (!fx || !points.length) return made;
+  const txBy = byDay(CV.bookings(made.txs.map((t) => comparable(t, made.splits?.[t.isin])), fx)), realizedBy = await realizedByDay(broker, fx);
+  const lots = {}, out = [], booked = {};
+  let done = 0;
+  for (const p of points) { // every day with a booking has a point
+    for (const t of txBy[p.date] || []) book((lots[t.isin] ??= []), t);
+    done += realizedBy[p.date] || 0;
+    const cf = (txBy[p.date] || []).reduce((s, t) => s + cash(t), 0);
+    const cost = r2(Object.values(lots).flat().reduce((s, [sh, price]) => s + sh * price, 0));
+    const { rate } = p === points.at(-1) ? fx.latest() : fx.on(p.date); // the last one is the value of now
+    out.push({ date: p.date, value: p.value * rate, cost, realized: r2(done), cf });
+    booked[p.date] = { cost, realized: r2(done), cf };
+  }
+  performance(out, broker !== null);
+  const days = {};
+  for (const [k, kept] of Object.entries(made.days || {})) { // a weekend has no point: nothing was booked
+    days[k] = { ...kept, ...(booked[k] || { ...(booked[points.findLast((p) => p.date <= k)?.date] || { cost: 0, realized: 0 }), cf: 0 }) };
+  }
+  return { ...made, data: { points: out }, days };
 }
 
 const building = new Map(); // two that wait for current prices share one course
@@ -545,10 +602,7 @@ async function compute({ key, books, today, broker, txs, positions }, view) {
   txs = txs.map((t) => comparable(t, splits[t.isin]));
   const txPrice = {};
   for (const t of txs) (txPrice[t.isin] ??= {})[dayKey(t.date)] = effectivePrice(t);
-  const realizedBy = {};
-  for (const c of (await closedTrades(broker)).closed_trades) if (c.realized_profit != null) realizedBy[dayKey(c.sell_date)] = (realizedBy[dayKey(c.sell_date)] || 0) + c.realized_profit;
-  const txBy = {};
-  for (const t of txs) (txBy[dayKey(t.date)] ??= []).push(t);
+  const realizedBy = await realizedByDay(broker), txBy = byDay(txs);
 
   const lots = {}, last = {};
   let realizedCum = 0;
@@ -558,16 +612,10 @@ async function compute({ key, books, today, broker, txs, positions }, view) {
   for (let day = parseDate(txs[0].date); day <= end; day = new Date(day.getTime() + 864e5)) {
     const k = day.toISOString().slice(0, 10);
     for (const t of txBy[k] || []) {
-      const sh = Number(t.shares) || 0;
-      const L = (lots[t.isin] ??= []);
-      if (t.type === 'BUY') L.push([sh, effectivePrice(t)]);
-      else if (t.type === 'SELL') {
-        let rem = sh;
-        while (rem > 1e-9 && L.length) { const q = Math.min(L[0][0], rem); L[0][0] -= q; rem -= q; if (L[0][0] <= 1e-9) L.shift(); }
-      }
+      book((lots[t.isin] ??= []), t);
     }
     realizedCum += realizedBy[k] || 0;
-    const cf = (txBy[k] || []).reduce((s, t) => s + ((Number(t.total_amount) || Number(t.shares) * Number(t.price)) * (t.type === 'BUY' ? 1 : -1)), 0);
+    const cf = (txBy[k] || []).reduce((s, t) => s + cash(t), 0);
     let value = 0, cost = 0;
     for (const [isin, L] of Object.entries(lots)) {
       const sh = L.reduce((s, l) => s + l[0], 0);
@@ -584,15 +632,7 @@ async function compute({ key, books, today, broker, txs, positions }, view) {
     const wd = day.getUTCDay();
     if ((wd >= 1 && wd <= 5) || txBy[k]) points.push({ date: k, value, cost: r2(cost), realized: r2(realizedCum), cf });
   }
-  let net = 0, twr = 1, prev = 0, tail = null;
-  for (const [i, pt] of points.entries()) {
-    net += pt.cf;
-    if (i === points.length - 1) tail = { twr, prevValue: prev, cf: pt.cf, net }; // what the live last point is chained onto
-    if (prev > 1e-6) twr *= (pt.value - pt.cf) / prev;
-    else if (broker !== null && pt.cf > 1e-6) twr *= pt.value / pt.cf; // per broker the first day counts too, or euros and percent can disagree
-    pt.profit = r2(pt.value - net); pt.twr = round((twr - 1) * 100, 3); pt.net_invested = r2(net);
-    prev = pt.value; pt.value = r2(pt.value); delete pt.cf;
-  }
+  const tail = performance(points, broker !== null);
   const data = { points };
   const since = new Date(kept - 7 * 864e5).toISOString().slice(0, 10);
   const closeDays = Object.fromEntries(Object.entries(closes).map(([i, c]) => [i, Object.keys(c).filter((d) => d >= since)]));
@@ -611,11 +651,11 @@ async function compute({ key, books, today, broker, txs, positions }, view) {
 }
 
 /** The same course once per broker, each from its own first booking on. */
-export async function brokerHistories(view = null) {
+export async function brokerHistories(view = null, fx = null) {
   const rows = [...(await getTransactions(null, null)), ...(await getPositions())];
   const names = [...new Set(rows.map((r) => r.broker).filter(Boolean))].sort();
   const found = [];
-  for (const broker of names) found.push({ broker, points: (await portfolioHistory(broker, view)).points }); // in turn: they share the price requests
+  for (const broker of names) found.push({ broker, points: (await portfolioHistory(broker, view, fx)).points }); // in turn: they share the price requests
   return { brokers: found.filter((b) => b.points.length) };
 }
 
@@ -684,7 +724,7 @@ async function intradayBars(rng, isins, { symbols = {}, splits }, view, newer) {
   return { bars: await fetch().catch(() => ({})) }; // fall back to daily closes
 }
 
-export async function portfolioIntraday(rng, view = null) {
+export async function portfolioIntraday(rng, view = null, fx = null) {
   let made = await course(null, view);
   if (!made.data.points.length || !INTRADAY[rng]) return { points: [] };
   const [, interval, span] = INTRADAY[rng], from = new Date(Date.now() - span * 864e5).toISOString().slice(0, 10);
@@ -693,7 +733,7 @@ export async function portfolioIntraday(rng, view = null) {
   const behind = view && (made.old || made.day !== new Date().toISOString().slice(0, 10));
   const { bars: found, stored } = await intradayBars(rng, isins, made, view, behind ? () => course().catch(() => null) : null);
   if (behind && !stored) made = await course(null, view);
-  const { data: { points: pts }, days } = made;
+  const { data: { points: pts }, days } = await inCurrency(made, fx);
   const bars = Object.fromEntries(isins.map((i) => [i, found[i] || []]));
   let stamps = [...new Set(Object.values(bars).flatMap((b) => b.map(([t]) => t)))].sort();
   if (!stamps.length) return { points: [] };
@@ -717,7 +757,8 @@ export async function portfolioIntraday(rng, view = null) {
       const b = bars[i];
       while (idx[i] < b.length && b[idx[i]][0] <= ts) { lastPx[i] = b[idx[i]][1]; idx[i]++; }
     }
-    const value = Object.entries(d.holdings).reduce((s, [i, sh]) => s + sh * (lastPx[i] || d.prices[i] || 0), 0);
+    let value = Object.entries(d.holdings).reduce((s, [i, sh]) => s + sh * (lastPx[i] || d.prices[i] || 0), 0);
+    if (fx) value = fx.convert(value, key);
     const cf = key !== curDay && days[key] ? d.cf : 0;
     curDay = key;
     if (prevValue > 1e-6) twr *= (value - cf) / prevValue;
@@ -727,7 +768,8 @@ export async function portfolioIntraday(rng, view = null) {
   }
   const positions = await getPositions();
   if (out.length && positions.length) {
-    const live = positions.reduce((s, p) => s + p.shares * (p.current_price || p.buy_price), 0);
+    let live = positions.reduce((s, p) => s + p.shares * (p.current_price || p.buy_price), 0);
+    if (fx) live = fx.now(live);
     const nowS = localStamp(Date.now() / 1000);
     const lastPt = out[out.length - 1];
     if (nowS > lastPt.date && nowS.slice(0, 10) === lastPt.date.slice(0, 10)) {
@@ -739,9 +781,9 @@ export async function portfolioIntraday(rng, view = null) {
   return { points: out, interval };
 }
 
-export async function portfolioStats(view = null) {
-  const txs = await getTransactions(null, null);
-  const closed = (await closedTrades()).closed_trades.filter((c) => c.realized_profit != null);
+export async function portfolioStats(view = null, fx = null) {
+  const txs = CV.bookings(await getTransactions(null, null), fx);
+  const closed = (await closedTrades(null, fx)).closed_trades.filter((c) => c.realized_profit != null);
   const fees = r2(txs.reduce((s, t) => s + (Number(t.fees) || 0), 0)), taxes = r2(txs.reduce((s, t) => s + (Number(t.taxes) || 0), 0));
   const monthly = {};
   const M = (m) => (monthly[m] ??= { realized: 0, bought: 0, sold: 0, fees: 0, taxes: 0 });
@@ -753,7 +795,7 @@ export async function portfolioStats(view = null) {
   }
   const months = Object.keys(monthly).sort().map((k) => ({ month: k, ...Object.fromEntries(Object.entries(monthly[k]).map(([a, b]) => [a, r2(b)])) }));
   try {
-    const hist = await portfolioHistory(null, view);
+    const hist = await portfolioHistory(null, view, fx);
     const pts = hist?.points || [];
     const byM = {};
     for (const p of pts) {

@@ -6,7 +6,9 @@ settings: surprise_config = {"updated_at", "win", "loss", "quotes", "own": [{"te
 surprise_banner_day = last day the look back at the day before was used up on this PC,
 surprise_seen = ["<date>:<tone>.<kind>"] of what this PC has shown, so that nothing comes twice in any window,
 surprise_events = {depot: [event with its content and "day", the day it was shown]}, only of today. PC and phone exchange it,
-so that each of them shows the same event once and on the same day, whatever its own prices say by then.
+so that each of them shows the same event once and on the same day, whatever its own prices say by then. An event of the real depot
+is in the chosen currency (converted.py) and keeps it: "currency", and "day" then reads "2026-12-31 CHF". An older app takes that
+for another day and leaves the event out, instead of showing the amount in euro.
 The settings count for all depots. Day and seen are kept per depot: the real one under these names, the Sim-Depots
 (sim, regel, live) with their name appended. They never leave the device."""
 import json
@@ -15,6 +17,8 @@ import time
 from datetime import date, datetime, timedelta
 from statistics import median
 
+import converted
+import currency
 import history
 import simulation
 import surprise_sim
@@ -131,18 +135,23 @@ def _occasion(raw):
     needs = ("change", "profit", *NEEDS.get(raw["kind"], ()))
     if not all(_number(raw.get(k)) for k in needs):
         return None
-    return {**{k: raw[k] for k in ("tone", "kind", "date", *needs)}, **({"live": True} if raw.get("live") is True else {})}
+    ccy = {"currency": raw["currency"]} if isinstance(raw.get("currency"), str) and raw["currency"] in currency.CURRENCIES else {}
+    return {**{k: raw[k] for k in ("tone", "kind", "date", *needs)}, **ccy, **({"live": True} if raw.get("live") is True else {})}
+
+
+def _day(o, today):
+    return f"{today} {o['currency']}" if o.get("currency") else today
 
 
 def _event(raw, today):
     """A banner from another device or the store; only one of `today` counts."""
     o = _occasion(raw)
-    if not o or raw.get("day") != today or not (o["date"] == today if o.get("live") else o["date"] < today):
+    if not o or raw.get("day") != _day(o, today) or not (o["date"] == today if o.get("live") else o["date"] < today):
         return None
     more, spark = raw.get("more"), raw.get("spark")
-    more = [m for m in map(_occasion, more[:MAX_MORE]) if m and m["date"] == o["date"]] if isinstance(more, list) else []
+    more = [m for m in map(_occasion, more[:MAX_MORE]) if m and m["date"] == o["date"] and m.get("currency") == o.get("currency")] if isinstance(more, list) else []
     spark = spark[-SPARK - 1:] if isinstance(spark, list) and all(map(_number, spark[-SPARK - 1:])) else []
-    return {**o, "more": more, "spark": spark, "day": today}
+    return {**o, "more": more, "spark": spark, "day": raw["day"]}
 
 
 def events(today=None):
@@ -408,14 +417,15 @@ def _spark(points, o):
     return [*values, o["profit"]]
 
 
-def _show(points, found, cfg, depot, today):
+def _show(points, found, cfg, depot, today, ccy=None):
     """Picks what this PC has not shown yet and passes it on to the phone. Call with the lock held."""
     shown = set(seen(depot))
+    found = [{**o, "currency": ccy} for o in found] if ccy else found
     picked = pick([o for o in found if _key(o) not in shown], cfg)
     if picked:
         _remember((_key(o) for o in [picked, *picked["more"]]), depot)
         picked["spark"] = _spark(points, picked)
-        _add({depot: [{**picked, "day": today.isoformat()}]}, today)
+        _add({depot: [{**picked, "day": _day(picked, today.isoformat())}]}, today)
     return picked
 
 
@@ -444,16 +454,20 @@ def _bars(depot, basis, load):
 
 
 class _Real:
+    def __init__(self):
+        self.table = converted.depot()
+        self.currency = self.table and self.table.ccy
+
     def points(self):
-        self.last = history.get_portfolio_history().get("points") or []
+        self.last = history.get_portfolio_history(table=self.table).get("points") or []
         return self.last
 
     def priced(self, day):
         return history.priced_share(day)
 
     def intraday(self, today):
-        basis = (today, self.last[-1].get("net_invested"), sorted((p["isin"], p["shares"]) for p in get_positions()))
-        found = _bars("real", basis, lambda: history.get_portfolio_intraday("1M").get("points") or [])
+        basis = (today, self.currency, self.last[-1].get("net_invested"), sorted((p["isin"], p["shares"]) for p in get_positions()))
+        found = _bars("real", basis, lambda: history.get_portfolio_intraday("1M", self.table).get("points") or [])
         now = self.last[-1]   # follows the quotes
         if found and found[-1]["date"][:10] == now["date"] == today.isoformat():   # something trades today
             found = [*found, {"date": f"{now['date']}T{datetime.now():%H:%M}", "profit": now["profit"]}]
@@ -461,6 +475,8 @@ class _Real:
 
 
 class _Sim(surprise_sim.Source):
+    currency = None      # the simulation stays in euro
+
     def intraday(self, today):
         return super().intraday(lambda load: _bars(self.book, (today, self.basis["entries"]), load))
 
@@ -499,7 +515,7 @@ def claim(today=None, depot="real"):
         with _lock:
             if banner_day(depot) < today.isoformat():
                 set_setting(day_key, today.isoformat())
-                found = _show(points, occasions(points, today), cfg, depot, today)
+                found = _show(points, occasions(points, today), cfg, depot, today, source.currency)
                 if found:
                     return found
     if not is_trading_day(today):
@@ -507,4 +523,4 @@ def claim(today=None, depot="real"):
     series, ranges = day_ranges(source.intraday(today), today)
     found = today_occasions(points, series, ranges, today)
     with _lock:
-        return _show(points, found, cfg, depot, today)
+        return _show(points, found, cfg, depot, today, source.currency)

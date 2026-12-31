@@ -1517,10 +1517,11 @@ def get_hot_stocks():
     _HOT_STOCKS_CACHE["data"] = result
     return result
 
-def get_portfolio_analysis(positions=None):
+def get_portfolio_analysis(positions=None, table=None):
     """Aggregates rich portfolio insights: sector diversification, country/region allocation, 12-month dividend schedule, top/bottom movers, risk check.
-    positions: defaults to the real depot; the Sim-Depot passes its own."""
-    positions = get_positions() if positions is None else positions
+    positions: defaults to the real depot; the Sim-Depot passes its own. table: see converted.py."""
+    import converted
+    positions = converted.holdings(get_positions() if positions is None else positions, table)
     if not positions:
         return {
             "sectors": [],
@@ -1574,7 +1575,7 @@ def get_portfolio_analysis(positions=None):
         pos_val = round(shares * curr_price, 2)
         
         sym = pos.get("symbol") or pos.get("isin")
-        info = get_position_dividend_info(pos)
+        info = get_position_dividend_info(pos, table)
 
         # Sector
         sector, country = position_profile(pos)

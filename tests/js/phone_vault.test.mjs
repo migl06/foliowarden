@@ -6,6 +6,7 @@ import { registerHooks } from 'node:module';
 
 globalThis.phone = { app: true, answer: null, resets: 0 };
 const net = `export const isNative = globalThis.phone.app;
+  export const getJson = async () => { throw new Error('offline'); };
   export const Native = { dataKey: async () => globalThis.phone.answer(), resetDataKey: async () => globalThis.phone.reset() };`;
 registerHooks({
   resolve(spec, context, next) {

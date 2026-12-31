@@ -19,6 +19,7 @@ import tax_settings
 from i18n import msg
 from universe import UNIVERSE, MARKET_PROXY, is_fund
 import backtest
+import converted
 import i18n
 import notifications
 import plugin_run
@@ -195,11 +196,13 @@ def _pct(v, sign=False, digits=2):
     return {"pct": round(float(v), digits), "d": digits, **({"s": True} if sign else {})}
 
 
-def _eur(v):
-    return {"eur": round(float(v)), "d": 0}
+def _amount(v, table):
+    """An amount for a message, in the chosen currency; what is stored keeps it."""
+    return {"eur": round(float(v)), "d": 0} if table is None else converted.amount(float(v), table, 0)
 
 
 def analyse():
+    table = converted.newest()
     stats = backtest.get_stats()
     mom_bt = stats.get("momentum") or {}
     tb_bt = stats.get("trend_break") or {}
@@ -279,7 +282,7 @@ def analyse():
                 key=f"concentration:{h['isin']}", type="concentration", action="REDUCE", severity=sev, symbol=h["yf"], name=h["name"],
                 title=msg("alert.weight_title", name=h["name"], weight=_pct(weight)),
                 message=msg("alert.weight_text_tax" if t_tax > 0 else "alert.weight_text", limit=_pct(max_weight, digits=0), target=_pct(target, digits=0),
-                            shares={"n": round(trim_shares, 2), "d": 2}, value=_eur(trim_val), **({"tax": _eur(t_tax)} if t_tax > 0 else {})),
+                            shares={"n": round(trim_shares, 2), "d": 2}, value=_amount(trim_val, table), **({"tax": _amount(t_tax, table)} if t_tax > 0 else {})),
                 evidence=msg("alert.weight_reason"),
                 data={"weight": round(weight, 1), "trim_shares": round(trim_shares, 3), "trim_value": round(trim_val, 2), "tax": round(t_tax, 2)}))
 

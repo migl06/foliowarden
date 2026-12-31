@@ -18,8 +18,8 @@ class DayChangeTests(TempDb):
     def setUp(self):
         super().setUp()
         for target, value in (("KNOWN_SYMBOLS", KNOWN), ("position_market_closed", lambda isin: False), ("market_closed_today", lambda: False),
-                              ("get_portfolio_dividends", lambda p: {"annual_dividend_income": 0.0, "upcoming_dividends": []}),
-                              ("calculate_all_time_profit", lambda p, broker=None: {"realized_profit": 0.0, "all_time_profit": 0.0,
+                              ("get_portfolio_dividends", lambda p, table=None: {"annual_dividend_income": 0.0, "upcoming_dividends": []}),
+                              ("calculate_all_time_profit", lambda p, broker=None, table=None: {"realized_profit": 0.0, "all_time_profit": 0.0,
                                                                                    "all_time_return_percent": 0.0})):
             p = mock.patch.object(main, target, value)
             p.start()

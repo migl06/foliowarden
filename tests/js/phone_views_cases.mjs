@@ -16,8 +16,9 @@ const stubs = {
     export const search = async () => fake.search ?? [];
     export const screener = async () => need(fake.screener);
     export const eurRate = async (c) => fake.rates?.[c] ?? 1;`,
-  './db': 'export const kvGet = async (k, d) => (k === "symmap" ? fake.symmap ?? {} : d); export const kvSet = async () => {}; export const kvUpdate = async () => {}; export const getPositions = async () => []; export const getTransactions = async () => []; export const updatePositionPrices = async () => {};',
+  './db': 'export const kvGet = async (k, d) => (k === "symmap" ? fake.symmap ?? {} : d); export const kvSet = async () => {}; export const kvUpdate = async () => {}; export const getPositions = async () => []; export const getTransactions = async () => []; export const updatePositionPrices = async () => {}; export const getSettings = async () => ({}); export const getSetting = async (k, d) => d; export const setSetting = async () => {};',
   './net': 'export const httpGet = async () => null; export const getJson = async () => null;',
+  './fx': 'export const iso = (d) => d; export const rates = async () => ({ latest: () => null });',
   './local/net': 'export const Native = { saveFile: async (f) => { if (fake.full) throw new Error("full"); fake.saved = f; } };',
   './dialog': 'export const confirmDialog = async (m) => { fake.said = m; };',
   './stats': 'export const getStats = async () => null;',
@@ -31,8 +32,7 @@ registerHooks({
   },
   load(url, context, next) {
     if (url.startsWith('stub:')) return { format: 'module', source: stubs[url.slice(5)], shortCircuit: true };
-    if (url.endsWith('staticData.json')) return { format: 'module', source: `export default ${readFileSync(new URL(url), 'utf8')}`, shortCircuit: true };
-    return next(url, url.includes('/frontend/') ? { ...context, format: 'module' } : context);
+    return next(url, url.includes('/frontend/') && url.endsWith('.js') ? { ...context, format: 'module' } : context);
   },
 });
 

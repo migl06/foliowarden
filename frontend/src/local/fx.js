@@ -39,8 +39,16 @@ export function table(ccy, rows) {
   };
   /** {rate, day}, null without any. Euro has no day. */
   const latest = () => (ccy === EURO ? { rate: 1, day: null } : rows.length ? { rate: rows.at(-1)[1], day: rows.at(-1)[0] } : null);
+  /** Does every day from this one on have a rate? */
+  const covers = (day) => {
+    if (ccy === EURO) return true;
+    const found = on(day), now = new Date().toISOString().slice(0, 10);
+    if (!found) return false;
+    const known = rows.map((r) => r[0]).filter((d) => d >= found.day && d <= now);
+    return known.every((d, i) => !i || days(known[i - 1], d) <= GAP);
+  };
   const times = (amount, found) => (amount == null ? null : ccy === EURO ? amount : found ? amount * found.rate : null);
-  return { ccy, rows, on, latest, convert: (amount, day) => times(amount, ccy === EURO ? null : on(day)), now: (amount) => times(amount, latest()) };
+  return { ccy, rows, on, latest, covers, convert: (amount, day) => times(amount, ccy === EURO ? null : on(day)), now: (amount) => times(amount, latest()) };
 }
 
 /** The rows of an answer of the ECB; what is no rate is left out, an unreadable answer has none. */
