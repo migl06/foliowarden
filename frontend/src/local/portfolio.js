@@ -7,7 +7,7 @@ import { getPositions, getTransactions, getSetting, setSetting, kvGet, kvSet, kv
 import { positionSymbol } from './market';
 import S from './staticData.json';
 import { positionMarketClosed, exchangeTrades } from './tradingCalendar.js';
-import { dayKey, effectivePrice, parseDate, sharesBoughtToday } from './trades';
+import { dayKey, effectivePrice, parseDate, sharesBoughtToday, withheldTax } from './trades';
 
 export { effectivePrice, parseDate };
 
@@ -61,6 +61,7 @@ export async function closedTrades(broker = null) {
           const cost = q * b.price, rev = q * price, pnl = rev - cost;
           closed.push({ ...base, buy_date: b.date, sell_date: t.date, shares: round(q, 4), buy_price: r2(b.price), sell_price: r2(price),
             cost_basis: r2(cost), proceeds: r2(rev), realized_profit: r2(pnl), realized_profit_percent: cost > 0 ? r2((pnl / cost) * 100) : 0,
+            taxes: r2((withheldTax(t) * q) / sh),
             holding_days: Math.max(0, Math.round((parseDate(t.date) - b.dt) / 864e5)) });
           total += pnl;
           b.shares -= q; rem -= q;

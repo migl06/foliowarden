@@ -29,6 +29,7 @@ import i18n
 from i18n import t
 import paths
 import tax
+import tax_settings
 import updates
 import rulebook
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
@@ -952,6 +953,7 @@ def _exchange_with_phone(request: dict) -> dict:
     comparisons.merge(request.get("comparisons_config"))
     surprise.merge(request.get("surprise_config"), request.get("surprise_events"))
     depot_marks.merge(request.get("depot_marks"))
+    tax_settings.merge(request.get("tax_config"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
         return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "surprise_events": surprise.events(),
@@ -1402,33 +1404,35 @@ def get_tax_lots():
     return {"positions": open_lots(get_positions())}
 
 
-def _allowance():
-    try:
-        return float(get_setting("sparerpauschbetrag", "1000.0") or 1000.0)
-    except ValueError:
-        return 1000.0
+def _tax_basis():
+    """(sales, dividends, answers of the user) for tax.py."""
+    from trade_history import calculate_closed_trades, dividends
+    return calculate_closed_trades().get("closed_trades", []), dividends(), {**tax_settings.load(), "names": tax_settings.names()}
 
 
 @app.get("/api/tax/yearly")
 def get_tax_yearly():
-    """Per year: realized gains/losses per broker, netted overall (Verlustverrechnung), allowance, carryforward, est. tax."""
-    from trade_history import calculate_closed_trades, parse_date
+    """Per year: gains, losses and dividends per broker, the pots over all brokers, allowance, loss carried forward, estimated tax."""
+    from trade_history import parse_date
     paid = {}
     for t in get_transactions(limit=None):
         if t.get("taxes"):
             y = str(parse_date(t.get("date", "")).year)
             paid[y] = paid.get(y, 0.0) + float(t["taxes"])
-    closed = calculate_closed_trades().get("closed_trades", [])
-    return {"years": tax.yearly(closed, _allowance(), paid), "rate_percent": tax.RATE * 100}
+    closed, dividends, cfg = _tax_basis()
+    return {"years": tax.yearly(closed, cfg, paid, dividends), **_tax_rules_now(cfg)}
+
+
+def _tax_rules_now(cfg):
+    p = tax.profile(cfg["country"], date.today().year)
+    return {"rate_percent": tax.percent(tax.rate(p, cfg)), "missing": p["missing"]}
 
 
 @app.get("/api/tax/summary")
 def get_tax_summary():
-    """
-    Returns German capital gains tax (Abgeltungsteuer) and Sparerpauschbetrag summary for current year.
-    """
-    from trade_history import calculate_closed_trades
-    return tax.summary(calculate_closed_trades().get("closed_trades", []), _allowance(), date.today().year)
+    """This year's tax and allowance, with the losses of earlier years."""
+    closed, dividends, cfg = _tax_basis()
+    return tax.summary(closed, cfg, date.today().year, dividends)
 
 
 class TaxSimulateRequest(BaseModel):
@@ -1455,60 +1459,42 @@ def simulate_tax(req: TaxSimulateRequest):
     buy_price = float(pos.get("buy_price") or 0.0)
     current_price = float(req.price) if req.price is not None and req.price > 0 else float(pos.get("current_price") or buy_price)
 
-    proceeds = round(shares_to_sell * current_price, 2)
-    cost = round(shares_to_sell * buy_price, 2)
-    capital_gain = round(proceeds - cost, 2)
-
-    # losses of this year and carried over from earlier ones are offset first, then the allowance
-    state = get_tax_summary()
-    losses, rem_allowance = state["loss_carryforward"], state["allowance_remaining"]
-    loss_applied = round(min(max(capital_gain, 0.0), losses), 2)
-
-    if capital_gain > 0:
-        allowance_applied = round(min(capital_gain - loss_applied, rem_allowance), 2)
-        taxable_gain = round(capital_gain - loss_applied - allowance_applied, 2)
-        estimated_tax = round(taxable_gain * tax.RATE, 2)
-        net_proceeds = round(proceeds - estimated_tax, 2)
-        effective_tax_pct = round((estimated_tax / capital_gain) * 100, 2) if capital_gain > 0 else 0.0
-        new_rem_allowance = round(max(0.0, rem_allowance - allowance_applied), 2)
-    else:
-        allowance_applied = 0.0
-        taxable_gain = 0.0
-        estimated_tax = 0.0
-        net_proceeds = proceeds
-        effective_tax_pct = 0.0
-        new_rem_allowance = rem_allowance
-
+    from trade_history import open_lots
+    booked = open_lots([pos], with_cost=True)[0]
+    by_lots = bool(booked["lots"]) and booked["unknown"] < 1e-4
+    lots = [(lot["date"], lot["shares"], lot["cost"]) for lot in booked["lots"]] if by_lots else [("", shares_held, buy_price)]
+    if by_lots:
+        lots[-1] = (lots[-1][0], shares_held, lots[-1][2])      # the rounded shares may miss a trace of the holding
+    closed, dividends, cfg = _tax_basis()
+    result = tax.sale(closed, cfg, date.today().isoformat(), {"isin": req.isin, "name": pos.get("name"), "broker": pos.get("broker")},
+                      lots, shares_to_sell, current_price, dividends)
     return {
         "isin": req.isin,
         "name": pos.get("name"),
         "shares_to_sell": shares_to_sell,
         "shares_remaining": round(max(0.0, shares_held - shares_to_sell), 4),
         "sell_price": current_price,
-        "buy_price": buy_price,
-        "proceeds": proceeds,
-        "cost_basis": cost,
-        "capital_gain": capital_gain,
-        "allowance_remaining_before": rem_allowance,
-        "loss_applied": loss_applied,
-        "allowance_applied": allowance_applied,
-        "taxable_gain": taxable_gain,
-        "estimated_tax": estimated_tax,
-        "net_proceeds": net_proceeds,
-        "effective_tax_percent": effective_tax_pct,
-        "allowance_remaining_after": new_rem_allowance,
+        "buy_price": round(result["cost_basis"] / shares_to_sell, 4) if by_lots and shares_to_sell else buy_price,
+        "by_lots": by_lots,
+        **result,
     }
 
 
-class TaxSettingsRequest(BaseModel):
-    sparerpauschbetrag: float
+@app.get("/api/tax/settings")
+def get_tax_settings():
+    return tax_settings.view()
 
 
 @app.post("/api/tax/settings")
-def update_tax_settings(req: TaxSettingsRequest):
-    val = max(0.0, req.sparerpauschbetrag)
-    set_setting("sparerpauschbetrag", str(val))
-    return {"sparerpauschbetrag": val}
+def update_tax_settings(body: dict[str, Any]):
+    changes = dict(body)
+    if "sparerpauschbetrag" in changes:     # its name before there were profiles
+        changes["allowance"] = changes.pop("sparerpauschbetrag")
+    try:
+        tax_settings.save(changes)
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("err.tax_setting"))
+    return {"sparerpauschbetrag": tax_settings.load()["allowance"], **tax_settings.view()}
 
 
 # ---------------------------------------------------------------- Sim-Depot (paper trading by the AI)

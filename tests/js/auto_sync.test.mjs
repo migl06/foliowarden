@@ -195,6 +195,15 @@ test('notifications: off on the first start, own alarms kept switched off, the n
   assert.equal(get('settings').notify_config, newer);
 });
 
+test('tax: the newer answers win, together with the allowance written along for older versions', async () => {
+  const at = (day, allowance) => ({ tax_config: JSON.stringify({ updated_at: `${day}T00:00:00.000Z`, church: 'BY', allowance }), sparerpauschbetrag: String(allowance) });
+  store.set('settings', at('2026-05-05', 500));
+  await BK.importData(data(1, { settings: at('2000-01-01', 1) }), { auto: true });
+  assert.deepEqual([get('settings').tax_config, get('settings').sparerpauschbetrag], [at('2026-05-05', 500).tax_config, '500']);
+  await BK.importData(data(1, { settings: at('2999-01-01', 2) }), { auto: true });
+  assert.deepEqual([get('settings').tax_config, get('settings').sparerpauschbetrag], [at('2999-01-01', 2).tax_config, '2']);
+});
+
 test('a new round of the AI on the PC is told on the phone, if asked for', async () => {
   answer(full(1, 'a'));
   await BK.autoSync('open');

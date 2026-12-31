@@ -100,6 +100,15 @@ When you add one, it asks which depot it shows and which figures: value, today, 
 
 The real depot refreshes its prices while the screen is on and the exchange is open. Its total is the gain of the shares held now ("Open positions" in the app); that of the other depots is the gain since their start. The other depots are copies of the last sync and show its time, or its day if that was not today. Lists scroll from Android 12 on; before that they show as many rows as fit. If the chosen depot has no data any more, the widget says so. While the app has a password, no widget and no widget setting shows an amount or a name.
 
+## Taxes
+
+"Trades → Taxes & allowance" estimates the tax on your sales and dividends, for now by German rules. Enter your allowance, church tax and
+state under "Tax details" there, and check the kind of each security: the app only suggests it from the name. It matters because part of a
+fund's gain is free, and losses on shares count against gains on shares only. The answers are synced with the phone.
+
+It is an estimate, not tax advice. Under every result the app says what is not included, such as the advance lump sum of funds. Where the
+rules come from: [tax-profiles](../tax-profiles/README.md).
+
 ## Settings
 
 They are behind the gear at the top right, on the phone under "More", and can be reached from every depot: notifications, surprises, depot signs, language and security; on the phone also widgets; on the PC also AI, data (encryption, backups and a second place for them) and address and window. Broker, phone sync or backup and price updates stay under "Sync".

@@ -1,80 +1,52 @@
 // Tax & cost evaluations on the phone (same numbers as the PC server): computed from the stored transactions.
 import * as db from './db';
 import { closedTrades, parseDate } from './portfolio';
+import { effectivePrice, localDay, withheldTax } from './trades';
+import * as R from './taxRules';
+import * as TS from './taxSettings';
 import { t } from '../i18n';
 
-const RATE = 0.26375; // 25 % KapESt + 5.5 % Soli
-const r2 = (v) => Math.round(v * 100) / 100;
+const { r2 } = R;
 
-async function allowance() {
-  const v = parseFloat(await db.getSetting('sparerpauschbetrag', '1000'));
-  return Number.isFinite(v) ? v : 1000;
+/** Every dividend as it was before tax and fees; same as dividends() in backend/trade_history.py. */
+async function dividends() {
+  return (await db.getTransactions(null, null)).filter((x) => String(x.type).toUpperCase().includes('DIVIDEND')).map((x) => {
+    const paid = Number(x.total_amount) || 0;
+    return { date: x.date, isin: x.isin, name: x.name, broker: x.broker,
+      amount: r2(paid ? paid + withheldTax(x) + (Number(x.fees) || 0) : (Number(x.shares) || 0) * (Number(x.price) || 0)) };
+  });
 }
 
-// Same as yearly() in backend/tax.py: per year, oldest first, the loss carried from year to year. `include` gets a row even without a sale.
-function yearly(closed, al, paid = {}, include = null) {
-  const years = include ? { [include]: {} } : {};
-  for (const c of closed) {
-    if (c.realized_profit == null) continue;
-    const y = String(parseDate(c.sell_date).getUTCFullYear());
-    const b = ((years[y] ??= {})[c.broker || '?'] ??= { gains: 0, losses: 0, trades: 0 });
-    if (c.realized_profit > 0) b.gains += c.realized_profit; else b.losses += c.realized_profit;
-    b.trades += 1;
-  }
-  const out = [];
-  let carry = 0;
-  for (const y of Object.keys(years).sort()) {
-    const brokers = Object.fromEntries(Object.entries(years[y]).map(([k, v]) => [k, { gains: r2(v.gains), losses: r2(v.losses), net: r2(v.gains + v.losses), trades: v.trades }]));
-    const gains = Object.values(brokers).reduce((s, v) => s + v.gains, 0), losses = Object.values(brokers).reduce((s, v) => s + v.losses, 0);
-    const net = gains + losses;
-    const usedCarry = net > 0 ? Math.min(carry, net) : 0;
-    const taxable = Math.max(0, net - usedCarry - al);
-    const newCarry = carry - usedCarry + (net < 0 ? -net : 0);
-    out.push({ year: y, brokers, gains: r2(gains), losses: r2(losses), net: r2(net), offset: r2(Math.min(gains, -losses)), carry_in: r2(carry), carry_used: r2(usedCarry),
-      carry_out: r2(newCarry), allowance: al, taxable: r2(taxable), tax_due: r2(taxable * RATE), tax_paid: r2(paid[y] || 0) });
-    carry = newCarry;
-  }
-  return out;
-}
+const basis = async () => [(await closedTrades()).closed_trades, await dividends(), { ...await TS.load(), names: await TS.names() }];
 
 export async function taxSummary() {
-  const total = await allowance();
-  const year = new Date().getFullYear();
-  const closed = (await closedTrades()).closed_trades;
-  const row = yearly(closed, total, {}, year).find((y) => y.year === String(year));
-  const used = r2(Math.min(total, Math.max(0, row.net - row.carry_used)));
-  const sales = closed.filter((c) => parseDate(c.sell_date).getUTCFullYear() === year);
-  return {
-    year, allowance_total: total, allowance_used: used, allowance_remaining: r2(Math.max(0, total - used)),
-    allowance_percent: total > 0 ? Math.round((used / total) * 10000) / 100 : 0,
-    realized_gains_ytd: row.gains, realized_losses_ytd: Math.abs(row.losses), net_realized_ytd: row.net,
-    tax_rate_percent: RATE * 100, estimated_tax_paid: row.tax_due,
-    loss_carry_in: row.carry_in, loss_carry_used: row.carry_used, loss_carryforward: row.carry_out,
-    trades_count_ytd: sales.length, closed_trades_ytd: sales,
-  };
+  const [closed, paidOut, cfg] = await basis();
+  return R.summary(closed, cfg, new Date().getFullYear(), paidOut);
 }
 
 export async function taxYearly() {
   const paid = {};
   for (const t of await db.getTransactions(null, null)) if (t.taxes) { const y = String(parseDate(t.date).getUTCFullYear()); paid[y] = (paid[y] || 0) + Number(t.taxes); }
-  return { years: yearly((await closedTrades()).closed_trades, await allowance(), paid), rate_percent: RATE * 100 };
+  const [closed, paidOut, cfg] = await basis();
+  const p = R.profile(cfg.country, new Date().getFullYear());
+  return { years: R.yearly(closed, cfg, paid, paidOut), rate_percent: R.percentOf(R.rate(p, cfg)), missing: p.missing };
 }
 
 // Same as open_lots in backend/trade_history.py.
-export async function openLots() {
+export async function openLots(only = null, withCost = false) {
   const txs = (await db.getTransactions(null, null)).sort((a, b) => parseDate(a.date) - parseDate(b.date) || isSale(a) - isSale(b) || a.id - b.id);
-  const positions = (await db.getPositions()).map((p) => {
+  const positions = (only || await db.getPositions()).map((p) => {
     const lots = [];
     for (const x of txs) {
       if (x.broker !== p.broker || x.isin !== p.isin) continue;
       const type = String(x.type).toUpperCase();
-      if (type.includes('BUY') || type === 'KAUF') lots.push({ date: x.date, shares: Number(x.shares) || 0 });
+      if (type.includes('BUY') || type === 'KAUF') lots.push({ date: x.date, shares: Number(x.shares) || 0, cost: effectivePrice(x) });
       else if (isSale(x)) dropOldest(lots, Number(x.shares) || 0);
     }
     const held = Number(p.shares) || 0, booked = () => lots.reduce((s, l) => s + l.shares, 0);
     dropOldest(lots, booked() - held); // sold, but the sale was never booked
     const r4 = (v) => Math.round(v * 1e4) / 1e4;
-    return { broker: p.broker, isin: p.isin, name: p.name, shares: held, unknown: r4(Math.max(0, held - booked())), lots: lots.map((l) => ({ date: l.date, shares: r4(l.shares) })) };
+    return { broker: p.broker, isin: p.isin, name: p.name, shares: held, unknown: r4(Math.max(0, held - booked())), lots: lots.map((l) => ({ date: l.date, shares: r4(l.shares), ...(withCost ? { cost: l.cost } : {}) })) };
   });
   return { positions };
 }
@@ -96,26 +68,21 @@ export async function taxSimulate({ isin, broker, shares, price }) {
   const sell = shares > 0 ? Math.min(held, Number(shares)) : held;
   const buy = Number(pos.buy_price) || 0;
   const cur = price > 0 ? Number(price) : Number(pos.current_price) || buy;
-  const proceeds = r2(sell * cur), cost = r2(sell * buy), gain = r2(proceeds - cost);
-  // losses of this year and carried over from earlier ones are offset first, then the allowance
-  const state = await taxSummary();
-  const rem = state.allowance_remaining;
-  const lossApplied = r2(Math.min(Math.max(gain, 0), state.loss_carryforward));
-  const applied = gain > 0 ? r2(Math.min(gain - lossApplied, rem)) : 0;
-  const taxableGain = gain > 0 ? r2(gain - lossApplied - applied) : 0;
-  const tax = r2(taxableGain * RATE);
-  return {
-    isin, name: pos.name, shares_to_sell: sell, shares_remaining: Math.round(Math.max(0, held - sell) * 1e4) / 1e4, sell_price: cur, buy_price: buy,
-    proceeds, cost_basis: cost, capital_gain: gain, allowance_remaining_before: rem, loss_applied: lossApplied, allowance_applied: applied, taxable_gain: taxableGain,
-    estimated_tax: tax, net_proceeds: gain > 0 ? r2(proceeds - tax) : proceeds, effective_tax_percent: gain > 0 ? r2((tax / gain) * 100) : 0,
-    allowance_remaining_after: gain > 0 ? r2(Math.max(0, rem - applied)) : rem,
-  };
+  const booked = (await openLots([pos], true)).positions[0];
+  const byLots = booked.lots.length > 0 && booked.unknown < 1e-4;
+  const lots = byLots ? booked.lots.map((l) => [l.date, l.shares, l.cost]) : [['', held, buy]];
+  if (byLots) lots.at(-1)[1] = held; // the rounded shares may miss a trace of the holding
+  const [closed, paidOut, cfg] = await basis();
+  const res = R.sale(closed, cfg, localDay(), { isin, name: pos.name, broker: pos.broker }, lots, sell, cur, paidOut);
+  return { isin, name: pos.name, shares_to_sell: sell, shares_remaining: Math.round(Math.max(0, held - sell) * 1e4) / 1e4, sell_price: cur,
+    buy_price: byLots && sell ? Math.round((res.cost_basis / sell) * 1e4) / 1e4 : buy, by_lots: byLots, ...res };
 }
 
-export async function setAllowance(v) {
-  const val = Math.max(0, Number(v) || 0);
-  await db.setSetting('sparerpauschbetrag', String(val));
-  return { sparerpauschbetrag: val };
+export async function setTax(body) {
+  const changes = { ...body };
+  if ('sparerpauschbetrag' in changes) { changes.allowance = changes.sparerpauschbetrag; delete changes.sparerpauschbetrag; } // its name before there were profiles
+  await TS.save(changes);
+  return { sparerpauschbetrag: (await TS.load()).allowance, ...await TS.view() };
 }
 
 export async function costsYearly() {

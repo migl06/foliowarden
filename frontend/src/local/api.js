@@ -20,6 +20,7 @@ import * as D from './dashboards';
 import * as DM from './depotMarks';
 import { benchmarkLine } from './compare';
 import * as TX from './tax';
+import * as TS from './taxSettings';
 import * as L from './language';
 import * as LK from './lock';
 import { currentDay } from './simDay';
@@ -184,7 +185,8 @@ on('GET', '/api/tax/summary', () => TX.taxSummary());
 on('GET', '/api/tax/yearly', () => TX.taxYearly());
 on('GET', '/api/tax/lots', () => TX.openLots());
 on('POST', '/api/tax/simulate', async ({ b }) => { try { return await TX.taxSimulate(b); } catch (e) { return fail(404, e.message); } });
-on('POST', '/api/tax/settings', ({ b }) => TX.setAllowance(b.sparerpauschbetrag));
+on('GET', '/api/tax/settings', () => TS.view());
+on('POST', '/api/tax/settings', async ({ b }) => { try { return await TX.setTax(b); } catch { return fail(400, t('err.tax_setting')); } });
 on('GET', '/api/costs/yearly', () => TX.costsYearly());
 
 /* Sim-Depot: the phone only shows the data copied from the PC; the rounds run on the PC */

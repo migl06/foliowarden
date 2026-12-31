@@ -23,6 +23,7 @@ import { eur, num, signedEur, pct, tone, compactEur, downloadCsv, calcMonthlyPer
 import { isoDay, useKiTarget } from './kiPoint';
 import { EarningsBadge, DividendBadge } from './Earnings';
 import { TaxTrackerWidget, TaxYearsWidget } from './TaxTracker';
+import { TaxSettingsCard } from './TaxSettings';
 import { HoldingPeriod } from './HoldingPeriod';
 import { StockProChart } from './StockProChart';
 
@@ -453,7 +454,7 @@ export function TradesView({ ctx }) {
       )}
 
       {simContent ? simContent : tab === 'tax' ? (
-        <div className="space-y-4"><HoldingPeriod /><TaxYearsWidget /><TaxTrackerWidget positions={ctx.positions} /></div>
+        <div className="space-y-4"><HoldingPeriod /><TaxSettingsCard /><TaxYearsWidget /><TaxTrackerWidget positions={ctx.positions} /></div>
       ) : tab === 'overview' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {cards.map((type, i) => {

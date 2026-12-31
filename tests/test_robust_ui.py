@@ -111,6 +111,29 @@ class Crashes(BuiltApp):
         self.assertNotIn("4,711", page.inner_text("body"))
 
 
+TAX = {"country": "de", "countries": ["de"], "questions": ["allowance", "church"], "church": None, "rate": None, "allowance": 1000,
+       "legal_allowance": {"single": 1000, "joint": 2000}, "states": [{"id": "BY", "name": "Bayern", "percent": 8}], "sources": [], "checked_until": 2026,
+       "kinds": [{"id": k, "free": 0} for k in ("stock", "other", "private_sale")],
+       "papers": [{"isin": "XX1", "name": "Muster Silver ETC", "kind": "other", "by": "unclear"}, {"isin": "XX2", "name": "Muster AG", "kind": "stock", "by": "name"}]}
+
+
+class TaxDetails(BuiltApp):
+    def test_answers_are_sent_and_old_choices_taken_over(self):
+        page = self.open({"/api/transactions": [BOOKING], "/api/tax/settings": TAX, "/api/tax/yearly": {"years": [], "rate_percent": 26.375, "missing": []},
+                          "/api/tax/lots": {"positions": []}, "/api/portfolio/closed-trades": {"summary": {}, "closed_trades": []}})
+        page.evaluate("() => localStorage.setItem('depot.holding', JSON.stringify({ XX1: 'yes', XX2: 'no' }))")
+        page.reload()
+        page.get_by_role("button", name="Trades").click()
+        page.get_by_role("button", name="Taxes & allowance").click()
+        page.get_by_role("button", name="Tax details").click()
+        page.get_by_label("Church tax").select_option("BY")
+        page.get_by_label("Kind of security: Muster AG").select_option("private_sale")
+        page.get_by_role("button", name="Married couple").click()
+        page.wait_for_function("() => localStorage.getItem('depot.holding') === null")
+        sent = [body for path, body in self.posts if path == "/api/tax/settings"]
+        self.assertCountEqual(sent, [{"kinds": {"XX1": "private_sale", "XX2": None}}, {"church": "BY"}, {"kinds": {"XX2": "private_sale"}}, {"allowance": 2000}])
+
+
 BOOKING = {"id": 1, "date": "2026-01-02", "type": "BUY", "name": "Muster AG", "symbol": "MUS", "shares": 1, "price": 2, "amount": 2}
 
 
