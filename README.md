@@ -66,7 +66,7 @@ not encrypted.
 
 ```bash
 python3 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt     # from this folder, also after every update
 .venv/bin/python -m playwright install chromium     # only for broker plugins on the PC
 cd frontend && npm ci && npm run build && cd ..
 ./start.sh                                          # http://localhost:8642

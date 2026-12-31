@@ -14,6 +14,8 @@ from i18n import t
 
 YES = ("j", "ja", "y", "yes", "o", "oui", "s", "si", "sí")
 NODE_VERSION = "22.13"
+# fails while the discontinued bleach is installed in place of third_party/bleach: both can be imported
+OWN_BLEACH = "from importlib.metadata import version; raise SystemExit(not version('bleach').endswith('+foliowarden'))"
 CREATED = (".venv", "frontend/node_modules", "frontend/dist")      # the folders setting up may make
 
 
@@ -67,7 +69,7 @@ def setup_steps(root=paths.ROOT):
         clear = ["--clear"] if os.path.lexists(os.path.join(root, ".venv")) else []
         steps.append((t("install.step_venv"), [sys.executable, "-m", "venv", *clear, ".venv"], root, True))
     needed = f"import fastapi, uvicorn, iroh, yfinance, pypdf, playwright, sqlcipher3, cryptography, keyring, {system.KEY_PACKAGE}"
-    if not works or not ok([py, "-c", needed]):
+    if not works or not ok([py, "-c", needed]) or not ok([py, "-c", OWN_BLEACH]):
         steps.append((t("install.step_packages"), [py, "-m", "pip", "install", "-r", "requirements.txt"], root, True))
         steps.append((t("install.step_browser"), [py, "-m", "playwright", "install", "chromium"], root, False))
     front = os.path.join(root, "frontend")

@@ -15,6 +15,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 import zipfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -29,7 +30,7 @@ ADDS_CODE = ("vite", "rolldown")                       # build tools that put sm
 
 # only where the package itself does not say it in a usable way
 PYTHON_LICENSES = {"iroh": "MIT OR Apache-2.0", "jaraco.classes": "MIT", "peewee": "MIT", "sqlcipher3": "Zlib",
-                   "webencodings": "BSD-3-Clause", "text-unidecode": "Artistic License OR GPL-2.0-or-later"}
+                   "text-unidecode": "Artistic License OR GPL-2.0-or-later"}
 # never installed on Linux, where this runs: version, license, author and the file in license_texts copied from the wheel
 OTHER_SYSTEMS = {"pywin32-ctypes": ("0.2.3", "BSD-3-Clause", "Enthought Inc.", "pywin32-ctypes.txt")}
 MAVEN_DEFAULTS = {"androidx.": ("Apache-2.0", "The Android Open Source Project"),
@@ -113,12 +114,25 @@ def npm_parts():
 
 
 # ---------- Python ----------
+def own_package(folder):
+    """(name, version) of a package that lies in this repository."""
+    try:
+        project = tomllib.loads(read(os.path.join(ROOT, folder, "pyproject.toml")))["project"]
+        return project["name"], project["version"]
+    except (OSError, KeyError, tomllib.TOMLDecodeError) as e:
+        raise Missing(f"requirements.txt: {folder} has no pyproject.toml with name and version") from e
+
+
 def requirements():
-    """{name: version} of requirements.txt, the lines of single systems included."""
+    """{name: version} of requirements.txt, the lines of single systems and the packages of this repository included."""
     out = {}
     for line in read(os.path.join(ROOT, "requirements.txt")).splitlines():
         line = line.split("#")[0].split(";")[0].strip()
         if not line:
+            continue
+        if line.startswith("./"):
+            name, version = own_package(line)
+            out[name] = version
             continue
         name, sep, version = line.partition("==")
         if not sep:
@@ -171,7 +185,10 @@ def python_parts():
             if (inside or driver) and not path.endswith((".py", ".pyc")):
                 files.append(str(f.locate()))
         meta = dist.metadata
-        yield part("python", name, version, python_license(name, meta), [read(f) for f in sorted(files)],
+        license = python_license(name, meta)
+        if license == "AGPL-3.0-or-later" and not files:      # third_party/, under the license of the app
+            files = [os.path.join(ROOT, "LICENSE")]
+        yield part("python", name, version, license, [read(f) for f in sorted(files)],
                    meta.get("Author") or meta.get("Author-email"))
 
 

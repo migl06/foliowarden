@@ -63,9 +63,17 @@ class Generator(unittest.TestCase):
             licenses.npm_walk(self.PACKAGES, ["gone"])
         with self.assertRaises(licenses.Missing):
             licenses.part("web", "a", "1", None, [])
-        for broken in ("a>=1\n", "a\n"):
+        for broken in ("a>=1\n", "a\n", "./gone\n"):
             with mock.patch.object(licenses, "read", return_value=broken), self.assertRaises(licenses.Missing):
                 licenses.requirements()
+
+    def test_a_package_of_this_repository_says_its_version_itself(self):
+        self.assertIn("+", licenses.requirements()["bleach"])
+        with self.assertRaises(licenses.Missing):
+            licenses.own_package("./third_party/gone")
+        for broken in ("", "[project]\nname = 'a'\n", "[project"):
+            with mock.patch.object(licenses, "read", return_value=broken), self.assertRaises(licenses.Missing):
+                licenses.own_package("./a")
 
     def test_a_package_of_another_system_needs_a_look_when_it_changes(self):
         with mock.patch.object(licenses, "requirements", return_value={"pywin32-ctypes": "0.0.1"}), \

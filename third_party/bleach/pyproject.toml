@@ -1,0 +1,11 @@
+# Why this exists and when it can go: see bleach.py
+[build-system]
+requires = ["flit_core==4.2.0"]      # writes nothing into this folder while building
+build-backend = "flit_core.buildapi"
+
+[project]
+name = "bleach"
+version = "6.4.0+foliowarden"        # setup_common.py recognises the stand-in by the ending
+description = "Stand-in for bleach with only clean(), for fints"
+license = "AGPL-3.0-or-later"
+requires-python = ">=3.12"

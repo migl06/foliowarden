@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The discontinued Python package `bleach` is replaced by a tiny one of our own that only escapes text. After updating, run
+  `./foliowarden.sh install` once (Windows: `foliowarden.ps1 install`); without services: `pip install -r requirements.txt`
 - The large widgets on the phone can be dragged down to about two cells wide
 - Tax: only your own rules are offered. Name your country and Claude Code looks them up, or copy a prompt for any AI; a country chosen before stays
 - Own tax rules: write them or load a text, Markdown or PDF file, the chosen AI makes a draft, and it counts after you confirmed it

@@ -88,6 +88,9 @@ npm ci && npm ci --prefix frontend      # .venv with requirements.txt, and one A
 ANDROID_HOME=<sdk> python3 tools/licenses.py
 ```
 
+`requirements.txt` names `./third_party/bleach` by its path, so run pip from the main folder of the repository. After a change in
+that folder give it a new version, still ending in `+foliowarden`; why it exists is at the top of its `bleach.py`.
+
 `tests/test_licenses.py` fails when an npm, Python or declared Android package is missing, `LicensesTest` (part of
 `./gradlew testDebugUnitTest`) when any module of the release APK is. Licence texts for packages that bring none are in
 `tools/license_texts/`, those of packages only Windows installs too (`OTHER_SYSTEMS` in the tool).
@@ -157,6 +160,7 @@ foliowarden/
 ├── android/             # Android app; DataKey.java holds the key of the phone data, frontend/src/local/vault.js uses it; AppLock.java is the optional password
 ├── tools/               # search for private data (privacy_check.py), guard against AI attribution (ai_notes.py)
 ├── .githooks/           # the same search before every commit
+├── third_party/bleach/  # small stand-in for a discontinued package that fints imports
 ├── tests/               # offline tests (unittest)
 ├── data/                # data folder of older installations, otherwise ~/.local/share/depotlive/
 │   ├── depot.db         # local SQLite database
