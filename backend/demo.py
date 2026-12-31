@@ -194,6 +194,7 @@ def create(home):
     import comparisons
     import i18n
     database.init_db()
+    database.set_setting("tax_config", json.dumps({"country": "de"}))   # the demo shows the tax views
     comparisons.migrate(classic=False)   # an invented depot is not one from before the editable list
     i18n.migrate(used_before=False)
     for t in txs:

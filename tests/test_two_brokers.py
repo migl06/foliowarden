@@ -99,6 +99,7 @@ class CoursePerBroker(TempDb):
 
 class TaxSimulation(TempDb):
     def test_losses_are_offset_before_the_allowance(self):
+        main.update_tax_settings({"country": "de"})
         database.save_position({**POS, "broker": "Beispielbank", "wkn": "", "shares": 100, "current_price": 40.0, "day_change_percent": 0,
                                 "day_change_amount": 0, "currency": "EUR"})
         year = main.date.today().year

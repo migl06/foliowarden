@@ -222,7 +222,7 @@ def taxes(amounts):
     rows = [{"year": y["year"], "sales": sum(b["trades"] for b in y["brokers"].values()), "gains": y["gains"], "losses": y["losses"], "net": y["net"],
              "loss_carried_in": y["carry_in"], "allowance": y["allowance"], "taxable": y["taxable"], "estimated_tax": y["tax_due"],
              "tax_withheld": y["tax_paid"], "loss_carried_out": y["carry_out"]} for y in reversed(tax["years"])]
-    return envelope(amounts, (TAXES,), tax_rate_pct=tax["rate_percent"], **page(rows, TAXES, amounts, "", MAX_ROWS))
+    return envelope(amounts, (TAXES,), tax_rate_pct=tax.get("rate_percent"), **page(rows, TAXES, amounts, "", MAX_ROWS))
 
 
 def watchlist_items(amounts, search="", limit=100, offset=0):

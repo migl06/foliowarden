@@ -31,6 +31,7 @@ import market_data as md  # noqa: E402
 import paths  # noqa: E402
 import quant  # noqa: E402
 import rulebook  # noqa: E402
+import tax_settings  # noqa: E402
 import trade_history  # noqa: E402
 import watchlists  # noqa: E402
 import alert_rules  # noqa: E402
@@ -424,7 +425,7 @@ def analyze_stock(query: str) -> dict:
     position = None
     if pos:
         price = pos.get("current_price") or 0
-        tax, gain = quant.sale_tax(pos["shares"], pos["buy_price"], price)
+        tax, gain = tax_settings.sale_estimate(pos["shares"], pos["buy_price"], price)
         position = {"shares": pos["shares"], "buy_price": pos["buy_price"], "price": price,
                     "value_eur": _r(pos["shares"] * price), "unrealized_eur": _r(gain),
                     "tax_if_sold_eur": _r(tax), "broker": pos.get("broker")}
@@ -532,7 +533,7 @@ def what_if(sell: list[dict] | None = None, buy: list[dict] | None = None, fee_p
             continue
         frac = min(max(float(s.get("fraction", 1) or 1), 0), 1)
         shares = p["shares"] * frac
-        tax, gain = quant.sale_tax(shares, p["buy_price"], p["current_price"] or 0)
+        tax, gain = tax_settings.sale_estimate(shares, p["buy_price"], p["current_price"] or 0)
         proceeds = shares * (p["current_price"] or 0)
         tax_total += tax
         fees += fee_per_order_eur

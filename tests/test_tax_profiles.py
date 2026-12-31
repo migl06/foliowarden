@@ -137,15 +137,15 @@ class Loading(support.TempDb):
         body = as_file({**ES, "country": "it"})
         theirs = {"updated_at": "2999-01-01T00:00:00.000Z", "country": "it"}
         tax_settings.merge(theirs)
-        self.assertEqual((tax_settings.load()["country"], tax_settings.unknown_country(theirs)), ("de", "it"))
+        self.assertEqual((tax_settings.load()["country"], tax_settings.unknown_country(theirs)), (None, "it"))
         self.offer((entry(body, "it/2025.json", 1), body))
         found, = main.check_tax_profiles()["found"]
         self.assertTrue(all("old" not in c for c in found["changes"]))
         main.apply_tax_profiles({"files": [found["sha256"]]})
         tax_settings.merge(theirs)
         self.assertEqual(tax_settings.load()["country"], "it")
-        os.remove(paths.tax_profiles_path())                    # lost: say so, do not quietly calculate for Germany
-        self.assertEqual((main.get_tax_summary()["unknown_country"], main.get_tax_settings()["country"]), ("it", "de"))
+        os.remove(paths.tax_profiles_path())                    # lost: say so, do not quietly calculate for another country
+        self.assertEqual((main.get_tax_summary()["unknown_country"], main.get_tax_settings()["country"]), ("it", None))
 
     def test_damaged_and_hostile_files(self):
         with open(os.path.join(ROOT, "tests", "tax_bad_profiles.json"), encoding="utf-8") as f:

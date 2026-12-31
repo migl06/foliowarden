@@ -179,9 +179,21 @@ export async function opened(entry, body) {
 const kept = async () => { const list = await db.kvGet(KEY, []); return Array.isArray(list) ? list : []; };
 let taken = null; // what is in use, as it was stored
 
+/** The user's own rules as they came from the PC, checked like every profile. */
+function ownRules(stored) {
+  let all;
+  try { all = JSON.parse(stored); } catch { return []; }
+  return (Array.isArray(all) ? all : []).flatMap((e) => {
+    try {
+      const year = e.profile.from_year;
+      return [[{ country: e.code, year, file: `${e.code}/${year}.json`, version: 1, checked: false, downloaded: false, own: String(e.name) }, valid(e.profile, e.code, year)]];
+    } catch { return []; }
+  });
+}
+
 /** Before every calculation: puts the loaded profiles in place, checked again. A damaged one is left out. */
 export async function ready() {
-  const list = await kept(), now = JSON.stringify(list);
+  const list = await kept(), mine = String((await db.getSettings()).tax_own || '[]'), now = JSON.stringify(list) + mine;
   if (now === taken) return;
   const good = [];
   for (const x of list) {
@@ -190,7 +202,7 @@ export async function ready() {
       good.push([{ ...entry, downloaded: true }, await opened(entry, String(x.text))]);
     } catch { /* the bundled one counts */ }
   }
-  setLoaded(good);
+  setLoaded([...good, ...ownRules(mine)]);
   taken = now;
 }
 

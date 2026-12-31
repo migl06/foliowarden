@@ -1,7 +1,8 @@
 // Advisor: evidence-backed buy / reduce / sell / swap hints + alert storage + notifications (port of backend/advisor.py).
 import * as Y from './yahoo';
 import { raw } from './yahoo';
-import { features, rollingPositiveRate, saleTax, round, isFund, isBuyCandidate } from './quant';
+import { features, rollingPositiveRate, round, isFund, isBuyCandidate } from './quant';
+import { saleEstimator } from './taxSettings';
 import { getPositions, getSettings, setSetting, kvGet, kvUpdate } from './db';
 import { positionSymbol, liveQuote, updateAllQuotes } from './market';
 import { getStats } from './stats';

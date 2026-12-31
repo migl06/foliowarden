@@ -1,4 +1,6 @@
 import os
+import base64
+import binascii
 import sys
 import asyncio
 import json
@@ -29,6 +31,7 @@ import i18n
 from i18n import t
 import paths
 import tax
+import tax_own
 import tax_profiles
 import tax_settings
 import updates
@@ -1405,6 +1408,13 @@ def get_tax_lots():
     return {"positions": open_lots(get_positions())}
 
 
+def _tax_off():
+    """What the tax views get while no country is chosen: nothing is calculated."""
+    if tax_settings.load()["country"]:
+        return None
+    return {"off": True, "chosen": tax_settings.view()["chosen"], "unknown_country": tax_settings.unknown_country()}
+
+
 def _tax_basis():
     """(sales, dividends, answers of the user, holdings) for tax.py. Holdings only where the average price counts, else None."""
     from trade_history import average_trades, calculate_closed_trades, dividends
@@ -1427,6 +1437,8 @@ def get_tax_yearly():
         if t.get("taxes"):
             y = str(parse_date(t.get("date", "")).year)
             paid[y] = paid.get(y, 0.0) + float(t["taxes"])
+    if off := _tax_off():
+        return {**off, "years": []}
     closed, dividends, cfg, _ = _tax_basis()
     return {"years": tax.yearly(closed, cfg, paid, dividends), **_tax_rules_now(cfg)}
 
@@ -1440,6 +1452,8 @@ def _tax_rules_now(cfg):
 @app.get("/api/tax/summary")
 def get_tax_summary():
     """This year's tax and allowance, with the losses of earlier years."""
+    if off := _tax_off():
+        return off
     closed, dividends, cfg, _ = _tax_basis()
     return {**_tax_rules_now(cfg), **tax.summary(closed, cfg, date.today().year, dividends)}
 
@@ -1468,6 +1482,8 @@ def simulate_tax(req: TaxSimulateRequest):
     buy_price = float(pos.get("buy_price") or 0.0)
     current_price = float(req.price) if req.price is not None and req.price > 0 else float(pos.get("current_price") or buy_price)
 
+    if off := _tax_off():
+        return off
     from trade_history import average_lots, open_lots
     closed, dividends, cfg, held = _tax_basis()
     if held is None:
@@ -1510,6 +1526,52 @@ def update_tax_settings(body: dict[str, Any]):
     except ValueError:
         raise HTTPException(status_code=400, detail=t("err.tax_setting"))
     return {"sparerpauschbetrag": tax_settings.load()["allowance"], **tax_settings.view()}
+
+
+class TaxRulesText(BaseModel):
+    text: str = ""
+    pdf: str = ""          # a PDF in base64, read on this computer
+
+
+@app.post("/api/tax/own/draft")
+def draft_tax_rules(body: TaxRulesText):
+    """What the chosen AI makes of the user's text. Nothing counts yet."""
+    try:
+        text = body.text
+        if body.pdf:
+            if len(body.pdf) > 14_000_000:
+                raise tax_own.NotUsable("too_long")
+            text += "\n" + tax_own.text_of_pdf(base64.b64decode(body.pdf, validate=True))
+        entry = tax_own.draft(text)
+    except tax_own.NotUsable as e:
+        raise HTTPException(status_code=400, detail=t(f"tax.own_{e}"))
+    except binascii.Error:
+        raise HTTPException(status_code=400, detail=t("tax.own_unreadable"))
+    except tax_profiles.Refused:
+        raise HTTPException(status_code=422, detail=t("tax.own_unclear"))
+    except ai_provider.AskError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+    return {"code": entry["code"], "name": entry["name"], "not_covered": entry["not_covered"],
+            "values": tax_profiles.changes(None, entry["profile"])}
+
+
+@app.post("/api/tax/own/save")
+def save_tax_rules(body: dict[str, Any]):
+    """Takes over the draft that was shown and chooses it."""
+    code = str(body.get("code"))
+    if not tax_own.save(code):
+        raise HTTPException(status_code=409, detail=t("tax.profiles_again"))
+    tax_settings.save({"country": code})
+    return tax_settings.view()
+
+
+@app.post("/api/tax/own/delete")
+def delete_tax_rules(body: dict[str, Any]):
+    chosen = tax_settings.load()["country"]
+    tax_own.delete(str(body.get("code")))
+    if chosen == body.get("code"):
+        tax_settings.save({"country": None})
+    return tax_settings.view()
 
 
 @app.post("/api/tax/profiles/check")

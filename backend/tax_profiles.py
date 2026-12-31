@@ -244,6 +244,15 @@ def _kept():
         return []
 
 
+_own_changes = 0
+
+
+def own_changed():
+    """The user saved or deleted own rules (tax_own.py)."""
+    global _own_changes
+    _own_changes += 1
+
+
 @functools.lru_cache(maxsize=1)
 def _in_use(stamp):
     """{country: {year: (entry, profile)}}: the bundled ones, and loaded ones where they are newer. Those are checked again each time."""
@@ -255,6 +264,11 @@ def _in_use(stamp):
                 found[key] = ({**e, "downloaded": True}, opened(e, text.encode("utf-8")))
         except (Refused, AttributeError, UnicodeEncodeError):
             continue
+    import tax_own
+    for own in tax_own.stored():
+        year = own["profile"]["from_year"]
+        found[own["code"], year] = ({"country": own["code"], "year": year, "version": 1, "checked": False, "downloaded": False,
+                                     "own": own["name"]}, own["profile"])
     out = {}
     for (country, year), pair in sorted(found.items()):
         out.setdefault(country, {})[year] = pair
@@ -262,7 +276,13 @@ def _in_use(stamp):
 
 
 def in_use():
-    return _in_use(_stamp())
+    import database
+    return _in_use((_stamp(), database.DB_PATH, _own_changes))
+
+
+def own_names():
+    """{code: name} of the user's own rules."""
+    return {country: entry["own"] for country, years in in_use().items() for entry, _ in years.values() if "own" in entry}
 
 
 # ---------------------------------------------------------------- loading newer ones

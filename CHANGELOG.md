@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Own tax rules: write them or load a text, Markdown or PDF file, the chosen AI makes a draft, and it counts after you confirmed it
+- **No tax country is chosen at first any more.** Without a choice no tax is calculated; it can also stay off. Saved answers are kept
 - Tax follows the rules of a country, Germany first: separate loss pots for shares and other income, partial exemption of funds (for
   losses too), dividends, church tax by state, the allowance of each year, pots per bank, oldest shares sold first. The overview, the
   yearly view and the sale calculator calculate alike, on the PC and the phone, and say what is missing. It stays an estimate

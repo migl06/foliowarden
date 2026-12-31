@@ -5,6 +5,7 @@ import { Fold } from './Fold';
 import { attempt, send } from './send';
 import { eur } from './utils';
 import { getLang, percent, t } from './i18n';
+import { isNative } from './local/net';
 
 const ROOT = '/api/tax', URL = '/api/tax/settings';
 const field = 'w-full min-h-10 px-3 py-2 text-xs rounded-xl bg-slate-800 border border-slate-700 text-white outline-none focus:border-sky-500';
@@ -22,6 +23,12 @@ export async function saveTax(changes) {
 /** A country by its code, in the language of the app: a loaded profile may be of one the texts do not know. */
 export function countryName(code) {
   try { return new Intl.DisplayNames([getLang()], { type: 'region' }).of(code.toUpperCase()); } catch { return String(code).toUpperCase(); }
+}
+
+/** Why nothing is calculated. */
+export function offText(d) {
+  if (d.unknown_country) return t('tax.off_unknown', { country: countryName(d.unknown_country) });
+  return t(d.chosen ? 'tax.off_chosen' : 'tax.off_hint');
 }
 
 /** The name of a kind; only some countries free gold and the like after some years (`after_years`). */
@@ -63,11 +70,13 @@ export function TaxSettingsCard() {
     <Fold title={t('tax.settings')} hint={t('tax.settings_hint')}
       badge={unclear > 0 && <span className="shrink-0 text-[11px] text-amber-300">{t('tax.unclear_badge', { n: unclear })}</span>}>
       <div className="space-y-4">
+        {!d.country && <p className="text-xs text-amber-300">{offText(d)}</p>}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>
             <label htmlFor="tax-country" className={label}>{t('tax.country')}</label>
-            <select id="tax-country" value={d.country} onChange={(e) => saveTax({ country: e.target.value })} className={field}>
-              {d.countries.map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
+            <select id="tax-country" value={d.country || ''} onChange={(e) => saveTax({ country: e.target.value || null })} className={field}>
+              <option value="">{t('tax.country_none')}</option>
+              {d.countries.map((c) => <option key={c} value={c}>{d.names?.[c] || countryName(c)}</option>)}
             </select>
           </div>
           {asks('allowance') && (
@@ -99,6 +108,7 @@ export function TaxSettingsCard() {
           )}
         </div>
         <TaxProfiles d={d} />
+        {isNative ? <p className="text-[11px] text-slate-500">{t('tax.own_pc')}</p> : <OwnRules d={d} />}
         {d.papers.length > 0 && (
           <div>
             <h4 className="text-xs font-semibold text-slate-300">{t('tax.papers')}</h4>
@@ -113,12 +123,12 @@ export function TaxSettingsCard() {
             </ul>
           </div>
         )}
-        <details className="text-[11px] text-slate-500">
+        {d.country && <details className="text-[11px] text-slate-500">
           <summary className="cursor-pointer py-1">{t('tax.sources', { year: d.checked_until })}</summary>
           <ul className="mt-1 space-y-1">
             {d.sources.map((s) => <li key={s.url + s.title}><a href={s.url} target="_blank" rel="noreferrer" className="underline break-words">{s.title}</a></li>)}
           </ul>
-        </details>
+        </details>}
       </div>
     </Fold>
   );
@@ -173,10 +183,10 @@ function TaxProfiles({ d }) {
   const { found = [], refused = [] } = state;
   return (
     <div data-tax-profiles className="space-y-2 text-xs">
-      {d.unknown_country && <p className="text-amber-300">{t('tax.warn_country', { country: countryName(d.unknown_country), used: countryName(d.country) })}</p>}
+      {d.unknown_country && d.country && <p className="text-amber-300">{t('tax.warn_country', { country: countryName(d.unknown_country), used: countryName(d.country) })}</p>}
       {d.profile && (
         <p className="text-slate-400">
-          {t('tax.profile', { country: countryName(d.country), year: d.profile.year, version: d.profile.version })}{' · '}<Checked checked={d.profile.checked} />
+          {t('tax.profile', { country: d.names?.[d.country] || countryName(d.country), year: d.profile.year, version: d.profile.version })}{' · '}<Checked checked={d.profile.checked} />
         </p>
       )}
       <button type="button" disabled={state.busy} onClick={search} className={`${small} min-h-10 disabled:opacity-50`}>{t(state.busy ? 'tax.profiles_searching' : 'tax.profiles_search')}</button>
@@ -211,6 +221,69 @@ function TaxProfiles({ d }) {
   );
 }
 
+const base64 = (file) => new Promise((done, failed) => {
+  const reader = new FileReader();
+  reader.onload = () => done(String(reader.result).split(',')[1] || '');
+  reader.onerror = () => failed(new Error(t('tax.own_unreadable')));
+  reader.readAsDataURL(file);
+});
+
+/** Rules in the user's own words or files. The AI's draft is shown value by value and counts only after a second press. */
+function OwnRules({ d }) {
+  const [text, setText] = useState('');
+  const [pdf, setPdf] = useState('');
+  const [state, setState] = useState({}); // busy, problem, draft
+  const run = async (step) => {
+    setState((s) => ({ ...s, busy: true, problem: '' }));
+    try { setState(await step()); } catch (e) { setState({ problem: e.message }); }
+  };
+  const read = async (file) => {
+    if (!file) return;
+    if (file.name.toLowerCase().endsWith('.pdf')) setPdf(await base64(file));
+    else { const more = await file.text(); setText((t0) => (t0 ? `${t0}\n\n${more}` : more)); }
+  };
+  const make = () => run(async () => ({ draft: await send(`${ROOT}/own/draft`, { text, pdf }) }));
+  const use = () => run(async () => { put(URL, await send(`${ROOT}/own/save`, { code: state.draft.code })); setText(''); setPdf(''); return {}; });
+  const remove = (code) => run(async () => { put(URL, await send(`${ROOT}/own/delete`, { code })); return {}; });
+  const { draft } = state;
+  return (
+    <div data-tax-own className="space-y-2 text-xs">
+      <label htmlFor="tax-own-text" className={label}>{t('tax.own_title')}</label>
+      <p className="text-[11px] text-slate-500">{t('tax.own_intro')}</p>
+      <textarea id="tax-own-text" rows={5} value={text} onChange={(e) => setText(e.target.value)} className={field} />
+      <input type="file" aria-label={t('tax.own_file')} accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" onChange={(e) => read(e.target.files[0])} className="block text-slate-400" />
+      <button type="button" disabled={state.busy || !(text.trim() || pdf)} onClick={make} className={`${small} min-h-10 disabled:opacity-50`}>{t(state.busy ? 'tax.own_working' : 'tax.own_make')}</button>
+      <div role="status">{state.problem && <p className="text-rose-300">{state.problem}</p>}</div>
+      {draft && (
+        <div data-tax-draft className="rounded-xl border border-slate-800 p-3 space-y-1.5">
+          <p className="text-slate-300">{draft.name}{' · '}<Checked checked={false} /></p>
+          <ul className="max-h-72 overflow-y-auto divide-y divide-slate-800/60">
+            {draft.values.filter((c) => !c.path.startsWith('sources.') && c.path !== 'checked_until' && c.path !== 'missing').map((c) => (
+              <li key={c.path} className="py-1 flex flex-wrap justify-between gap-x-3">
+                <span className="text-slate-400">{valueName(c)}</span>
+                <span className="text-slate-200 break-words min-w-0">{valueText(c.path, c.new)}</span>
+              </li>
+            ))}
+          </ul>
+          {draft.not_covered.length > 0 && (
+            <div className="text-amber-300">
+              <p>{t('tax.own_left_out')}</p>
+              <ul className="list-disc pl-4">{draft.not_covered.map((s) => <li key={s}>{s}</li>)}</ul>
+            </div>
+          )}
+          <div className="flex gap-2">
+            <button type="button" disabled={state.busy} onClick={use} className="px-4 py-2.5 rounded-xl font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 disabled:opacity-50">{t('tax.own_use')}</button>
+            <button type="button" disabled={state.busy} onClick={() => setState({})} className={small}>{t('common.cancel')}</button>
+          </div>
+        </div>
+      )}
+      {Object.entries(d.names || {}).map(([code, name]) => (
+        <button key={code} type="button" disabled={state.busy} onClick={() => remove(code)} className={`${small} block`}>{t('tax.own_delete', { name })}</button>
+      ))}
+    </div>
+  );
+}
+
 /** How the country calculates, as one short paragraph. */
 export function TaxBasis({ d }) {
   const b = d.basis;
@@ -230,7 +303,7 @@ export function TaxBasis({ d }) {
 export function TaxNotes({ d, missing = d.missing, disclaimer = true }) {
   const now = d.year == null ? null : Number(d.year);
   const warnings = [
-    disclaimer && d.unknown_country ? t('tax.warn_country', { country: countryName(d.unknown_country), used: countryName(d.country) }) : null,
+    disclaimer && d.unknown_country && d.country ? t('tax.warn_country', { country: countryName(d.unknown_country), used: countryName(d.country) }) : null,
     d.tax_rate_percent === null || d.rate_percent === null ? t('tax.warn_rate') : null,
     d.unclear > 0 || d.kind_by === 'unclear' ? t('tax.warn_unclear', { n: d.unclear || 1 }) : null,
     d.no_cost > 0 ? t('tax.warn_no_cost', { n: d.no_cost }) : null,
