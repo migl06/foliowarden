@@ -15,7 +15,7 @@ Version 0.1.0 was published on 29 December 2026, together with the plugin reposi
 ## A later version
 
 Change `VERSION`, `server.json` and `CHANGELOG.md`, raise `versionCode` in `android/app/build.gradle` and add
-`fastlane/metadata/android/*/changelogs/<versionCode>.txt`.
+`fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`.
 
 ## Being found
 
