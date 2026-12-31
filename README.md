@@ -188,7 +188,8 @@ have your open computer or unlocked phone; it is not a second encryption.
 
 - Your trading profile (`profil/`), because you edit it by hand.
 - On the PC: view settings (among them search history, login names a plugin remembers and the draft of the profile form), stored
-  prices (they show which stocks you looked at), installed plugins, a few settings files and the names of the PDFs.
+  prices (they show which stocks you looked at), installed plugins, a few settings files and the names of the PDFs. On Windows also
+  `server.log`, the messages of the server.
 - On the phone: view settings.
 - Every export and "Save backup" file.
 - The demo portfolio.
