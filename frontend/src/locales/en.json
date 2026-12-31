@@ -1,5 +1,5 @@
 {
-  "_meta": {"name":"English","locale":"en-GB","decimal":".","group":",","percent":"{n}%","euro":"€{n}","date":"{dd}/{mm}/{yyyy}","date_short":"{dd}/{mm}","date_time":"{date}, {time}"},
+  "_meta": {"name":"English","locale":"en-GB","decimal":".","group":",","percent":"{n}%","euro":"€{n}","money":{"other":"{c} {n}","USD":"US${n}","JPY":"JP¥{n}","GBP":"£{n}","AUD":"A${n}","BRL":"R${n}","CAD":"CA${n}","CNY":"CN¥{n}","HKD":"HK${n}","ILS":"₪{n}","INR":"₹{n}","KRW":"₩{n}","MXN":"MX${n}","NZD":"NZ${n}","PHP":"₱{n}"},"date":"{dd}/{mm}/{yyyy}","date_short":"{dd}/{mm}","date_time":"{date}, {time}"},
 
   "live_empty.connect": "To connect: an adapter for your broker, then <code>python backend/broker.py setup</code> (see the README, section “Echtgeld-Anbindung”). After that, “Start real-money run” appears here.",
   "live_empty.badge": "no bank connected yet",
@@ -1257,6 +1257,13 @@
   "language.title": "Language",
   "language.note": "Takes effect at once on this device, also for notifications. What the AI agent writes in the Sim depot and anything already saved stays in its language.",
   "language.machine": "translated automatically",
+  "currency.title": "Currency",
+  "currency.device": "Your device is set to a region with this currency: {name}.",
+  "currency.use": "Use {code}",
+  "currency.rate": "€1 = {rate}. Rates of the European Central Bank, as of {day}.",
+  "currency.no_rate": "No rates of the European Central Bank yet. Until they are here, amounts are in euros.",
+  "currency.note": "Applies on PC and phone. Saved data stays the same, including price alarms and goals. Only the display converts, each amount at the rate of its day.",
+  "currency.stays": "The simulation, real-money orders and everything an AI gets stay in euros.",
 
   "sim.ask_capital": "How much real money (in €) may the AI agent manage? The rest of your account is not touched.",
   "sim.start_confirm": "Start a new simulation? Earlier runs are not deleted: positions, trades and log stay available under “Runs”.",
@@ -1714,6 +1721,7 @@
   "err.proxy_host": "Only Yahoo and Tradegate addresses are allowed",
   "err.position": "Position not found",
   "err.tax_setting": "This tax detail does not exist.",
+  "err.currency": "This currency is not available here.",
   "err.unreadable": "Not readable: {error}",
   "err.read_only": "Positions come only from the broker sync and cannot be added, changed or deleted by hand.",
   "err.empty_positions": "Empty list of positions from {broker}. The existing positions stay unchanged.",

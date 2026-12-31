@@ -7,6 +7,7 @@ import * as N from './notify';
 import * as S from './surprise';
 import * as M from './depotMarks';
 import * as C from './comparisons';
+import * as CU from './currency';
 import * as KI from './kiValues';
 import { APP, t, msg, tx } from '../i18n';
 
@@ -49,6 +50,7 @@ async function keepPhoneState(data) {
   if (settings.surprise_config && chosen(settings.surprise_config) > chosen(data.settings?.surprise_config)) out.settings.surprise_config = settings.surprise_config;
   if (settings.comparisons_config && chosen(settings.comparisons_config) > chosen(data.settings?.comparisons_config)) out.settings.comparisons_config = settings.comparisons_config;
   if (settings.depot_marks && chosen(settings.depot_marks) > chosen(data.settings?.depot_marks)) out.settings.depot_marks = settings.depot_marks;
+  if (settings[CU.KEY] && chosen(settings[CU.KEY]) > chosen(data.settings?.[CU.KEY])) out.settings[CU.KEY] = settings[CU.KEY];
   if (settings.tax_config && chosen(settings.tax_config) > chosen(data.settings?.tax_config)) {
     out.settings.tax_config = settings.tax_config;
     if (settings.sparerpauschbetrag) out.settings.sparerpauschbetrag = settings.sparerpauschbetrag;
@@ -137,6 +139,9 @@ async function replacement(data, auto, pc) {
       my_positions: have.positions.length, my_transactions: have.transactions.length });
     throw Object.assign(new Error(tx(text)), { refused: text });
   }
+  // a PC or a file of an older version knows no currency: the choice stays
+  const currency = ((await kvGet('settings', {})) || {})[CU.KEY];
+  if (currency && data.settings && !data.settings[CU.KEY]) data = { ...data, settings: { ...data.settings, [CU.KEY]: currency } };
   const values = {};
   // an automatic sync that leaves the depot as it is keeps the older version to go back to
   const changed = depotShape(data.positions || have.positions, data.transactions || have.transactions) !== depotShape(have.positions, have.transactions);
@@ -248,7 +253,7 @@ async function exchange({ qr, auto = false, busy } = {}) {
   const device = isNative ? await Native.deviceInfo?.().catch(() => null) : null;
   // the phone's watchlists + alarms go along, the PC merges them and answers with the result
   const request = JSON.stringify({ ...device, pair, watchlists: await kvGet('watchlists', null), alert_rules: await kvGet('alert_rules', null),
-    notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), surprise_events: await S.events(), depot_marks: await M.raw(), tax_config: parsed(before.settings.tax_config),
+    notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), surprise_events: await S.events(), depot_marks: await M.raw(), tax_config: parsed(before.settings.tax_config), currency_config: await CU.raw(),
     ki_values: await KI.request(),
     ...(auto && state.stamp ? { have: state.stamp } : {}) });
   const reply = JSON.parse((await pcSync({ ...link, request })).body);

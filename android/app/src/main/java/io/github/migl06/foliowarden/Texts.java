@@ -6,6 +6,8 @@ import android.text.format.DateUtils;
 
 import org.json.JSONObject;
 
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.text.NumberFormat;
 import java.text.SimpleDateFormat;
 import java.util.Date;
@@ -46,6 +48,25 @@ final class Texts {
     }
 
     String euro(double v, int digits, boolean sign) { return filled(get("euro", R.string.native_euro), number(v, digits, sign)); }
+
+    /** An amount the app has converted to `ccy`. digits count as for euro: a currency without cents shows two less. */
+    String money(double v, String ccy, int digits, boolean sign) {
+        if (ccy.isEmpty() || ccy.equals("EUR")) return euro(v, digits, sign);
+        int d = Math.max(0, digits - 2 + format(ccy).optInt("digits", 2));
+        if (Math.abs(v) < 1e15) v = BigDecimal.valueOf(v).setScale(d, RoundingMode.HALF_UP).doubleValue();
+        return filled(pattern(ccy), number(v, d, sign));
+    }
+
+    String moneyRounded(double v, String ccy, int digits, boolean sign) {
+        return ccy.isEmpty() || ccy.equals("EUR") ? euroRounded(v, digits, sign) : filled(pattern(ccy), rounded(v, digits, sign));
+    }
+
+    private JSONObject format(String ccy) {
+        JSONObject all = sent.optJSONObject("money"), one = all == null ? null : all.optJSONObject(ccy);
+        return one == null ? new JSONObject() : one;
+    }
+
+    private String pattern(String ccy) { return format(ccy).optString("pattern", "{n} " + ccy); }
 
     String percent(double v, int digits, boolean sign) { return filled(get("percent", R.string.native_percent), number(v, digits, sign)); }
 

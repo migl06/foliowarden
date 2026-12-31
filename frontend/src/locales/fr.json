@@ -1,5 +1,5 @@
 {
-  "_meta": {"name":"Français","locale":"fr-FR","decimal":",","group":" ","percent":"{n} %","euro":"{n} €","date":"{dd}/{mm}/{yyyy}","date_short":"{dd}/{mm}","date_time":"{date} {time}"},
+  "_meta": {"name":"Français","locale":"fr-FR","decimal":",","group":" ","percent":"{n} %","euro":"{n} €","money":{"other":"{n} {c}","USD":"{n} $US","GBP":"{n} £GB","AUD":"{n} $AU","BRL":"{n} R$","CAD":"{n} $CA","ILS":"{n} ₪","INR":"{n} ₹","KRW":"{n} ₩","MXN":"{n} $MX","NZD":"{n} $NZ","SGD":"{n} $SG"},"date":"{dd}/{mm}/{yyyy}","date_short":"{dd}/{mm}","date_time":"{date} {time}"},
 
   "live_empty.connect": "Pour vous connecter : un adaptateur pour votre courtier, puis <code>python backend/broker.py setup</code> (voir le README, section « Echtgeld-Anbindung »). Ensuite « Démarrer le run en argent réel » apparaît ici.",
   "live_empty.badge": "aucune banque connectée pour l’instant",
@@ -1257,6 +1257,13 @@
   "language.title": "Langue",
   "language.note": "Prend effet immédiatement sur cet appareil, aussi pour les notifications. Ce que l’agent IA écrit dans la simulation et ce qui est déjà enregistré reste dans sa langue.",
   "language.machine": "traduit automatiquement",
+  "currency.title": "Devise",
+  "currency.device": "Votre appareil est réglé sur une région qui utilise cette devise : {name}.",
+  "currency.use": "Utiliser {code}",
+  "currency.rate": "1 € = {rate}. Cours de la Banque centrale européenne, au {day}.",
+  "currency.no_rate": "Pas encore de cours de la Banque centrale européenne. D’ici là, les montants sont en euros.",
+  "currency.note": "Valable sur le PC et le téléphone. Les données enregistrées ne changent pas, ni les alertes de cours, ni les objectifs. Seul l’affichage convertit, chaque montant au cours de son jour.",
+  "currency.stays": "La simulation, les ordres en argent réel et tout ce que reçoit une IA restent en euros.",
 
   "sim.ask_capital": "Quelle somme réelle (en €) l’agent IA peut-il gérer ? Le reste du compte n’est pas touché.",
   "sim.start_confirm": "Démarrer une nouvelle simulation ? Les runs précédents ne sont pas supprimés : positions, trades et journal restent disponibles sous « Runs ».",
@@ -1714,6 +1721,7 @@
   "err.proxy_host": "Seules les adresses Yahoo et Tradegate sont autorisées",
   "err.position": "Position introuvable",
   "err.tax_setting": "Cette donnée fiscale n’existe pas.",
+  "err.currency": "Cette devise n’est pas disponible ici.",
   "err.unreadable": "Illisible : {error}",
   "err.read_only": "Les positions viennent uniquement de la synchronisation avec le courtier et ne peuvent pas être ajoutées, modifiées ou supprimées à la main.",
   "err.empty_positions": "Liste de positions vide de {broker}. Les positions existantes restent inchangées.",

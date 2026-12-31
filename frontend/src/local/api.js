@@ -22,6 +22,8 @@ import { benchmarkLine } from './compare';
 import * as TX from './tax';
 import * as TS from './taxSettings';
 import * as L from './language';
+import * as CU from './currency';
+import * as FX from './fx';
 import * as LK from './lock';
 import { currentDay } from './simDay';
 import * as KI from './kiValues';
@@ -132,6 +134,12 @@ on('POST', '/api/dashboards', async ({ b }) => {
 });
 on('GET', '/api/language', () => L.settings());
 on('POST', '/api/language', ({ b }) => L.save(b));
+on('GET', '/api/currency', () => CU.view());
+on('POST', '/api/currency', async ({ b }) => { try { return await CU.save(b.currency); } catch { return fail(400, t('err.currency')); } });
+on('GET', '/api/currency/rate', shown(async (_, view) => {
+  const { currency } = await CU.view(), found = (await FX.rates(currency, view)).latest();
+  return { currency, rate: found?.rate ?? null, day: found?.day ?? null };
+}));
 
 /* is there a newer version; per device, so it is not among the settings that come from the PC */
 const UPDATE = updates({

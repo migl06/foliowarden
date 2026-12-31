@@ -18,6 +18,7 @@ const stubs = {
   './notify': 'export const raw = async () => null; export const deliver = async () => {};',
   './surprise': 'export const raw = async () => null; export const events = async () => ({}); export const receive = async () => {}; export const migrate = async () => {};',
   './depotMarks': 'export const raw = async () => null;',
+  './currency': "export const KEY = 'currency_config'; export const raw = async () => null;",
   './comparisons': 'export const raw = async () => null;',
 };
 registerHooks({
