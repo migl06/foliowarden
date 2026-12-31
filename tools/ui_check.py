@@ -2,7 +2,7 @@
 """Opens every view of the built app in every language, on a wide and on phone screens, with the invented depot.
 
     cd frontend && npm run build && cd ..
-    .venv/bin/python tools/ui_check.py [folder for screenshots] [--phone] [--lang de,en] [--view 'real/trades*']
+    .venv/bin/python tools/ui_check.py [folder for screenshots] [--phone] [--lang de,en] [--view 'real/trades*'] [--currency CHF]
 
 Phone screens are 360 and 412 px wide, and 360 px with the text enlarged to 130 % the way Android's WebView does it; there the
 app is also opened in its own phone mode (?local=1), empty and with the depot. Views reports German texts in the other languages,
@@ -10,10 +10,12 @@ whatever reaches beyond the screen or is blocked by the page's content policy, a
 shortened numbers, text under the fixed bars, small buttons and small text (ui_layout.js). Every test server gets its own data and home folder, no internet, and stand-ins for
 programs that would reach outside (claude, systemctl, notify-send).
 
+--currency shows the amounts in another currency, with invented rates; what is wider than in euro then shows.
 --view takes a name as printed, or its beginning, or a pattern with *: 'real/settings', 'local/*', '*/stock*'.
 """
 import argparse
 import json
+import math
 import multiprocessing
 import os
 import re
@@ -25,6 +27,7 @@ import tempfile
 import time
 import urllib.request
 from concurrent.futures import ProcessPoolExecutor, as_completed
+from datetime import date, timedelta
 from fnmatch import fnmatchcase
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -195,6 +198,13 @@ def _allowed(names):
                    # the invented trading profile: its instructions are the user's own words
                    "Erfundene Anweisung für die Tests. Das Depot ist Spielgeld.", "Führe die Beispielrunde durch.","Münchener Rück", "Münchner Rück", "Düsseldorf"]
     return re.compile("|".join(re.escape(x) for x in sorted(own, key=len, reverse=True)))
+
+
+def invented_rates(ccy):
+    """A rate for every working day of three years, rising and falling; the ones of the ECB are not asked for."""
+    base, today = {"JPY": 160.0, "HUF": 400.0, "KRW": 1600.0, "USD": 1.1, "GBP": 0.85}.get(ccy, 0.95), date.today()
+    days = [today - timedelta(days=n) for n in range(1100, -1, -1)]
+    return [[d.isoformat(), round(base * (1 + 0.08 * math.sin(d.toordinal() / 90)), 4)] for d in days if d.weekday() < 5]
 
 
 def post(path, body):
@@ -656,7 +666,7 @@ def free_port():
         return s.getsockname()[1]
 
 
-def run_job(job, patterns, shots):
+def run_job(job, patterns, shots, ccy=None):
     """One tour in one language and size with its own server and browser. Returns (findings, notes, views looked at)."""
     global PORT, URL
     from playwright.sync_api import sync_playwright
@@ -676,9 +686,13 @@ def run_job(job, patterns, shots):
         os.makedirs(shop)
         with open(os.path.join(shop, "index.json"), "w", encoding="utf-8") as f:
             json.dump(PLUGINS, f)
-        server = start(tmp, extra={"DEPOTLIVE_PLUGIN_SOURCE": shop})
+        rates = invented_rates(ccy) if ccy else []
+        store = f"\nimport fx, market_store\nmarket_store.get('ecb', {ccy!r}, fx.TTL, lambda: ({rates!r}, True))\n" if ccy else ""
+        server = start(tmp, extra={"DEPOTLIVE_PLUGIN_SOURCE": shop}, seed=SEED + store)
         try:
             post("/api/language", {"choice": lang})
+            if ccy:
+                post("/api/currency", {"currency": ccy})
             with sync_playwright() as p:
                 browser = p.chromium.launch()
                 w, h, _ = SIZES[size]
@@ -686,6 +700,10 @@ def run_job(job, patterns, shots):
                 context = browser.new_context(viewport={"width": w, "height": h}, reduced_motion="reduce", service_workers="block",
                                               has_touch=not wide)
                 context.route(re.compile(r"^(?!http://127\.0\.0\.1)https?://"), lambda route: route.abort())
+                if ccy:   # what the phone mode asks for itself
+                    answer = {"dataSets": [{"series": {"0": {"observations": {str(i): [r] for i, (_, r) in enumerate(rates)}}}}],
+                              "structure": {"dimensions": {"observation": [{"values": [{"id": d} for d, _ in rates]}]}}}
+                    context.route(re.compile(r"data-api\.ecb\.europa\.eu"), lambda route: route.fulfill(json=answer))
                 if not wide:
                     context.add_init_script(CALM)
                     # in a desktop browser the phone mode asks for the shop's list through the server's proxy, which refuses it
@@ -703,6 +721,8 @@ def run_job(job, patterns, shots):
                     phone.settle(500)
                     if tour == "local":
                         phone.api("/api/language", {"choice": lang})
+                        if ccy:
+                            phone.api("/api/currency", {"currency": ccy})
                         phone.reload()
                     tour_views = phone.views()
                 for name in tour_views:
@@ -797,6 +817,7 @@ def main(argv=None):
     ap.add_argument("folder", nargs="?", help="write a picture of every view here")
     ap.add_argument("--phone", action="store_true", help="only the phone sizes")
     ap.add_argument("--lang", type=lambda s: s.split(","), default=langs, help="only these languages, e.g. de or de,fr")
+    ap.add_argument("--currency", help="amounts in this currency, e.g. CHF")
     ap.add_argument("--view", action="append", help="only these views (name, beginning of it, or a pattern); may be repeated")
     ap.add_argument("--jobs", type=int, default=4, help="browsers at the same time, at most 4")
     args = ap.parse_args(argv)
@@ -812,7 +833,7 @@ def main(argv=None):
     began = time.time()
     results, notes, seen = [], [], 0
     with ProcessPoolExecutor(max(1, min(args.jobs, 4)), mp_context=multiprocessing.get_context("spawn")) as pool:
-        running = {pool.submit(run_job, job, args.view, shots): job for job in jobs}
+        running = {pool.submit(run_job, job, args.view, shots, args.currency): job for job in jobs}
         for done in as_completed(running):
             job = running[done]
             try:
