@@ -29,7 +29,7 @@ function prefetchAll({ account, live, onPc, cards, history, positions }, list) {
   const own = [...DEPOT_KEYS, ...(live ? ['/api/sim/account?book=live'] : []), ...books.map((b) => `/api/sim/account/analysis?book=${b}`),
     '/api/portfolio', '/api/portfolio/closed-trades', '/api/transactions?all=1', '/api/portfolio/analysis', '/api/portfolio/analytics', '/api/portfolio/stats',
     '/api/alerts/settings', '/api/depot-marks', '/api/notifications', '/api/surprise', '/api/watchlists', '/api/alert-rules', '/api/costs/yearly', '/api/tax/yearly', '/api/tax/summary', '/api/tax/lots',
-    ...(phone ? ['/api/backup/paired'] : ['/api/sync/device/status', '/api/sim/profile', '/api/app', '/api/mcp', '/api/ai-models']), ...(onPc ? ['/api/ki/blocks'] : [])].map((k) => [k]);
+    ...(phone ? ['/api/backup/paired'] : ['/api/sync/device/status', '/api/sim/profile', '/api/app', '/api/mcp', '/api/ai-models', '/api/backups']), ...(onPc ? ['/api/ki/blocks'] : [])].map((k) => [k]);
   inTurn(own).then(() => {
     const first = real && positions[0];
     inTurn([first && taxSimRequest(first, first.shares || 1)]);

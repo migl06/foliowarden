@@ -56,6 +56,11 @@ def env_for(home):
     return {**os.environ, "DEPOTLIVE_HOME": home, "DEPOTLIVE_DB": ""}
 
 
+def env_same(db):
+    """The environment of a helper program that is to work on the same database as this process."""
+    return {**os.environ, "DEPOTLIVE_DB": os.path.abspath(db)}
+
+
 def pdf_dir(root=ROOT):
     """Uploaded documents and the postbox. Older installations keep them next to data/, not inside."""
     home = data_dir(root)
@@ -125,6 +130,21 @@ def copy_path(db):
 def old_data_key_path(db, name):
     """The key file of earlier backups, once the folder has another key."""
     return os.path.join(backup_dir(db), f"datakey-{name}.json")
+
+
+def backup_place_path(db):
+    """The second place for backups, see backup_place.py. In no backup, so putting one back does not change it."""
+    return _beside(db, "backup_place.json")
+
+
+def backup_place_state_path(db):
+    """How the copying to the second place went. Only the copying process writes it, and holds a lock on it meanwhile."""
+    return _beside(db, "backup_place_state.json")
+
+
+def restore_lock_path(db):
+    """Held while a backup is put back, and by the watcher of the simulation while it works, see quiet.py."""
+    return _beside(db, "restore.lock")
 
 
 def conversion_dir(db):

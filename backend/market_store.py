@@ -3,6 +3,7 @@
 Only inside `with shown() as view:` (the depot's own pages, main.py). Everything else, above all the simulation, the MCP servers
 and the banner, never gets here and fetches as ever. The table is a cache of this PC: it belongs neither into the export for the
 phone nor into the stamp of phone_state.py nor into the AI's data catalogue."""
+import contextlib
 import contextvars
 import json
 import logging
@@ -11,11 +12,11 @@ import time
 import zlib
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import contextmanager
 from datetime import date
 
 import database
 import dbaccess
+import quiet
 
 logger = logging.getLogger(__name__)
 
@@ -49,7 +50,7 @@ class Entry:
         self.failed = 0.0
 
 
-@contextmanager
+@contextlib.contextmanager
 def shown(today=False):
     view = View(today)
     token = _view.set(view)
@@ -110,14 +111,13 @@ def _load(path):
 def _save(key, entry):
     try:
         data = zlib.compress(json.dumps(entry.value, separators=(",", ":")).encode())
-        conn = database.get_connection()
-        try:
+        with quiet.job() as free, contextlib.closing(database.get_connection()) as conn:
+            if not free:
+                return
             conn.execute(_TABLE)
             conn.execute("INSERT INTO market_store (key, time, good, data) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET"
                          " time = excluded.time, good = excluded.good, data = excluded.data", (key, entry.time, entry.good, data))
             conn.commit()
-        finally:
-            conn.close()
     except (dbaccess.Error, TypeError) as e:
         logger.warning(f"Market data not stored: {e}")
 

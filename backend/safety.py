@@ -25,6 +25,7 @@ import urllib.parse
 from datetime import datetime, timedelta
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import backup_place  # noqa: E402
 import database  # noqa: E402
 import datakey  # noqa: E402
 import dbaccess  # noqa: E402
@@ -127,9 +128,10 @@ def list_backups():
     return sorted(out, key=lambda b: (b["time"], b["file"]))
 
 
-def backup(reason="manuell", min_interval_s=0):
+def backup(reason="manuell", min_interval_s=0, second_place=True):
     """Consistent copy of the live database (SQLite online backup, safe while the server writes). Returns the new
-    file's path, or None if skipped (a backup younger than min_interval_s exists) or the database is missing."""
+    file's path, or None if skipped (a backup younger than min_interval_s exists) or the database is missing.
+    second_place: also start copying it there (backup_place.py), without waiting."""
     src_path = database.DB_PATH
     if not os.path.exists(src_path):
         return None
@@ -173,6 +175,11 @@ def backup(reason="manuell", min_interval_s=0):
     if dbaccess.is_encrypted(src_path):
         datakey.copy_to_backups(src_path)
     rotate()
+    if second_place:
+        try:
+            backup_place.start()
+        except Exception as e:      # the backup itself is there
+            logger.warning("Second place for backups: %s", e)
     return final
 
 

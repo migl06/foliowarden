@@ -8,6 +8,7 @@ import AiAccess from './AiAccess';
 import AiModels from './AiModels';
 import { setAiOn, useAiOn } from './kiPanel';
 import AppCard from './AppCard';
+import BackupsCard from './BackupsCard';
 import UpdateCard from './UpdateCard';
 import { useData } from './cache';
 import EncryptionCard from './EncryptionCard';
@@ -104,7 +105,7 @@ function WidgetsCard() {
   );
 }
 
-// AI access, the encryption and the address of the app exist on the PC only; of the page "app" the phone shows the version
+// AI access, encryption and backups and the address of the app exist on the PC only; of the page "app" the phone shows the version
 const PAGES = [
   { id: 'notify', icon: Bell, get label() { return t('settings.tab_notify'); } },
   { id: 'surprise', icon: PartyPopper, get label() { return t('settings.tab_surprise'); } },
@@ -142,7 +143,7 @@ export function SettingsView({ page, onPage, phone }) {
             : open === 'widgets' ? <WidgetsCard />
             : open === 'language' ? <LanguageCard />
             : open === 'ai' ? <><AiSwitchCard /><AiModels /><AiAccess /></>
-            : open === 'data' ? <EncryptionCard Card={Card} />
+            : open === 'data' ? <><EncryptionCard Card={Card} /><BackupsCard Card={Card} /></>
             : open === 'security' ? <SecurityCard Card={Card} />
             : open === 'licenses' ? <Licenses Card={Card} />
             : <><UpdateCard Card={Card} />{!phone && <AppCard Card={Card} />}</>}

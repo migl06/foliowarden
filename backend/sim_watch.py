@@ -14,7 +14,9 @@ from datetime import datetime
 BACKEND = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, BACKEND)
 
+import backup_place  # noqa: E402
 import database  # noqa: E402
+import quiet  # noqa: E402
 import rulebook  # noqa: E402
 import safety  # noqa: E402
 import simulation  # noqa: E402
@@ -175,4 +177,7 @@ def main():
 
 if __name__ == "__main__":
     database.require()
-    sys.exit(main())
+    with quiet.watching():
+        code = main()
+    backup_place.finish(60)      # systemd ends what this service started together with it
+    sys.exit(code)

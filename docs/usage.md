@@ -102,7 +102,7 @@ The real depot refreshes its prices while the screen is on and the exchange is o
 
 ## Settings
 
-They are behind the gear at the top right, on the phone under "More", and can be reached from every depot: notifications, surprises, depot signs, language and security; on the phone also widgets; on the PC also AI, encryption and address and window. Broker, phone sync or backup and price updates stay under "Sync".
+They are behind the gear at the top right, on the phone under "More", and can be reached from every depot: notifications, surprises, depot signs, language and security; on the phone also widgets; on the PC also AI, data (encryption, backups and a second place for them) and address and window. Broker, phone sync or backup and price updates stay under "Sync".
 
 ## Notifications
 

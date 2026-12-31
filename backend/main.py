@@ -22,6 +22,7 @@ import ai_values
 import appconfig
 import appinfo
 import applock
+import backups
 import browser_store
 import demo
 import i18n
@@ -75,6 +76,7 @@ import device_sync
 import phone_state
 import plugin_run
 import plugins
+import quiet
 import surprise
 import surprise_sim
 import system
@@ -145,9 +147,11 @@ class _OwnNamesOnly(TrustedHostMiddleware):
 
 _follow_address()
 app.middleware("http")(applock.gate)       # what is added first comes last: host and origin, then the key, then the password
+app.add_middleware(quiet.Middleware)       # before the password: that one looks into the database
 app.middleware("http")(key_page.gate)
 app.include_router(key_page.router)
 app.include_router(applock.router)
+app.include_router(backups.router)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=_LOCAL_ORIGINS,
@@ -174,17 +178,25 @@ async def startup_event():
     await key_page.begin(_start)
 
 
-async def _start():
-    """Everything that needs the data."""
+def _prepare_data():
+    """Brings the tables and settings of an older version up to date."""
     init_db()
     i18n.migrate()
-    if folder := paths.open_folder(paths.db_path()):
-        logging.getLogger(__name__).warning("%s", t("crypt.folder_open", folder=folder))
     advisor.init_alerts_table()
     notifications.migrate()
     simulation.init_sim_tables()
     comparisons.migrate()
     dashboards.migrate()
+
+
+backups.prepare = _prepare_data
+
+
+async def _start():
+    """Everything that needs the data."""
+    _prepare_data()
+    if folder := paths.open_folder(paths.db_path()):
+        logging.getLogger(__name__).warning("%s", t("crypt.folder_open", folder=folder))
     try:   # backup + integrity check on every start; a failure here must never keep the app from starting
         await asyncio.get_running_loop().run_in_executor(None, safety.maintain)
     except Exception as e:
@@ -920,6 +932,14 @@ def backtest_run(background_tasks: BackgroundTasks):
 # ---------------------------------------------------------------- phone sync (transport: device_sync.py, over iroh)
 
 def _phone_sync(request: dict) -> dict:
+    """Not while a backup is put back."""
+    with quiet.job() as free:
+        if not free:
+            raise quiet.Closed(t("backups.closed"))
+        return _exchange_with_phone(request)
+
+
+def _exchange_with_phone(request: dict) -> dict:
     """One exchange with a paired phone: merge its watchlists + alert rules two-way (union, newer edit wins, explicit
     deletions win), then hand back everything including the merged state. A phone that names the stamp of its last sync
     ("have") only gets told that nothing changed; older apps don't send one and always get everything."""

@@ -141,7 +141,7 @@ def _settle(files):
 
 def _save(db, todo, reason):
     """A new backup of depot.db, and beside it the other databases as they are."""
-    file = safety.backup(reason)
+    file = safety.backup(reason, second_place=False)      # nobody else may read the folder now, see require_idle
     problems = safety.check_file(file)["problems"] if file else [t("safety.no_file")]
     if problems:
         raise Stop(t("crypt.backup_bad", text="; ".join(problems)))

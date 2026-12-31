@@ -4,6 +4,7 @@ import time
 from datetime import datetime
 from database import get_setting
 from market_data import update_all_positions_quotes
+import quiet
 
 logger = logging.getLogger(__name__)
 
@@ -17,13 +18,16 @@ async def background_sync_worker():
     while True:
         try:
             await asyncio.sleep(60)
-            interval = SYNC_INTERVALS.get(get_setting("sync_mode", "manual"))
-            if interval is None:
-                last = time.monotonic()
-            elif time.monotonic() - last >= interval:
-                last = time.monotonic()
-                logger.info("Executing periodic price update...")
-                await asyncio.to_thread(update_all_positions_quotes, force=True)
+            with quiet.job() as free:
+                if not free:
+                    continue
+                interval = SYNC_INTERVALS.get(get_setting("sync_mode", "manual"))
+                if interval is None:
+                    last = time.monotonic()
+                elif time.monotonic() - last >= interval:
+                    last = time.monotonic()
+                    logger.info("Executing periodic price update...")
+                    await asyncio.to_thread(update_all_positions_quotes, force=True)
         except asyncio.CancelledError:
             break
         except Exception as e:
@@ -85,13 +89,14 @@ async def advisor_worker():
         last_run = None
     while True:
         try:
-            if backtest.is_stale() and not backtest.STATE["running"]:
-                logger.info("Backtest is stale – recomputing in background.")
-                await asyncio.to_thread(backtest.run_backtest)
-            nxt = next_advisor_run(last_run=last_run)
-            if nxt and datetime.now() >= nxt:
-                await asyncio.to_thread(advisor.run, "scheduled")
-                last_run = datetime.now()
+            with quiet.job() as free:
+                if free and backtest.is_stale() and not backtest.STATE["running"]:
+                    logger.info("Backtest is stale – recomputing in background.")
+                    await asyncio.to_thread(backtest.run_backtest)
+                nxt = next_advisor_run(last_run=last_run) if free else None
+                if nxt and datetime.now() >= nxt:
+                    await asyncio.to_thread(advisor.run, "scheduled")
+                    last_run = datetime.now()
             await asyncio.sleep(60)
         except asyncio.CancelledError:
             break
@@ -106,8 +111,10 @@ async def alert_rules_worker():
     await asyncio.sleep(30)
     while True:
         try:
-            await asyncio.to_thread(alert_rules.evaluate)
-            await asyncio.sleep(300)
+            with quiet.job() as free:
+                if free:
+                    await asyncio.to_thread(alert_rules.evaluate)
+            await asyncio.sleep(300 if free else 5)
         except asyncio.CancelledError:
             break
         except Exception as e:

@@ -21,6 +21,7 @@ import iroh
 
 import database
 import paths
+import quiet
 import sealed
 from i18n import t
 
@@ -187,6 +188,8 @@ async def _exchange(incoming, at):
             if "stamp" in reply:
                 reply["changed_at"] = _changed_at(reply["stamp"])
             _touch(peer)
+        except quiet.Closed as e:      # the phone tries again later
+            reply = {"ok": False, "error": str(e)}
         except Exception:
             log.exception("Handy-Sync fehlgeschlagen")
             reply = {"ok": False, "error": t("device.export_failed")}

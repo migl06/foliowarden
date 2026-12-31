@@ -139,6 +139,8 @@ foliowarden/
 │   ├── applock.py       # optional password for the app on the PC
 │   ├── web_headers.py   # security headers of every answer, content policy of the page (a new outside address goes in here)
 │   ├── safety.py        # backups, data check, reference replay (CLI: backup|check|list|restore|golden-update)
+│   ├── backups.py       # backups in the settings, restoring in the running server; quiet.py stops everything else meanwhile
+│   ├── backup_place.py  # copies of the backups in a second place
 │   ├── broker.py        # execution: pass-through broker (sim) and real-money broker with guards; broker_adapters/ for the bank
 │   ├── dashboards.py    # dashboards per depot: format, limits, move from the old layout
 │   ├── ki_dashboard.py  # AI dashboard: data catalogue, check and computation of the cards
