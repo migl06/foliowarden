@@ -1,17 +1,75 @@
-# F-Droid
+# F-Droid and Obtainium
 
-Preparation for listing the Android app in the main F-Droid repository. **Nothing has been submitted, and the recipe below has
-never been run** with `fdroidserver`. The first GitHub release exists, with the tag `v0.1.0`.
+How the Android app gets into app stores that are not Google's, and shows its updates there. The state of each way:
+
+| Way | For | State |
+|---|---|---|
+| [Own repository](#own-repository) | F-Droid, Droid-ify, Neo Store | the tool is ready, **nothing is online yet** |
+| [Obtainium](#obtainium) | Obtainium | reads the releases on GitHub, nothing to set up here; not tried on a phone |
+| [Main repository of F-Droid](#main-repository-of-f-droid) | F-Droid, Droid-ify, Neo Store | not submitted, too early |
+| [IzzyOnDroid](#izzyondroid) | | its rules exclude this app |
+
+The own repository and Obtainium hand out the same file as the release on GitHub, with the same signature. Changing between
+them needs no uninstalling.
 
 ## In this repository
 
+- Store listing in `fastlane/metadata/android`: `en-US` has title, short and full text, icon, phone screenshots and
+  `changelogs/<versionCode>.txt` (at most 500 characters; every release needs one). `de-DE` has the texts; clients take the rest
+  from `en-US`. `tests/test_fdroid.py` checks the limits.
+- The screenshots come from `tools/site_images.py`. They show the web interface at phone size with invented data, not a phone.
 - No Google services plugin and no Google or Firebase library. Google's dependency list is left out of the APK signature
   (`dependenciesInfo`), and so are the desktop libraries that iroh's Java jar carries.
-- Store listing in `fastlane/metadata/android/en-US`: title, short and full text, icon, phone screenshots and
-  `changelogs/<versionCode>.txt` (at most 500 characters; every release needs one).
-- The screenshots come from `tools/site_images.py`. They show the web interface at phone size with invented data, not a phone.
+- The release APK holds the libraries for `arm64-v8a` only. `x86_64` is for the emulator and only in the debug build.
 
-## Build steps
+## Own repository
+
+Planned address: `https://migl06.github.io/foliowarden/fdroid/repo`. It goes online when the maintainer has made its key and the
+workflow that publishes it.
+
+`tools/fdroid_repo.py` builds it from downloaded releases. It takes the newest three and stops without a result unless each APK
+matches `SHA256SUMS`, has a valid signature with exactly the certificate named in every release, and has the right package name
+and version, and is no debug build. In the end it looks into the index: only the checked versions may be in it.
+
+```bash
+python3 -m venv /tmp/fdroid && /tmp/fdroid/bin/pip install -r tools/fdroid-requirements.txt
+gh release download v1.2.3 -R migl06/foliowarden --dir releases/v1.2.3   # APK and SHA256SUMS, one folder per release
+touch -d "2027-01-31" releases/v1.2.3/*.apk                              # the date that clients show
+/tmp/fdroid/bin/python tools/fdroid_repo.py releases out                 # out becomes fdroid/repo on the site
+```
+
+It needs Java and `ANDROID_HOME`. It prints the SHA-256 of the repository's certificate and the link with `?fingerprint=` that
+people add in their client.
+
+**The key** is a key of its own, not the one that signs the app; the tool refuses the app's key. It only signs the index. Whoever
+has it can offer another file, but a phone with the app installed refuses an update with a foreign signature. If it is lost,
+everybody has to add the repository again. The tool reads it only from the environment:
+
+| Variable | |
+|---|---|
+| `FDROID_KEYSTORE_FILE` | path of the PKCS12 file |
+| `FDROID_KEYSTORE_PASSWORD`, `FDROID_KEY_PASSWORD` | the same password twice in this format |
+| `FDROID_KEY_ALIAS` | the name of the key; its first letters become a public file name in the index |
+
+`fdroid` and the tools for the APK run in a temporary folder. Only the files that clients read are copied to the result.
+
+## Obtainium
+
+Add the address `https://github.com/migl06/foliowarden` as an app. Obtainium looks at the published releases; each has exactly one
+APK. Drafts are invisible to it.
+
+## Main repository of F-Droid
+
+Not submitted. The [inclusion policy](https://f-droid.org/docs/Inclusion_Policy/) and the reviewers have the last word. Follow-up:
+[#73](https://github.com/migl06/foliowarden/issues/73).
+
+- **Time:** an app should have been developed in public for at least 6 months. This one is public since 29 December 2026, so not
+  before the end of June 2027. Exceptions in the policy: proven users, an author with other apps on F-Droid, an app for one event.
+- **Signature:** F-Droid builds the app itself and signs with its own key. Changing between that version and ours means
+  uninstalling, which deletes the app's data. The other way is a reproducible build with our signature (`Binaries`,
+  `AllowedAPKSigningKeys`); not tried.
+
+### Build steps
 
 1. JDK 21, Android SDK platform 37, Node 24 or newer with npm (the Capacitor CLI asks for it).
 2. `npm ci` and `npm ci --prefix frontend`
@@ -19,14 +77,15 @@ never been run** with `fdroidserver`. The first GitHub release exists, with the 
 4. `npx cap sync android` (copies it into the Android project)
 5. `cd android && ./gradlew assembleRelease` (unsigned without `ANDROID_KEYSTORE_FILE`)
 
-## Draft of the recipe
+### Draft of the recipe
 
 For `metadata/io.github.migl06.foliowarden.yml` in [fdroiddata](https://gitlab.com/fdroid/fdroiddata). Title, texts and pictures
-come from `fastlane/`. Replace `<commit>` with the full hash of the release tag.
+come from `fastlane/`. It has never been run. Replace `<commit>` with the full hash of the release tag.
 
 ```yaml
 Categories:
-  - Money
+  - Finance Manager
+  - Market & Price
 License: AGPL-3.0-or-later
 AuthorName: migl06
 SourceCode: https://github.com/migl06/foliowarden
@@ -72,29 +131,30 @@ CurrentVersionCode: 6
 
 `UpdateCheckData` is needed because `versionName` is read from the file `VERSION`.
 
-## Open questions
+### Answered
 
-None of these is decided. F-Droid's [inclusion policy](https://f-droid.org/docs/Inclusion_Policy/) and reviewers have the last word.
+- **Ready-built libraries** (iroh, JNA): the policy allows ready-built binaries from trusted Maven repositories such as Maven
+  Central if they are free software. `computer.iroh:iroh-android` is MIT or Apache-2.0
+  ([source](https://github.com/n0-computer/iroh-ffi)), JNA Apache-2.0 or LGPL.
+- **Node and the tools npm brings** (Rolldown, Lightning CSS, Tailwind Oxide): according to the policy, ready-built free binaries
+  of current Node versions and of build tools that Debian does not have "can be acceptable".
+
+### Open questions
 
 **Build**
 
-- **Android lint once stopped the release build.** On one computer `lintVitalRelease` failed one time ("MainActivity must extend
-  android.app.Activity", the same for `DepotWidgetSmall`), cause unknown. Later builds there passed, also from `clean` and
-  without a build cache. `release.yml` runs the same task, so watch its first run.
-- **iroh comes ready-built** from Maven Central (`computer.iroh:iroh-android`, MIT or Apache-2.0, with `libiroh_ffi.so`; source:
-  [n0-computer/iroh-ffi](https://github.com/n0-computer/iroh-ffi)). JNA (Apache-2.0 or LGPL) does too. Does F-Droid accept that,
-  or must iroh be built from Rust in the recipe?
-- **Node:** which version the build server has, and how to get a newer one if needed.
-- **npm brings ready-built tools** (Rolldown, Lightning CSS, Tailwind Oxide). They only run during the build. The scanner may
-  still object, also to files in the root `node_modules`, which must stay because Gradle builds Capacitor from there.
-- **Signature:** F-Droid signs with its own key, so changing between the GitHub APK and F-Droid means uninstalling. The other
-  way is a reproducible build with our signature (`Binaries`, `AllowedAPKSigningKeys`); not tried.
+- **Node:** how the recipe gets version 24 onto the build server.
+- **The scanner** may object to ready-built files in the root `node_modules`, which must stay because Gradle builds Capacitor
+  from there.
+- **Android lint once stopped the release build** on one computer (`lintVitalRelease`: "MainActivity must extend
+  android.app.Activity", the same for `DepotWidgetSmall`), cause unknown. Later builds passed.
 
 **Policy**
 
 - **Plugins are code loaded at run time.** Only when the user installs one: a JavaScript file from the plugin repository, fixed
   by its SHA-256, run in a sandbox ([plugins.md](plugins.md)). The shop reads the repository named in
-  `frontend/src/plugins/source.json`. Is that enough consent for F-Droid, and do plugins count towards `NonFreeAdd` or `NonFreeNet`?
+  `frontend/src/plugins/source.json`. The policy wants an opt-in that explains that F-Droid's checks are bypassed. Does the shop
+  say that clearly enough, and do plugins count towards `NonFreeAdd` or `NonFreeNet`?
 - **Anti-features for outside services:** Yahoo Finance, Tradegate, `assets.parqet.com` and TradingView are not free services.
   TradingView also runs its own non-free script in a frame inside the app. A reviewer may want more than `NonFreeNet`, or ask to
   make logos and chart switchable. `Tracking` could be argued, because these services learn which securities are asked for
@@ -103,3 +163,22 @@ None of these is decided. F-Droid's [inclusion policy](https://f-droid.org/docs/
   Whether any of them needs a note is open.
 - **Sayings:** the licence of `frontend/src/sprueche.json` ([note](../frontend/src/sprueche.LICENSE.md)) covers the collection
   from Wikiquote (CC BY-SA 4.0), not the quoted works. Is that acceptable?
+
+## IzzyOnDroid
+
+No application. Its [rules](https://izzyondroid.org/docs/general/AppInclusionPolicy/) exclude apps whose code was made fully or
+in part by generative AI, and apps that are a front end for large AI services or connect to them. Both apply: parts of this code
+were written with AI, and FolioWarden can connect to such services.
+
+## Google's check of developers
+
+What Google's [FAQ](https://developer.android.com/developer-verification/guides/faq) says (read on 31 December 2026):
+
+- Certified Android devices from Android 8 on are to install apps only from developers who have proven their identity and
+  registered their apps. Since 30 September 2026 this counts for some stores in some regions. Other stores and files installed
+  directly are not affected yet; the global rollout begins in 2027.
+- After that, an app that is not registered can only be installed **or updated** with ADB or after the user has gone through the
+  "advanced flow" once: developer mode, a restart, a day of waiting and a confirmation.
+- A full account costs 25 dollars and needs a proof of identity. An account without one is free and reaches up to 50 devices.
+
+It would affect every way on this page. Whether FolioWarden gets registered is for the maintainer to decide.

@@ -47,7 +47,7 @@ servers for the broker's window run in the test itself. The debug build trusts t
 **Do not use `connectedDebugAndroidTest` while your phone is connected.** Gradle installs the app on every connected device and
 removes it afterwards, with all its data. The tests refuse to run on a real phone, but that does not stop Gradle from removing the app.
 
-Preparation for F-Droid: [fdroid.md](fdroid.md).
+F-Droid and Obtainium: [fdroid.md](fdroid.md).
 
 ## Phone layout
 
