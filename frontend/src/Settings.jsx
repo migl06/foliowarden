@@ -8,6 +8,8 @@ import AiAccess from './AiAccess';
 import AiModels from './AiModels';
 import { setAiOn, useAiOn } from './kiPanel';
 import AppCard from './AppCard';
+import UpdateCard from './UpdateCard';
+import { useData } from './cache';
 import EncryptionCard from './EncryptionCard';
 import SecurityCard from './SecurityCard';
 import Licenses from './Licenses';
@@ -102,7 +104,7 @@ function WidgetsCard() {
   );
 }
 
-// AI access, the encryption and the address of the app exist on the PC only
+// AI access, the encryption and the address of the app exist on the PC only; of the page "app" the phone shows the version
 const PAGES = [
   { id: 'notify', icon: Bell, get label() { return t('settings.tab_notify'); } },
   { id: 'surprise', icon: PartyPopper, get label() { return t('settings.tab_surprise'); } },
@@ -112,13 +114,14 @@ const PAGES = [
   { id: 'ai', icon: Bot, pc: true, get label() { return t('settings.tab_ai'); } },
   { id: 'data', icon: Lock, pc: true, get label() { return t('settings.tab_data'); } },
   { id: 'security', icon: ShieldCheck, lock: true, get label() { return t('settings.tab_security'); } },
-  { id: 'app', icon: AppWindow, pc: true, get label() { return t('appcard.title'); } },
+  { id: 'app', icon: AppWindow, get label() { return t('settings.tab_app'); } },
   { id: 'licenses', icon: Scale, get label() { return t('licenses.title'); } },
 ];
 
 export function SettingsView({ page, onPage, phone }) {
   const pages = PAGES.filter((p) => (!p.pc || !phone) && (!p.lock || !phone || isNative) && (!p.native || isNative));
   const open = pages.some((p) => p.id === page) ? page : 'notify';
+  const newer = !!useData('/api/update').data?.newer;
   return (
     <div className="max-w-5xl mx-auto">
       <h1 className="text-lg font-semibold mb-3 sm:mb-4 px-1">{t('common.settings')}</h1>
@@ -128,6 +131,7 @@ export function SettingsView({ page, onPage, phone }) {
             <button key={id} role="tab" aria-selected={open === id} onClick={() => onPage(id)}
               className={`flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm text-left ${open === id ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-800/50'}`}>
               <Icon size={16} className={`shrink-0 ${open === id ? 'text-sky-400' : ''}`} />{label}
+              {id === 'app' && newer && <span role="img" aria-label={t('update.dot')} className="ml-auto w-2 h-2 rounded-full bg-sky-400" />}
             </button>
           ))}
         </div>
@@ -141,7 +145,7 @@ export function SettingsView({ page, onPage, phone }) {
             : open === 'data' ? <EncryptionCard Card={Card} />
             : open === 'security' ? <SecurityCard Card={Card} />
             : open === 'licenses' ? <Licenses Card={Card} />
-            : <AppCard Card={Card} />}
+            : <><UpdateCard Card={Card} />{!phone && <AppCard Card={Card} />}</>}
         </div>
       </div>
     </div>

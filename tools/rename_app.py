@@ -31,7 +31,7 @@ STAYS = """Stays as it is, or installations and paired phones would be lost:
   services foliowarden*.service and *.timer, foliowarden.sh (and the old name depotlive.sh), foliowarden.desktop and its icon
   variables DEPOTLIVE_*, browser keys depot.* and depotlive_*, MCP server names "depotlive" and "depot"
   phone sync: protocol depotlive/sync/1 and the "app" mark in pairing codes and backups
-  everything the simulation's AI is given (backend/mcp_server.py), the FinTS product id, the route /DepotLive.apk"""
+  everything the simulation's AI is given (backend/mcp_server.py), the FinTS product id"""
 
 
 def files(root):

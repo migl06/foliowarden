@@ -12,7 +12,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from i18n import t  # noqa: E402
 
 BASE = (sys.argv[1] if len(sys.argv) > 1 else "http://localhost:8642").rstrip("/")
-SKIP = {"/DepotLive.apk", "/api/dev/proxy", "/api/backup/export", "/api/search", "/api/sync/device/status"}   # downloads, side effects, need parameters
+SKIP = {"/api/dev/proxy", "/api/backup/export", "/api/search", "/api/sync/device/status"}   # downloads, side effects, need parameters
 TIMEOUT = 90
 
 

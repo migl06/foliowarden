@@ -126,7 +126,7 @@ class EveryRoute(Lock):
     def test_no_way_around_the_path(self):
         self.switch_on()
         stranger = self.client()
-        for path in ("/api/unknown", "/api/portfolio/", "/api", "/%61pi/depot-marks", "/api/lock/../depot-marks", "/api/language/../depot-marks", "/docs", "/DepotLive.apk"):
+        for path in ("/api/unknown", "/api/portfolio/", "/api", "/%61pi/depot-marks", "/api/lock/../depot-marks", "/api/language/../depot-marks", "/docs", "/openapi.json"):
             self.assertEqual(stranger.get(path).status_code, 401, path)
         self.assertNotIn("application/json", stranger.get("//api/depot-marks").headers.get("content-type", "") if os.path.exists(main.DIST_DIR) else "")
         self.assertEqual(stranger.head("/api/depot-marks").status_code, 401)
