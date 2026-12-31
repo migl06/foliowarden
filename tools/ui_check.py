@@ -593,10 +593,10 @@ class Phone:
 
         def stock(name):
             self.home("real", "positions")
-            self.click(page.get_by_text("Nordlicht Energie").locator("visible=true"), 500)
+            self.click(page.get_by_text("Northlight Energy").locator("visible=true"), 500)
             yield from self.inner(name, "stock")
             self.home("real", "positions")
-            self.click(page.get_by_text("Nordlicht Energie").locator("visible=true"), 500)
+            self.click(page.get_by_text("Northlight Energy").locator("visible=true"), 500)
             full = page.get_by_title(self.words["chart_pro.popup"], exact=True)
             if full.count():   # the PC has no chart for invented companies, the phone mode has
                 self.click(full)
@@ -703,7 +703,7 @@ def run_job(job, patterns, shots, ccy=None):
                 if ccy:   # what the phone mode asks for itself
                     answer = {"dataSets": [{"series": {"0": {"observations": {str(i): [r] for i, (_, r) in enumerate(rates)}}}}],
                               "structure": {"dimensions": {"observation": [{"values": [{"id": d} for d, _ in rates]}]}}}
-                    context.route(re.compile(r"data-api\.ecb\.europa\.eu"), lambda route: route.fulfill(json=answer))
+                    context.route(re.compile(r"data-api\.ecb\.europa\.eu/service/data/EXR/"), lambda route: route.fulfill(json=answer))
                 if not wide:
                     context.add_init_script(CALM)
                     # in a desktop browser the phone mode asks for the shop's list through the server's proxy, which refuses it
