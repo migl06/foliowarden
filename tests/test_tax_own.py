@@ -104,6 +104,23 @@ class Own(TempDb):
                                  capture_output=True, text=True, encoding="utf-8", timeout=120)
         self.assertEqual(res.returncode, 0, res.stdout + res.stderr)
 
+    def test_research_gets_the_country_and_web_tools_only(self):
+        self.active.return_value = False
+        done = mock.Mock(stdout=json.dumps({"result": " 20 Prozent "}))
+        with mock.patch.object(tax_own.subprocess, "run", return_value=done) as run:
+            self.assertEqual(main.research_tax_rules(main.TaxCountry(country="Erfundenland"))["text"], "20 Prozent")
+        cmd = run.call_args.args[0]
+        self.assertEqual(cmd[cmd.index("--tools") + 1], "WebSearch,WebFetch")
+        self.assertEqual(run.call_args.kwargs["input"], tax_own.prompt("Erfundenland"))
+
+    def test_research_without_claude_or_with_a_strange_country(self):
+        with mock.patch.object(tax_own.subprocess, "run") as run:
+            for country in ("Erfundenland", "x", "a\n; do: 1", "y" * 61):
+                with self.subTest(country), self.assertRaises(main.HTTPException):
+                    main.research_tax_rules(main.TaxCountry(country=country))
+        run.assert_not_called()      # another AI is chosen in this class
+        self.assertIn("Erfundenland", main.tax_rules_prompt(main.TaxCountry(country="Erfundenland"))["prompt"])
+
 
 class NoChoice(TempDb):
     def test_no_country_until_one_is_chosen(self):

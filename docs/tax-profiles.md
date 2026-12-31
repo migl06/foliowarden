@@ -33,9 +33,10 @@ The checks are in `backend/tax_profiles.py` and `frontend/src/local/taxLoad.js`;
 
 On the PC, under "Tax details", the rules can also be written down or loaded as a text, Markdown or PDF file. The AI you chose turns them
 into a profile of the format below, the app checks it like every other one, and it counts only after you have seen each value and confirmed it.
-It is marked as not checked, stays in your data (not in this repository) and reaches the phone with the next sync.
+The app can also have Claude Code look the rules of a country up on the web (only the country name is sent), or gives you the prompt for
+another AI. It is marked as not checked, stays in your data (not in this repository) and reaches the phone with the next sync.
 
-Without a chosen country no tax is calculated.
+The bundled countries are no longer offered for choosing; one chosen before keeps counting. Without rules no tax is calculated.
 
 ## The format
 

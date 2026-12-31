@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Tax: only your own rules are offered. Name your country and Claude Code looks them up, or copy a prompt for any AI; a country chosen before stays
 - Own tax rules: write them or load a text, Markdown or PDF file, the chosen AI makes a draft, and it counts after you confirmed it
 - **No tax country is chosen at first any more.** Without a choice no tax is calculated; it can also stay off. Saved answers are kept
 - Tax follows the rules of a country, Germany first: separate loss pots for shares and other income, partial exemption of funds (for
