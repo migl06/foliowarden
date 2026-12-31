@@ -129,15 +129,19 @@ function first(found, onlyEuro) {
 const isForeign = (text, found) => found.some(([, euro]) => euro === false) || has(text, RULES.exchange_rate)
   || RULES.foreign.some((p) => [...text.matchAll(regex(p))].some((m) => !['EUR', '€'].includes(m[1].toUpperCase())));
 
-/** Capital gains tax, solidarity surcharge and church tax added up; the same tax with the same amount counts once. */
-function taxesOf(text, foreign) {
+const sum = (list) => list.reduce((a, b) => a + b, 0);
+
+/** The taxes added up; the ways to count are explained at _taxes_of in backend/pdf_parser.py. */
+function taxesOf(text, foreign, explains) {
   const of = (pattern) => {
     const found = amounts(text, pattern);
     first(found, foreign);
-    return [...new Set(usable(found, foreign))].reduce((sum, v) => sum + (v || 0), 0);
+    return usable(found, foreign).filter(Boolean);
   };
-  const [capital, ...others] = RULES.taxes.parts.map(of);
-  return (capital || of(RULES.taxes.flat)) + others.reduce((a, b) => a + b, 0) || of(RULES.taxes.sum);
+  const [capital, ...others] = RULES.taxes.parts.map(of), flat = of(RULES.taxes.flat), whole = of(RULES.taxes.sum);
+  const ways = [(v) => sum([...new Set(v)]), (v) => sum(v.slice(0, 1)), sum]
+    .map((count) => (count(capital) || count(flat)) + sum(others.map(count)) || count(whole));
+  return [...ways, ...ways.map((w) => -w)].find((x) => x && explains(x)) ?? ways[0];
 }
 
 function orderNoOf(text) {
@@ -172,7 +176,8 @@ export function parseBrokerDocument(raw, filename = '', chosen = null, plugins =
 
   const bare = RULES.rates.reduce((s, p) => s.replace(regex(p), ''), text);
   const fees = first(amounts(bare, RULES.fees[0]), foreign);
-  const taxes = taxesOf(bare, foreign);
+  const gross = marketValue || shares * price, sign = type === 'BUY' ? 1 : -1;
+  const taxes = taxesOf(bare, foreign, (x) => gross && total && Math.abs(gross + sign * (fees + x) - total) < 0.02);
 
   // What is missing follows from the rest: a purchase costs fees and taxes on top, everything else is paid out without them
   const costs = type === 'BUY' ? fees + taxes : -fees - taxes;

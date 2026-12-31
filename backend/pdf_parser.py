@@ -177,16 +177,20 @@ def _is_foreign(text, found):
     return any(m[1].upper() not in ("EUR", "€") for p in RULES["foreign"] for m in _regex(p).finditer(text))
 
 
-def _taxes_of(text, foreign):
-    """Capital gains tax, solidarity surcharge and church tax added up; the same tax with the same amount counts once."""
+def _taxes_of(text, foreign, explains):
+    """Capital gains tax, solidarity surcharge and church tax added up; the same tax with the same amount counts once. If another way
+    to count explains the final amount (explains), that one is right: only the first of each, as a sum of the year may follow, or
+    each one, as two owners pay the same. Below zero: the bank paid tax back."""
     def of(pattern):
         found = _amounts(text, pattern)
         _first(found, foreign)
-        return sum({value for value, euro in found if value and (euro or (euro is None and not foreign))})
+        return [value for value, euro in found if value and (euro or (euro is None and not foreign))]
 
     rules = RULES["taxes"]
-    capital, *others = [of(p) for p in rules["parts"]]
-    return (capital or of(rules["flat"])) + sum(others) or of(rules["sum"])
+    (capital, *others), flat, whole = [of(p) for p in rules["parts"]], of(rules["flat"]), of(rules["sum"])
+    ways = [(count(capital) or count(flat)) + sum(map(count, others)) or count(whole)
+            for count in (lambda v: sum(dict.fromkeys(v)), lambda v: sum(v[:1]), sum)]
+    return next((x for x in (*ways, *(-w for w in ways)) if x and explains(x)), ways[0])
 
 
 def _order_no_of(text):
@@ -226,7 +230,8 @@ def parse_broker_document(text, filename="", broker=None):
     for pattern in RULES["rates"]:
         bare = _regex(pattern).sub("", bare)
     fees = _first(_amounts(bare, RULES["fees"][0]), foreign)
-    taxes = _taxes_of(bare, foreign)
+    gross, sign = market_value or shares * price, 1 if tx_type == "BUY" else -1
+    taxes = _taxes_of(bare, foreign, lambda x: gross and total and abs(gross + sign * (fees + x) - total) < 0.02)
 
     # What is missing follows from the rest: a purchase costs fees and taxes on top, everything else is paid out without them
     costs = fees + taxes if tx_type == "BUY" else -fees - taxes

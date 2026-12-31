@@ -364,6 +364,36 @@
    "what": "dollars with a sign behind the amount",
    "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nAusmachender Betrag 1.100,00- USD",
    "refused": "pdf.no_euro"
+  },
+  {
+   "what": "tax paid back",
+   "text": "Wertpapierabrechnung Verkauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 100,00 EUR\nKurswert 1.000,00 EUR\nKapitalertragsteuer EUR -50,00\nSolidaritätszuschlag EUR -2,75\nEndbetrag 1.052,75 EUR",
+   "want": {
+    "type": "SELL",
+    "total_amount": 1052.75,
+    "taxes": -52.75
+   }
+  },
+  {
+   "what": "tax with a minus in front",
+   "text": "Wertpapierabrechnung Verkauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 100,00 EUR\nKurswert 1.000,00 EUR\nKapitalertragsteuer -50,00 EUR\nSolidaritätszuschlag -2,75 EUR\nEndbetrag 947,25 EUR",
+   "want": {
+    "taxes": 52.75
+   }
+  },
+  {
+   "what": "tax of the whole year below",
+   "text": "Wertpapierabrechnung Verkauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 100,00 EUR\nKurswert 1.000,00 EUR\nKapitalertragsteuer 50,00 EUR\nEndbetrag 950,00 EUR\nIm laufenden Jahr einbehaltene Kapitalertragsteuer 320,00 EUR",
+   "want": {
+    "taxes": 50
+   }
+  },
+  {
+   "what": "two owners pay the same",
+   "text": "Wertpapierabrechnung Verkauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 100,00 EUR\nKurswert 1.000,00 EUR\nKapitalertragsteuer 25,00 EUR\nKapitalertragsteuer 25,00 EUR\nEndbetrag 950,00 EUR",
+   "want": {
+    "taxes": 50
+   }
   }
  ],
  "stored": [
