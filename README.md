@@ -230,10 +230,14 @@ without AI, and a separate token for each AI that can show percentages only.
 
 None of this is built yet:
 
-- Access from outside your computer, also for AI services: an own server with HTTPS and a sign-in
-- More broker plugins
-- Free choice of the AI model for the agent
-- Controlling the PC from the phone
+- **Windows:** a version with its own installer ([#30](https://github.com/migl06/foliowarden/issues/30), [#29](https://github.com/migl06/foliowarden/issues/29))
+- **Taxes:** complete German tax rules, later other countries ([#38](https://github.com/migl06/foliowarden/issues/38), [#39](https://github.com/migl06/foliowarden/issues/39))
+- **Backups:** back up and restore from within the app ([#31](https://github.com/migl06/foliowarden/issues/31))
+- **Updates:** a notice when a new version is available ([#32](https://github.com/migl06/foliowarden/issues/32))
+- **Brokers:** plugins for more banks and brokers
+- **AI agent:** choose which AI trades the paper portfolio, not only Claude
+- **Phone:** use the features of your PC from the phone app, such as asking questions or running the agent
+- **Own server:** run FolioWarden without your PC, reachable over HTTPS with a sign-in, also for AI services
 
 ## Contributing
 
