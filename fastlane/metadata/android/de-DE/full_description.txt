@@ -1,0 +1,23 @@
+FolioWarden ist ein Portfolio-Tracker für Aktien und ETFs. Er ist dafür gemacht, zusammen mit FolioWarden auf dem eigenen Computer (Linux; Windows ist experimentell) benutzt zu werden: Die App rechnet auf dem Handy und gleicht sich mit diesem Computer ab, Ende-zu-Ende-verschlüsselt. Es gibt keinen FolioWarden-Server und kein Konto.
+
+<b>Funktionen</b>
+<ul>
+<li>Positionen, Buchungen, Verlauf, Aufteilung und Dividenden</li>
+<li>Geschätzte Steuer nach Regeln für dein Land, die du am Computer anlegst und bestätigst; ohne Regeln wird keine Steuer gezeigt</li>
+<li>Watchlists, Alarme und ein Vergleich mit Aktien, Indizes oder einem festen Zins</li>
+<li>Sieben Widgets für den Startbildschirm, von der kleinen Leiste bis zur Übersicht aller Depots</li>
+<li>Import von Wertpapierabrechnungen als PDF (an deutschen Begriffen erkannt)</li>
+<li>Auf Wunsch Passwort und Fingerabdruck; die Daten auf dem Handy sind verschlüsselt</li>
+<li>Benachrichtigungen, alle aus, bis du sie einschaltest</li>
+<li>Lizenzen der verwendeten Bausteine, in der App einsehbar</li>
+<li>Deutsch, Englisch, Französisch und Spanisch (die letzten beiden automatisch übersetzt)</li>
+</ul>
+
+Ein Broker ist nicht enthalten: Du installierst in der App ein Plugin für deinen, falls es eines gibt. Plugins sind inoffiziell.
+
+<b>Was über das Internet geht</b>
+Kurse und Unternehmensdaten kommen von Yahoo Finance und Tradegate, Firmenlogos von Parqet, der Kurschart einer Aktie von TradingView, Zahlen für Vergleiche von der Europäischen Zentralbank und Eurostat. Diese Dienste sehen, nach welchen Wertpapieren gefragt wird. Die Liste der Plugins und die Plugin-Dateien kommen von GitHub, das auch gefragt wird, wenn du nach einer neuen Version oder neuen Steuerregeln suchst, und ein Plugin spricht mit den Servern, die es nennt. Der Abgleich nutzt die öffentlichen Relay-Server von iroh: Sie können die Daten nicht lesen, sehen aber, dass deine Geräte sich verbinden. Benachrichtigungen gehen nur dann an einen ntfy-Server, wenn du das einschaltest.
+
+<b>Keine Anlageberatung.</b> Nichts, was die App zeigt, ist eine Empfehlung. Sie gehört zu keiner Bank und keinem Broker. Frühe Software.
+
+Die Bildschirmfotos zeigen erfundene Daten.

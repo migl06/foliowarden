@@ -1,10 +1,11 @@
-FolioWarden is a portfolio tracker for stocks and ETFs. It is made to be used together with FolioWarden on your own Linux computer: the app computes on the phone and syncs with that computer, end-to-end encrypted. There is no FolioWarden server and no account.
+FolioWarden is a portfolio tracker for stocks and ETFs. It is made to be used together with FolioWarden on your own computer (Linux; Windows is experimental): the app computes on the phone and syncs with that computer, end-to-end encrypted. There is no FolioWarden server and no account.
 
 <b>Features</b>
 <ul>
-<li>Positions, transactions, history, allocation, dividends and taxes (German rules)</li>
+<li>Positions, transactions, history, allocation, dividends</li>
+<li>An estimate of taxes, by rules for your country that you add on the computer and confirm; without rules no tax is shown</li>
 <li>Watchlists, alarms and a comparison with shares, indices or a fixed rate</li>
-<li>Widget for the home screen</li>
+<li>Seven widgets for the home screen, from a small bar to an overview of all depots</li>
 <li>Import of security statements as PDF (recognised by German wording)</li>
 <li>Optional password and fingerprint; the data on the phone is encrypted</li>
 <li>Notifications, all off until you switch them on</li>
@@ -15,7 +16,7 @@ FolioWarden is a portfolio tracker for stocks and ETFs. It is made to be used to
 No broker is included: you install a plugin for yours in the app, if there is one. Plugins are unofficial.
 
 <b>What goes over the internet</b>
-Prices and company data come from Yahoo Finance and Tradegate, company logos from Parqet, the price chart of a stock from TradingView, figures for comparisons from the European Central Bank and Eurostat. These services see which securities are asked for. The list of plugins and the plugin files come from GitHub, and a plugin talks to the servers it names. Syncing uses the public relay servers of iroh: they cannot read the data, but see that your devices connect. Notifications go to an ntfy server only if you turn that on.
+Prices and company data come from Yahoo Finance and Tradegate, company logos from Parqet, the price chart of a stock from TradingView, figures for comparisons from the European Central Bank and Eurostat. These services see which securities are asked for. The list of plugins and the plugin files come from GitHub, which is also asked when you look for a new version or new tax rules, and a plugin talks to the servers it names. Syncing uses the public relay servers of iroh: they cannot read the data, but see that your devices connect. Notifications go to an ntfy server only if you turn that on.
 
 <b>Not investment advice.</b> Nothing the app shows is a recommendation. It is not affiliated with any bank or broker. Early software.
 
