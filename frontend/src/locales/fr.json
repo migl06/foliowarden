@@ -1721,6 +1721,9 @@
 
   "pdf.only": "Seuls les fichiers PDF sont pris en charge.",
   "pdf.failed": "Erreur de traitement : {error}",
+  "pdf.too_big": "« {name} » dépasse {mb} Mo. Non importé.",
+  "pdf.too_many": "« {name} » : {n} fichiers au maximum à la fois. Veuillez envoyer celui-ci à nouveau.",
+  "pdf.broken_upload": "L’envoi n’est pas arrivé en entier. Veuillez réessayer.",
   "pdf.unknown": "Aucun relevé de titres reconnu dans « {name} ».",
   "pdf.cancelled": "« {name} » est une annulation et n'est pas importé.",
   "pdf.kind": "« {name} » : impossible de savoir s'il s'agit d'un achat, d'une vente ou d'un dividende. Non importé.",

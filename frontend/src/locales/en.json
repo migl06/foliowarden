@@ -1721,6 +1721,9 @@
 
   "pdf.only": "Only PDF files are supported.",
   "pdf.failed": "Error while processing: {error}",
+  "pdf.too_big": "'{name}' is larger than {mb} MB. Not imported.",
+  "pdf.too_many": "'{name}': at most {n} files at once. Please upload this one again.",
+  "pdf.broken_upload": "The upload did not arrive completely. Please try again.",
   "pdf.unknown": "No securities statement recognised in '{name}'.",
   "pdf.cancelled": "'{name}' is a cancellation and is not imported.",
   "pdf.kind": "'{name}': not clear whether this is a purchase, a sale or a dividend. Not imported.",

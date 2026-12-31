@@ -4,6 +4,7 @@ import logging
 import math
 import os
 import re
+import threading
 import unicodedata
 from datetime import datetime
 import pypdf
@@ -15,6 +16,7 @@ from i18n import t
 from database import _tx_date_key, add_transaction, correct_transaction, get_connection
 
 logger = logging.getLogger(__name__)
+_storing = threading.Lock()      # uploads run in threads: looking for the old booking and storing belong together
 
 RULES_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.realpath(__file__))), "frontend", "src", "local", "pdfRules.json")
 with open(RULES_FILE, encoding="utf-8") as _f:
@@ -314,8 +316,9 @@ def import_pdf_document(pdf_source, filename="", broker=None):
     text = extract_text_from_pdf(pdf_source)
     try:
         transactions = parse_broker_document(text, filename=filename, broker=broker)
-        for tx in transactions:
-            _store(tx)
+        with _storing:
+            for tx in transactions:
+                _store(tx)
     except StatementError as e:
         return {"success": False, "filename": shown, "message": t(e.key, name=shown), "transactions": []}
 
