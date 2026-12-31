@@ -1,9 +1,10 @@
 // What the user says about their tax, on the phone (port of backend/tax_settings.py - keep both in sync).
 // settings.tax_config = JSON {updated_at, country, church, rate, allowance, kinds}; synced with the PC, the newer choice wins.
 import { getPositions, getSettings, getTransactions, setSettings } from './db';
+import { saleTax } from './quant';
 import { ready } from './taxLoad';
 import { ENTRIES, PROFILES } from './taxProfiles';
-import { allowance, kindIn, profile } from './taxRules';
+import { allowance, kindIn, profile, taxOn } from './taxRules';
 
 const KEY = 'tax_config', OLD_ALLOWANCE = 'sparerpauschbetrag';
 

@@ -146,6 +146,7 @@ export function brokerDue(positions, settings, days, now = new Date()) {
 }
 
 export async function analyse() {
+  const saleTax = await saleEstimator();
   const stats = await getStats();
   const momBt = stats.momentum || {}, tbBt = stats.trend_break || {}, rsiBt = stats.rsi_oversold || {};
   const maxWeight = Number(await setting('alerts_max_weight')) || 0;
