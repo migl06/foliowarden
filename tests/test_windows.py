@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -149,7 +150,8 @@ class SetUp(Folder):
         super().setUp()
         self.root, self.data = os.path.join(self.dir, "Pro jekt ü"), os.path.join(self.dir, "data")
         self.file("data", "depot.db", text="invented")
-        env = mock.patch.dict(os.environ, {"XDG_STATE_HOME": os.path.join(self.dir, "state"), "APPDATA": os.path.join(self.dir, "Roaming"),
+        env = mock.patch.dict(os.environ, {"XDG_STATE_HOME": os.path.join(self.dir, "state"),
+                                           "LOCALAPPDATA": os.path.join(self.dir, "Local"), "APPDATA": os.path.join(self.dir, "Roaming"),
                                            "DEPOTLIVE_HOME": self.data, "DEPOTLIVE_DB": "", "DEPOTLIVE_PORT": "9000"})
         env.start()
         self.addCleanup(env.stop)
@@ -275,7 +277,8 @@ class Server(Folder):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
-        env = mock.patch.dict(os.environ, {"DEPOTLIVE_HOME": self.data, "DEPOTLIVE_PORT": str(self.port), "XDG_STATE_HOME": self.dir})
+        env = mock.patch.dict(os.environ, {"DEPOTLIVE_HOME": self.data, "DEPOTLIVE_PORT": str(self.port), "XDG_STATE_HOME": self.dir,
+                                           "LOCALAPPDATA": self.dir})
         env.start()
         self.addCleanup(env.stop)
         self.file("tiny_app.py", text=TINY)
@@ -420,7 +423,7 @@ class Interface(Folder):
                 self.assertIn("Content-Security-Policy", answer.headers)
         self.assertTrue(os.path.exists(page))
 
-    @unittest.skipUnless(subprocess.run(["sh", "-c", "command -v node"], capture_output=True).returncode == 0, "no node")
+    @unittest.skipUnless(shutil.which("node"), "no node")
     def test_the_server_counts_more_than_the_browser(self):
         for said, agent, script_name in (("linux", "Windows NT 10.0", "foliowarden.sh"), ("windows", "X11; Linux", "foliowarden.ps1"),
                                          (None, "Windows NT 10.0", "foliowarden.ps1")):

@@ -19,7 +19,7 @@ import datakey
 import dbaccess
 import paths
 import system
-from tests import ROOT
+from tests import ROOT, needs_linux
 
 BACKEND = os.path.join(ROOT, "backend")
 MODULES = ("fcntl", "resource", "pwd", "grp", "termios")
@@ -89,6 +89,7 @@ class OneModule(unittest.TestCase):
         self.assertEqual(found - allowed, set())
 
 
+@needs_linux("the Linux half of system.py: fcntl, /proc, sh")
 class Linux(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

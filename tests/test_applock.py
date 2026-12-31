@@ -8,7 +8,7 @@ from unittest import mock
 
 from fastapi.testclient import TestClient
 
-from tests import support
+from tests import needs_linux, support
 from tests.fake_keyring import FakeKeyring
 
 import applock
@@ -410,6 +410,7 @@ class GoesOn(Lock):
                     else:
                         self.assertIn("05.11. um 08:30", applock.hide_amounts(text))
 
+    @needs_linux("needs bash")
     def test_command_exists(self):
         sh = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "foliowarden.sh")
         with open(sh, encoding="utf-8") as f:

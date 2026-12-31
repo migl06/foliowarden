@@ -151,7 +151,7 @@ class Files(unittest.TestCase):
         self.assertIn("blank_issues_enabled: false", read(".github/ISSUE_TEMPLATE/config.yml"))
 
     def test_the_required_check_waits_for_every_job_and_nothing_publishes(self):
-        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, ".github", "workflows"))), ["android-emulator.yml", "ci.yml", "install.yml", "pages.yml", "release.yml"])
+        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, ".github", "workflows"))), ["android-emulator.yml", "ci.yml", "install.yml", "pages.yml", "release.yml", "windows.yml"])
         # the project page goes online only when somebody starts it by hand
         self.assertIn("\non:\n  workflow_dispatch:\n\npermissions:\n", read(".github/workflows/pages.yml"))
         text = read(".github/workflows/ci.yml")
@@ -191,6 +191,22 @@ class Files(unittest.TestCase):
             self.assertIn("uses: %s\n" % action, others)
         node = re.search(r'NODE_VERSION = "(.*)"', read("backend/setup_common.py")).group(1)
         self.assertEqual(text.count('node-version: "%s.0"' % node), 2)
+
+    def test_the_windows_workflow_reads_only_and_takes_the_actions_of_the_checks(self):
+        text = read(".github/workflows/windows.yml")
+        triggers = text.split("\non:\n")[1].split("\npermissions:\n")[0]
+        self.assertEqual(re.findall(r"^  (\w+):", triggers, re.M), ["workflow_dispatch", "push", "pull_request"])
+        self.assertIn("branches: [main]", triggers)
+        for path in ("backend/**", "tests/**", "requirements.txt", "foliowarden.ps1", ".github/workflows/windows.yml"):
+            self.assertEqual(triggers.count('"%s"' % path), 2, path)
+        self.assertIn("\npermissions:\n  contents: read\n", text)
+        self.assertEqual(text.count("permissions:"), 1)
+        self.assertNotIn("secrets.", text)
+        others = read(".github/workflows/ci.yml")
+        for action in re.findall(r"uses: (\S+)", text):
+            self.assertIn("uses: %s\n" % action, others)
+        self.assertEqual(text.count("persist-credentials: false"), text.count("uses: actions/checkout@"))
+        self.assertEqual(text.count("timeout-minutes:"), text.count("runs-on: windows-latest"))
 
     def test_dependabot_leaves_held_back_packages_alone(self):
         self.assertIn("\nenum-tools==0.12.", read("requirements.txt"))

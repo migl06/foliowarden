@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "backend"))
 import iroh  # noqa: E402
 
 import device_sync  # noqa: E402
+from tests import assert_private
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -73,7 +74,7 @@ class DeviceSyncTest(unittest.IsolatedAsyncioTestCase):
             self.phone.ask(code, pair=code["pair"], name="Test", watchlists=1), click_on_pc(True))
         self.assertTrue(clicked)
         self.assertEqual(reply, {"ok": True, "data": {"echo": 1}})
-        self.assertEqual(stat.S_IMODE(os.stat(device_sync._state_path()).st_mode), 0o600)
+        assert_private(self, device_sync._state_path())
         self.assertEqual((await self.phone.ask(code, watchlists=2))["data"], {"echo": 2})   # no code needed any more
         self.assertFalse((await self.stranger.ask(await self.code(), pair="wrong"))["ok"])
         device = device_sync.status()["devices"][0]

@@ -1,6 +1,10 @@
 """A set-up under the old name depotlive is taken over: old and new are never on together, or the daily round would run twice.
 
 systemd is played by a small stand-in that knows the unit files in a throw-away home and checks that after every command."""
+from tests import linux_module
+
+linux_module("install.py sets up systemd, foliowarden.sh needs bash")
+
 import contextlib
 import fcntl
 import fnmatch

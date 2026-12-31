@@ -28,8 +28,34 @@ if not (USES_REAL_PROFILE and not os.path.isdir(REAL_PROFILE)):
     shutil.copytree(REAL_PROFILE if USES_REAL_PROFILE else TEST_PROFILE, paths.profile_dir())
 
 import i18n  # noqa: E402
+import system  # noqa: E402
 
 i18n.fix("de")   # the texts the tests compare; not through the environment, which the recorded AI call would show
+
+
+ON_WINDOWS = sys.platform == "win32"
+
+
+def needs_linux(why):
+    """Decorator for a test or a class that cannot work without Linux. why: what it needs from it."""
+    return unittest.skipIf(ON_WINDOWS, why)
+
+
+def linux_module(why):
+    """The same for a whole module, before it imports what only Linux has."""
+    if ON_WINDOWS:
+        raise unittest.SkipTest(why)
+
+
+def assert_private(test, path, mode=0o600):
+    """Only the user gets at this file or folder: by its mode, on Windows by its access list."""
+    if not ON_WINDOWS:
+        test.assertEqual(os.stat(path).st_mode & 0o777, mode, path)
+    elif os.path.isdir(path):
+        test.assertFalse(system.open_to_others(path), path)
+    else:
+        with open(path, "rb") as f:
+            test.assertTrue(system.only_mine(f), path)
 
 
 def with_real_profile(*args):

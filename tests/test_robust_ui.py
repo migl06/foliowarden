@@ -1,5 +1,4 @@
 """The built interface in a browser, with invented answers in place of a server: what happens when something fails."""
-import fcntl
 import functools
 import os
 import shutil
@@ -8,6 +7,7 @@ import tempfile
 import unittest
 
 from tests import ROOT
+import system
 
 FRONTEND = os.path.join(ROOT, "frontend")
 VITE = os.path.join(FRONTEND, "node_modules", ".bin", "vite")
@@ -28,8 +28,8 @@ def built():
     test processes running side by side take turns."""
     out = tempfile.TemporaryDirectory()
     with open(os.path.join(FRONTEND, "package.json")) as turn:
-        fcntl.flock(turn, fcntl.LOCK_EX)
-        done = subprocess.run(["npx", "--no-install", "vite", "build", "--outDir", out.name, "--emptyOutDir"], cwd=FRONTEND,
+        system.lock(turn)
+        done = subprocess.run([shutil.which("npx"), "--no-install", "vite", "build", "--outDir", out.name, "--emptyOutDir"], cwd=FRONTEND,
                               capture_output=True, text=True, timeout=300)
     if done.returncode:
         raise AssertionError(f"vite build failed: {done.stderr[-2000:]}")

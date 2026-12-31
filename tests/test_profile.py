@@ -16,7 +16,7 @@ import sim_agent
 import sim_bot
 import sim_watch
 import simulation
-from tests import ROOT, TEST_PROFILE
+from tests import ROOT, TEST_PROFILE, assert_private, needs_linux
 from tests.support import TempDb
 
 
@@ -102,6 +102,7 @@ class Missing(ProfileCase):
         self.assertTrue(any(p.startswith("Sim:") and "Handelsprofil" in p for p in res["problems"]), res["problems"])
         self.assertFalse(res["sim_ok"])
 
+    @needs_linux("runs foliowarden.sh with bash and a stand-in for systemctl")
     def test_restart_refuses_new_code_while_a_simulation_lacks_its_profile(self):
         """The tests that need the real profile skip themselves without one, so they do not stop the restart."""
         bin_, calls = os.path.join(self._dir, "bin"), os.path.join(self._dir, "calls")
@@ -165,5 +166,5 @@ class Command(ProfileCase):
         with open(os.path.join(target, "rules.json"), encoding="utf-8") as f:
             self.assertEqual(f.read(), "meins")
         self.assertEqual(sorted(os.listdir(target)), ["prompt.md", "prompts", "rules.json"])
-        self.assertEqual(os.stat(os.path.join(target, "prompt.md")).st_mode & 0o777, 0o600)
-        self.assertEqual(os.stat(target).st_mode & 0o777, 0o700)
+        assert_private(self, os.path.join(target, "prompt.md"))
+        assert_private(self, target, 0o700)

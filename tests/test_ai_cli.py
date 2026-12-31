@@ -16,6 +16,7 @@ import ki_chat
 import ki_dashboard
 import main
 import paths
+from tests import ON_WINDOWS
 from .support import TempDb
 
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["wert"], "properties": {"wert": {"type": "string"}}}
@@ -82,6 +83,8 @@ class Programs(TempDb):
         self.client = TestClient(main.app, base_url="http://localhost")
 
     def install(self, name, **want):
+        if ON_WINDOWS:
+            self.skipTest("the imitated program is a #! script, which needs Linux")
         path = os.path.join(self.bin, name)
         with open(path, "w", encoding="utf-8") as f:
             f.write(FAKE % (sys.executable, self._dir))

@@ -16,7 +16,7 @@ import appinfo
 import paths
 import safety
 import system
-from tests import ROOT
+from tests import ON_WINDOWS, ROOT, assert_private, needs_linux
 from tests.support import TempDb
 
 
@@ -30,15 +30,15 @@ class Installation:
     def set_up_installation(self):
         self.tmp = os.path.realpath(tempfile.mkdtemp(prefix="depotlive-paths-"))
         self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        self.root = os.path.join(self.tmp, "projekt mit % und ?")
+        self.root = os.path.join(self.tmp, "projekt mit % und " + ("#" if ON_WINDOWS else "?"))      # Windows has no ? in names
         self.data = os.path.join(self.root, "data")
-        self.home = os.path.join(self.tmp, ".local", "share", "depotlive")
+        self.home = os.path.join(self.tmp, "foliowarden") if ON_WINDOWS else os.path.join(self.tmp, ".local", "share", "depotlive")
         os.makedirs(self.data)
         os.mkdir(os.path.join(self.root, "backend"))
         shutil.copy(paths.__file__, os.path.join(self.root, "backend", "paths.py"))
         shutil.copy(system.__file__, os.path.join(self.root, "backend", "system.py"))
         env = {k: v for k, v in os.environ.items() if not k.startswith("DEPOTLIVE_")}
-        p = mock.patch.dict(os.environ, {**env, "HOME": self.tmp}, clear=True)
+        p = mock.patch.dict(os.environ, {**env, "HOME": self.tmp, "USERPROFILE": self.tmp, "LOCALAPPDATA": self.tmp}, clear=True)
         p.start()
         self.addCleanup(p.stop)
 
@@ -85,11 +85,12 @@ class Modes(TempDb):
         path = safety.backup("test")
         broker._orders().close()
         for folder in (os.path.join(self._dir, "neu"), os.path.dirname(database.DB_PATH), safety.backup_dir()):
-            self.assertEqual(mode(folder), 0o700, folder)
+            assert_private(self, folder, 0o700)
         for file in (database.DB_PATH, path, path[:-3] + ".json", safety.copy_path(), broker.orders_path()):
-            self.assertEqual(mode(file), 0o600, file)
+            assert_private(self, file)
 
 
+@needs_linux("move_data.py looks for running programs in /proc")
 class Move(Installation, TempDb):
     def setUp(self):
         TempDb.setUp(self)

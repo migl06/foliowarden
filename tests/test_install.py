@@ -1,4 +1,8 @@
 """The service files are made from the templates for whatever folder the project lies in."""
+from tests import linux_module
+
+linux_module("install.py sets up systemd, foliowarden.sh needs bash")
+
 import contextlib
 import io
 import json

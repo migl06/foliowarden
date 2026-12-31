@@ -18,6 +18,7 @@ import ki_chat
 import ki_dashboard
 import main
 import sim_agent
+from tests import assert_private
 from .support import TempDb
 
 SECRET = "sk-or-erfunden-0123456789"   # privacy-ok: invented
@@ -96,7 +97,7 @@ class Key(Provider):
         self.assertTrue(res.json()["provider"]["has_key"])
         for text in (res.text, self.client.get("/api/ai-models").text, self.client.get("/api/settings").text, self.client.get("/api/backup/export").text):
             self.assertNotIn(SECRET, text)
-        self.assertEqual(os.stat(ai_provider._path()).st_mode & 0o777, 0o600)
+        assert_private(self, ai_provider._path())
         with open(database.DB_PATH, "rb") as f:
             self.assertNotIn(SECRET.encode(), f.read())
 

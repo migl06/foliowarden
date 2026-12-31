@@ -10,6 +10,7 @@ import paths
 import profile_form
 import rulebook
 from tests.support import TempDb
+from tests import assert_private
 
 # invented numbers, only there to fill every field
 VALUES = {
@@ -65,9 +66,9 @@ class Form(TempDb):
         self.assertEqual((p.run["spread_pct"], p.run["breakeven_stop_at_pct"], p.engine["round_time"]), (0.2, None, "11:40"))
         self.assertEqual([s["symbol"] for s in p.stocks], ["AAA", "BBB.DE"])
         self.assertIn("sim_journal", p.prompt)
-        self.assertEqual(os.stat(self.folder).st_mode & 0o777, 0o700)
+        assert_private(self, self.folder, 0o700)
         for name in rulebook.FILES:
-            self.assertEqual(os.stat(os.path.join(self.folder, name)).st_mode & 0o777, 0o600, name)
+            assert_private(self, os.path.join(self.folder, name))
 
     def test_an_existing_profile_is_never_changed(self):
         profile_form.create(VALUES, STOCKS, BENCH)
