@@ -3,7 +3,8 @@
 The texts are the same files the interface uses, frontend/src/locales/<language>.json. How to use them: docs/translating.md.
   t("err.x", n=3)     the text, now: for errors and answers that are shown at once
   msg("sync.x", n=3)  a finished text that also knows its key: for texts that are kept and shown later (fresh, as_data)
-A text missing in the language appears in English, never as its key. What the frozen simulation reads or writes stays German
+A text missing in the language appears in English, never as its key. Where Windows needs other words there is a second text,
+<key>.windows; only t() chooses. What the frozen simulation reads or writes stays German
 and has nothing to do with this module."""
 import glob
 import json
@@ -16,6 +17,7 @@ import urllib.parse
 from datetime import date, datetime
 
 import appinfo
+from system import TEXT_FORM
 
 log = logging.getLogger(__name__)
 FALLBACK = "en"
@@ -212,6 +214,7 @@ def _value(v, lang):
 
 def t(key, lang=None, **vars):
     lang = lang or current()
+    key = key + TEXT_FORM if key + TEXT_FORM in LOCALES[FALLBACK] else key
     text = LOCALES[lang].get(key, LOCALES[FALLBACK].get(key))
     if text is None:
         log.error("missing text: %s", key)

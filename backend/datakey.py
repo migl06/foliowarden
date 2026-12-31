@@ -4,7 +4,8 @@ Beside the databases lies datakey.json. It holds no usable key, only the name of
 has asked for a recovery code, a second copy of the key that only this code opens (scrypt, AES-256-GCM).
 
 The key is never in the environment, on a command line, in a log or in an answer: every process asks the keyring itself.
-Only the Secret Service of the desktop counts (GNOME Keyring, KWallet, KeePassXC), never a keyring that keeps plain text.
+Only the Secret Service of the desktop counts (GNOME Keyring, KWallet, KeePassXC), on Windows the Credential Manager, never a
+keyring that keeps plain text.
 Without the key nothing falls back to an unencrypted database: Unavailable says what to do.
 
 DEPOTLIVE_PLAINTEXT=1 leaves NEW data folders unencrypted, for tests and the import check of foliowarden.sh. A demo folder
@@ -123,7 +124,45 @@ def _session_bus():
         os.environ.pop(name, None)
 
 
-store = SecretService()        # tests put one in memory here
+class WindowsVault:
+    """The Credential Manager of Windows. It is open while the user is logged on and never asks, so prompt means nothing here."""
+
+    @contextlib.contextmanager
+    def _ring(self):
+        try:
+            from keyring.backends import Windows as backend
+        except ImportError:
+            raise Unavailable("package")
+        if backend.missing_deps:
+            raise Unavailable("package")
+        try:
+            ring = backend.WinVaultKeyring()       # chosen here, like the one above
+            ring.persist = "local machine"         # keyring's default would take the key to other computers of a company account
+            yield ring
+        except Exception as e:
+            log.warning("keyring: %s", type(e).__name__)
+            raise Unavailable("no_service")
+
+    @staticmethod
+    def _entry(name):
+        """An entry for each key. With one name for all, keyring moves the older ones about, and of two programs doing that at once
+        one could lose its key. The value may have 2560 bytes; a key takes 128."""
+        return f"{SERVICE}/{name}"
+
+    def get(self, name, prompt=False):
+        with self._ring() as ring:
+            return ring.get_password(self._entry(name), name)
+
+    def set(self, name, value, prompt=False):
+        with self._ring() as ring:
+            ring.set_password(self._entry(name), name, value)
+
+    def delete(self, name):
+        with self._ring() as ring:
+            ring.delete_password(self._entry(name), name)
+
+
+store = {"SecretService": SecretService, "WindowsVault": WindowsVault}[system.KEY_STORE]()        # tests put one in memory here
 
 
 # ---------------------------------------------------------------- datakey.json

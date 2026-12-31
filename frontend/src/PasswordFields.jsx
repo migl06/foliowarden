@@ -1,5 +1,6 @@
 import { useId, useState } from 'react';
 import { t } from './i18n';
+import { pcCommand } from './pcCommand';
 
 export const btnPrimary = 'px-4 py-2 rounded-xl text-sm font-medium bg-sky-500 hover:bg-sky-400 text-slate-950 disabled:opacity-40';
 
@@ -31,7 +32,7 @@ export function PasswordFields({ withOld, busy, label, onSubmit, children }) {
   );
 }
 
-const RESET = './foliowarden.sh password reset';
+const RESET = pcCommand('reset');
 
 export const CommandLine = () => (
   <p className="rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 font-mono text-xs text-slate-200 select-all">{RESET}</p>

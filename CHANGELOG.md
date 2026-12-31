@@ -29,6 +29,8 @@
   does not zoom in by itself
 - The app on the PC sends security headers with every answer: other websites cannot show it inside theirs, and the page only
   loads from and connects to the few addresses it needs
+- Preparation for Windows, not usable there yet: the key goes into the Windows Credential Manager, the data into
+  `%LOCALAPPDATA%\foliowarden`, and the texts name what exists there. Nothing changes on Linux
 
 ## 0.1.0
 

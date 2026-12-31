@@ -84,7 +84,7 @@ ANDROID_HOME=<sdk> python3 tools/licenses.py
 
 `tests/test_licenses.py` fails when an npm, Python or declared Android package is missing, `LicensesTest` (part of
 `./gradlew testDebugUnitTest`) when any module of the release APK is. Licence texts for packages that bring none are in
-`tools/license_texts/`.
+`tools/license_texts/`, those of packages only Windows installs too (`OTHER_SYSTEMS` in the tool).
 
 ## Search for private data
 

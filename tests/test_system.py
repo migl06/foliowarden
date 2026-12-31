@@ -15,7 +15,9 @@ import types
 import unittest
 from unittest import mock
 
+import datakey
 import dbaccess
+import paths
 import system
 from tests import ROOT
 
@@ -208,6 +210,53 @@ class Windows(unittest.TestCase):
                                     (f'O:{me}D:(XA;;FA;;;{me};(Member_of {{BA}}))', False), (f"O:{me}D:(OA;;FA;;;{me})", False)):
                 with self.subTest(rights):
                     self.assertIs(self.win._private(rights, me), private)
+
+    def test_places_and_key_store(self):
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": "/invented/Local", "HOME": "/invented", "XDG_STATE_HOME": ""}):
+            self.assertEqual((self.win.default_data_dir(), self.win.default_install_dir()), ("/invented/Local/foliowarden", "/invented/Local/foliowarden-install"))
+            self.assertEqual((system.default_data_dir(), system.default_install_dir()), ("/invented/.local/share/depotlive", "/invented/.local/state/depotlive-install"))
+            for odd in ("", "Local"):
+                os.environ["LOCALAPPDATA"] = odd
+                self.assertEqual(self.win.default_data_dir(), "/invented/AppData/Local/foliowarden")
+        self.assertIsInstance(getattr(datakey, self.win.KEY_STORE), type)
+        self.assertIs(type(datakey.store), datakey.SecretService)
+
+    def test_a_new_folder_passes_its_rights_on(self):
+        made = self.adv.ConvertStringSecurityDescriptorToSecurityDescriptorW
+        with mock.patch.object(self.win, "_user", lambda: "S-1-5-21-1"):
+            self.win.make_private_dir("x")
+            self.assertEqual(made.call_args.args[0], "D:P(A;OICI;FA;;;S-1-5-18)(A;OICI;FA;;;S-1-5-32-544)(A;OICI;FA;;;S-1-5-21-1)")
+            self.kernel.CreateDirectoryW.return_value, self.code = 0, 5
+            with self.assertRaises(OSError):
+                self.win.make_private_dir("x")
+            made.return_value = 0
+            self.kernel.CreateDirectoryW.reset_mock()
+            with self.assertRaises(OSError):
+                self.win.make_private_dir("x")
+            self.kernel.CreateDirectoryW.assert_not_called()
+
+    def test_a_folder_of_ones_own_is_checked_the_default_one_is_not(self):
+        me, asked = "S-1-5-21-1", self.adv.GetNamedSecurityInfoW
+        asked.return_value = 0
+        with mock.patch.object(self.win, "_user", lambda: me), mock.patch.object(self.win, "_full_sid", lambda s: s), \
+                mock.patch.object(self.win, "_taken") as rights, mock.patch.object(paths, "system", self.win), \
+                mock.patch.dict(os.environ, DEPOTLIVE_HOME=self.dir):
+            db = os.path.join(self.dir, "depot.db")
+            for other, found in (("S-1-3-0", None), ("S-1-5-32-545", self.dir)):
+                rights.return_value = f"O:{me}D:AI(A;OICI;FA;;;{me})(A;OICIIO;GA;;;{other})"
+                self.assertEqual(paths.open_folder(db), found)
+            with mock.patch.object(self.win, "default_data_dir", lambda: self.dir):
+                self.assertIsNone(paths.open_folder(db))
+            asked.return_value = 5
+            self.assertTrue(self.win.open_to_others(self.dir))
+            self.assertFalse(self.win.open_to_others(os.path.join(self.dir, "none")))
+        os.chmod(self.dir, 0o755)
+        self.assertFalse(system.open_to_others(self.dir))
+
+    def test_the_command_survives_odd_names(self):
+        with mock.patch.object(sys, "executable", "C:\\it's\\python.exe"):
+            text = self.win.script_command("R", "x.py", ["encrypt"], {"DEPOTLIVE_HOME": "D:\\a\u2019b $c"})
+        self.assertEqual(text, "$env:DEPOTLIVE_HOME = 'D:\\a\u2019\u2019b $c'; & 'C:\\it''s\\python.exe' '" + os.path.join("R", "backend", "x.py") + "' encrypt")
 
     def test_a_program_runs_only_inside_its_job(self):
         self.kernel.Thread32First.side_effect = lambda _, entry: setattr(entry._obj, "th32OwnerProcessID", 7) or 1

@@ -177,6 +177,8 @@ async def _start():
     """Everything that needs the data."""
     init_db()
     i18n.migrate()
+    if folder := paths.open_folder(paths.db_path()):
+        logging.getLogger(__name__).warning("%s", t("crypt.folder_open", folder=folder))
     advisor.init_alerts_table()
     notifications.migrate()
     simulation.init_sim_tables()
