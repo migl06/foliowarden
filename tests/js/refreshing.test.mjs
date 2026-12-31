@@ -172,7 +172,7 @@ test('phone: one renewal per start, and none of the last days for what was sold 
   await (await start()).ask(pages.history);
   assert.equal(askedFor('SOLD.DE'), 1, 'its course until the sale');
   assert.equal(askedFor('SPLIT.DE'), 2);
-  age();
+  age(4 * DAY); // on a Monday two days would still know Friday
   Object.assign(yahoo, { ms: 5, price: 20, asked: [] });
   const app = await start();
   assert.equal(value((await app.ask(pages.history)).out), 10 * 10 + 5 * 8 + 5 * 10);
