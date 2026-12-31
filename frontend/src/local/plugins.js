@@ -245,7 +245,7 @@ export async function save(manifest, result) {
   const broker = manifest.name;
   const { positions, booked } = checked(manifest, result);
   if (!positions.length) throw new Error(t('plug.empty', { name: broker }));       // an empty answer never clears the depot
-  await db.kvSet('local_depot_at', Date.now());      // the automatic sync must not overwrite this with older data of the PC
+  await db.kvUpdate('local_depot_at', 0, () => Date.now());      // the automatic sync must not overwrite this with older data of the PC
   for (const x of booked) await db.addTransaction(x);
   const before = await db.getPositions();
   const own = Object.fromEntries(before.filter((p) => p.broker === broker).map((p) => [p.isin, p]));

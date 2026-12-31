@@ -9,6 +9,7 @@ const stubs = {
     export const kvGet = async (k, d = null) => (m.has(k) ? structuredClone(m.get(k)) : d);
     export const kvSet = async (k, v) => { if (k === globalThis.full) throw new Error('disk full'); m.set(k, structuredClone(v)); };
     export const kvDel = async (k) => { m.delete(k); };
+    export const kvReplace = async (keys, make) => { for (const [k, v] of Object.entries(await make())) if (v === undefined) m.delete(k); else m.set(k, structuredClone(v)); };
     export const txDateKey = (d) => d;`,
   './net': `export const isNative = true; export const Native = {};
     export const pcSync = async (args) => { globalThis.asked = JSON.parse(args.request); return { body: JSON.stringify(globalThis.reply) }; };`,

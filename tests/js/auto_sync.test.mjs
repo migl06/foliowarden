@@ -10,6 +10,7 @@ const stubs = {
     export const kvGet = async (k, d = null) => (m.has(k) ? structuredClone(m.get(k)) : d);
     export const kvSet = async (k, v) => { m.set(k, structuredClone(v)); };
     export const kvDel = async (k) => { m.delete(k); };
+    export const kvReplace = async (keys, make) => { for (const [k, v] of Object.entries(await make())) if (v === undefined) m.delete(k); else m.set(k, structuredClone(v)); };
     export const kvUpdate = async (k, d, fn) => { const v = await fn(await kvGet(k, d)); await kvSet(k, v); return v; };
     export const getPositions = async () => kvGet('positions', []);
     export const getTransactions = async () => kvGet('transactions', []);

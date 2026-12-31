@@ -1,5 +1,5 @@
 // Backup: export all on-device data as JSON, import it again (or import the PC server's export).
-import { kvGet, kvSet, kvDel, txDateKey } from './db';
+import { kvGet, kvSet, kvReplace, txDateKey } from './db';
 import { Native, isNative, pcSync } from './net';
 import { merge as mergeWatchlists } from './watchlists';
 import { merge as mergeRules } from './alertRules';
@@ -20,11 +20,15 @@ export async function exportData() {
 
 /** What an import replaces, kept for one generation so a bad import can be taken back (restorePrevious). */
 const PREV_KEY = 'import_prev';
+const PREV_KEYS = ['positions', 'transactions', 'settings', 'sync_logs', 'seq'];
 
 export async function restorePrevious() {
-  const prev = await kvGet(PREV_KEY, null);
-  if (!prev) throw new Error(t('backup.no_previous'));
-  for (const k of ['positions', 'transactions', 'settings', 'sync_logs', 'seq']) if (prev.data[k] != null) await kvSet(k, prev.data[k]);
+  let prev;
+  await kvReplace([PREV_KEY, ...PREV_KEYS], async () => {
+    prev = await kvGet(PREV_KEY, null);
+    if (!prev) throw new Error(t('backup.no_previous'));
+    return Object.fromEntries(PREV_KEYS.filter((k) => prev.data[k] != null).map((k) => [k, prev.data[k]]));
+  });
   return { success: true, message: t('backup.restored', { time: { date: prev.saved_at, f: 'full' } }) };
 }
 
@@ -35,7 +39,7 @@ const depotShape = (positions, transactions) => JSON.stringify([
 
 /** The automatic sync must not undo what was done on the phone: its own settings stay where the PC has none, and its alerts
  * stay (replacing them would notify the same hint again); only alerts the phone doesn't know yet are added. */
-async function keepPhoneState(data, keepDepot) {
+async function keepPhoneState(data) {
   const out = { ...data };
   const settings = (await kvGet('settings', {})) || {};
   out.settings = { ...settings, ...(data.settings || {}) };
@@ -51,20 +55,49 @@ async function keepPhoneState(data, keepDepot) {
     let id = mine.reduce((m, a) => Math.max(m, Number(a.id) || 0), 0);
     out.alerts = [...mine, ...data.alerts.filter((a) => !known.has(a.key)).map((a) => ({ ...a, id: ++id }))];
   }
-  if (keepDepot) {
-    for (const k of ['positions', 'transactions', 'sync_logs', 'seq']) delete out[k];
-    if (settings.broker_last_sync) out.settings.broker_last_sync = settings.broker_last_sync;
+  return out;
+}
+
+/** What was changed on the phone while the PC was answering is not in its answer: settings, and alerts read or dismissed.
+ * (Watchlists and own alarms are merged, prices see keepPhonePrices.) */
+async function keepMeanwhile(data, before) {
+  const out = { ...data };
+  const changed = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+  const settings = (await kvGet('settings', {})) || {};
+  if (data.settings) {
+    out.settings = { ...data.settings };
+    for (const k of Object.keys(settings)) if (changed(settings[k], before.settings[k])) out.settings[k] = settings[k];
+  }
+  if (Array.isArray(data.alerts)) {
+    const old = new Map(before.alerts.map((a) => [a.id, a]));
+    out.alerts = [...data.alerts];
+    let id = out.alerts.reduce((m, a) => Math.max(m, Number(a.id) || 0), 0);
+    for (const a of (await kvGet('alerts', [])) || []) {
+      if (!changed(a, old.get(a.id))) continue;
+      const i = out.alerts.findIndex((x) => x.key === a.key && x.created_at === a.created_at);
+      if (i >= 0) out.alerts[i] = { ...a, id: out.alerts[i].id };
+      else out.alerts.push({ ...a, id: ++id });
+    }
   }
   return out;
 }
 
+async function withoutDepot(data) {
+  const out = { ...data };
+  for (const k of ['positions', 'transactions', 'sync_logs', 'seq']) delete out[k];
+  const last = ((await kvGet('settings', {})) || {}).broker_last_sync;
+  if (last && out.settings) out.settings = { ...out.settings, broker_last_sync: last };
+  return out;
+}
+
 /** The phone fetches its own quotes: an automatic sync must not put the PC's older price and day change over them (the
- * widget would jump between the two). Prices the phone has not renewed for a long weekend give way to the PC's. */
+ * widget would jump between the two). Prices the phone has not renewed for a long weekend give way to the PC's. By hand only a price fetched during
+ * the sync stays. */
 const PHONE_PRICE_MS = 4 * 24 * 3600e3;
-function keepPhonePrices(theirs, mine) {
+function keepPhonePrices(theirs, mine, since) {
   return theirs.map((p) => {
     const m = mine.find((x) => x.broker === p.broker && x.isin === p.isin);
-    if (!m || !(Date.now() - m.priced_at < PHONE_PRICE_MS)) return p;
+    if (!m || !(m.priced_at > since)) return p;
     const { current_price, day_change_percent, day_change_amount, priced_at } = m;
     return { ...p, current_price, day_change_percent, day_change_amount, priced_at };
   });
@@ -72,10 +105,25 @@ function keepPhonePrices(theirs, mine) {
 
 const importedText = (data) => t('backup.imported', { positions: (data.positions || []).length, transactions: (data.transactions || []).length });
 
-export async function importData(data, { auto = false, keepDepot = false } = {}) {
+/** `pc` only when syncing: { reply, started, before, state }, see exchange(). */
+export async function importData(data, { auto = false, pc = null } = {}) {
   if (!data || (data.app !== 'DepotLive' && !Array.isArray(data.positions))) throw new Error(t('backup.not_ours'));
   await S.migrate();
-  if (auto) data = await keepPhoneState(data, keepDepot);
+  let res;
+  await kvReplace([...KEYS, PREV_KEY, ...(pc ? [PC_STATE, DEPOT_AT] : [])], async () => {
+    const { values, ...rest } = await replacement(data, auto, pc);
+    res = rest;
+    return values;
+  });
+  return res;
+}
+
+/** Everything an import writes, in one go: a phone that ends the app in between keeps either the old state or gets the new one. */
+async function replacement(data, auto, pc) {
+  const keepDepot = !!pc && await phoneDepotStays(pc, auto);
+  if (pc) data = await keepMeanwhile(data, pc.before);
+  if (auto) data = await keepPhoneState(data);
+  if (keepDepot) data = await withoutDepot(data);
   // Never replace the phone's depot with an empty or clearly smaller one (a broken export from the PC would wipe it).
   const have = { positions: (await kvGet('positions', [])) || [], transactions: (await kvGet('transactions', [])) || [] };
   const emptied = Array.isArray(data.positions) && !data.positions.length && have.positions.length;
@@ -85,27 +133,33 @@ export async function importData(data, { auto = false, keepDepot = false } = {})
       my_positions: have.positions.length, my_transactions: have.transactions.length });
     throw Object.assign(new Error(tx(text)), { refused: text });
   }
+  const values = {};
   // an automatic sync that leaves the depot as it is keeps the older version to go back to
   const changed = depotShape(data.positions || have.positions, data.transactions || have.transactions) !== depotShape(have.positions, have.transactions);
   if (!auto || changed) {
     const prev = {};
-    for (const k of ['positions', 'transactions', 'settings', 'sync_logs', 'seq']) prev[k] = await kvGet(k, null);
-    await kvSet(PREV_KEY, { saved_at: new Date().toISOString(), data: prev });
+    for (const k of PREV_KEYS) prev[k] = await kvGet(k, null);
+    values[PREV_KEY] = { saved_at: new Date().toISOString(), data: prev };
   }
-  if (auto && data.positions) data = { ...data, positions: keepPhonePrices(data.positions, have.positions) };
+  if ((auto || pc) && data.positions) data = { ...data, positions: keepPhonePrices(data.positions, have.positions, auto ? Date.now() - PHONE_PRICE_MS : pc.started) };
   const seq = { ...((keepDepot ? await kvGet('seq', {}) : data.seq) || {}) };
   for (const k of KEYS) {
     if (data[k] == null) continue;
     // watchlists + alert rules are edited on both devices: merge instead of overwrite
     const merger = { watchlists: mergeWatchlists, alert_rules: mergeRules }[k];
-    await kvSet(k, merger ? merger(await kvGet(k, null), data[k]) : data[k]);
+    values[k] = merger ? merger(await kvGet(k, null), data[k]) : data[k];
   }
   // make sure new ids never collide with imported ones
   for (const [name, list] of [['positions', data.positions], ['transactions', data.transactions], ['logs', data.sync_logs]]) {
     if (Array.isArray(list)) seq[name] = Math.max(seq[name] || 0, ...list.map((x) => Number(x.id) || 0));
   }
-  await kvSet('seq', seq);
-  return { success: true, positions: (data.positions || []).length, transactions: (data.transactions || []).length,
+  values.seq = seq;
+  if (pc) {
+    const now = Date.now();
+    values[PC_STATE] = { stamp: pc.reply.stamp || null, changed_at: pc.reply.changed_at || null, checked_at: now, imported_at: now, kept: keepDepot, error: null };
+    if (!keepDepot) values[DEPOT_AT] = undefined;
+  }
+  return { values, success: true, positions: (data.positions || []).length, transactions: (data.transactions || []).length,
     message: importedText(data) };
 }
 
@@ -113,6 +167,7 @@ export async function importData(data, { auto = false, keepDepot = false } = {})
 
 const PC_LINK = 'pc_link';   // how to reach the paired PC (public key + address hints, no secrets); not part of backups
 const PC_STATE = 'pc_sync_state';   // { stamp, checked_at, imported_at, changed_at, kept, error: text or msg() }
+const DEPOT_AT = 'local_depot_at';   // when the phone last fetched from a broker or read a statement itself
 const AUTO = 'auto_sync';
 export const RESUME_GAP_MS = 5 * 60e3;
 
@@ -141,7 +196,7 @@ const lastSyncs = (settings) => { try { return JSON.parse(settings.broker_last_s
 /** Did the phone fetch from a broker (or read a statement) after the PC last did? Then its depot is the newer one. */
 async function phoneDepotIsNewer(pcDepotAt, firstSync) {
   const pc = (Number(pcDepotAt) || 0) * 1000;
-  if (((await kvGet('local_depot_at', 0)) || 0) > pc) return true;
+  if (((await kvGet(DEPOT_AT, 0)) || 0) > pc) return true;
   if (!firstSync || !pc) return false;
   // fetched on the phone before this app version remembered it
   const s = (await kvGet('settings', {})) || {};
@@ -160,6 +215,12 @@ export async function onlyOnPhone(theirs) {
     && !theirs.some((p) => same(t, p)));
 }
 
+/** By hand the PC's depot is taken, unless the phone fetched one while the PC was answering. */
+async function phoneDepotStays({ reply, started, state }, auto) {
+  if (((await kvGet(DEPOT_AT, 0)) || 0) > started) return true;
+  return auto && (await phoneDepotIsNewer(reply.depot_at, !state.stamp) || (await onlyOnPhone(reply.data?.transactions || [])).length > 0);
+}
+
 /** The cards' values are an extra: a sync does not fail because of them. */
 const takeKiValues = (part) => KI.receive(part).catch((e) => { console.error('ki values', e); return false; });
 
@@ -175,6 +236,8 @@ async function exchange({ qr, auto = false, busy } = {}) {
   }
   if (!link) throw new Error(t('device.pair_first'));
   const state = qr ? {} : await syncState();
+  const started = Date.now();
+  const before = { settings: (await kvGet('settings', {})) || {}, alerts: (await kvGet('alerts', [])) || [] };
   // only the app can ask; the background worker leaves what the PC already knows
   const device = isNative ? await Native.deviceInfo?.().catch(() => null) : null;
   // the phone's watchlists + alarms go along, the PC merges them and answers with the result
@@ -186,24 +249,20 @@ async function exchange({ qr, auto = false, busy } = {}) {
   if (!reply.ok) throw Object.assign(new Error(reply.error || t('device.refused')), { refused: reply.error || msg('device.refused') });
   await kvSet(PC_LINK, link);
   await S.receive(reply.surprise_events);
-  const now = Date.now();
   if (reply.unchanged) {
-    await kvSet(PC_STATE, { ...state, checked_at: now, error: null });
+    await kvSet(PC_STATE, { ...state, checked_at: Date.now(), error: null });
     return { success: true, unchanged: true, ki_values: await takeKiValues(reply.ki_values), message: t('device.up_to_date') };
   }
   if (busy?.()) return { success: false, message: t('device.busy') };
-  const keepDepot = auto && (await phoneDepotIsNewer(reply.depot_at, !state.stamp) || (await onlyOnPhone(reply.data?.transactions || [])).length > 0);
   const known = new Set(((await kvGet('alerts', [])) || []).map((a) => a.key));
-  const res = await importData(reply.data, { auto, keepDepot });
+  const res = await importData(reply.data, { auto, pc: { reply, started, before, state } });
   // rounds of the AI run on the PC: tell about new ones here too (ntfy was sent by the PC)
   if (auto && state.stamp) {
     for (const a of (await kvGet('alerts', [])) || []) {
       if (/^ki_/.test(a.type) && a.active && !known.has(a.key)) await N.deliver(a.type, [{ id: a.id, title: a.title, message: a.message }], { ntfy: false });
     }
   }
-  if (!keepDepot) await kvDel('local_depot_at');
   await takeKiValues(reply.ki_values);
-  await kvSet(PC_STATE, { stamp: reply.stamp || null, changed_at: reply.changed_at || null, checked_at: now, imported_at: now, kept: keepDepot, error: null });
   res.message = t('device.synced', { text: res.message });
   return { ...res, imported: true };
 }

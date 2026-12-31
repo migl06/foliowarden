@@ -12,7 +12,7 @@ async function store(booking) {
   await db.kvUpdate('transactions', [], async (list) => {
     const row = storedRow(list, booking);      // throws if the statement is refused
     corrected = !!row;
-    await db.kvSet('local_depot_at', Date.now());   // the automatic sync must not overwrite this with older data of the PC
+    await db.kvUpdate('local_depot_at', 0, () => Date.now());   // the automatic sync must not overwrite this with older data of the PC
     if (row) Object.assign(row, booking);
     else if (list.some((r) => r.broker === booking.broker && r.isin === booking.isin && r.order_no === booking.order_no)) booking.order_no += `-${booking.type}`;
     return list;
