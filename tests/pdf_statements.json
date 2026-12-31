@@ -339,6 +339,31 @@
    "what": "absurdly large",
    "text": "Muster AG Bank\nWertpapierabrechnung Kauf\nWertpapierbezeichnung Beispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\nKurs 10,00\nEndbetrag 20,00",
    "refused": "pdf.number"
+  },
+  {
+   "what": "signs behind the amounts, dividend in dollars",
+   "text": "Dividendengutschrift\nStück 10 BEISPIEL INC. XX0000000001\nZahltag 05.03.2026\nDevisenkurs EUR / USD 1,1000\nDividendengutschrift 6,00 USD 5,45+ EUR\nEinbehaltene Quellensteuer 15 % auf 6,00 USD 0,82- EUR\nAusmachender Betrag 4,63+ EUR",
+   "want": {
+    "type": "DIVIDEND",
+    "shares": 10,
+    "total_amount": 4.63,
+    "taxes": 0
+   }
+  },
+  {
+   "what": "rate on dollars, tax in euros",
+   "text": "Wertpapierabrechnung Verkauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00 USD\nKurswert 1.000,00 EUR\nKapitalertragsteuer 25 % auf 220,00 USD 50,00- EUR\nSolidaritätszuschlag 5,5 % auf 50,00 EUR 2,75- EUR\nAusmachender Betrag 947,25 EUR",
+   "want": {
+    "type": "SELL",
+    "price": 100,
+    "total_amount": 947.25,
+    "taxes": 52.75
+   }
+  },
+  {
+   "what": "dollars with a sign behind the amount",
+   "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nAusmachender Betrag 1.100,00- USD",
+   "refused": "pdf.no_euro"
   }
  ],
  "stored": [

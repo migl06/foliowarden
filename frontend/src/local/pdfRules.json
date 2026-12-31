@@ -4,7 +4,7 @@
     "letter": "[A-Za-zÀ-ÖØ-öø-ÿ]",
     "cur": "((?:EUR|USD|GBP|GBX|CHF|JPY|CAD|AUD|NZD|SEK|NOK|DKK|ISK|PLN|CZK|HUF|RON|HKD|SGD|CNY|CNH|KRW|TWD|INR|ZAR|TRY|ILS|MXN|BRL)(?!<letter>)|[€$£¥])",
     "num": "(?<![0-9.,])([0-9]+(?:[.,][0-9]+)*)(?![0-9]|[.,][0-9])",
-    "amount": "\\s*:?\\s*(?:in\\s+)?[(]?<cur>?[)]?\\s*:?\\s*[-–+]?\\s*<num>(?!\\s*%)(?:[ ]?<cur>|\\s*<cur>(?!\\s*[-–+]?[0-9]))?",
+    "amount": "\\s*:?\\s*(?:in\\s+)?[(]?<cur>?[)]?\\s*:?\\s*[-–+]?\\s*<num>(?!\\s*%)(?:[-–+]?[ ]?<cur>|\\s*<cur>(?!\\s*[-–+]?[0-9]))?",
     "share_unit": "(?:Stück|STK|Stk\\.?)(?!<letter>)"
   },
   "numbers": {
@@ -93,7 +93,7 @@
   ],
   "total": [
     "(?:Zu Ihren (?:Lasten|Gunsten)|Ausmachender Betrag|Abrechnungsbetrag|Endbetrag|Nettobetrag)<amount>",
-    "<cur>?\\s*<num>[ ]?<cur>?\\s*(?:zu Ihren Lasten|zu Ihren Gunsten|Lastschrift)"
+    "<cur>?\\s*<num>[-–+]?[ ]?<cur>?\\s*(?:zu Ihren Lasten|zu Ihren Gunsten|Lastschrift)"
   ],
   "market_value": [
     "Kurswert<amount>"
@@ -112,12 +112,12 @@
   },
   "rates": [
     "\\s+auf\\s+(?:die\\s+)?(?:Kapitalertrag|Abgeltung)s?steuer(?!<letter>)",
-    "[(]?(?<![0-9.,])[0-9]+(?:[.,][0-9]+)?\\s*%[)]?(?:\\s*(?:auf|von|aus)\\s+<cur>?\\s*<num>\\s*(?:<cur>(?!\\s*[0-9]))?)?"
+    "[(]?(?<![0-9.,])[0-9]+(?:[.,][0-9]+)?\\s*%[)]?(?:\\s*(?:auf|von|aus)\\s+(?:<num>\\s*<cur>(?=\\s*<num>[-–+]?\\s*<cur>)|<cur>?\\s*<num>\\s*(?:<cur>(?!\\s*[0-9]))?))?"
   ],
-  "euro": "(?:EUR|€)\\s*<num>|<num>\\s*(?:EUR|€)",
+  "euro": "(?:EUR|€)\\s*<num>|<num>[-–+]?\\s*(?:EUR|€)",
   "foreign": [
     "<cur>\\s*[0-9.]*,[0-9]",
-    "[0-9],[0-9]+\\s?<cur>"
+    "[0-9],[0-9]+[-–+]?\\s?<cur>"
   ],
   "exchange_rate": "(?:Devisen-?|Umrechnungs|Wechsel)kurs[^0-9]{0,30}(?!1,0+(?![0-9]))[0-9]+[.,][0-9]",
   "order": [
