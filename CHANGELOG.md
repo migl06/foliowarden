@@ -16,7 +16,8 @@
 - Phone layout: buttons large enough for a finger, no text under 11 px, fewer overlapping or cut off texts; the PC looks as before
 - PDF statements: amounts from 1,000 up are read correctly, taxes are added up, and purchase, sale or dividend comes from the title.
   Without a clear kind, a date or an amount in euros a statement is refused with the reason. Reading the same file again corrects a
-  booking that was stored wrongly
+  booking that was stored wrongly; another statement with the same file name is a booking of its own. Tax the bank paid back counts
+  as negative tax
 - Gains, tax, costs and history now use every booking, not only the newest ones. The list of bookings says how many there are
   and loads more on request
 - Uploaded PDF statements no longer replace another one with the same name: the second is kept as "Name (2).pdf", the same content

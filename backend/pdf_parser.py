@@ -177,16 +177,37 @@ def _is_foreign(text, found):
     return any(m[1].upper() not in ("EUR", "€") for p in RULES["foreign"] for m in _regex(p).finditer(text))
 
 
-def _taxes_of(text, foreign):
-    """Capital gains tax, solidarity surcharge and church tax added up; the same tax with the same amount counts once."""
+def _taxes_of(text, foreign, explains):
+    """Capital gains tax, solidarity surcharge and church tax added up; the same tax with the same amount counts once. If another way
+    to count explains the final amount (explains), that one is right: only the first of each, as a sum of the year may follow, or
+    each one, as two owners pay the same. Below zero: the bank paid tax back."""
     def of(pattern):
         found = _amounts(text, pattern)
         _first(found, foreign)
-        return sum({value for value, euro in found if value and (euro or (euro is None and not foreign))})
+        return [value for value, euro in found if value and (euro or (euro is None and not foreign))]
 
     rules = RULES["taxes"]
-    capital, *others = [of(p) for p in rules["parts"]]
-    return (capital or of(rules["flat"])) + sum(others) or of(rules["sum"])
+    (capital, *others), flat, whole = [of(p) for p in rules["parts"]], of(rules["flat"]), of(rules["sum"])
+    ways = [(count(capital) or count(flat)) + sum(map(count, others)) or count(whole)
+            for count in (lambda v: sum(dict.fromkeys(v)), lambda v: sum(v[:1]), sum)]
+    return next((x for x in (*ways, *(-w for w in ways)) if x and explains(x)), ways[0])
+
+
+def _written_with_point(text, value):
+    """Whether the text has this number as 1.234, which may also be a little more than one."""
+    return 1000 <= value < 1e6 and value % 1 == 0 and bool(
+        re.search(rf"(?<![0-9.,]){int(value) // 1000}\.{int(value) % 1000:03d}(?![0-9]|[.,][0-9])", text))
+
+
+def _in_scale(text, shares, price, value):
+    """(shares, price). 1.234 means thousands, unless only the decimal reading comes near the amount paid."""
+    near = lambda s, p: 0.5 < s * p / value < 2
+    if shares and price and value and not near(shares, price):
+        if _written_with_point(text, shares) and near(shares / 1000, price):
+            return shares / 1000, price
+        if _written_with_point(text, price) and near(shares, price / 1000):
+            return shares, price / 1000
+    return shares, price
 
 
 def _order_no_of(text):
@@ -222,11 +243,14 @@ def parse_broker_document(text, filename="", broker=None):
         numbers = [m[1] for m in _regex(pattern).finditer(text) if not re.search(RULES["numbers"]["date"], m[1])]
         shares = shares or _first([(parse_german_number(n), None) for n in numbers], False)
 
+    shares, price = _in_scale(text, shares, price, market_value or total)
+
     bare = text
     for pattern in RULES["rates"]:
         bare = _regex(pattern).sub("", bare)
     fees = _first(_amounts(bare, RULES["fees"][0]), foreign)
-    taxes = _taxes_of(bare, foreign)
+    gross, sign = market_value or shares * price, 1 if tx_type == "BUY" else -1
+    taxes = _taxes_of(bare, foreign, lambda x: gross and total and abs(gross + sign * (fees + x) - total) < 0.02)
 
     # What is missing follows from the rest: a purchase costs fees and taxes on top, everything else is paid out without them
     costs = fees + taxes if tx_type == "BUY" else -fees - taxes
@@ -260,10 +284,23 @@ def parse_broker_document(text, filename="", broker=None):
     }]
 
 
-def stored_row(rows, tx):
+def earlier_reading(text):
+    """(type, shares) as earlier versions read this statement. What they stored has these, right or wrong."""
+    text, rules = _clean(text), RULES["earlier"]
+    number = lambda s: float(s.replace(".", "").replace(",", ".") if "." in s and "," in s else s.replace(",", "."))
+    first = lambda kind: next((v for v in (number(m[1]) for m in (_regex(p).search(text) for p in rules[kind]) if m) if v > 0), 0.0)
+    low, both = text.lower(), _regex(rules["in_one"]).search(text)
+    tx_type = "DIVIDEND" if any(w in low for w in rules["dividend"]) else "SELL" if any(w in low for w in rules["sale"]) else "BUY"
+    shares, price = (number(both[1]), number(both[2])) if both else (0.0, 0.0)
+    shares, price = shares or first("shares"), price or first("price")
+    return tx_type, round(shares or (first("total") / price if price else 0.0), 4 if not shares else 5)
+
+
+def stored_row(rows, tx, earlier=None):
     """
     The stored booking this statement belongs to, or None for a new one. The made-up order number holds the number of shares,
-    which earlier versions could read wrongly: then the only booking of the same file, stock, broker and day is meant.
+    which earlier versions could read wrongly: then the only booking of the same file, stock, broker and day is meant. With
+    `earlier` (earlier_reading) only one that says what they read, as banks give different statements the same file name.
     Raises StatementError if a plugin fetched the booking or several could be meant.
     """
     made_up = re.compile(re.escape(f"{tx['broker']}-{tx['isin']}-") + r"[0-9]{8}-[0-9]+(?:-[A-Z]+)?")
@@ -278,13 +315,14 @@ def stored_row(rows, tx):
     def same(r):
         alike = r["type"] == tx["type"] and abs(r["shares"] - tx["shares"]) < 1e-6 and _tx_date_key(r["date"]) == _tx_date_key(tx["date"])
         if r["order_no"] == tx["order_no"]:     # bought and sold as many on one day: the same made-up number twice
-            return not made(tx) or r["type"] == tx["type"] or r["source_file"] == file
+            return not made(tx) or r["type"] == tx["type"] or (r["source_file"] == file and (not earlier or r["type"] == earlier[0]))
         return alike and (not r["order_no"] or (made(r) and made(tx)))
 
     rows = [r for r in rows if r["broker"] == tx["broker"] and r["isin"] == tx["isin"]]
     found = sorted((r for r in rows if same(r)), key=lambda r: (r["order_no"] != tx["order_no"], r["source_file"] != file))
     if not found and made(tx) and file != no_name:
-        found = [r for r in rows if made(r) and r["source_file"] == file and _tx_date_key(r["date"]) == _tx_date_key(tx["date"])]
+        found = [r for r in rows if made(r) and r["source_file"] == file and _tx_date_key(r["date"]) == _tx_date_key(tx["date"])
+                 and (not earlier or (abs(r["shares"] - earlier[1]) < 1e-4 and (r["type"] == earlier[0] or abs(r["shares"] - tx["shares"]) > 1e-6)))]
         if len(found) > 1:
             raise StatementError("pdf.several")
     if found and of_plugin(found[0]):
@@ -292,13 +330,13 @@ def stored_row(rows, tx):
     return found[0] if found else None
 
 
-def _store(tx):
+def _store(tx, earlier):
     conn = get_connection()
     try:
         rows = [dict(r) for r in conn.execute("SELECT * FROM transactions WHERE broker = ? AND isin = ? ORDER BY id", (tx["broker"], tx["isin"]))]
     finally:
         conn.close()
-    row = stored_row(rows, tx)
+    row = stored_row(rows, tx, earlier)
     if row:
         correct_transaction(row["id"], tx)
         return
@@ -318,7 +356,7 @@ def import_pdf_document(pdf_source, filename="", broker=None):
         transactions = parse_broker_document(text, filename=filename, broker=broker)
         with _storing:
             for tx in transactions:
-                _store(tx)
+                _store(tx, earlier_reading(text))
     except StatementError as e:
         return {"success": False, "filename": shown, "message": t(e.key, name=shown), "transactions": []}
 

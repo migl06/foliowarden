@@ -4,7 +4,7 @@
     "letter": "[A-Za-zÀ-ÖØ-öø-ÿ]",
     "cur": "((?:EUR|USD|GBP|GBX|CHF|JPY|CAD|AUD|NZD|SEK|NOK|DKK|ISK|PLN|CZK|HUF|RON|HKD|SGD|CNY|CNH|KRW|TWD|INR|ZAR|TRY|ILS|MXN|BRL)(?!<letter>)|[€$£¥])",
     "num": "(?<![0-9.,])([0-9]+(?:[.,][0-9]+)*)(?![0-9]|[.,][0-9])",
-    "amount": "\\s*:?\\s*(?:in\\s+)?[(]?<cur>?[)]?\\s*:?\\s*[-–+]?\\s*<num>(?!\\s*%)(?:[ ]?<cur>|\\s*<cur>(?!\\s*[-–+]?[0-9]))?",
+    "amount": "\\s*:?\\s*(?:in\\s+)?[(]?<cur>?[)]?\\s*:?\\s*[-–+]?\\s*<num>(?!\\s*%)(?:[-–+]?[ ]?<cur>|\\s*<cur>(?!\\s*[-–+]?[0-9]))?",
     "share_unit": "(?:Stück|STK|Stk\\.?)(?!<letter>)"
   },
   "numbers": {
@@ -16,9 +16,9 @@
   "isin": "(?<![A-Za-z0-9])([A-Z]{2}[A-Z0-9]{9}[0-9])(?![A-Za-z0-9])",
   "head_end": "(?<!<letter>)(?:ISIN|WKN|Wertpapier-Kenn|Wertpapier-?bezeichnung|Gattungsbezeichnung|Bezeichnung|Nominale|Stück|Stk|Kurs|Kurswert|Endbetrag)(?!<letter>)",
   "kinds": {
-    "DIVIDEND": "(?<!<letter>)(?:(?:Bar|Sonder|Wahl)?Dividende(?:ngutschrift|nabrechnung|nzahlung)?|Ertrags(?:gutschrift|abrechnung|ausschüttung)|Erträgnis(?:gutschrift|abrechnung)|Ausschüttung(?:sabrechnung)?)(?!<letter>)",
-    "SELL": "(?<!<letter>)(?:(?:Wertpapier|Fonds|Aktien|Teil)?Verkauf(?:s?abrechnung|s?auftrag|s?order)?|Sale)(?!<letter>)",
-    "BUY": "(?<!<letter>)(?:Wertpapier|Fonds|Aktien)?Kauf(?:s?abrechnung|s?auftrag|s?order)?(?!<letter>)"
+    "DIVIDEND": "(?<!<letter>)(?:(?:Bar|Sonder|Wahl|Schluss|Zwischen|Abschlags|Quartals|Jahres)?Dividende(?:ngutschrift|nabrechnung|nzahlung|nausschüttung)?|Ertrags(?:gutschrift|abrechnung|ausschüttung)|Erträgnis(?:gutschrift|abrechnung)|(?:Fonds|Bar)?Ausschüttung(?:sabrechnung)?)(?!<letter>)",
+    "SELL": "(?<!<letter>)(?:(?:Wertpapier|Fonds|Aktien|Teil)?Verkauf(?:s?abrechnung|s?auftrag|s?order)?|Sale|Rücknahme\\s+Investmentfonds)(?!<letter>)",
+    "BUY": "(?<!<letter>)(?:(?:Wertpapier|Fonds|Aktien|An|Zu|Nach)?Kauf(?:s?abrechnung|s?auftrag|s?order)?|Ausgabe\\s+Investmentfonds)(?!<letter>)"
   },
   "plan": "(?<!<letter>)(?:Wertpapier|Fonds|ETF-)?Sparplan(?:s|ausführung|abrechnung|kauf|rate)?(?!<letter>)",
   "cancelled": "(?<!<letter>)(?:Storno(?:abrechnung|rechnung|buchung)?|Stornierung|storniert)(?!<letter>)",
@@ -28,8 +28,10 @@
     "aktie",
     "aktien",
     "am",
+    "art",
     "auftrag",
     "auftragsart",
+    "auftragstyp",
     "aus",
     "ausführung",
     "bestätigung",
@@ -42,6 +44,7 @@
     "für",
     "geschäft",
     "geschäftsart",
+    "geschäftstyp",
     "gutschrift",
     "ihr",
     "ihre",
@@ -53,8 +56,11 @@
     "nummer",
     "order",
     "orderart",
+    "ordertyp",
     "transaktion",
     "transaktionsart",
+    "transaktionstyp",
+    "typ",
     "uhr",
     "um",
     "vom",
@@ -93,7 +99,7 @@
   ],
   "total": [
     "(?:Zu Ihren (?:Lasten|Gunsten)|Ausmachender Betrag|Abrechnungsbetrag|Endbetrag|Nettobetrag)<amount>",
-    "<cur>?\\s*<num>[ ]?<cur>?\\s*(?:zu Ihren Lasten|zu Ihren Gunsten|Lastschrift)"
+    "<cur>?\\s*<num>[-–+]?[ ]?<cur>?\\s*(?:zu Ihren Lasten|zu Ihren Gunsten|Lastschrift)"
   ],
   "market_value": [
     "Kurswert<amount>"
@@ -112,16 +118,42 @@
   },
   "rates": [
     "\\s+auf\\s+(?:die\\s+)?(?:Kapitalertrag|Abgeltung)s?steuer(?!<letter>)",
-    "[(]?(?<![0-9.,])[0-9]+(?:[.,][0-9]+)?\\s*%[)]?(?:\\s*(?:auf|von|aus)\\s+<cur>?\\s*<num>\\s*(?:<cur>(?!\\s*[0-9]))?)?"
+    "[(]?(?<![0-9.,])[0-9]+(?:[.,][0-9]+)?\\s*%[)]?(?:\\s*(?:auf|von|aus)\\s+(?:<num>\\s*<cur>(?=\\s*<num>[-–+]?\\s*<cur>)|<cur>?\\s*<num>\\s*(?:<cur>(?!\\s*[0-9]))?))?"
   ],
-  "euro": "(?:EUR|€)\\s*<num>|<num>\\s*(?:EUR|€)",
+  "euro": "(?:EUR|€)\\s*<num>|<num>[-–+]?\\s*(?:EUR|€)",
   "foreign": [
     "<cur>\\s*[0-9.]*,[0-9]",
-    "[0-9],[0-9]+\\s?<cur>"
+    "[0-9],[0-9]+[-–+]?\\s?<cur>"
   ],
   "exchange_rate": "(?:Devisen-?|Umrechnungs|Wechsel)kurs[^0-9]{0,30}(?!1,0+(?![0-9]))[0-9]+[.,][0-9]",
   "order": [
     "(?:Abrechnungs?-Nr\\.|Abrechnung\\s+Nr\\.|Auftragsnummer|Auftrags-Nr\\.|Geschäfts-Nr\\.|Order-Nr\\.|Referenz-Nr\\.)\\s*:?\\s*([A-Za-z0-9\\-/._]+)",
     "(?:Auftragsnummer|Abrechnung)\\s+([A-Za-z0-9\\-/]+)"
-  ]
+  ],
+  "earlier": {
+    "_about": "How versions before these rules read a statement. Only to recognise the booking they stored, see earlier_reading in backend/pdf_parser.py.",
+    "dividend": [
+      "ertragsgutschrift",
+      "dividendengutschrift",
+      "ausschüttung",
+      "dividende"
+    ],
+    "sale": [
+      "verkauf",
+      "sale"
+    ],
+    "in_one": "Ausgeführt:\\s*([0-9]+(?:,[0-9]+)?)\\s*Stk\\.?\\s*zu\\s*([0-9]+(?:,[0-9]+)?)",
+    "shares": [
+      "(?:Nominale\\s*/\\s*Stück|Nominale\\s*Stück|Nominale|Stück|STK|Stk\\.)\\s*:?\\s*([0-9]+(?:[.,][0-9]+)?)",
+      "([0-9]+(?:[.,][0-9]+)?)\\s*(?:Stück|STK|Stk\\.)"
+    ],
+    "price": [
+      "(?:Ausführungskurs|Kurs|Ausführungspreis)\\s*:?\\s*(?:EUR|USD)?\\s*([0-9]+(?:[.,][0-9]+)?)",
+      "zu\\s*(?:EUR|USD)?\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(?:je|pro|Stk|EUR|USD)"
+    ],
+    "total": [
+      "(?:Zu Ihren Lasten|Ausmachender Betrag|Abrechnungsbetrag|Zu Ihren Gunsten|Endbetrag|Nettobetrag|Kurswert)\\s*:?\\s*(?:EUR|USD)?\\s*([0-9]+(?:[.,][0-9]+)?)",
+      "(?:EUR|USD)\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(?:zu Ihren Lasten|zu Ihren Gunsten|Lastschrift)"
+    ]
+  }
 }
