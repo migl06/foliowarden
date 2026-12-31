@@ -356,7 +356,7 @@ def _main(force=False, trigger=None, manual=False, retry=False):
     _record({"date": today, "started": now.isoformat(timespec="seconds"), "finished": end.isoformat(timespec="seconds"),
              "running": False, "ok": code == 0, "exit_code": code, "trigger": trigger_label, "summary": (out or "").strip()[:8000] or (err or "").strip()[-1500:],
              "model": model, "model_name": ai_models.model_label(model), "prompt_version": version, "turns": meta.get("turns"), "duration_s": meta.get("duration_s"),
-             "log": os.path.relpath(log_path, ROOT), **limit})
+             "log": _from_app(log_path), **limit})
     if code == 0 and not trigger and not manual:
         database.set_setting(_key("sim_agent_regular_date"), today)
     if code == 0:

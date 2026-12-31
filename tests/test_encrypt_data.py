@@ -108,7 +108,7 @@ class Existing(TempDb, WithKeyring):
 
     def others(self):
         """{file: (is it encrypted, content)}"""
-        return {os.path.relpath(f.path, self._dir): (sealed.is_sealed(f.path), sealed.read(*f)) for f in sealed.files(self.db)}
+        return {os.path.relpath(f.path, self._dir).replace(os.sep, "/"): (sealed.is_sealed(f.path), sealed.read(*f)) for f in sealed.files(self.db)}
 
     def keys(self):
         if not os.path.exists(self.ring.path):
