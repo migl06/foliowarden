@@ -103,6 +103,24 @@ class Linux(unittest.TestCase):
             with self.assertRaises(BlockingIOError):
                 system.lock(one, wait=False)
 
+    def test_the_disk_under_a_folder(self):
+        """btrfs gives each subvolume a device number of its own, an encrypted volume hides the disk, a stick has another one."""
+        tmp = os.path.dirname(self.path)
+        blocks, mounts = os.path.join(tmp, "blocks"), os.path.join(tmp, "mounts")
+        for disk, part in (("nvme9n1", "nvme9n1p2"), ("sdz", "sdz1")):
+            os.makedirs(os.path.join(tmp, "devices", disk, part))
+            open(os.path.join(tmp, "devices", disk, part, "partition"), "w").close()
+            os.makedirs(blocks, exist_ok=True)
+            os.symlink(os.path.join(tmp, "devices", disk, part), os.path.join(blocks, part))
+        os.makedirs(os.path.join(blocks, "dm-99", "slaves", "nvme9n1p2"))
+        with open(mounts, "w") as f:
+            for place, source in (("/", "/dev/dm-99"), ("/srv", "/dev/dm-99"), ("/mnt/my\\040stick", "/dev/sdz1"), ("/mnt/nas", "server:/share")):
+                f.write(f"1 1 0:1 / {place} rw shared:1 - x {source} rw\n")
+        for path, disks in (("/srv/x", {"nvme9n1"}), ("/srvx", {"nvme9n1"}), ("/mnt/my stick/a", {"sdz"}), ("/mnt/nas/a", set())):
+            with self.subTest(path):
+                self.assertEqual(system._disks(path, mounts, blocks), disks)
+        self.assertTrue(system.same_disk(tmp, blocks))
+
     def test_a_private_file_is_new_and_only_the_users(self):
         os.close(system.create_private(self.path))
         with self.assertRaises(FileExistsError):

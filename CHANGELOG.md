@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- "Settings → Data" on the PC (before: "Encryption"): all backups with date, reason, size and bookings. Back up now, check a backup
+  and restore it without a terminal. Today's state is saved first; if anything fails, the data stays as it was
+- A second place for backups, for example a USB drive or a network drive: after every backup an encrypted copy goes there, the last
+  30 stay. Needs encrypted data and a confirmed recovery code
 - "Settings → App", also on the phone: the installed version and "Check now". Optionally a check once a week, off by default. It
   asks GitHub; a newer version shows as a short note and a dot at the settings. Nothing is downloaded or installed
 - Windows (experimental, tried by nobody yet): `foliowarden.ps1` sets the app up without administrator rights, starts and stops it

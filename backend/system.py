@@ -141,6 +141,31 @@ if sys.platform != "win32":
         """Whether others get at what is created in this folder. Never here: each file has a mode of its own."""
         return False
 
+    def _disks(path, mounts="/proc/self/mountinfo", blocks="/sys/class/block"):
+        """The names of the disks under a path. Empty for what is no disk of this computer, like a network drive."""
+        path, best, source = os.path.realpath(path), "", ""
+        with open(mounts, encoding="utf-8", errors="surrogateescape") as f:
+            for line in f:
+                left, _, right = line.partition(" - ")
+                place = re.sub(r"\\([0-7]{3})", lambda m: chr(int(m[1], 8)), left.split()[4])
+                if (path + "/").startswith(place.rstrip("/") + "/") and len(place) >= len(best):      # the last mount covers earlier ones
+                    best, source = place, right.split()[1]
+        found, todo = set(), [os.path.basename(os.path.realpath(source))] if source.startswith("/dev/") else []
+        while todo:
+            block = os.path.join(blocks, todo.pop())
+            below = os.path.join(block, "slaves")                      # an encrypted volume, LVM or RAID lies on others
+            if os.path.isdir(below) and os.listdir(below):
+                todo += os.listdir(below)
+            elif os.path.exists(os.path.join(block, "partition")):
+                found.add(os.path.basename(os.path.dirname(os.path.realpath(block))))
+            elif os.path.exists(block):
+                found.add(os.path.basename(block))
+        return found
+
+    def same_disk(one, two):
+        """Whether both folders are lost together when a disk fails. OSError."""
+        return os.stat(one).st_dev == os.stat(two).st_dev or bool(_disks(one) & _disks(two))
+
     def start_program(cmd, **more):
         """Like subprocess.Popen; kill_program ends it with everything it started."""
         return subprocess.Popen(cmd, start_new_session=True, **more)
@@ -430,6 +455,10 @@ else:
             return os.path.isdir(folder) and not _is_private("GetNamedSecurityInfoW", folder)
         except OSError:
             return True
+
+    def same_disk(one, two):
+        """Two partitions of one disk count as two here."""
+        return os.stat(one).st_dev == os.stat(two).st_dev
 
     # ------------------------------------------------------------ programs
 

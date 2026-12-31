@@ -172,3 +172,57 @@ class Zoom(BuiltApp):
         self.assertEqual(page.evaluate(size, "text-xs"), [16, 16, 16])
         page.set_viewport_size({"width": 1024, "height": 768})   # a tablet: still a finger
         self.assertEqual(page.evaluate(size, "text-xs"), [16, 16, 16])
+
+
+class Backups(BuiltApp):
+    OLD = {"file": "depot-20260102-080000-auto.db", "time": "2026-01-02T08:00:00", "reason": "auto", "size": 2_400_000, "suspect": True,
+           "positions": 2, "transactions": 41, "sim": 3}
+    VIEW = {"backups": [OLD, {**OLD, "file": "depot-20260101-080000-x.db", "reason": "<b>x", "positions": None, "transactions": None, "sim": None}],
+            "now": {"positions": 3, "transactions": 47, "sim": 5}, "place": {"folder": None, "missing": "plain"}, "password": True}
+
+    def data_page(self, view, **api):
+        page = self.open({"/api/backups": view, **api})
+        page.get_by_role("button", name="Settings").first.click()
+        page.get_by_role("tab", name="Data").click()
+        page.locator("[data-backup]").first.wait_for()
+        return page
+
+    def test_restoring_asks_with_both_states_and_the_password(self):
+        answer = {"file": self.OLD["file"], "problems": [], "positions": 2, "transactions": 41, "sim": 3}
+        page = self.data_page(self.VIEW, **{"POST /api/backups/check": answer, "POST /api/backups/restore": (403, {"detail": "wrong word"})})
+        row = page.locator(f'[data-backup="{self.OLD["file"]}"]')
+        for text in ("41 bookings, 2 positions", "2.4 MB", "automatic", "suspicious"):
+            self.assertIn(text, row.inner_text())
+        self.assertIn("<b>x", page.locator("[data-backup]").nth(1).inner_text())
+        row.get_by_role("button", name="Restore").click()
+        ask = page.locator("[data-backup-ask]")
+        ask.wait_for()
+        for text in ("47 bookings, 3 positions", "41 bookings, 2 positions", "has 5 entries now and 3 afterwards"):
+            self.assertIn(text, ask.inner_text())
+        self.assertNotIn("/api/backups/restore", [p for p, _ in self.posts])
+        button = ask.get_by_role("button", name="Restore")
+        self.assertTrue(button.is_disabled())
+        ask.locator("input").fill("a word")
+        button.click()
+        ask.get_by_text("wrong word").wait_for()
+        self.assertEqual(ask.locator("input").input_value(), "")
+        self.api["POST /api/backups/restore"] = {"file": self.OLD["file"]}
+        ask.locator("input").fill("the word")
+        with page.expect_navigation():               # the app loads anew
+            button.click()
+        self.assertEqual(self.posts and [b for p, b in self.posts if p == "/api/backups/restore"][-1], {"file": self.OLD["file"], "password": "the word"})
+
+    def test_a_damaged_backup_is_not_offered(self):
+        page = self.data_page(self.VIEW, **{"POST /api/backups/check": {"problems": ["broken page"], "positions": None, "transactions": None, "sim": None}})
+        page.locator("[data-backup]").first.get_by_role("button", name="Restore").click()
+        page.get_by_text("broken page").wait_for()
+        self.assertEqual(page.locator("[data-backup-ask]").count(), 0)
+
+    def test_the_second_place_says_what_is_missing_or_wrong(self):
+        page = self.data_page(self.VIEW)
+        self.assertEqual(page.locator("[data-place-missing=plain]").count(), 1)
+        place = {"folder": "/mnt/stick", "missing": None, "same_disk": True, "running": False, "problem": "not there", "last": None, "stale": True}
+        page = self.data_page({**self.VIEW, "place": place})
+        text = page.locator("main").inner_text()
+        for part in ("not there", "No copy yet", "same disk", "more than 7 days"):
+            self.assertIn(part, text)

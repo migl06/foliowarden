@@ -67,6 +67,21 @@ def fingerprint(path):
     return _read(path, take)
 
 
+def copy_raw(path, target):
+    """The bytes of a database that is too damaged for a backup, without dropping this process's locks on it."""
+    def take(fd):
+        at = 0
+        with open(target, "wb") as f:
+            while block := system.read_at(fd, 1 << 20, at):
+                f.write(block)
+                at += len(block)
+            f.flush()
+            os.fsync(f.fileno())
+        return at
+    if not _read(path, take):
+        raise OSError(f"{path} -> {target}")
+
+
 def is_plain(path):
     return _head(path) == _PLAIN
 

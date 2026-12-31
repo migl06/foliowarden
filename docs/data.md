@@ -10,7 +10,7 @@ Program and data are kept apart. `python backend/paths.py` shows the folder in u
 2. `data/` in the project, if it holds a `depot.db` (or its copy `depot-kopie.db`): older installations keep working unchanged.
 3. `~/.local/share/depotlive/`, on Windows `%LOCALAPPDATA%\foliowarden`, created on the first start.
 
-It holds database, backups, round logs, cache and `pdf_uploads/` (in case 2, `pdf_uploads/` stays next to `data/`). Where `data/…` appears below, this folder is meant. New folders, databases and backups can be read by your user only. On Windows an existing folder you choose yourself keeps its rights: if other users get into it, the log and "Settings → Encryption" say so.
+It holds database, backups, round logs, cache and `pdf_uploads/` (in case 2, `pdf_uploads/` stays next to `data/`). Where `data/…` appears below, this folder is meant. New folders, databases and backups can be read by your user only. On Windows an existing folder you choose yourself keeps its rights: if other users get into it, the log and "Settings → Data" say so.
 
 **Moving away from `data/`:**
 
@@ -29,7 +29,7 @@ The script stops while a program still uses the data (also an MCP server in an o
 **New data folders** are encrypted (SQLCipher, AES-256): `depot.db`, its copy, the backups, `mcp_access.db` and `broker_orders.db`. **Existing unencrypted folders stay as they are**, also after an update, until you convert them yourself (below). Single files beside them are encrypted too (AES-256-GCM): `ai_provider.json`, `device_sync.json`, `broker_live.json`, the PDFs in `pdf_uploads/` and the logs in `sim_agent/` and `sim_agent_live/`. Not encrypted are `profil/` (you edit it by hand), the kill switch file `KILL_LIVE` (it works without a key), `app.json` and other files, see [SECURITY.md](../SECURITY.md#where-data-lives). A sample depot (`demo.py`) is not encrypted either.
 
 * **Key:** random, one per data folder. It lies in the system's keyring (Secret Service: GNOME Keyring, KWallet, KeePassXC), on Windows in the Credential Manager, for this computer only. `datakey.json` next to the database only names the entry. Each process fetches the key itself.
-* **Recovery code:** the app shows it once after the first start. It opens a second, encrypted copy of the key in `datakey.json`, for example on a new computer. Until you have confirmed it, the app offers a new one at every opening; the previous one then no longer counts. You make a new code under "Settings → Encryption" or with `./foliowarden.sh encryption new-code`; the old one counts until the new one is confirmed. Older copies of `datakey.json` are still opened by the old one.
+* **Recovery code:** the app shows it once after the first start. It opens a second, encrypted copy of the key in `datakey.json`, for example on a new computer. Until you have confirmed it, the app offers a new one at every opening; the previous one then no longer counts. You make a new code under "Settings → Data" or with `./foliowarden.sh encryption new-code`; the old one counts until the new one is confirmed. Older copies of `datakey.json` are still opened by the old one.
 * **To another computer:** copy the whole data folder, start the app, enter the code. Or only a backup: copy the folder `backups/` (it holds `datakey.json`, without it the code is no help), run `safety.py restore <file>` there and enter the code. The data gets the key of the new folder, and the app offers a new code for it.
 * **No key** (keyring locked, not reachable, entry gone): the app says what to do and creates nothing unencrypted. Background runs end with the reason in the log and open no window.
 * **What this does not protect:** a program running as your user can ask the open keyring and the running app.
@@ -135,6 +135,15 @@ The earlier settings `ui_config` and `ki_dashboards` were taken over once on the
 
 **If something goes wrong after all**
 
+"Settings → Data" on the PC lists the backups. "Check" reads one completely, "Restore" puts it back after a question that names the bookings now and then:
+
+* Meanwhile the server answers nothing else, and background jobs and the phone sync rest. During a round of the simulation it refuses.
+* Today's state is saved first as `vor-restore`. The backup is then written in one transaction and compared row by row. Whatever stops it, the state from before is still there or is put back.
+* With an app password it asks for it again. The password stays today's, also if the backup is older.
+* If the simulation has more entries now than in the backup, the data check reports the missing ones and the simulation stays paused. Restoring the `vor-restore` backup takes that back.
+
+If the app does not start any more, in the terminal:
+
 ```bash
 .venv/bin/python backend/safety.py list                 # backups with positions/transactions
 ./foliowarden.sh stop
@@ -142,6 +151,14 @@ The earlier settings `ui_config` and `ki_dashboards` were taken over once on the
 ./foliowarden.sh start
 ```
 
-Backups and second database lie on the same disk as the original. Only a copy of `data/backups/` somewhere else helps against a disk failure.
+Backups and second database lie on the same disk as the original. Against a disk failure helps only a copy somewhere else:
+
+**Second place** ("Settings → Data"): a folder on another disk or a network drive. After every backup a process of its own (`backend/backup_place.py`) copies it there, writes it under another name first, renames it and reads it again. The app does not wait for it.
+
+* It needs an encrypted data folder and a confirmed recovery code. The key file goes along as `datakey-<id>.json`; it opens nothing without the code.
+* The last 30 copies stay, and of backups marked "suspicious" 30 more. Deleted are only files with the app's own name and the id of this data folder (`depot-<time>-<reason>.<id>.db`). Everything else in the folder stays.
+* If the place is not reachable or full, the page says so and the copies are made up for after the next backup. It also warns if the folder is on the same disk, and if the last copy is older than 7 days. On Windows two partitions of one disk count as two disks.
+* The folder is in `backup_place.json` in the data folder, in no backup.
+* On another computer: start the app there, then `safety.py restore <copy>` and enter the recovery code.
 
 Tests: `.venv/bin/python -m unittest discover -s tests -t .` (offline, on a throwaway database; only the reference replay reads the real sim data, read only). They use the invented profile in `tests/profil/`; tests that need your real profile skip themselves without it.

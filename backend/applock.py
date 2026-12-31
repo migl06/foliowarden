@@ -309,7 +309,8 @@ def _answer(fn, *args):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-def _check(password):
+def check(password):
+    """HTTPException unless it is the password of the app. A wrong one counts as a try."""
     cfg = config()
     if not cfg:
         raise HTTPException(status_code=409, detail=t("lock.is_off"))
@@ -333,7 +334,7 @@ def state(request: Request):
 
 @router.post("/login")
 def login(body: Password, request: Request, response: Response):
-    _check(body.password)
+    check(body.password)
     return _begin(request, response)
 
 
@@ -356,7 +357,7 @@ def switch_on(body: Password, request: Request, response: Response):
 
 @router.post("/off")
 def switch_off(body: Password):
-    _check(body.password)
+    check(body.password)
     _store(None)
     _sessions.clear()
     return _view(None, None)
@@ -364,7 +365,7 @@ def switch_off(body: Password):
 
 @router.post("/password")
 def change(body: Change, request: Request, response: Response):
-    _check(body.old)
+    check(body.old)
     _answer(set_password, body.password.get_secret_value())
     return _begin(request, response)
 
