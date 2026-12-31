@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bell, RefreshCw, Loader2, Check, X, ChevronDown, ChevronUp, ExternalLink, FlaskConical, CheckCheck, Settings2,
 } from 'lucide-react';
-import { eur, num, share, GAIN, LOSS } from './utils';
+import { money, num, share, GAIN, LOSS } from './utils';
 import { t, fmtDate, localized, term } from './i18n';
 import { useGrow, EASE, CountUp, GrowBar, Reveal } from './anim';
 import { EarningsBadge } from './Earnings';
@@ -279,7 +279,7 @@ export function HoldingsCheckWidget({ ctx }) {
                 </td>
                 <td className="tabular-nums text-slate-300">{h.momentum_rank_pct == null ? '–' : <MiniBar value={h.momentum_rank_pct} max={100} color={h.momentum_rank_pct >= 67 ? GAIN : h.momentum_rank_pct >= 34 ? '#fbbf24' : LOSS} label={`${num(h.momentum_rank_pct, 0)}/100`} />}</td>
                 <td className="tabular-nums text-slate-300">{h.history_3y ? <MiniBar value={h.history_3y.positive_pct} max={100} color={h.history_3y.positive_pct >= 70 ? GAIN : h.history_3y.positive_pct >= 50 ? '#fbbf24' : LOSS} label={share(h.history_3y.positive_pct)} /> : '–'}</td>
-                <td className="tabular-nums text-slate-400 pr-2">{h.tax_if_sold > 0 ? eur(h.tax_if_sold, 0) : eur(0, 0)}</td>
+                <td className="tabular-nums text-slate-400 pr-2">{money(h.tax_if_sold > 0 ? h.tax_if_sold : 0, d.currency, 0)}</td>
               </tr>
             );
           })}

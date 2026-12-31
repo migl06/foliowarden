@@ -1,7 +1,7 @@
 // The user's list of comparisons as the views need it (stored by /api/comparisons, presets in comparisons.json).
 import { useData } from './cache';
 import { linePoints } from './local/compare';
-import { preset } from './i18n';
+import { has, preset, t } from './i18n';
 
 export const COMPARISONS = '/api/comparisons';
 export const useComparisons = () => useData(COMPARISONS).data;
@@ -11,16 +11,21 @@ export const drawable = (i) => LINE_SOURCES.includes(i.source.type);
 export const chartItems = (list) => shownItems(list).filter((i) => i.chart);
 export const hasSim = (list) => !!(list?.books?.ki || list?.books?.regel);
 
-export const benchmarkKey = (id, range) => `/api/portfolio/benchmark?id=${encodeURIComponent(id)}&range=${encodeURIComponent(range || '')}`;
+/** ccy: the currency of the depot the line is drawn with, nothing for euro. */
+export const benchmarkKey = (id, range, ccy) => `/api/portfolio/benchmark?id=${encodeURIComponent(id)}&range=${encodeURIComponent(range || '')}${ccy ? `&currency=${ccy}` : ''}`;
 
-/** Name and hint of the presets in the language of the app, unless the user renamed them. */
+/** Name and hint of the presets in the language of the app, unless the user renamed them. ccy: what the depot is shown in, nothing
+    for euro. */
 export const itemName = (i) => preset(`cmp.${i.id}`, i.name);
-export const itemHint = (i) => (i.hint ? preset(`cmp.${i.id}_hint`, i.hint) : '');
+export function itemHint(i, ccy) {
+  const key = `cmp.${i.id}_hint`, text = i.hint ? preset(key, i.hint) : '';
+  return ccy && has(`${key}_in`) && text === t(key) ? t(`${key}_in`, { ccy }) : text;
+}
 
 /** [key, loader] of a comparison's line in the chart: prices come from the server, interest is computed here. */
-export function lineRequest(item, range) {
+export function lineRequest(item, range, ccy) {
   const source = item.line || item.source;
-  return source.type === 'price' ? [benchmarkKey(item.id, range)] : [`line:${JSON.stringify(source)}`, () => linePoints(source)];
+  return source.type === 'price' ? [benchmarkKey(item.id, range, ccy)] : [`line:${JSON.stringify(source)}`, () => linePoints(source)];
 }
 
 /** Which lines a value chart shows. Never saved = the first one of the list. */

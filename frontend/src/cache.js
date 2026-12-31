@@ -184,10 +184,26 @@ export function reloadAll() {
   }
 }
 
+// answers without amounts, or always in euro
+const NO_AMOUNTS = /^\/api\/(currency$|comparisons|update|language|sim\/|ki\/|notifications|plugins|dashboards|lock)/;
+
+/** Another currency: no amount of before may stay, not even while the new one is on its way. */
+export function startOver() {
+  for (const [key, e] of entries) {
+    if (forgotten(key, e) || NO_AMOUNTS.test(key)) continue;
+    clearTimeout(e.timer);
+    Object.assign(e, { data: undefined, error: undefined, promise: null, at: 0, timer: null, tries: 0 });
+    tell(e);
+    if (e.subs.size) load(key).catch(() => {});
+  }
+  watchers.forEach((f) => f());
+}
+
 // changes to these leave the depot as it is: only their own answers and the dashboard cards that list them are outdated
 const OWN_LISTS = /^\/api\/(watchlists|alert-rules|surprise|comparisons)/;
 // requests that change nothing a view shows
-const HARMLESS = /^\/api\/(heartbeat|app$|update|language|mcp|ui-storage|dashboards|ki\/(data|ask)|tax\/(simulate|profiles\/check)|surprise\/banner|portfolio\/refresh-prices|alerts\/(\d+\/)?(read|read-all|dismiss|test)$)/;
+// (another currency: App.jsx starts over as soon as it knows)
+const HARMLESS = /^\/api\/(heartbeat|app$|update|language|currency$|mcp|ui-storage|dashboards|ki\/(data|ask)|tax\/(simulate|profiles\/check)|surprise\/banner|portfolio\/refresh-prices|alerts\/(\d+\/)?(read|read-all|dismiss|test)$)/;
 
 /** Every successful change sent through fetch outdates the cache; call once, after the phone's local API is installed. */
 export function watchChanges() {

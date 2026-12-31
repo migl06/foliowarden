@@ -1,5 +1,5 @@
 {
-  "ready": false,
+  "ready": true,
   "currencies": {
     "USD": {"regions": ["US", "PR", "EC", "SV", "PA"]},
     "JPY": {"regions": ["JP"], "digits": 0},

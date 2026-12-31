@@ -125,6 +125,19 @@ On the first start after this change the earlier settings were noted (`notify_be
 
 German, English, French and Spanish (the last two machine translated), following the browser or set under **Settings → Language**. To add a language or change texts: [translating.md](translating.md).
 
+## Currency
+
+**Settings → Currency** sets the currency amounts are shown in, on the PC and the phone alike. It starts with the euro. What is stored stays in euro, so you can change it at any time.
+
+- **Rates:** the daily reference rates of the European Central Bank, no key needed. With the euro none are loaded. A weekend has the rate of the last working day.
+- **Each amount at the rate of its day:** what you paid at the rate of the purchase, each day of the chart at its own, a dividend at the day it was paid, today's values and what is expected at the newest one, yesterday's price at yesterday's. Gain and return follow from these amounts, so they differ from those in euro: a share that did not move gains when the euro rises.
+- **Research:** prices, targets, the 52-week range and what has no day of its own are at the newest rate, the points of a chart at theirs. A share traded in the chosen currency shows its own prices. The stock chart switches between that currency and yours.
+- **Purchase day unknown:** some plugins deliver holdings without bookings. Their cost is then taken at the rate of the day the app first saw them, and the position says "Purchase day missing". Add the bookings to get it exact.
+- **A rate is missing:** if there is none for the day of a booking (before 1999, or a currency that was not quoted then), the whole depot stays in euro and says why. No sum ever mixes two currencies.
+- **Comparisons:** funds, gold and Bitcoin are converted day by day. Indices are points, and interest, inflation and government bonds are those of the euro area; neither is converted, and the latter say so.
+- **Always in euro:** tax, the simulation and its comparison with your depot, real-money orders, and everything an AI gets or answers. What you type is in euro too: price targets of the watchlist, limits of alarms, the target of the goal card.
+- **Widgets on the phone** show the currency too. They fetch prices themselves and use the rate the app sent last; if that is older than a week, they show its date.
+
 ## Small surprises
 
 On the first opening of a day every depot (your real depot, the two simulations and the real-money account of the agent) shows with its own history what happened on the last completed trading day: a full-screen animation that disappears by itself after a few seconds (a tap or Esc ends it at once), then a banner. If several events apply, the animation belongs to the biggest one and the banner names up to two more.

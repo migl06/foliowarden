@@ -1,5 +1,5 @@
 import { Target } from 'lucide-react';
-import { eur, num, pct } from './utils';
+import { money, num, pct } from './utils';
 import { percent, t } from './i18n';
 import { Rich } from './lang';
 
@@ -31,7 +31,7 @@ function Dots({ counts, colors }) {
   );
 }
 
-function TargetRow({ target }) {
+function TargetRow({ target, ccy }) {
   const c = COLORS[target.key] || COLORS.t1;
   const isYear = target.key === 't3';
   const counts = isYear ? outOfTen([target.probability, 100 - target.probability]) : outOfTen([target.probability, target.p_neither, target.p_stop]);
@@ -40,23 +40,23 @@ function TargetRow({ target }) {
     <div className={`p-3 rounded-xl bg-slate-900/70 border-l-4 ${c.border} space-y-2`}>
       <div className="flex items-baseline gap-2 flex-wrap">
         <span className={`text-xs font-semibold ${c.text}`}>{targetLabel(target)}</span>
-        <span className="text-lg font-bold text-slate-100 tabular-nums">{eur(target.price)}</span>
+        <span className="text-lg font-bold text-slate-100 tabular-nums">{money(target.price, ccy)}</span>
         <span className={`text-sm font-semibold tabular-nums ${c.text}`}>{pct(target.percent)}</span>
         <span className={`ml-auto text-xl font-bold ${c.text}`}>{t('targets.of_ten', { n: counts[0] })}</span>
       </div>
       <Dots counts={counts} colors={colors} />
       <p className="text-xs text-slate-300 leading-relaxed">
         {isYear
-          ? <Rich k="targets.year" vars={{ times: times(counts[0]), price: eur(target.price) }} />
-          : <><Rich k="targets.weeks" vars={{ times: times(counts[0]), price: eur(target.price) }} />
+          ? <Rich k="targets.year" vars={{ times: times(counts[0]), price: money(target.price, ccy) }} />
+          : <><Rich k="targets.weeks" vars={{ times: times(counts[0]), price: money(target.price, ccy) }} />
             {' '}<span className="text-slate-400">{t('targets.rest', { neither: counts[1], stop: counts[2] })}</span></>}
       </p>
     </div>
   );
 }
 
-/** Price targets and stop as a ladder (highest on top), explained as "x of 10 similar cases". */
-export function TargetLadder({ setup }) {
+/** Price targets and stop as a ladder (highest on top), explained as "x of 10 similar cases". ccy: what the prices are in. */
+export function TargetLadder({ setup, ccy }) {
   if (!setup?.targets?.length) return null;
   const ts = [...setup.targets].sort((a, b) => b.price - a.price);
   const s = setup.stop_info || { price: setup.stop_loss, percent: setup.stop_loss_percent };
@@ -72,16 +72,16 @@ export function TargetLadder({ setup }) {
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-slate-600" />{t('targets.neither')}</span>
         <span className="flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-full bg-rose-400" />{t('targets.stopped')}</span>
       </div>
-      {ts.map((x) => <TargetRow key={x.key} target={x} />)}
+      {ts.map((x) => <TargetRow key={x.key} target={x} ccy={ccy} />)}
       <div className="flex items-center gap-2 py-1 px-1 text-xs text-slate-400">
         <span className="h-px flex-1 bg-slate-700" />
-        {t('targets.price_now')} <strong className="text-slate-100 tabular-nums">{eur(setup.current_price)}</strong>
+        {t('targets.price_now')} <strong className="text-slate-100 tabular-nums">{money(setup.current_price, ccy)}</strong>
         <span className="h-px flex-1 bg-slate-700" />
       </div>
       <div className={`p-3 rounded-xl bg-slate-900/70 border-l-4 ${COLORS.stop.border}`}>
         <div className="flex items-baseline gap-2 flex-wrap">
           <span className="text-xs font-semibold text-rose-300">{t('targets.stop_loss')}</span>
-          <span className="text-lg font-bold text-slate-100 tabular-nums">{eur(s.price)}</span>
+          <span className="text-lg font-bold text-slate-100 tabular-nums">{money(s.price, ccy)}</span>
           <span className="text-sm font-semibold tabular-nums text-rose-300">-{percent(num(s.percent))}</span>
         </div>
         <p className="text-xs text-slate-300 leading-relaxed mt-1">
@@ -96,7 +96,7 @@ export function TargetLadder({ setup }) {
 }
 
 /** Compact version for list cards and the overview. */
-export function TargetChips({ setup, withAnalyst = false }) {
+export function TargetChips({ setup, ccy, withAnalyst = false }) {
   const ts = (setup?.targets || []).filter((x) => withAnalyst || x.key !== 't3');
   if (!ts.length) return null;
   return (
@@ -107,7 +107,7 @@ export function TargetChips({ setup, withAnalyst = false }) {
         return (
           <div key={x.key} className={`rounded-lg px-2 py-1 bg-slate-900/70 border ${c.border}`}>
             <div className={`text-[10px] font-semibold ${c.text}`}>{targetLabel(x)}</div>
-            <div className="text-xs font-bold text-slate-100 tabular-nums">{eur(x.price)} <span className="text-slate-400 font-normal">+{percent(num(x.percent))}</span></div>
+            <div className="text-xs font-bold text-slate-100 tabular-nums">{money(x.price, ccy)} <span className="text-slate-400 font-normal">+{percent(num(x.percent))}</span></div>
             {n != null && <div className={`text-[11px] font-bold ${c.text}`}>{t(x.key === 't3' ? 'targets.reached_year' : 'targets.reached_weeks', { n })}</div>}
           </div>
         );

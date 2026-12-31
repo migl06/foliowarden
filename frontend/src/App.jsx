@@ -19,7 +19,7 @@ import { SettingsView } from './Settings';
 import { WIDGETS } from './widgets';
 import { standard, prepared } from './dashboards.js';
 import { useComparisons } from './comparisonList';
-import { eur, signedEur, pct, tone } from './utils';
+import { money, signedMoney, pct, tone } from './utils';
 import { useAdvisor, AlertBell, AlertToasts, AlertsDrawer } from './Signals';
 import WatchlistView from './Watchlists';
 import { REFRESH_OPTIONS, useRefreshSetting, useLiveRefresh } from './live';
@@ -34,8 +34,9 @@ import { SaveNotice } from './SaveNotice';
 import { beforeLock, lock, lockState, subscribeLock } from './lock';
 import { RecoveryCode } from './RecoveryCode';
 import { DayBanner, DailyQuote } from './Surprise';
-import { follow, getJson, load, loadTogether, peek, put, invalidate, useData, reloadAll as reloadCache } from './cache';
+import { follow, getJson, load, loadTogether, peek, put, invalidate, useData, startOver, reloadAll as reloadCache } from './cache';
 import { makePlaces } from './places';
+import { EuroNote, MissingRate } from './CurrencyNotes';
 import { Placeholder } from './Placeholder';
 import { prefetchTabs, keepKiCards } from './prefetch';
 import { APP, t } from './i18n';
@@ -479,6 +480,26 @@ export default function App() {
     return () => types.forEach((x) => window.removeEventListener(x, own));
   }, []);
 
+  const empty = () => {
+    setLoading(true);
+    setPortfolio({ summary: {}, positions: [] }); setTradeHistory({ summary: {}, closed_trades: [] }); setTransactions([]);
+    setHistory([]); setStats(null); setAnalysis(null); setAnalytics(null);
+  };
+
+  // Another currency (chosen here or on another device, or a rate that is there now): nothing of before stays.
+  const chosen = useData('/api/currency').data?.currency;
+  const depotIn = !isSim && portfolio.summary?.total_value != null ? portfolio.summary.currency || 'EUR' : undefined;
+  const shownIn = useRef({});
+  useEffect(() => {
+    const was = shownIn.current;
+    const other = (was.chosen && chosen && was.chosen !== chosen) || (was.depot && depotIn && was.depot !== depotIn);
+    shownIn.current = { chosen: chosen || was.chosen, depot: other ? undefined : depotIn || was.depot };
+    if (!other) return;
+    startOver();
+    empty();
+    loadData();
+  }, [chosen, depotIn]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // switching the account: clear the shown depot and load the other one
   const setAccount = (a) => {
     if (a === account) return;
@@ -492,9 +513,7 @@ export default function App() {
     simRunRef.current = null;
     setAccountState(a);
     setStock(null);
-    setLoading(true);
-    setPortfolio({ summary: {}, positions: [] }); setTradeHistory({ summary: {}, closed_trades: [] }); setTransactions([]);
-    setHistory([]); setStats(null); setAnalysis(null); setAnalytics(null);
+    empty();
     loadData();
   };
 
@@ -559,18 +578,18 @@ export default function App() {
       updateFavicon(null);
       return;
     }
-    const dayEur = signedEur(s.day_change_amount).replace(/\u00a0/g, ' ');
+    const dayAmount = signedMoney(s.day_change_amount, s.currency).replace(/\u00a0/g, ' ');
     const dayPct = s.day_change_percent != null ? ` (${pct(s.day_change_percent).replace(/\u00a0/g, ' ')})` : '';
-    document.title = `${dayEur}${dayPct} • ${name}`;
+    document.title = `${dayAmount}${dayPct} • ${name}`;
     updateFavicon(s.day_change_amount);
-  }, [portfolio?.summary?.day_change_amount, portfolio?.summary?.day_change_percent, account]);
+  }, [portfolio?.summary?.day_change_amount, portfolio?.summary?.day_change_percent, portfolio?.summary?.currency, account]);
 
   // fetch what the other tabs show while nobody is waiting for it; again after a change of account or holdings
   const holdings = (portfolio.positions || []).map((p) => p.isin || p.symbol).join(',');
   useEffect(() => {
     if (loading) return undefined;
     const cards = boards.flatMap((b) => b.cards.filter((c) => WIDGETS[c.type]).map((c) => prepared(c, WIDGETS)));
-    const t = setTimeout(() => prefetchTabs({ account, live: liveReady, onPc, cards, history, positions: portfolio.positions || [] }), 400);
+    const t = setTimeout(() => prefetchTabs({ account, live: liveReady, onPc, cards, history, positions: portfolio.positions || [], currency: portfolio.summary?.currency }), 400);
     return () => clearTimeout(t);
   }, [loading, account, liveReady, onPc, holdings, history.length, transactions.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -579,7 +598,8 @@ export default function App() {
 
   const simRun = isSim && sim?.run;
   const ctx = {
-    summary: portfolio.summary || {}, positions: portfolio.positions || [], history, stats, tradeHistory, transactions,
+    summary: portfolio.summary || {}, currency: portfolio.summary?.currency, // nothing for euro
+    positions: portfolio.positions || [], history, stats, tradeHistory, transactions,
     analysis, analytics, openStock: setStock, reloadData: loadData, advisor,
     // real depot: return without the effect of deposits (as in the chart); dividing by all purchases would count reinvested money again
     totalReturnPct: isSim ? portfolio.summary?.all_time_profit_percent : history[history.length - 1]?.twr,
@@ -620,8 +640,8 @@ export default function App() {
           </nav>
           <div className="ml-auto flex items-center gap-1.5 sm:gap-3 shrink-0">
             <div className={`text-right leading-tight whitespace-nowrap sm:min-w-[9.5rem] ${tab === 'dashboard' && !stock ? 'hidden md:block' : ''}`}>
-              <div className="text-sm font-semibold tabular-nums">{eur(s.total_value)}</div>
-              <div className={`text-xs tabular-nums ${tone(s.day_change_amount)}`}>{signedEur(s.day_change_amount)} · {pct(s.day_change_percent)}</div>
+              <div className="text-sm font-semibold tabular-nums">{money(s.total_value, s.currency)}</div>
+              <div className={`text-xs tabular-nums ${tone(s.day_change_amount)}`}>{signedMoney(s.day_change_amount, s.currency)} · {pct(s.day_change_percent)}</div>
             </div>
             {!isSim && advisor.data?.bell && <AlertBell adv={advisor} onClick={showSignals} />}
             <RefreshControl seconds={refreshSec} onSeconds={setRefreshSec} busy={refreshing} onRefresh={refreshPrices} />
@@ -634,6 +654,7 @@ export default function App() {
 
       <main ref={mainRef} className={`relative max-w-[1800px] mx-auto px-3 sm:px-6 py-4 sm:py-6${onPc && aiOn ? ' !pb-20' : ''}`}>
         {!isSim && !loading && !stock && DEPOT_TABS.includes(tab) && <Freshness positions={portfolio.positions} seconds={refreshSec} busy={quotesBusy || refreshing} />}
+        {!loading && !stock && (DEPOT_TABS.includes(tab) || tab === 'agent') && (isSim ? <EuroNote className="block mb-2" /> : <MissingRate />)}
         {/* keyed: nothing of one depot is carried over into another */}
         <Fragment key={`${lang} ${account}`}>
         <ErrorBoundary resetKey={`${tab} ${stock?.symbol || ''} ${settingsPage}`}>

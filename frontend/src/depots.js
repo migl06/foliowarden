@@ -13,8 +13,10 @@ export const KINDS = ['sim', 'real'];
 
 export const kindOf = (marks, id) => (KINDS.includes(marks?.[id]) ? marks[id] : DEPOTS.find((d) => d.id === id)?.kind || 'sim');
 
-/** Depots that can have data: the live one is only asked for once the server says it has a run. */
-export const askedDepots = (books) => DEPOTS.filter((d) => d.id !== 'live' || books?.live);
+/** Depots that can have data: the live one is only asked for once the server says it has a run. The simulation is always in euro, so
+ * with another currency chosen the real depot is asked for in euro, too. */
+export const askedDepots = (books, ccy = 'EUR') => DEPOTS.filter((d) => d.id !== 'live' || books?.live)
+  .map((d) => (d.id === 'real' && ccy !== 'EUR' ? { ...d, url: `${d.url}?currency=EUR` } : d));
 
 const day = (point) => point.date.slice(0, 10);
 

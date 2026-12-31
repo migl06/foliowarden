@@ -4,7 +4,8 @@ import {
   Star, TrendingUp, Target, Award, Sparkles, ChevronRight, Upload, FileText, Check, Calendar,
   History, Flame, Activity
 } from 'lucide-react';
-import { date, getLang, percent, t, term } from './i18n';
+import { currencySign, date, getLang, percent, t, term } from './i18n';
+import { CostDay, EuroNote } from './CurrencyNotes';
 import { marketText } from './market_texts';
 import { Rich } from './lang';
 import { useData } from './cache';
@@ -19,7 +20,7 @@ import { WIDGETS } from './widgets';
 import { hasSim, useComparisons } from './comparisonList';
 import { fillRows } from './cardLayout';
 import { TargetLadder, TargetChips } from './Targets';
-import { eur, num, signedEur, pct, tone, compactEur, downloadCsv, calcMonthlyPerformance, formatEarningsInfo } from './utils';
+import { money, num, signedMoney, pct, tone, compactMoney, downloadCsv, calcMonthlyPerformance, formatEarningsInfo } from './utils';
 import { isoDay, useKiTarget } from './kiPoint';
 import { EarningsBadge, DividendBadge } from './Earnings';
 import { TaxTrackerWidget, TaxYearsWidget } from './TaxTracker';
@@ -27,7 +28,7 @@ import { TaxSettingsCard } from './TaxSettings';
 import { HoldingPeriod } from './HoldingPeriod';
 import { StockProChart } from './StockProChart';
 
-const StrategyPanel = ({ result }) => {
+const StrategyPanel = ({ result, ccy }) => {
   if (!result) return <Card><div className="text-sm text-slate-400 p-2">{t('views.strategy_min')}</div></Card>;
   const { summary, style, phases, findings, metrics: m } = result;
   const dot = { good: 'bg-emerald-400', warn: 'bg-amber-400', info: 'bg-sky-400' };
@@ -60,8 +61,8 @@ const StrategyPanel = ({ result }) => {
                 <tr key={p.range} className="border-t border-slate-800">
                   <td className="py-2 whitespace-nowrap">{p.range}</td><td>{p.label}</td>
                   <td className="text-right tabular-nums">{p.buys}</td><td className="text-right tabular-nums">{p.sells}</td>
-                  <td className="text-right tabular-nums">{eur(p.bought, 0)}</td><td className="text-right tabular-nums">{eur(p.sold, 0)}</td>
-                  <td className={`text-right tabular-nums ${tone(p.realized)}`}>{p.closedCount ? signedEur(p.realized) : '–'}</td>
+                  <td className="text-right tabular-nums">{money(p.bought, ccy, 0)}</td><td className="text-right tabular-nums">{money(p.sold, ccy, 0)}</td>
+                  <td className={`text-right tabular-nums ${tone(p.realized)}`}>{p.closedCount ? signedMoney(p.realized, ccy) : '–'}</td>
                 </tr>
               ))}
             </tbody>
@@ -109,7 +110,9 @@ export function StockModal(props) {
   return <StockDetailView {...props} />;
 }
 
-const columns = (names) => names.split(',').map((n) => t(`column.${n}`));
+const AMOUNTS = ['cost', 'price', 'value', 'pl', 'amount', 'fees', 'taxes', 'end_value', 'buys', 'sales', 'costs', 'buy_price', 'sell_price', 'gain'];
+/** The headings of a CSV file. In another currency than euro (`ccy`) those of the amounts name it. */
+const columns = (names, ccy) => names.split(',').map((n) => t(`column.${n}`, { sign: currencySign(ccy) }) + (ccy && AMOUNTS.includes(n) ? ` (${ccy})` : ''));
 // bookings come with a German date, trades of the simulation with an ISO one; "before the sync" is an identifier
 const tradeDate = (d) => (d === 'Vor Sync-Beginn' ? t('views.before_sync') : d ? date(d) : d); // i18n-ok
 
@@ -125,20 +128,21 @@ function PositionList({ rows, ctx }) {
             <div className="min-w-0 flex-1">
               <div className="font-medium truncate">{p.name}</div>
               <div className="text-xs text-slate-500 mt-0.5 tabular-nums">{t('views.shares', { shares: num(p.shares, p.shares % 1 ? 3 : 0) })} · {percent(num(p.weight))}{ctx.account === 'sim' ? '' : ` · ${p.broker}`}</div>
+              <CostDay of={p} />
             </div>
             <div className="text-right tabular-nums shrink-0">
-              <div className="font-medium">{eur(p.total_value)}</div>
-              <div className={`text-xs ${tone(p.profit_loss_amount)}`}>{signedEur(p.profit_loss_amount)} · {pct(p.profit_loss_percent)}</div>
+              <div className="font-medium">{money(p.total_value, p.currency)}</div>
+              <div className={`text-xs ${tone(p.profit_loss_amount)}`}>{signedMoney(p.profit_loss_amount, p.currency)} · {pct(p.profit_loss_percent)}</div>
             </div>
           </div>
           <div className="mt-2 flex justify-between gap-3 text-xs text-slate-500 tabular-nums">
-            <span>{eur(p.buy_price)} → <span className="text-slate-300">{eur(p.current_price)}</span></span>
+            <span>{money(p.buy_price, p.currency)} → <span className="text-slate-300">{money(p.current_price, p.currency)}</span></span>
             <span>{t('common.today_lc')} <span className={tone(p.day_change_percent)}>{pct(p.day_change_percent)}</span></span>
           </div>
           {(p.earnings_date || p.next_ex_date || p.next_pay_date) && (
             <div className="mt-2 flex flex-wrap gap-1">
               {p.earnings_date && <EarningsBadge dateStr={p.earnings_date} compact />}
-              {(p.next_ex_date || p.next_pay_date) && <DividendBadge exDate={p.next_ex_date} payDate={p.next_pay_date} daysEx={p.days_until_ex} daysPay={p.days_until_pay} payout={p.dividend_payout} compact />}
+              {(p.next_ex_date || p.next_pay_date) && <DividendBadge exDate={p.next_ex_date} payDate={p.next_pay_date} daysEx={p.days_until_ex} daysPay={p.days_until_pay} payout={p.dividend_payout} ccy={p.currency} compact />}
             </div>
           )}
         </li>
@@ -199,7 +203,7 @@ export function PositionsView({ ctx }) {
         </div>
         <div className="relative"><Search size={14} className="absolute left-3 top-3 text-slate-500" /><input className={`${inputCls} pl-9`} placeholder={t('views.search')} value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <div className="ml-auto flex gap-2">
-          <button className={btnGhost} onClick={() => downloadCsv(t('views.csv_positions'), [columns('name,isin,broker,earnings,shares,cost,price,value,pl,pl_pct'), ...rows.map((p) => [p.name, p.isin, p.broker, p.earnings_date || '–', p.shares, p.buy_price, p.current_price, p.total_value, p.profit_loss_amount, p.profit_loss_percent])])}><Download size={14} className="inline mr-1.5" />CSV</button>
+          <button className={btnGhost} onClick={() => downloadCsv(t('views.csv_positions'), [columns('name,isin,broker,earnings,shares,cost,price,value,pl,pl_pct', ctx.currency), ...rows.map((p) => [p.name, p.isin, p.broker, p.earnings_date || '–', p.shares, p.buy_price, p.current_price, p.total_value, p.profit_loss_amount, p.profit_loss_percent])])}><Download size={14} className="inline mr-1.5" />CSV</button>
         </div>
       </div>
 
@@ -217,11 +221,11 @@ export function PositionsView({ ctx }) {
                   <td className="text-left py-3 px-2">
                     <div className="font-medium">{p.name}</div>
                     <div className="text-xs text-slate-500 flex flex-wrap items-center gap-1.5 mt-0.5">
-                      <span>{brokerName(p.broker)} · {p.isin}</span>
+                      <span>{brokerName(p.broker)} · {p.isin}</span><CostDay of={p} />
                       <span className="sm:hidden flex flex-wrap items-center gap-1">
                         {p.earnings_date && <EarningsBadge dateStr={p.earnings_date} compact />}
                         {(p.next_ex_date || p.next_pay_date) && (
-                          <DividendBadge
+                          <DividendBadge ccy={p.currency}
                             exDate={p.next_ex_date}
                             payDate={p.next_pay_date}
                             daysEx={p.days_until_ex}
@@ -237,7 +241,7 @@ export function PositionsView({ ctx }) {
                     <div className="flex flex-col gap-1 items-start">
                       {p.earnings_date && <EarningsBadge dateStr={p.earnings_date} compact />}
                       {(p.next_ex_date || p.next_pay_date) && (
-                        <DividendBadge
+                        <DividendBadge ccy={p.currency}
                           exDate={p.next_ex_date}
                           payDate={p.next_pay_date}
                           daysEx={p.days_until_ex}
@@ -250,11 +254,11 @@ export function PositionsView({ ctx }) {
                     </div>
                   </td>
                   <td className="tabular-nums">{num(p.shares, p.shares % 1 ? 3 : 0)}</td>
-                  <td className="tabular-nums">{eur(p.buy_price)}</td>
-                  <td className="tabular-nums">{eur(p.current_price)}</td>
+                  <td className="tabular-nums">{money(p.buy_price, p.currency)}</td>
+                  <td className="tabular-nums">{money(p.current_price, p.currency)}</td>
                   <td className={`tabular-nums ${tone(p.day_change_percent)}`}>{pct(p.day_change_percent)}</td>
-                  <td className="tabular-nums font-medium">{eur(p.total_value)}</td>
-                  <td className={`tabular-nums ${tone(p.profit_loss_amount)}`}>{signedEur(p.profit_loss_amount)}<div className="text-xs">{pct(p.profit_loss_percent)}</div></td>
+                  <td className="tabular-nums font-medium">{money(p.total_value, p.currency)}</td>
+                  <td className={`tabular-nums ${tone(p.profit_loss_amount)}`}>{signedMoney(p.profit_loss_amount, p.currency)}<div className="text-xs">{pct(p.profit_loss_percent)}</div></td>
                   <td className="tabular-nums text-slate-400 pr-2">{percent(num(p.weight))}</td>
                 </tr>
               ))}
@@ -263,7 +267,7 @@ export function PositionsView({ ctx }) {
           </table>
         </div>
         <p className="text-[11px] text-slate-500 mt-3 px-1">{ctx.account === 'sim'
-          ? <>{t(ctx.book === 'regel' ? 'views.book_rule' : ctx.book === 'live' ? 'views.book_live' : 'views.book_sim')} {t('views.stops_note', { cash: eur(ctx.summary.cash) })}</>
+          ? <>{t(ctx.book === 'regel' ? 'views.book_rule' : ctx.book === 'live' ? 'views.book_live' : 'views.book_sim')} {t('views.stops_note', { cash: money(ctx.summary.cash, ctx.currency) })}</>
           : t('views.read_only')}</p>
       </Card>}
     </div>
@@ -351,14 +355,14 @@ export function TradesView({ ctx }) {
 
   const topKpis = tab === 'monthly' ? [
     [t('views.total_return'), <span className={tone(lastPt?.twr)}>{pct(lastPt?.twr)}</span>],
-    [t('views.total_gain'), <span className={tone(lastPt?.profit)}>{signedEur(lastPt?.profit)}</span>],
+    [t('views.total_gain'), <span className={tone(lastPt?.profit)}>{signedMoney(lastPt?.profit, ctx.currency)}</span>],
     [t('views.best_month'), bestMonth ? <span className="text-emerald-400">{pct(bestMonth.twr)} <span className="text-xs text-slate-400 font-normal">({bestMonth.label})</span></span> : '–'],
     [t('views.gain_months'), t('views.positive_months', { some: positiveMonths, all: monthly.length })]
   ] : [
-    [t('views.realized_gain'), <span className={tone(sm.total_realized_profit)}>{signedEur(sm.total_realized_profit)}</span>],
+    [t('views.realized_gain'), <span className={tone(sm.total_realized_profit)}>{signedMoney(sm.total_realized_profit, ctx.currency)}</span>],
     [t('views.closed_trades'), sm.closed_trades_count ?? 0],
     [t('views.win_rate'), percent(num(sm.win_rate))],
-    ctx.account === 'sim' ? [t('views.costs_spread'), eur(ctx.stats?.costs_total)] : [t('views.costs_taxes'), eur(ctx.stats?.costs_total)]
+    ctx.account === 'sim' ? [t('views.costs_spread'), money(ctx.stats?.costs_total, ctx.currency)] : [t('views.costs_taxes'), money(ctx.stats?.costs_total, ctx.currency)]
   ];
   const sim = ctx.account === 'sim';
   const tradeTabs = sim
@@ -403,11 +407,11 @@ export function TradesView({ ctx }) {
           {!['tax', 'overview', 'simtrades', 'forecast'].includes(tab) && (
             <button className={btnGhost} onClick={() => {
               if (tab === 'tx') {
-                downloadCsv(t('views.csv_tx'), [columns('date,broker,type,name,isin,shares,price,amount,fees,taxes,order'), ...txs.map((tx) => [tx.date, tx.broker, tx.type, tx.name, tx.isin, tx.shares, tx.price, tx.total_amount, tx.fees, tx.taxes, tx.order_no])]);
+                downloadCsv(t('views.csv_tx'), [columns('date,broker,type,name,isin,shares,price,amount,fees,taxes,order', ctx.currency), ...txs.map((tx) => [tx.date, tx.broker, tx.type, tx.name, tx.isin, tx.shares, tx.price, tx.total_amount, tx.fees, tx.taxes, tx.order_no])]);
               } else if (tab === 'monthly') {
-                downloadCsv(t('views.csv_monthly'), [columns('month,return_pct,gain_eur,realized_eur,end_value,buys,sales,costs,days'), ...monthly.map((m) => [m.fullLabel || m.label, m.twr, m.gain, m.realized, m.endValue, m.bought, m.sold, m.fees + m.taxes, m.days])]);
+                downloadCsv(t('views.csv_monthly'), [columns('month,return_pct,gain_eur,realized_eur,end_value,buys,sales,costs,days', ctx.currency), ...monthly.map((m) => [m.fullLabel || m.label, m.twr, m.gain, m.realized, m.endValue, m.bought, m.sold, m.fees + m.taxes, m.days])]);
               } else {
-                downloadCsv('trades.csv', [columns('name,broker,buy,sell,shares,buy_price,sell_price,gain,gain_pct,days'), ...trades.map((tx) => [tx.name, tx.broker, tx.buy_date, tx.sell_date, tx.shares, tx.buy_price, tx.sell_price, tx.realized_profit, tx.realized_profit_percent, tx.holding_days])]);
+                downloadCsv('trades.csv', [columns('name,broker,buy,sell,shares,buy_price,sell_price,gain,gain_pct,days', ctx.currency), ...trades.map((tx) => [tx.name, tx.broker, tx.buy_date, tx.sell_date, tx.shares, tx.buy_price, tx.sell_price, tx.realized_profit, tx.realized_profit_percent, tx.holding_days])]);
               }
             }}>
               <Download size={14} className="inline mr-1.5" />CSV
@@ -454,7 +458,7 @@ export function TradesView({ ctx }) {
       )}
 
       {simContent ? simContent : tab === 'tax' ? (
-        <div className="space-y-4"><HoldingPeriod /><TaxSettingsCard /><TaxYearsWidget /><TaxTrackerWidget positions={ctx.positions} /></div>
+        <div className="space-y-4"><EuroNote className="block" /><HoldingPeriod /><TaxSettingsCard /><TaxYearsWidget /><TaxTrackerWidget positions={ctx.positions} /></div>
       ) : tab === 'overview' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {cards.map((type, i) => {
@@ -465,13 +469,13 @@ export function TradesView({ ctx }) {
           })}
         </div>
       ) : tab === 'strategy' ? (
-        <StrategyPanel result={strategy} />
+        <StrategyPanel result={strategy} ccy={ctx.currency} />
       ) : narrow && (tab === 'tx' || tab === 'trades') ? (
         <>
         <p className="text-xs text-slate-500">{t(tab === 'tx' ? 'views.tx_count' : 'views.closed_count', { n: tab === 'tx' ? txs.length : trades.length })}</p>
         <TradeList key={tab} items={tab === 'tx'
-          ? txs.map((tx) => ({ name: tx.name, sub: `${tx.type === 'BUY' ? t('column.buy') : tx.type === 'SELL' ? t('column.sell') : tx.type} · ${tradeDate(tx.date)}`, value: eur(Math.abs(tx.total_amount)), right: `${num(tx.shares, tx.shares % 1 ? 3 : 0)} × ${eur(tx.price)}` }))
-          : trades.map((tx) => ({ name: tx.name, sub: `${t('views.sold_on', { day: tradeDate(tx.sell_date) })} · ${t('chart.days', { n: tx.holding_days ?? 0 })}`, value: signedEur(tx.realized_profit), cls: tone(tx.realized_profit), right: pct(tx.realized_profit_percent) }))} />
+          ? txs.map((tx) => ({ name: tx.name, sub: `${tx.type === 'BUY' ? t('column.buy') : tx.type === 'SELL' ? t('column.sell') : tx.type} · ${tradeDate(tx.date)}`, value: money(Math.abs(tx.total_amount), ctx.currency), right: `${num(tx.shares, tx.shares % 1 ? 3 : 0)} × ${money(tx.price, ctx.currency)}` }))
+          : trades.map((tx) => ({ name: tx.name, sub: `${t('views.sold_on', { day: tradeDate(tx.sell_date) })} · ${t('chart.days', { n: tx.holding_days ?? 0 })}`, value: signedMoney(tx.realized_profit, ctx.currency), cls: tone(tx.realized_profit), right: pct(tx.realized_profit_percent) }))} />
         </>
       ) : (
         <Card>
@@ -485,8 +489,8 @@ export function TradesView({ ctx }) {
                 <div className="flex gap-1">
                   {[
                     ['twr', t('column.return_pct')],
-                    ['gain', t('views.month_gain_eur')],
-                    ['realized', t('column.realized_eur')],
+                    ['gain', t('views.month_gain_eur', { sign: currencySign(ctx.currency) })],
+                    ['realized', t('column.realized_eur', { sign: currencySign(ctx.currency) })],
                   ].map(([k, l]) => (
                     <button
                       key={k}
@@ -505,17 +509,18 @@ export function TradesView({ ctx }) {
               </div>
 
               <BarChart
+                ccy={ctx.currency}
                 data={monthly.map((m) => ({
                   label: m.label,
                   value: m[monthMetric] ?? 0,
                 }))}
                 colorByTone={true}
-                format={monthMetric === 'twr' ? (v) => percent(num(v, 1)) : compactEur}
-                tipFormat={monthMetric === 'twr' ? (v) => pct(v) : signedEur}
+                format={monthMetric === 'twr' ? (v) => percent(num(v, 1)) : (v) => compactMoney(v, ctx.currency)}
+                tipFormat={monthMetric === 'twr' ? (v) => pct(v) : (v) => signedMoney(v, ctx.currency)}
                 height={200}
               />
 
-              <table className="w-full text-sm">
+              <table className="w-full text-sm [&_td+td]:pl-3 [&_th+th]:pl-3">
                 <thead className="text-xs text-slate-500 uppercase tracking-wide">
                   <tr className="text-right">
                     <th className="text-left py-2 px-2 font-medium">{t('column.month')}</th>
@@ -536,12 +541,12 @@ export function TradesView({ ctx }) {
                         {m.fullLabel || m.label}
                       </td>
                       <td className={`tabular-nums font-bold ${tone(m.twr)}`}>{pct(m.twr)}</td>
-                      <td className={`tabular-nums font-semibold ${tone(m.gain)}`}>{signedEur(m.gain)}</td>
-                      <td className={`tabular-nums ${tone(m.realized)}`}>{signedEur(m.realized)}</td>
-                      <td className="tabular-nums font-medium text-slate-100">{eur(m.endValue)}</td>
-                      <td className="tabular-nums text-slate-400">{eur(m.bought, 0)}</td>
-                      <td className="tabular-nums text-slate-400">{eur(m.sold, 0)}</td>
-                      <td className="tabular-nums text-slate-400">{eur(m.fees + m.taxes)}</td>
+                      <td className={`tabular-nums font-semibold ${tone(m.gain)}`}>{signedMoney(m.gain, ctx.currency)}</td>
+                      <td className={`tabular-nums ${tone(m.realized)}`}>{signedMoney(m.realized, ctx.currency)}</td>
+                      <td className="tabular-nums font-medium text-slate-100">{money(m.endValue, ctx.currency)}</td>
+                      <td className="tabular-nums text-slate-400">{money(m.bought, ctx.currency, 0)}</td>
+                      <td className="tabular-nums text-slate-400">{money(m.sold, ctx.currency, 0)}</td>
+                      <td className="tabular-nums text-slate-400">{money(m.fees + m.taxes, ctx.currency)}</td>
                       <td className="tabular-nums text-slate-500 pr-2">{m.days}</td>
                     </tr>
                   ))}
@@ -557,12 +562,12 @@ export function TradesView({ ctx }) {
                       <tr className="text-right font-bold border-t-2 border-slate-700 bg-slate-950/40">
                         <td className="text-left py-3 px-2 text-slate-100">{t('views.total_months', { n: monthly.length })}</td>
                         <td className={`tabular-nums ${tone(totTwr)}`}>{pct(totTwr)}</td>
-                        <td className={`tabular-nums ${tone(totGain)}`}>{signedEur(totGain)}</td>
-                        <td className={`tabular-nums ${tone(totRealized)}`}>{signedEur(totRealized)}</td>
-                        <td className="tabular-nums text-slate-100">{eur(lastPt?.value)}</td>
-                        <td className="tabular-nums text-slate-300">{eur(totBought, 0)}</td>
-                        <td className="tabular-nums text-slate-300">{eur(totSold, 0)}</td>
-                        <td className="tabular-nums text-slate-300">{eur(totCosts)}</td>
+                        <td className={`tabular-nums ${tone(totGain)}`}>{signedMoney(totGain, ctx.currency)}</td>
+                        <td className={`tabular-nums ${tone(totRealized)}`}>{signedMoney(totRealized, ctx.currency)}</td>
+                        <td className="tabular-nums text-slate-100">{money(lastPt?.value, ctx.currency)}</td>
+                        <td className="tabular-nums text-slate-300">{money(totBought, ctx.currency, 0)}</td>
+                        <td className="tabular-nums text-slate-300">{money(totSold, ctx.currency, 0)}</td>
+                        <td className="tabular-nums text-slate-300">{money(totCosts, ctx.currency)}</td>
                         <td className="tabular-nums text-slate-400 pr-2">{totDays}</td>
                       </tr>
                     );
@@ -589,9 +594,9 @@ export function TradesView({ ctx }) {
                       <span className="text-[10px] font-medium px-1.5 py-0.5 rounded mr-2 bg-slate-800 text-slate-400 border border-slate-700">{brokerName(tx.broker) || t('common.depot')}</span>
                       <span className="font-medium">{tx.name}</span>
                     </td>
-                    <td className="tabular-nums">{num(tx.shares, tx.shares % 1 ? 3 : 0)}</td><td className="tabular-nums">{eur(tx.price)}</td>
-                    <td className="tabular-nums text-slate-400">{tx.fees ? eur(tx.fees) : '–'}</td><td className="tabular-nums text-slate-400">{tx.taxes ? eur(tx.taxes) : '–'}</td>
-                    <td className="tabular-nums font-medium pr-2">{eur(tx.total_amount)}</td>
+                    <td className="tabular-nums">{num(tx.shares, tx.shares % 1 ? 3 : 0)}</td><td className="tabular-nums">{money(tx.price, ctx.currency)}</td>
+                    <td className="tabular-nums text-slate-400">{tx.fees ? money(tx.fees, ctx.currency) : '–'}</td><td className="tabular-nums text-slate-400">{tx.taxes ? money(tx.taxes, ctx.currency) : '–'}</td>
+                    <td className="tabular-nums font-medium pr-2">{money(tx.total_amount, ctx.currency)}</td>
                   </tr>
                 ))}
                 {!txs.length && <tr><td colSpan={7} className="py-10 text-center text-slate-500">{t('views.no_tx')}</td></tr>}
@@ -607,10 +612,10 @@ export function TradesView({ ctx }) {
                       <span className="text-[10px] font-medium px-1.5 py-0.5 rounded mr-2 bg-slate-800 text-slate-400 border border-slate-700">{brokerName(tx.broker) || t('common.depot')}</span>
                       <span className="font-medium">{tx.name}</span>
                     </td>
-                    <td className="tabular-nums text-slate-400">{tradeDate(tx.buy_date)}<div className="text-xs">{eur(tx.buy_price)}</div></td>
-                    <td className="tabular-nums text-slate-400">{tradeDate(tx.sell_date)}<div className="text-xs">{eur(tx.sell_price)}</div></td>
+                    <td className="tabular-nums text-slate-400">{tradeDate(tx.buy_date)}<div className="text-xs">{money(tx.buy_price, ctx.currency)}</div></td>
+                    <td className="tabular-nums text-slate-400">{tradeDate(tx.sell_date)}<div className="text-xs">{money(tx.sell_price, ctx.currency)}</div></td>
                     <td className="tabular-nums">{num(tx.shares, tx.shares % 1 ? 3 : 0)}</td><td className="tabular-nums text-slate-400">{tx.holding_days ?? '–'}</td>
-                    <td className={`tabular-nums font-medium pr-2 ${tone(tx.realized_profit)}`}>{tx.realized_profit == null ? t('views.unknown') : signedEur(tx.realized_profit)}<div className="text-xs">{tx.realized_profit_percent != null && pct(tx.realized_profit_percent)}</div></td>
+                    <td className={`tabular-nums font-medium pr-2 ${tone(tx.realized_profit)}`}>{tx.realized_profit == null ? t('views.unknown') : signedMoney(tx.realized_profit, ctx.currency)}<div className="text-xs">{tx.realized_profit_percent != null && pct(tx.realized_profit_percent)}</div></td>
                   </tr>
                 ))}
                 {!trades.length && (
@@ -803,7 +808,7 @@ export function ResearchView({ ctx }) {
                   </div>
                   {item.price != null && (
                     <div className="text-right">
-                      <div className="text-sm font-semibold tabular-nums text-slate-200">{eur(item.price)}</div>
+                      <div className="text-sm font-semibold tabular-nums text-slate-200">{money(item.price, item.currency)}</div>
                       {item.day_change_percent != null && (
                         <div className={`text-xs tabular-nums ${tone(item.day_change_percent)}`}>
                           {pct(item.day_change_percent)}
@@ -924,7 +929,7 @@ export function ResearchView({ ctx }) {
                     </div>
                     <div className="text-right shrink-0">
                       <div className="text-sm font-bold tabular-nums text-slate-100">
-                        {s.currency === 'EUR' ? eur(s.price) : `${num(s.price, 2)} $`}
+                        {s.currency === 'USD' ? `${num(s.price, 2)} $` : money(s.price, s.currency)}
                       </div>
                       <div className={`text-xs font-semibold tabular-nums ${tone(s.day_change_percent)}`}>
                         {pct(s.day_change_percent)}
@@ -939,7 +944,7 @@ export function ResearchView({ ctx }) {
                       <span><Rich k="views.traded" vars={{ volume: marketText(s.volume_fmt) }} /></span>
                     </div>
                     <div className="text-slate-400 tabular-nums">
-                      {t('views.turnover')}{' '}<span className="text-slate-300 font-medium">{marketText(s.turnover_fmt)}</span>
+                      {t('views.turnover')}{' '}<span className="text-slate-300 font-medium">{s.turnover_fmt ? marketText(s.turnover_fmt) : compactMoney(s.turnover, s.currency)}</span>
                     </div>
                   </div>
                 </div>
@@ -1145,7 +1150,7 @@ export function ResearchView({ ctx }) {
                             </div>
                           </div>
                           <div className="text-right shrink-0">
-                            <div className="text-sm font-semibold tabular-nums text-slate-100">{eur(item.price)}</div>
+                            <div className="text-sm font-semibold tabular-nums text-slate-100">{money(item.price, item.currency)}</div>
                             <div className={`text-[11px] tabular-nums ${tone(item.day_change_percent)}`}>
                               {pct(item.day_change_percent)}
                             </div>
@@ -1190,9 +1195,9 @@ export function ResearchView({ ctx }) {
                             <div className="h-full bg-sky-500/50" style={{ width: '25%' }} />
                           </div>
                           <div className="flex justify-between items-center text-[10px] text-slate-500 mt-1.5">
-                            <span>S1: {eur(s.support)}</span>
+                            <span>S1: {money(s.support, item.currency)}</span>
                             <span className="text-emerald-400 font-medium">{t('views.buy_zone')}</span>
-                            <span>R1: {eur(s.resistance)}</span>
+                            <span>R1: {money(s.resistance, item.currency)}</span>
                           </div>
                         </div>
 
@@ -1201,18 +1206,18 @@ export function ResearchView({ ctx }) {
                           <div className="p-2 rounded-lg bg-slate-900/50 border border-emerald-500/25">
                             <div className="text-[10px] text-emerald-400 font-semibold">{t('views.buy_range')}</div>
                             <div className="font-bold text-slate-100 tabular-nums text-xs mt-0.5">
-                              {eur(s.buy_range_min)} – {eur(s.buy_range_max)}
+                              {money(s.buy_range_min, item.currency)} – {money(s.buy_range_max, item.currency)}
                             </div>
                           </div>
                           <div className="p-2 rounded-lg bg-slate-900/50 border border-rose-500/20">
                             <div className="text-[10px] text-rose-400 font-semibold">{t('targets.stop_loss')}</div>
                             <div className="font-bold text-rose-300 tabular-nums text-xs mt-0.5">
-                              {eur(s.stop_loss)} (-{percent(num(s.stop_loss_percent))})
+                              {money(s.stop_loss, item.currency)} (-{percent(num(s.stop_loss_percent))})
                             </div>
                           </div>
                           <div className="col-span-2">
-                            {s.targets ? <TargetChips setup={s} /> : (
-                              <div className="text-xs text-sky-300 tabular-nums">{t('views.first_target', { price: eur(s.target_1), gain: percent(num(s.target_1_percent)) })}</div>
+                            {s.targets ? <TargetChips setup={s} ccy={item.currency} /> : (
+                              <div className="text-xs text-sky-300 tabular-nums">{t('views.first_target', { price: money(s.target_1, item.currency), gain: percent(num(s.target_1_percent)) })}</div>
                             )}
                           </div>
                           <div className="col-span-2 p-2 rounded-lg bg-slate-900/50 border border-slate-800">
@@ -1225,7 +1230,7 @@ export function ResearchView({ ctx }) {
 
                         {/* Action Hint */}
                         <div className="p-2.5 rounded-lg bg-slate-900/90 border border-slate-800 text-[11px] text-slate-300 leading-relaxed mb-2.5">
-                          {marketText(s.action_hint)}
+                          {marketText(s.action_hint, item)}
                         </div>
 
                         {s.model && (
@@ -1301,7 +1306,7 @@ export function ResearchView({ ctx }) {
                         </div>
                       </div>
                       <div className="text-right shrink-0">
-                        <div className="text-sm font-semibold tabular-nums text-slate-200">{eur(item.price)}</div>
+                        <div className="text-sm font-semibold tabular-nums text-slate-200">{money(item.price, item.currency)}</div>
                         <div className={`text-[11px] tabular-nums ${tone(item.day_change_percent)}`}>
                           {pct(item.day_change_percent)}
                         </div>
@@ -1313,7 +1318,7 @@ export function ResearchView({ ctx }) {
                       <div className="mt-3 p-2.5 rounded-lg bg-slate-900/80 border border-slate-800">
                         <div className="flex justify-between items-center text-xs mb-1">
                           <span className="text-slate-400">{t('views.avg_target', { count: item.total_ratings || t('views.many') })}</span>
-                          <span className="font-semibold text-slate-200">{eur(item.mean_target)}</span>
+                          <span className="font-semibold text-slate-200">{money(item.mean_target, item.currency)}</span>
                         </div>
                         <div className="flex justify-between items-center text-xs">
                           <span className="text-slate-400">{t('views.potential')}</span>
@@ -1334,7 +1339,7 @@ export function ResearchView({ ctx }) {
                       </div>
                       {item.top_analyst.target_price != null && (
                         <span className="shrink-0 font-semibold text-emerald-400 tabular-nums ml-2">
-                          {eur(item.top_analyst.target_price)} ({item.top_analyst.upside_percent >= 0 ? '+' : ''}{percent(num(item.top_analyst.upside_percent))})
+                          {money(item.top_analyst.target_price, item.currency)} ({item.top_analyst.upside_percent >= 0 ? '+' : ''}{percent(num(item.top_analyst.upside_percent))})
                         </span>
                       )}
                     </div>

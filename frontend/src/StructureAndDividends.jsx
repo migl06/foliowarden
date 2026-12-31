@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { GrowFill, useGrow, EASE } from './anim';
-import { date, euro, percent, t, term, tx } from './i18n';
+import { currencySign, date, percent, t, term, tx } from './i18n';
+import { money, num } from './utils';
 import {
   PieChart, Globe, ShieldCheck, AlertTriangle, Calendar, Wallet,
   ArrowUpRight, ArrowDownRight, ChevronRight, Info, Sparkles, RefreshCw
@@ -34,7 +35,8 @@ export default function StructureAndDividends({
   const [selectedMonth, setSelectedMonth] = useState(null);
   const [dividendSort, setDividendSort] = useState('payout'); // 'payout', 'yield', 'name'
 
-  const formatCurrency = (val) => euro(val || 0);
+  const currency = portfolio?.summary?.currency; // nothing for euro
+  const formatCurrency = (val) => money(val || 0, currency);
   const formatPercent = (val) => (val == null ? '–' : `${val > 0 ? '+' : ''}${percent(val || 0)}`);
 
   // Performance calculations
@@ -190,7 +192,7 @@ export default function StructureAndDividends({
         </div>
 
         {/* 4 Stat Metric Pillars */}
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5 pt-6 relative z-10">
+        <div className={`${currency ? 'flex flex-wrap [&>*]:grow [&>*]:basis-32 md:grid' : 'grid grid-cols-2'} md:grid-cols-4 gap-3.5 pt-6 relative z-10`}>
           {/* Card 1: Offene Buchgewinne */}
           <div className="p-4 max-md:p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800/80">
             <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.open_gains')}</span>
@@ -430,7 +432,7 @@ export default function StructureAndDividends({
                           : 'bg-slate-950/40 border-slate-800/60 hover:bg-slate-800/40'
                       }`}
                     >
-                      <div className="flex items-center justify-between text-xs mb-1.5">
+                      <div className="flex flex-wrap items-center justify-between text-xs mb-1.5">
                         <div className="flex items-center gap-2">
                           <span
                             className="w-2.5 h-2.5 rounded-full shrink-0"
@@ -443,7 +445,7 @@ export default function StructureAndDividends({
                             </span>
                           )}
                         </div>
-                        <div className="text-right">
+                        <div className="text-right pl-2 ml-auto">
                           <span className="font-bold text-slate-200">{formatCurrency(sec.value)}</span>
                           <span className="text-slate-400 ml-1.5 text-[11px]">({percent(String(sec.percent))})</span>
                         </div>
@@ -516,13 +518,13 @@ export default function StructureAndDividends({
             <div className="space-y-3">
               {countries.map((c, idx) => (
                 <div key={idx} className="p-3 bg-slate-950/40 border border-slate-800/60 rounded-2xl">
-                  <div className="flex items-center justify-between text-xs mb-1.5">
+                  <div className="flex flex-wrap items-center justify-between text-xs mb-1.5">
                     <div className="flex items-center gap-2">
                       <span className="text-base">{c.flag || ''}</span>
                       <span className="font-bold text-slate-200">{term('country', c.name)}</span>
                       <span className="text-[10px] text-slate-500 font-medium">({term('region', c.region)})</span>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right pl-2 ml-auto">
                       <span className="font-bold text-slate-200">{formatCurrency(c.value)}</span>
                       <span className="text-slate-400 ml-1.5 font-semibold text-[11px]">({percent(String(c.percent))})</span>
                     </div>
@@ -537,7 +539,7 @@ export default function StructureAndDividends({
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-800/60 text-[11px] text-slate-500 flex items-center justify-between">
-            <span>{t('structure.currency')}</span>
+            <span>{t('structure.currency', { ccy: currency || 'EUR' })}</span>
             <span className="text-sky-400 font-medium">{t('structure.currency_adjusted')}</span>
           </div>
         </div>
@@ -625,7 +627,7 @@ export default function StructureAndDividends({
         {/* 12-MONTH VISUAL BAR CHART */}
         <div className="pt-2">
           <div className="flex items-center justify-between text-xs text-slate-400 mb-3 font-semibold">
-            <span>{t('structure.by_month')}</span>
+            <span>{t('structure.by_month')}{currency && ` (${currencySign(currency)})`}</span>
             <span className="text-slate-500 font-normal">{t('structure.click_month')}</span>
           </div>
 
@@ -666,7 +668,7 @@ export default function StructureAndDividends({
                   <span className={`text-[11px] font-extrabold mt-2 ${
                     hasPayout ? 'text-emerald-400' : 'text-slate-600'
                   }`}>
-                    {hasPayout ? euro(m.amount, 1) : euro(0, 0)}
+                    {currency ? num(m.amount || 0, m.amount && m.amount < 100 ? 1 : 0) : hasPayout ? money(m.amount, currency, 1) : money(0, currency, 0)}
                   </span>
                 </div>
               );
@@ -716,7 +718,7 @@ export default function StructureAndDividends({
                   dividendSort === 'payout' ? 'bg-slate-800 text-emerald-400 font-bold' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                {t('structure.sort_income')}
+                {t('structure.sort_income', { sign: currencySign(currency) })}
               </button>
               <button
                 onClick={() => setDividendSort('yield')}

@@ -5,7 +5,7 @@ import {
 } from 'lucide-react';
 import { SignalsWidget, HoldingsCheckWidget, CandidatesWidget, ModelCheckWidget } from './Signals';
 import { LineChart, BarChart, Donut, HBars, Ring } from './charts';
-import { eur, num, signedEur, pct, share, tone, compactEur, shortDate, calcMonthlyPerformance, GAIN, LOSS, PALETTE } from './utils';
+import { eur, num, signedEur, money, signedMoney, compactMoney, pct, share, tone, shortDate, calcMonthlyPerformance, GAIN, LOSS, PALETTE } from './utils';
 import { EarningsBadge, DividendBadge } from './Earnings';
 import { CountUp, GrowBar, Reveal } from './anim';
 import { analyzeStrategy } from './local/strategy';
@@ -17,17 +17,19 @@ import { askedDepots, compareDepots, kindOf } from './depots';
 import { KindTag, useDepotMarks } from './depotKind';
 import { useKiTarget } from './kiPoint';
 import { load, useData, useMany } from './cache';
-import { t, tx, term, preset, date, fmtDate, getLang } from './i18n';
+import { t, tx, term, preset, date, fmtDate, getLang, currencySign } from './i18n';
 import { benchmarkKey, chosenLines, drawable, indexName, itemHint, itemName, lineRequest, shownItems, useComparisons } from './comparisonList';
 import { ManageComparisons } from './Comparisons';
 import { current, offered } from './cardChoices';
 import { chartPoints, sliceRange } from './valueChart.js';
 import { useShort } from './short';
 import { Placeholder } from './Placeholder';
+import { EuroNote, useChosenCurrency, useRate } from './CurrencyNotes';
 import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
 /** [value, text key] pairs as options of a card. */
-const choices = (pairs) => pairs.map(([v, key]) => ({ v, get l() { return t(key); } }));
+const choices = (pairs, vars) => pairs.map(([v, key]) => ({ v, get l() { return t(key, vars); } }));
+const signOf = (ctx) => ({ sign: currencySign(ctx?.currency) });
 
 const Stat = ({ label, value, sub, className = '' }) => (
   <div className={className}>
@@ -53,34 +55,34 @@ export function kpiItems(ctx) {
   const invested = last?.net_invested > 0 ? last.net_invested : null; // paid in minus paid out
   const onMoney = invested ? (s.all_time_profit / invested) * 100 : null;
   const grey = (x) => <span className="text-slate-500">{x}</span>;
-  const day = { id: 'day', label: t('earn.today'), value: signedEur(s.day_change_amount), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount };
-  const open = { id: 'open', label: t('kpi.open'), value: signedEur(s.total_profit_loss), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss };
+  const day = { id: 'day', label: t('earn.today'), value: signedMoney(s.day_change_amount, ctx.currency), sub: <span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>, t: s.day_change_amount };
+  const open = { id: 'open', label: t('kpi.open'), value: signedMoney(s.total_profit_loss, ctx.currency), sub: <span className={tone(s.total_profit_loss_percent)}>{pct(s.total_profit_loss_percent)}</span>, t: s.total_profit_loss };
   const short = ctx.sim?.predictions?.short;
   const trades = ctx.tradeHistory?.summary;
   const more = [
     { id: 'count', label: t('kpi.positions'), value: num(ctx.positions?.length || 0, 0), std: false },
-    { id: 'fees', label: t('costs.fees'), value: ctx.stats ? eur(ctx.stats.fees_total, 0) : '–', std: false },
-    { id: 'taxes', label: t('costs.taxes'), value: ctx.stats ? eur(ctx.stats.taxes_total, 0) : '–', std: false },
+    { id: 'fees', label: t('costs.fees'), value: ctx.stats ? money(ctx.stats.fees_total, ctx.currency, 0) : '–', std: false },
+    { id: 'taxes', label: t('costs.taxes'), value: ctx.stats ? money(ctx.stats.taxes_total, ctx.currency, 0) : '–', std: false },
   ];
   return sim ? [
-    { id: 'value', label: t('kpi.depot_value'), value: eur(s.total_value), sub: grey(t('kpi.start', { start_capital: eur(s.start_capital, 0) })) },
+    { id: 'value', label: t('kpi.depot_value'), value: money(s.total_value, ctx.currency), sub: grey(t('kpi.start', { start_capital: money(s.start_capital, ctx.currency, 0) })) },
     day,
-    { id: 'gain', label: t('kpi.gain'), value: signedEur(s.all_time_profit), sub: <><span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>{s.benchmark_return_pct != null && grey(` · ${indexName(s.benchmark_name).replace('MSCI World', 'MSCI')} ${pct(s.benchmark_return_pct)}`)}</>, t: s.all_time_profit },
+    { id: 'gain', label: t('kpi.gain'), value: signedMoney(s.all_time_profit, ctx.currency), sub: <><span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>{s.benchmark_return_pct != null && grey(` · ${indexName(s.benchmark_name).replace('MSCI World', 'MSCI')} ${pct(s.benchmark_return_pct)}`)}</>, t: s.all_time_profit },
     open,
-    { id: 'sold', label: t('kpi.sold'), value: signedEur(s.realized_profit), sub: grey(t('kpi.sales', { n: ctx.stats?.sell_count ?? 0 })), t: s.realized_profit },
-    { id: 'cash', label: t('kpi.cash'), value: eur(s.cash), sub: grey(t('kpi.of_depot', { x: num(s.total_value ? (s.cash / s.total_value) * 100 : 0) })) },
+    { id: 'sold', label: t('kpi.sold'), value: signedMoney(s.realized_profit, ctx.currency), sub: grey(t('kpi.sales', { n: ctx.stats?.sell_count ?? 0 })), t: s.realized_profit },
+    { id: 'cash', label: t('kpi.cash'), value: money(s.cash, ctx.currency), sub: grey(t('kpi.of_depot', { x: num(s.total_value ? (s.cash / s.total_value) * 100 : 0) })) },
     { id: 'hits', label: t('kpi.hit_rate'), value: ctx.sim?.summary?.win_rate == null ? '–' : share(ctx.sim.summary.win_rate),
       sub: grey(t('kpi.stop_outs', { n: ctx.sim?.summary?.stop_outs ?? 0 }) + (short?.evaluated ? ` · ${t('kpi.forecasts', { hits: short.hits, evaluated: short.evaluated })}` : '')) },
     ...more,
   ] : [
-    { id: 'value', label: t('kpi.depot_value'), value: eur(s.total_value), sub: grey(t('kpi.cost', { total_cost: eur(s.total_cost, 0) })) },
+    { id: 'value', label: t('kpi.depot_value'), value: money(s.total_value, ctx.currency), sub: grey(t('kpi.cost', { total_cost: money(s.total_cost, ctx.currency, 0) })) },
     day,
-    { id: 'gain', label: t('kpi.gain'), value: signedEur(s.all_time_profit), t: s.all_time_profit, sub: onMoney == null ? <span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>
+    { id: 'gain', label: t('kpi.gain'), value: signedMoney(s.all_time_profit, ctx.currency), t: s.all_time_profit, sub: onMoney == null ? <span className={tone(ctx.totalReturnPct)}>{pct(ctx.totalReturnPct)}</span>
       : <span title={t('kpi.on_money_hint')}><span className={tone(onMoney)}>{pct(onMoney)}</span>{<> {grey(t('kpi.on_money'))}</>}</span> },
     { id: 'twr', label: t('kpi.stock_return'), value: pct(ctx.totalReturnPct), t: ctx.totalReturnPct, sub: <span title={t('kpi.twr_hint')}>{grey(t('kpi.twr_sub'))}</span> },
     open,
-    { id: 'sold', label: t('kpi.sold'), value: signedEur(s.realized_profit), sub: grey(t('kpi.sales', { n: ctx.stats?.sell_count ?? 0 })), t: s.realized_profit },
-    { id: 'dividends', label: t('kpi.dividends'), value: eur(s.annual_dividends, 0), sub: grey(t('common.estimated')) },
+    { id: 'sold', label: t('kpi.sold'), value: signedMoney(s.realized_profit, ctx.currency), sub: grey(t('kpi.sales', { n: ctx.stats?.sell_count ?? 0 })), t: s.realized_profit },
+    { id: 'dividends', label: t('kpi.dividends'), value: money(s.annual_dividends, ctx.currency, 0), sub: grey(t('common.estimated')) },
     { id: 'hits', label: t('kpi.hit_rate'), value: trades?.win_rate == null ? '–' : share(trades.win_rate), std: false },
     ...more,
   ];
@@ -148,8 +150,8 @@ function getAvailableBenchmarks(ctx, list) {
   const depots = (ctx.account === 'real' ? ['sim_ki', 'sim_regel'] : [own === 'sim_ki' ? 'sim_regel' : 'sim_ki', 'real'])
     .filter((id) => list.classic || !DEPOT_LINES[id].book || list.books?.[DEPOT_LINES[id].book]);
   return [
-    ...shownItems(list).filter(drawable).map((i) => ({ id: i.id, std: i.chart, label: itemName(i), color: i.color, hint: itemHint(i), request: (range) => lineRequest(i, range) })),
-    ...depots.map((id) => ({ id, std: true, label: t(`line.${id}_long`), color: DEPOT_LINES[id].color, request: (range) => [benchmarkKey(id, range)] })),
+    ...shownItems(list).filter(drawable).map((i) => ({ id: i.id, std: i.chart, label: itemName(i), color: i.color, hint: itemHint(i, ctx.currency), request: (range) => lineRequest(i, range, ctx.currency) })),
+    ...depots.map((id) => ({ id, std: true, label: t(`line.${id}_long`), color: DEPOT_LINES[id].color, request: (range) => [benchmarkKey(id, range, ctx.currency)] })),
   ];
 }
 
@@ -182,7 +184,7 @@ export function useValueChart(ctx, saved, onOpts) {
   const useIntraday = isIntraday && !!intraday?.length;
 
   const list = useComparisons();
-  const candidates = useMemo(() => getAvailableBenchmarks(ctx, list), [ctx.account, ctx.book, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const candidates = useMemo(() => getAvailableBenchmarks(ctx, list), [ctx.account, ctx.book, ctx.currency, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const availableBenchmarks = useMemo(() => {
     const ids = offered(candidates.map((b) => b.id), saved.lines, MAX_LINES, candidates.filter((b) => b.std).map((b) => b.id));
     return candidates.filter((b) => ids.includes(b.id));
@@ -228,11 +230,11 @@ export function useValueChart(ctx, saved, onOpts) {
 
   if (opts.mode === 'value') {
     bmLabelSuffix = ` ${t('chart.simulated_paren')}`;
-    bmTipFormat = eur;
+    bmTipFormat = (v) => money(v, ctx.currency);
     bmPctFlag = false;
   } else if (opts.mode === 'gain') {
     bmLabelSuffix = ` ${t('chart.gain_paren')}`;
-    bmTipFormat = signedEur;
+    bmTipFormat = (v) => signedMoney(v, ctx.currency);
     bmPctFlag = false;
   } else {
     bmLabelSuffix = '';
@@ -264,13 +266,13 @@ export function useValueChart(ctx, saved, onOpts) {
 
   const ownPct = last && last.capital > 0 ? (last.gain / last.capital) * 100 : null;
   const gainStat = last && {
-    label: t('phone.gain_period'), value: <span className={tone(last.gain)}>{signedEur(last.gain)}</span>,
+    label: t('phone.gain_period'), value: <span className={tone(last.gain)}>{signedMoney(last.gain, ctx.currency)}</span>,
     sub: <span className="text-slate-500">{opts.mode === 'value' ? t('chart.value_minus') : t('kpi.no_deposits')}</span>,
   };
   const moneyStat = last && {
     label: ownPct != null ? t('chart.on_money') : t('chart.return_period'),
     value: <span className={tone(ownPct ?? last.gainPct)}>{ownPct != null ? pct(ownPct) : pct(last.gainPct)}</span>,
-    sub: <span className="text-slate-500">{t('chart.gain_on', { gain: signedEur(last.gain, 0), capital: eur(last.capital, 0) })}</span>,
+    sub: <span className="text-slate-500">{t('chart.gain_on', { gain: signedMoney(last.gain, ctx.currency, 0), capital: money(last.capital, ctx.currency, 0) })}</span>,
   };
   const twrStat = last && {
     label: t('chart.twr'), value: <span className={tone(last.gainPct)}>{pct(last.gainPct)}</span>,
@@ -283,12 +285,12 @@ export function useValueChart(ctx, saved, onOpts) {
   const statPair = !last ? [] : [gainStat, opts.mode === 'twr' || opts.mode === 'growth' ? twrStat : opts.mode === 'open' ? openStat : moneyStat];
 
   const chart = {
-    data, series, zeroLine: opts.mode !== 'value', mark: markDay,
+    data, series, ccy: ctx.currency, zeroLine: opts.mode !== 'value', mark: markDay,
     xFormat: (d, full) => (d.length > 10 ? date(d, opts.range === '1D' && !full ? 'time' : 'moment') : full ? date(d) : shortDate(d)),
-    yFormat: isPct ? (v) => share(v, 1) : compactEur,
-    tipFormat: opts.mode === 'gain' ? signedEur : isPct ? (v) => pct(v) : eur,
+    yFormat: isPct ? (v) => share(v, 1) : (v) => compactMoney(v, ctx.currency),
+    tipFormat: opts.mode === 'gain' ? (v) => signedMoney(v, ctx.currency) : isPct ? (v) => pct(v) : (v) => money(v, ctx.currency),
   };
-  return { opts, set, ranges, modes: MODE_BTNS.filter(([v]) => modeIds.includes(v)), lines: availableBenchmarks, active: activeBenchmarks, toggle: toggleBenchmark,
+  return { opts, set, ranges, modes: MODE_BTNS.filter(([v]) => modeIds.includes(v)).map(([v, key]) => [v, t(key, signOf(ctx))]), lines: availableBenchmarks, active: activeBenchmarks, toggle: toggleBenchmark,
     gone, prices: bmDataMap, names: bmLookup, first, last, statPair, chart };
 }
 
@@ -301,7 +303,7 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-2">
-        <div className="flex gap-1 flex-wrap">{modes.map(([v, l]) => <button key={v} className={chip(opts.mode === v)} onClick={() => set({ mode: v })}>{t(l)}</button>)}</div>
+        <div className="flex gap-1 flex-wrap">{modes.map(([v, l]) => <button key={v} className={chip(opts.mode === v)} onClick={() => set({ mode: v })}>{l}</button>)}</div>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{ranges.map((v) => <button key={v} className={`max-md:min-w-10 ${chip(opts.range === v)}`} onClick={() => set({ range: v })}>{t(`range_btn.${v}`)}</button>)}</div>
       </div>
       <div className="flex flex-wrap items-center gap-1.5 mb-3 text-xs">
@@ -365,8 +367,8 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
                   <div key={id} className="min-w-[140px] flex-1">
                     <Stat
                       label={`vs. ${opt.label}`}
-                      value={<span className={tone(diff)}>{signedEur(diff)}</span>}
-                      sub={<span className="text-slate-400">{opt.label}: {eur(bVal)}</span>}
+                      value={<span className={tone(diff)}>{signedMoney(diff, ctx.currency)}</span>}
+                      sub={<span className="text-slate-400">{opt.label}: {money(bVal, ctx.currency)}</span>}
                     />
                   </div>
                 );
@@ -377,8 +379,8 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
                   <div key={id} className="min-w-[140px] flex-1">
                     <Stat
                       label={t('chart.more_gain', { label: opt.label })}
-                      value={<span className={tone(diff)}>{signedEur(diff)}</span>}
-                      sub={<span className="text-slate-400">{opt.label}: {signedEur(bGain)}</span>}
+                      value={<span className={tone(diff)}>{signedMoney(diff, ctx.currency)}</span>}
+                      sub={<span className="text-slate-400">{opt.label}: {signedMoney(bGain, ctx.currency)}</span>}
                     />
                   </div>
                 );
@@ -395,12 +397,12 @@ function ValueChart({ ctx, opts: saved, onOpts }) {
               );
             })}
             <div className="min-w-[140px] flex-1">
-              <Stat label={t('chart.value_now')} value={eur(last.value)} sub={<span className="text-slate-500">{t('chart.at_start', { value: eur(first.value) })}</span>} />
+              <Stat label={t('chart.value_now')} value={money(last.value, ctx.currency)} sub={<span className="text-slate-500">{t('chart.at_start', { value: money(first.value, ctx.currency) })}</span>} />
             </div>
           </div>
           <LineChart {...chart} height={300} />
           <Explain>
-            {t('chart.explain')}
+            {t('chart.explain', { amount: money(1000, ctx.currency, 0) })}
           </Explain>
         </>
       )}
@@ -424,8 +426,8 @@ function Allocation({ ctx, opts }) {
   const [bars, more] = useShort(slices);
   if (!slices.length) return <Empty>{t('common.no_positions')}</Empty>;
   return opts.style === 'bars'
-    ? <><HBars rows={bars.map((s) => ({ ...s, sub: share((s.value / ctx.summary.total_value) * 100) }))} colorByTone={false} max={Math.abs(slices[0].value) || 1} />{more}</>
-    : <Donut slices={slices} centerTop={t('common.depot')} centerBottom={compactEur(ctx.summary.total_value)} />;
+    ? <><HBars ccy={ctx.currency} rows={bars.map((s) => ({ ...s, sub: share((s.value / ctx.summary.total_value) * 100) }))} colorByTone={false} max={Math.abs(slices[0].value) || 1} />{more}</>
+    : <Donut ccy={ctx.currency} slices={slices} centerTop={t('common.depot')} centerBottom={compactMoney(ctx.summary.total_value, ctx.currency)} />;
 }
 
 function Movers({ ctx, opts }) {
@@ -439,12 +441,12 @@ function Movers({ ctx, opts }) {
         <li key={p.id} className="py-2.5 flex items-center gap-3 cursor-pointer hover:bg-slate-800/40 -mx-2 px-2 rounded-lg" onClick={() => ctx.openStock(p)}>
           <div className="min-w-0">
             <div className="truncate text-sm font-medium">{p.name}</div>
-            <div className="text-xs text-slate-500">{eur(p.current_price)}</div>
+            <div className="text-xs text-slate-500">{money(p.current_price, ctx.currency)}</div>
           </div>
           <div className="ml-auto text-right">
             <div className={`text-sm font-semibold tabular-nums ${tone(p[key])}`}>{pct(p[key])}</div>
             <div className={`text-xs tabular-nums ${tone(opts.metric === 'day' ? p.day_change_total : p.profit_loss_amount)}`}>
-              {signedEur(opts.metric === 'day' ? p.day_change_total : p.profit_loss_amount)}
+              {signedMoney(opts.metric === 'day' ? p.day_change_total : p.profit_loss_amount, ctx.currency)}
             </div>
           </div>
         </li>
@@ -496,7 +498,7 @@ function MonthlyBars({ ctx, opts, onOpts }) {
       <div className="flex flex-wrap items-center gap-1 mb-3">
         {MONTH_TABS.filter(([v]) => tabIds.includes(v)).map(([v, key]) => (
           <button key={v} type="button" className={chip(tab === v)} onClick={() => setMetric(v)}>
-            {t(key)}
+            {t(key, signOf(ctx))}
           </button>
         ))}
       </div>
@@ -518,9 +520,9 @@ function MonthlyBars({ ctx, opts, onOpts }) {
                 <tr key={m.month} className="hover:bg-slate-800/40">
                   <td className="py-2 px-2 font-medium text-slate-300">{m.fullLabel || m.label}</td>
                   <td className={`py-2 px-2 text-right tabular-nums font-semibold ${tone(m.twr)}`}>{pct(m.twr)}</td>
-                  <td className={`py-2 px-2 text-right tabular-nums ${tone(m.gain)}`}>{signedEur(m.gain)}</td>
-                  <td className={`py-2 px-2 text-right tabular-nums ${tone(m.realized)}`}>{signedEur(m.realized)}</td>
-                  <td className="py-2 px-2 text-right tabular-nums text-slate-200">{eur(m.endValue)}</td>
+                  <td className={`py-2 px-2 text-right tabular-nums ${tone(m.gain)}`}>{signedMoney(m.gain, ctx.currency)}</td>
+                  <td className={`py-2 px-2 text-right tabular-nums ${tone(m.realized)}`}>{signedMoney(m.realized, ctx.currency)}</td>
+                  <td className="py-2 px-2 text-right tabular-nums text-slate-200">{money(m.endValue, ctx.currency)}</td>
                 </tr>
               ))}
             </tbody>
@@ -528,11 +530,12 @@ function MonthlyBars({ ctx, opts, onOpts }) {
         </div>{more}</>
       ) : (
         <BarChart
+          ccy={ctx.currency}
           data={data}
           colorByTone={isTwr || isGain || isRealized}
           color={costs ? '#fb923c' : metric === 'sold' ? '#a78bfa' : '#38bdf8'}
-          format={isTwr ? (v) => share(v, 1) : compactEur}
-          tipFormat={isTwr ? (v) => pct(v) : (isGain || isRealized ? signedEur : eur)}
+          format={isTwr ? (v) => share(v, 1) : (v) => compactMoney(v, ctx.currency)}
+          tipFormat={isTwr ? (v) => pct(v) : (isGain || isRealized ? (v) => signedMoney(v, ctx.currency) : (v) => money(v, ctx.currency))}
         />
       )}
     </div>
@@ -575,13 +578,13 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
         </div>
         <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
           <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{t('kpi.gain')}</div>
-          <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(totalGain)}`}>{signedEur(totalGain)}</div>
+          <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(totalGain)}`}>{signedMoney(totalGain, ctx.currency)}</div>
           <div className="text-[11px] text-slate-500 mt-0.5">{t('kpi.no_deposits')}</div>
         </div>
         <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
           <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{t('monthly.best')}</div>
           <div className="text-xl font-bold tabular-nums text-emerald-400 mt-0.5">{bestMonth ? pct(bestMonth.twr) : '–'}</div>
-          <div className="text-[11px] text-slate-500 mt-0.5">{bestMonth?.fullLabel} ({signedEur(bestMonth?.gain)})</div>
+          <div className="text-[11px] text-slate-500 mt-0.5">{bestMonth?.fullLabel} ({signedMoney(bestMonth?.gain, ctx.currency)})</div>
         </div>
         <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
           <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{t('monthly.winning')}</div>
@@ -593,7 +596,7 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
       <div className="p-4 rounded-xl bg-slate-950/40 border border-slate-800">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            {isTwr ? t('monthly.return') : t('monthly.gain')}
+            {isTwr ? t('monthly.return') : t('monthly.gain', signOf(ctx))}
           </h4>
           <div className="flex gap-1">
             <button
@@ -608,15 +611,16 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
               onClick={() => { setMetric('gain'); if (onOpts) onOpts({ ...opts, metric: 'gain' }); }}
               className={`px-2.5 py-1 max-md:px-3 max-md:py-2.5 whitespace-nowrap rounded-lg text-xs font-medium transition ${!isTwr ? 'bg-sky-500/15 text-sky-200 border border-sky-500/30' : 'text-slate-400 hover:bg-slate-800'}`}
             >
-              {t('common.gain_eur')}
+              {t('common.gain_eur', signOf(ctx))}
             </button>
           </div>
         </div>
         <BarChart
+          ccy={ctx.currency}
           data={chartData}
           colorByTone={true}
-          format={isTwr ? (v) => share(v, 1) : compactEur}
-          tipFormat={isTwr ? (v) => pct(v) : signedEur}
+          format={isTwr ? (v) => share(v, 1) : (v) => compactMoney(v, ctx.currency)}
+          tipFormat={isTwr ? (v) => pct(v) : (v) => signedMoney(v, ctx.currency)}
           height={180}
         />
       </div>
@@ -640,11 +644,11 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
               <tr key={m.month} className="hover:bg-slate-800/40">
                 <td className="py-2.5 px-2 font-medium text-slate-200">{m.fullLabel || m.label}</td>
                 {has('return') && <td className={`py-2.5 px-2 text-right tabular-nums font-bold ${tone(m.twr)}`}>{pct(m.twr)}</td>}
-                {has('gain') && <td className={`py-2.5 px-2 text-right tabular-nums font-semibold ${tone(m.gain)}`}>{signedEur(m.gain)}</td>}
-                {has('realized') && <td className={`py-2.5 px-2 text-right tabular-nums ${tone(m.realized)}`}>{signedEur(m.realized)}</td>}
-                {has('end_value') && <td className="py-2.5 px-2 text-right tabular-nums font-medium text-slate-100">{eur(m.endValue)}</td>}
-                {has('bought') && <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{eur(m.bought, 0)}</td>}
-                {has('sold') && <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{eur(m.sold, 0)}</td>}
+                {has('gain') && <td className={`py-2.5 px-2 text-right tabular-nums font-semibold ${tone(m.gain)}`}>{signedMoney(m.gain, ctx.currency)}</td>}
+                {has('realized') && <td className={`py-2.5 px-2 text-right tabular-nums ${tone(m.realized)}`}>{signedMoney(m.realized, ctx.currency)}</td>}
+                {has('end_value') && <td className="py-2.5 px-2 text-right tabular-nums font-medium text-slate-100">{money(m.endValue, ctx.currency)}</td>}
+                {has('bought') && <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{money(m.bought, ctx.currency, 0)}</td>}
+                {has('sold') && <td className="py-2.5 px-2 text-right tabular-nums text-slate-400">{money(m.sold, ctx.currency, 0)}</td>}
                 {has('days') && <td className="py-2.5 px-2 text-right tabular-nums text-slate-500">{m.days}</td>}
               </tr>
             ))}
@@ -699,10 +703,10 @@ function PositionsTable({ ctx, opts }) {
                 <div className="text-xs text-slate-500">{p.broker}</div>
               </td>
               {has('shares') && <td className="text-right tabular-nums">{num(p.shares, p.shares % 1 ? 3 : 0)}</td>}
-              {has('price') && <td className="text-right tabular-nums">{eur(p.current_price)}</td>}
+              {has('price') && <td className="text-right tabular-nums">{money(p.current_price, ctx.currency)}</td>}
               {has('day') && <td className={`text-right tabular-nums ${tone(p.day_change_percent)}`}>{pct(p.day_change_percent)}</td>}
-              {has('value') && <td className="text-right tabular-nums font-medium">{eur(p.total_value)}</td>}
-              {has('profit') && <td className={`text-right tabular-nums ${tone(p.profit_loss_amount)}`}>{signedEur(p.profit_loss_amount)}<div className="text-xs">{pct(p.profit_loss_percent)}</div></td>}
+              {has('value') && <td className="text-right tabular-nums font-medium">{money(p.total_value, ctx.currency)}</td>}
+              {has('profit') && <td className={`text-right tabular-nums ${tone(p.profit_loss_amount)}`}>{signedMoney(p.profit_loss_amount, ctx.currency)}<div className="text-xs">{pct(p.profit_loss_percent)}</div></td>}
               {has('weight') && <td className="text-right tabular-nums pr-2 text-slate-400">{share(p.weight)}</td>}
             </tr>
           ))}
@@ -746,10 +750,10 @@ function Costs({ ctx }) {
           ))}
         </div>
       )}
-      <div className="grid grid-cols-3 gap-4">
-        <Stat label={t('costs.taxes')} value={eur(taxes)} />
-        <Stat label={t('costs.fees')} value={eur(fees)} />
-        <Stat label={t('common.total')} value={eur(total)} />
+      <div className={ctx.currency ? 'flex flex-wrap justify-between gap-4' : 'grid grid-cols-3 gap-4'}>
+        <Stat label={t('costs.taxes')} value={money(taxes, ctx.currency)} />
+        <Stat label={t('costs.fees')} value={money(fees, ctx.currency)} />
+        <Stat label={t('common.total')} value={money(total, ctx.currency)} />
       </div>
       {Object.keys(byType).length > 0 && (
         <table className="w-full text-sm">
@@ -758,7 +762,7 @@ function Costs({ ctx }) {
             {Object.entries(byType).map(([k, v]) => (
               <tr key={k} className="border-t border-slate-800/60 text-right tabular-nums">
                 <td className="text-left py-1.5 text-slate-300">{typeLabel(k)}</td>
-                <td className="text-slate-400">{v.count}</td><td>{eur(v.fees)}</td><td>{eur(v.taxes)}</td>
+                <td className="text-slate-400">{v.count}</td><td>{money(v.fees, ctx.currency)}</td><td>{money(v.taxes, ctx.currency)}</td>
               </tr>
             ))}
           </tbody>
@@ -769,7 +773,7 @@ function Costs({ ctx }) {
           <div className="text-xs uppercase tracking-wide text-slate-500">{t('costs.per_year')}</div>
           {years.map((y) => (
             <button key={y.year} onClick={() => setSel(sel === y.year ? 'ALL' : y.year)} className="w-full text-left">
-              <div className="flex justify-between gap-2 text-xs text-slate-400"><span>{y.year}</span><span className="tabular-nums text-right">{eur(y.total)} <span className="text-slate-500">{t('costs.split', { taxes: eur(y.taxes), fees: eur(y.fees) })}</span></span></div>
+              <div className="flex justify-between gap-2 text-xs text-slate-400"><span>{y.year}</span><span className="tabular-nums text-right">{money(y.total, ctx.currency)} <span className="text-slate-500">{t('costs.split', { taxes: money(y.taxes, ctx.currency), fees: money(y.fees, ctx.currency) })}</span></span></div>
               <div className="flex h-2 rounded bg-slate-800/60 overflow-hidden mt-0.5">
                 <div className="bg-rose-400/80" style={{ width: `${(y.taxes / maxYear) * 100}%` }} />
                 <div className="bg-amber-400/80" style={{ width: `${(y.fees / maxYear) * 100}%` }} />
@@ -785,13 +789,13 @@ function Costs({ ctx }) {
           {data.top.slice(0, 5).map((x, i) => (
             <div key={i} className="flex justify-between text-xs py-1 border-t border-slate-800/60">
               <span className="text-slate-300 truncate pr-2">{date(x.date)} · {x.name} <span className="text-slate-500">({typeLabel(String(x.type).toUpperCase())})</span></span>
-              <span className="tabular-nums text-slate-400 shrink-0">{x.taxes > 0 ? t('costs.tax_item', { taxes: eur(x.taxes) }) : ''}{x.taxes > 0 && x.fees > 0 ? ' · ' : ''}{x.fees > 0 ? t('costs.fee_item', { fees: eur(x.fees) }) : ''}</span>
+              <span className="tabular-nums text-slate-400 shrink-0">{x.taxes > 0 ? t('costs.tax_item', { taxes: money(x.taxes, ctx.currency) }) : ''}{x.taxes > 0 && x.fees > 0 ? ' · ' : ''}{x.fees > 0 ? t('costs.fee_item', { fees: money(x.fees, ctx.currency) }) : ''}</span>
             </div>
           ))}
         </div>
       )}
       <p className="text-xs text-slate-500">
-        {perf > 0 ? t('costs.of_gain', { turnover: eur(st.turnover, 0), share: share((st.costs_total / (perf + st.costs_total)) * 100) }) : t('costs.no_gain', { turnover: eur(st.turnover, 0) })}
+        {perf > 0 ? t('costs.of_gain', { turnover: money(st.turnover, ctx.currency, 0), share: share((st.costs_total / (perf + st.costs_total)) * 100) }) : t('costs.no_gain', { turnover: money(st.turnover, ctx.currency, 0) })}
       </p>
     </div>
   );
@@ -807,8 +811,8 @@ function TradeStats({ ctx }) {
   const tiles = [
     [t('stats.holding'), st.avg_holding_days != null ? <CountUp value={st.avg_holding_days} format={(v) => t('chart.days', { n: Math.round(v) })} /> : '–', null],
     [t('stats.buys_sells'), `${st.buy_count} / ${st.sell_count}`, null],
-    [t('stats.best'), st.best_trade ? <span className="text-emerald-400"><CountUp value={st.best_trade.profit} format={(v) => signedEur(v, 0)} /></span> : '–', st.best_trade?.name],
-    [t('stats.worst'), st.worst_trade ? <span className="text-rose-400"><CountUp value={st.worst_trade.profit} format={(v) => signedEur(v, 0)} /></span> : '–', st.worst_trade?.name],
+    [t('stats.best'), st.best_trade ? <span className="text-emerald-400"><CountUp value={st.best_trade.profit} format={(v) => signedMoney(v, ctx.currency, 0)} /></span> : '–', st.best_trade?.name],
+    [t('stats.worst'), st.worst_trade ? <span className="text-rose-400"><CountUp value={st.worst_trade.profit} format={(v) => signedMoney(v, ctx.currency, 0)} /></span> : '–', st.worst_trade?.name],
   ];
   return (
     <div className="space-y-6">
@@ -827,7 +831,7 @@ function TradeStats({ ctx }) {
                 <div key={l} className="flex items-center gap-3">
                   <span className="w-14 text-xs text-slate-400">{l}</span>
                   <GrowBar pct={(v / big) * 100} color={c} height={10} delay={200 + i * 150} className="flex-1" />
-                  <span className="w-24 text-right text-sm tabular-nums" style={{ color: c }}><CountUp value={raw || 0} format={(x) => signedEur(x, 0)} /></span>
+                  <span className="w-24 text-right text-sm tabular-nums" style={{ color: c }}><CountUp value={raw || 0} format={(x) => signedMoney(x, ctx.currency, 0)} /></span>
                 </div>
               ))}
             </div>
@@ -880,7 +884,7 @@ function StrategyWidget({ ctx }) {
           {r.phases.map((p, i) => (
             <Reveal as="li" key={p.range} delay={i * 80} className="flex items-center gap-3 rounded-lg border border-slate-800 bg-slate-950/40 px-3 py-2 text-sm">
               <div className="min-w-0 flex-1"><div className="text-slate-200">{p.label}</div><div className="text-[11px] text-slate-500">{p.range} · {t('strategy.buys', { n: p.buys })}, {t('kpi.sales', { n: p.sells })}</div></div>
-              {p.closedCount > 0 && <span className={`tabular-nums text-sm ${tone(p.realized)}`}>{signedEur(p.realized, 0)}</span>}
+              {p.closedCount > 0 && <span className={`tabular-nums text-sm ${tone(p.realized)}`}>{signedMoney(p.realized, ctx.currency, 0)}</span>}
             </Reveal>
           ))}
         </ul>
@@ -900,9 +904,9 @@ function Activity({ ctx, opts }) {
           <span className={`text-[10px] font-bold px-2 py-1 rounded-md ${x.type === 'BUY' ? 'bg-sky-500/15 text-sky-300' : 'bg-violet-500/15 text-violet-300'}`}>{x.type === 'BUY' ? t('activity.buy') : t('activity.sell')}</span>
           <div className="min-w-0">
             <div className="truncate text-sm">{x.name}</div>
-            <div className="text-xs text-slate-500">{t('activity.line', { date: date(x.date), shares: num(x.shares, x.shares % 1 ? 3 : 0), price: eur(x.price) })}</div>
+            <div className="text-xs text-slate-500">{t('activity.line', { date: date(x.date), shares: num(x.shares, x.shares % 1 ? 3 : 0), price: money(x.price, ctx.currency) })}</div>
           </div>
-          <div className="ml-auto text-sm tabular-nums">{eur(x.total_amount)}</div>
+          <div className="ml-auto text-sm tabular-nums">{money(x.total_amount, ctx.currency)}</div>
         </li>
       ))}
     </ul>
@@ -916,10 +920,10 @@ function Dividends({ ctx }) {
   return (
     <div>
       <div className="grid grid-cols-2 gap-4 mb-3">
-        <Stat label={t('div.per_year')} value={eur(d.annual_dividend_income)} />
+        <Stat label={t('div.per_year')} value={money(d.annual_dividend_income, ctx.currency)} />
         <Stat label={t('common.return')} value={share(d.portfolio_dividend_yield)} />
       </div>
-      <BarChart data={data} colorByTone={false} color="#fbbf24" height={170} />
+      <BarChart data={data} ccy={ctx.currency} colorByTone={false} color="#fbbf24" height={170} />
     </div>
   );
 }
@@ -956,19 +960,20 @@ function Risk({ ctx }) {
 function StockPnl({ ctx }) {
   const rows = (ctx.stats?.stocks || []).map((s) => ({ label: s.name, value: s.profit, sub: `${s.trades}×` }));
   const [listed, more] = useShort(rows);
-  return <><HBars rows={listed} max={Math.max(...rows.map((r) => Math.abs(r.value))) || 1} />{more}</>;
+  return <><HBars ccy={ctx.currency} rows={listed} max={Math.max(...rows.map((r) => Math.abs(r.value))) || 1} />{more}</>;
 }
 
 function Goal({ ctx, opts }) {
-  const target = Number(opts.target) || 0;
+  const rate = useRate(ctx.currency); // the goal is stored in euro
+  const target = (Number(opts.target) || 0) * (rate ?? 0);
   const v = ctx.summary.total_value;
   const missing = Math.max(0, target - v);
   return (
     <div className="flex items-center gap-6">
       <Ring value={v} max={target} label={share(target ? Math.min(100, (v / target) * 100) : 0)} sub={t('goal.of')} />
       <div className="space-y-2">
-        <Stat label={t('goal.goal')} value={eur(target, 0)} />
-        <Stat label={t('goal.missing')} value={eur(missing, 0)} />
+        <Stat label={t('goal.goal')} value={money(rate && target, ctx.currency, 0)} />
+        <Stat label={t('goal.missing')} value={money(rate && missing, ctx.currency, 0)} />
       </div>
     </div>
   );
@@ -997,13 +1002,13 @@ function ownWindow(history, range) {
   };
 }
 
-/** [key, loader] of the alternatives over the same period, for the cache. */
-export function compareRequest(history, range, list) {
+/** [key, loader] of the alternatives over the same period, for the cache; ccy: the currency of the depot, nothing for euro. */
+export function compareRequest(history, range, list, ccy) {
   const own = ownWindow(history, CMP_RANGES.some(([v]) => v === range) ? range : 'MAX');
   if (!own || !list) return null;
   const items = shownItems(list);
   const which = JSON.stringify(items.map((i) => [i.id, i.name, i.hint, i.group, i.source]));
-  return [`cmp:${own.from}:${own.to}:${which}`, () => viewed((view) => compareReturns(own.from, own.to, items, view))];
+  return [`cmp:${ccy || ''}:${own.from}:${own.to}:${which}`, () => viewed((view) => compareReturns(own.from, own.to, items, view, ccy))];
 }
 
 function CompareWidget({ ctx, opts, onOpts }) {
@@ -1014,7 +1019,7 @@ function CompareWidget({ ctx, opts, onOpts }) {
   const range = CMP_RANGES.some(([v]) => v === wanted) ? wanted : 'MAX';
   const own = useMemo(() => ownWindow(ctx.history, range), [ctx.history, range]);
   const list = useComparisons();
-  const request = compareRequest(ctx.history, range, list);
+  const request = compareRequest(ctx.history, range, list, ctx.currency);
   const { data: rows, error } = useData(request?.[0], request?.[1]);
   const failed = !!error && !rows;
 
@@ -1034,8 +1039,8 @@ function CompareWidget({ ctx, opts, onOpts }) {
     <div>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2 mb-3">
         <div className="flex gap-6 flex-wrap">
-          <Stat label={range === 'MAX' ? t('compare.gain_total') : t('compare.gain_period')} value={<span className={tone(own.gain)}>{signedEur(own.gain)}</span>}
-            sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100)}</span> {t('compare.on_capital', { capital: eur(own.capital, 0) })} · </>}{t('kpi.no_deposits')} · {date(own.from)} – {date(own.to)}</span>} />
+          <Stat label={range === 'MAX' ? t('compare.gain_total') : t('compare.gain_period')} value={<span className={tone(own.gain)}>{signedMoney(own.gain, ctx.currency)}</span>}
+            sub={<span className="text-slate-500">{own.capital > 0 && <><span className={tone(own.gain)}>{pct((own.gain / own.capital) * 100)}</span> {t('compare.on_capital', { capital: money(own.capital, ctx.currency, 0) })} · </>}{t('kpi.no_deposits')} · {date(own.from)} – {date(own.to)}</span>} />
           <Stat label={t('compare.rank')} value={rows ? t('compare.rank_of', { rank, length: all.length }) : '–'} sub={<span className="text-slate-500">{rows ? t('compare.beaten', { n: beaten }) : t('compare.calculating')}</span>} />
         </div>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{CMP_RANGES.filter(([v]) => ids.includes(v)).map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set({ range: v })}>{t(l)}</button>)}<ManageComparisons /></div>
@@ -1048,9 +1053,9 @@ function CompareWidget({ ctx, opts, onOpts }) {
             <div key={r.id} className={`rounded-lg px-2.5 py-1.5 ${r.me ? 'bg-sky-500/10 ring-1 ring-sky-500/40' : ''}`}>
               <div className="flex items-baseline gap-2 text-sm">
                 <span className={`font-medium ${r.me ? 'text-sky-200' : 'text-slate-200'}`}>{r.me ? r.label : preset(`cmp.${r.id}`, r.label)}</span>
-                <span className="text-[11px] text-slate-500 truncate hidden @xl:inline">{r.me ? t('compare.me_note') : [t(`cmp_group.${r.group}`), tx(r.note)].filter(Boolean).join(' · ')}</span>
+                <span className="text-[11px] text-slate-500 truncate hidden @xl:inline">{r.me ? t('compare.me_note') : [t(`cmp_group.${r.group}`), tx(r.note), r.euro && t('compare.euro_area')].filter(Boolean).join(' · ')}</span>
                 <span className={`ml-auto whitespace-nowrap tabular-nums font-semibold ${tone(r.ret)}`}>{pct(r.ret)}</span>
-                <span className="tabular-nums text-xs text-slate-400 w-24 text-right">{signedEur(r.eur, 0)}</span>
+                <span className="tabular-nums text-xs text-slate-400 w-24 text-right">{signedMoney(r.eur, ctx.currency, 0)}</span>
               </div>
               <div className="h-1.5 rounded bg-slate-800 mt-1 overflow-hidden">
                 <div className="h-full rounded" style={{ width: `${Math.max(2, (Math.abs(r.ret) / maxAbs) * 100)}%`, background: r.me ? '#38bdf8' : r.ret >= 0 ? GAIN : LOSS, opacity: r.me ? 1 : 0.6 }} />
@@ -1065,7 +1070,7 @@ function CompareWidget({ ctx, opts, onOpts }) {
       )}
       <Explain>
         <b className="text-slate-400">{t('compare.explain_title')}</b>{' '}{t('compare.explain_pct')}<br />
-        {t('compare.explain_eur', { capital: eur(own.capital, 0) })}
+        {t('compare.explain_eur', { ...signOf(ctx), capital: money(own.capital, ctx.currency, 0) })}
       </Explain>
     </div>
   );
@@ -1076,10 +1081,10 @@ function CompareWidget({ ctx, opts, onOpts }) {
 const securityOf = (p) => (p.isin && !p.isin.includes('_') ? p.isin : p.symbol || p.name);
 
 /** [key, loader] of the comparison of the positions, for the cache. */
-export function positionRequest(positions, range) {
+export function positionRequest(positions, range, ccy) {
   if (!positions?.length) return null;
   const r = PERIODS.some((x) => x.v === range) ? range : '1W';
-  return [`pos:${r}:${positions.map((p) => `${securityOf(p)}@${p.broker}`).join(',')}`, () => viewed((view) => comparePositions(positions, r, view))];
+  return [`pos:${ccy || ''}:${r}:${positions.map((p) => `${securityOf(p)}@${p.broker}`).join(',')}`, () => viewed((view) => comparePositions(positions, r, view, ccy))];
 }
 
 const POS_STANDARD = ['1D', '1W', '2W', '1M', '3M', '6M', 'YTD', '1Y'];
@@ -1091,7 +1096,7 @@ function PositionCompareWidget({ ctx, opts, onOpts }) {
   const wanted = current(onOpts ? opts.range : localRange, ids, opts.ranges);
   const range = PERIODS.some((x) => x.v === wanted) ? wanted : '1W';
   const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
-  const request = positionRequest(ctx.positions, range);
+  const request = positionRequest(ctx.positions, range, ctx.currency);
   const { data: rows, error } = useData(request?.[0], request?.[1]);
   const failed = !!error && !rows;
   const height = new Set(ctx.positions.map(securityOf)).size * 48 - 6; // one row per security
@@ -1184,9 +1189,10 @@ function DepotsCompared({ ctx, opts, onOpts }) {
   const set = (r) => { setLocalRange(r); if (onOpts) onOpts({ ...opts, range: r }); };
   const list = useComparisons();
   const marks = useDepotMarks();
-  const asked = askedDepots(list?.books);
+  const chosen = useChosenCurrency();
+  const asked = askedDepots(list?.books, chosen);
   const answers = useMany(asked.map((d) => d.url));
-  const own = ctx.account === 'real' && ctx.history?.length ? ctx.history : null;
+  const own = ctx.account === 'real' && !ctx.currency && ctx.history?.length ? ctx.history : null;
   // shown once every depot has answered (a failed one stays out), so the common period does not jump
   const ready = asked.every((d, i) => (d.id === 'real' && own) || answers[i].data !== undefined || answers[i].error);
   const loaded = answers.map((a) => a.data);
@@ -1226,7 +1232,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
   return (
     <div>
       <div className="flex flex-wrap items-center gap-2 mb-3">
-        <p className="text-xs text-slate-500">{t('depots.return_note')}{series?.from ? ` · ${t('depots.from', { date: date(series.from) })}` : ''}</p>
+        <p className="text-xs text-slate-500">{t('depots.return_note')}{series?.from ? ` · ${t('depots.from', { date: date(series.from) })}` : ''} <EuroNote className="block mt-0.5" /></p>
         <div className="flex gap-1 flex-wrap sm:ml-auto">{buttons.map(([v, l]) => <button key={v} className={chip(range === v)} onClick={() => set(v)}>{t(l)}</button>)}</div>
       </div>
       {!series && <Placeholder h={467}>{t('depots.loading')}</Placeholder>}
@@ -1327,12 +1333,12 @@ function BrokerCompare({ opts, onOpts }) {
   }, [brokers, mode]);
   if (!brokers) return error ? <Empty>{t('brokers.unavailable')}</Empty> : <Placeholder h={330}>{t('depots.loading')}</Placeholder>;
   if (!brokers.length) return <Empty>{t('chart.too_little')}</Empty>;
-  const fmt = mode === 'pct' ? pct : signedEur;
+  const fmt = mode === 'pct' ? pct : (v) => signedMoney(v, data?.currency);
   const color = (i) => PALETTE[i % PALETTE.length];
   return (
     <div>
       <div className="flex gap-1 mb-3">
-        {BROKER_MODES.map(([v, key]) => <button key={v} aria-pressed={mode === v} onClick={() => set(v)} className={`px-2.5 py-1 rounded-lg text-xs transition ${mode === v ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`}>{t(key)}</button>)}
+        {BROKER_MODES.map(([v, key]) => <button key={v} aria-pressed={mode === v} onClick={() => set(v)} className={`px-2.5 py-1 rounded-lg text-xs transition ${mode === v ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:bg-slate-800'}`}>{v === 'pct' ? '%' : currencySign(data?.currency)}</button>)}
       </div>
       <div className="flex flex-wrap gap-x-8 gap-y-2 mb-3">
         {brokers.map((b, i) => {
@@ -1340,14 +1346,14 @@ function BrokerCompare({ opts, onOpts }) {
           return (
             <div key={b.broker}>
               <div className="flex items-center gap-1.5 text-xs uppercase tracking-wide text-slate-500"><span className="w-2 h-2 rounded-full" style={{ backgroundColor: color(i) }} />{b.broker}</div>
-              <div className={`text-xl font-semibold tabular-nums mt-0.5 ${tone(last.profit)}`}>{signedEur(last.profit)}</div>
+              <div className={`text-xl font-semibold tabular-nums mt-0.5 ${tone(last.profit)}`}>{signedMoney(last.profit, data?.currency)}</div>
               <div className="text-xs mt-0.5"><span className={tone(last.twr)}>{pct(last.twr)}</span> <span className="text-slate-500">{t('depots.from', { date: date(b.points[0].date) })}</span></div>
             </div>
           );
         })}
       </div>
-      <LineChart data={rows} series={brokers.map((b, i) => ({ key: `b${i}`, label: b.broker, color: color(i), pct: mode === 'pct', tipFormat: fmt }))}
-        xFormat={shortDate} yFormat={mode === 'pct' ? (v) => pct(v) : compactEur} tipFormat={fmt} zeroLine rangeMeasure={false} />
+      <LineChart data={rows} ccy={data?.currency} series={brokers.map((b, i) => ({ key: `b${i}`, label: b.broker, color: color(i), pct: mode === 'pct', tipFormat: fmt }))}
+        xFormat={shortDate} yFormat={mode === 'pct' ? (v) => pct(v) : (v) => compactMoney(v, data?.currency)} tipFormat={fmt} zeroLine rangeMeasure={false} />
       <Explain>{t('brokers.explain')}</Explain>
     </div>
   );
@@ -1368,7 +1374,7 @@ export const WIDGETS = {
   value_chart: { get title() { return t('widget.value_chart'); }, get desc() { return t('widget.value_chart_desc'); }, icon: LineIcon, span: 4, Comp: ValueChart,
     options: [multi('lines', 'chart.benchmark', (ctx, list) => getAvailableBenchmarks(ctx, list).map((b) => ({ v: b.id, l: b.label, std: b.std })), { max: MAX_LINES, comparisons: true }),
       multi('ranges', 'widget.periods', () => RANGE_BTNS.map((v) => ({ v, l: t(`range_btn.${v}`), std: STANDARD_RANGES.includes(v) })), { max: MAX_RANGES, active: 'range' }),
-      multi('modes', 'widget.views', () => MODE_BTNS.map(([v, key]) => ({ v, l: t(key), std: STANDARD_MODES.includes(v) })), { active: 'mode' }),
+      multi('modes', 'widget.views', (ctx) => MODE_BTNS.map(([v, key]) => ({ v, l: t(key, signOf(ctx)), std: STANDARD_MODES.includes(v) })), { active: 'mode' }),
       { key: 'showCost', get label() { return t('widget.show_cost'); }, type: 'toggle' }],
     defaults: { range: '3M', mode: 'gain', showCost: true, from: '', to: '' } },
   compare: { get title() { return t('widget.compare'); }, get desc() { return t('widget.compare_desc'); }, icon: Scale, span: 4, Comp: CompareWidget,
@@ -1388,7 +1394,7 @@ export const WIDGETS = {
   movers: { get title() { return t('widget.movers'); }, get desc() { return t('widget.movers_desc'); }, icon: Flame, span: 2, Comp: Movers,
     options: [sel('metric', 'widget.sorting', [{ v: 'day', get l() { return t('earn.today'); } }, { v: 'total', get l() { return t('widget.since_buy'); } }])], defaults: { metric: 'day' } },
   monthly: { get title() { return t('widget.monthly'); }, get desc() { return t('widget.monthly_desc'); }, icon: CalendarDays, span: 2, Comp: MonthlyBars,
-    options: [multi('tabs', 'widget.views', () => choices(MONTH_TABS).map((x) => ({ v: x.v, l: x.l, std: STANDARD_TABS.includes(x.v) })), { max: MAX_TABS, active: 'metric' })], defaults: { metric: 'twr' } },
+    options: [multi('tabs', 'widget.views', (ctx) => choices(MONTH_TABS, signOf(ctx)).map((x) => ({ v: x.v, l: x.l, std: STANDARD_TABS.includes(x.v) })), { max: MAX_TABS, active: 'metric' })], defaults: { metric: 'twr' } },
   monthly_returns: { get title() { return t('widget.monthly_returns'); }, get desc() { return t('widget.monthly_returns_desc'); }, icon: CalendarDays, span: 4, Comp: MonthlyReturnsWidget,
     options: [multi('columns', 'widget.columns', () => choices(MONTH_COLUMNS))], defaults: { metric: 'twr' } },
   positions: { get title() { return t('tab.positions'); }, get desc() { return t('widget.positions_desc'); }, icon: Table2, span: 4, Comp: PositionsTable,

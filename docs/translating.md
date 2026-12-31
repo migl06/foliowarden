@@ -38,7 +38,7 @@ language setting. The shell scripts ask with `say <key> [name=value …]`; what 
 | German name that is an identifier | `term('sector', name)`, also `country`, `region` |
 | stored default name the user may change | `preset('key', name)` |
 | finished text of the frozen simulation | `frozen(text)` from `frozen.js` |
-| German text of the stock analysis (the AI reads it too) | `marketText(text)` from `market_texts.js` |
+| German text of the stock analysis (the AI reads it too) | `marketText(text)` from `market_texts.js`, with amounts `marketText(text, row)` |
 
 Values may have a type and are then written only when shown: `{ eur: 12.5 }`, `{ n: 12.5, c: 'CHF', d: 2 }` (an amount that keeps its currency), `{ pct: 3.1, s: true }` (with sign), `{ n: 1200, d: 0 }`,
 `{ date: '2026-11-05' }`, `{ term: ['sector', 'Energie'] }` or another `msg(…)`.
@@ -58,6 +58,12 @@ what the user types until that is converted too. Everything else is stored in eu
 - `fx.rates(ccy)` (`backend/fx.py`, `local/fx.js`) has the daily rates of the ECB: `convert(amount, day)` for a past amount, `now(amount)`
   for one of today. Convert the amounts first and calculate gain and return from them, never convert a finished gain.
 - `None`/`null` means there is no rate: show the amount in euro and say so, or "–". Never use 1 or another rate instead.
+- The views of the depot get their rates from `converted.depot()` (`backend/converted.py`, `local/converted.js`) and pass them on as
+  `table`/`fx`; without one a function calculates in euro as before. Never pass one to the simulation, real orders or an AI.
+- An answer names its currency (`currency`; nothing for euro). Write its amounts with that one, `money(x, summary.currency)`, never with
+  the chosen one: the rate may be missing. `currencySign(ccy)` is the sign alone, for a placeholder `{sign}` in headings and switches.
+- `CurrencyNotes.jsx` has the notes: `<EuroNote />` where amounts stay in euro, `<MissingRate />`, `<CostDay of={position} />`.
+- `tests/test_currency.py` lists every place that may write a fixed "€", with its reason.
 - Digits count as for euro. A currency without cents (yen) shows two less, so `money(x, ccy, 2)` fits every currency.
 - A new currency: `frontend/src/currencies.json`, if the ECB has a daily reference rate for it.
 

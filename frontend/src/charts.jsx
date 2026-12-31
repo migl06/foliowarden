@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
-import { PALETTE, GAIN, LOSS, eur, compactEur, signedEur, pct, num, share, tone } from './utils';
+import { PALETTE, GAIN, LOSS, money, compactMoney, signedMoney, pct, num, share, tone } from './utils';
 import { useGrow, EASE } from './anim';
 import { t } from './i18n';
 import { tickIndexes } from './chartTicks.js';
@@ -29,9 +29,12 @@ const niceTicks = (min, max, n = 4) => {
 
 // room left of a chart for its values; a phone shows them in a larger font
 const axisRoom = () => (window.innerWidth < 768 ? 62 : 52);
+// "CHF 120,000" is longer than an amount in euro
+const roomFor = (labels, ccy) => (ccy ? Math.max(axisRoom(), Math.max(...labels.map((l) => l.length)) * (window.innerWidth < 768 ? 7.4 : 5.8) + 10) : axisRoom());
 
-/** Multi-series line/area chart with hover tooltip and 2-point range measurement. series: [{key,label,color,area,dashed}] */
-export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFormat = compactEur, tipFormat = eur, zeroLine = false, rangeMeasure = true, mark = null }) {
+/** Multi-series line/area chart with hover tooltip and 2-point range measurement. series: [{key,label,color,area,dashed}]
+    ccy: the currency of the amounts, nothing for euro. */
+export function LineChart({ data, series, height = 240, xFormat = (x) => x, ccy, yFormat = (v) => compactMoney(v, ccy), tipFormat = (v) => money(v, ccy), zeroLine = false, rangeMeasure = true, mark = null }) {
   const room = useContext(ChartRoom);
   height += room;
   const [ref, width] = useWidth();
@@ -43,16 +46,16 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
   const clipId = `reveal-${useId().replace(/:/g, '')}`;
 
   if (!data || data.length < 2) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">{t('chart.too_little')}</div>;
-  const pad = { l: axisRoom(), r: 10, t: 10, b: 24 };
-  const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const vals = data.flatMap((d) => series.map((s) => d[s.key]).filter((v) => v != null));
   let min = Math.min(...vals), max = Math.max(...vals);
   if (zeroLine) { min = Math.min(min, 0); max = Math.max(max, 0); }
   const span = max - min || 1;
   min -= span * 0.06; max += span * 0.06;
+  const ticks = niceTicks(min, max);
+  const pad = { l: roomFor(ticks.map(yFormat), ccy), r: 10, t: 10, b: 24 };
+  const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const x = (i) => pad.l + (i / (data.length - 1)) * iw;
   const y = (v) => pad.t + ih - ((v - min) / (max - min)) * ih;
-  const ticks = niceTicks(min, max);
   const xt = tickIndexes(data.length, window.innerWidth < 768 ? iw * 0.75 : iw, (i) => xFormat(data[i].date));
   const marked = mark ? data.findIndex((d) => d.date === mark) : -1;   // a day "Zeig mir" points at
 
@@ -328,7 +331,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
                   {p1.close != null ? t('chart.price_change') : t('common.gain')}
                 </div>
                 <div className={`text-base font-bold tabular-nums ${tone(calcGain ?? 0)}`}>
-                  {signedEur(calcGain ?? 0)}
+                  {signedMoney(calcGain ?? 0, ccy)}
                 </div>
               </div>
             </div>
@@ -337,11 +340,11 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
               <div className="text-[11px] text-slate-400 tabular-nums flex items-center justify-between gap-2 pt-1 border-t border-slate-800/80">
                 <span>
                   {p1.close != null ? t('chart.start') : t('chart.start_value')}:{' '}
-                  <strong className="text-slate-200">{eur(p1.close ?? p1.value ?? p1[series[0].key])}</strong>
+                  <strong className="text-slate-200">{money(p1.close ?? p1.value ?? p1[series[0].key], ccy)}</strong>
                 </span>
                 <span>
                   {p1.close != null ? (isLocked ? t('chart.end') : t('chart.now')) : (isLocked ? t('chart.end_value') : t('chart.now'))}:{' '}
-                  <strong className="text-slate-200">{eur(p2.close ?? p2.value ?? p2[series[0].key])}</strong>
+                  <strong className="text-slate-200">{money(p2.close ?? p2.value ?? p2[series[0].key], ccy)}</strong>
                 </span>
               </div>
             )}
@@ -385,22 +388,22 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, yFor
 }
 
 /** Vertical bar chart; colorByTone paints negatives red. data: [{label,value}] */
-export function BarChart({ data, height = 220, colorByTone = true, color = PALETTE[0], format = compactEur, tipFormat = eur }) {
+export function BarChart({ data, height = 220, colorByTone = true, color = PALETTE[0], ccy, format = (v) => compactMoney(v, ccy), tipFormat = (v) => money(v, ccy) }) {
   const room = useContext(ChartRoom);
   height += room;
   const [ref, width] = useWidth();
   const [grown, growRef] = useGrow();
   const [hover, setHover] = useState(null);
   if (!data || !data.length) return <div ref={ref} className="text-sm text-slate-500 py-10 text-center">{t('common.no_data')}</div>;
-  const pad = { l: axisRoom(), r: 8, t: 10, b: 24 };
-  const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const vals = data.map((d) => d.value);
   const min = Math.min(0, ...vals), max = Math.max(0, ...vals);
+  const ticks = niceTicks(min, max);
+  const pad = { l: roomFor(ticks.map(format), ccy), r: 8, t: 10, b: 24 };
+  const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const span = (max - min) || 1;
   const y = (v) => pad.t + ih - ((v - min) / span) * ih;
   const bw = Math.min(46, (iw / data.length) * 0.65);
   const cx = (i) => pad.l + (i + 0.5) * (iw / data.length);
-  const ticks = niceTicks(min, max);
   const every = Math.max(1, Math.ceil((window.innerWidth < 768 ? 60 : 44) / (iw / data.length))); // narrow charts label only every n-th bar
   return (
     <div ref={ref} className="relative w-full min-w-0">
@@ -446,7 +449,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
 }
 
 /** Donut with legend. slices: [{label,value,sub?}] */
-export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
+export function Donut({ slices, centerTop, centerBottom, size = 180, ccy }) {
   const [hover, setHover] = useState(null);
   const [grown, growRef] = useGrow();
   const total = slices.reduce((s, x) => s + x.value, 0);
@@ -480,7 +483,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="truncate text-slate-300">{s.label}</span>
             <span className="ml-auto whitespace-nowrap text-slate-400 tabular-nums">{share((s.value / total) * 100)}</span>
-            <span className="w-16 text-right text-slate-200 tabular-nums">{eur(s.value, 0)}</span>
+            <span className={`${ccy ? 'min-w-16 shrink-0 whitespace-nowrap' : 'w-16'} text-right text-slate-200 tabular-nums`}>{money(s.value, ccy, 0)}</span>
           </li>
         ))}
       </ul>
@@ -489,7 +492,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180 }) {
 }
 
 /** Horizontal bars. rows: [{label,value,sub?}] */
-export function HBars({ rows, format = eur, colorByTone = true, max: maxProp }) {
+export function HBars({ rows, ccy, format = (v) => money(v, ccy), colorByTone = true, max: maxProp }) {
   const [grown, growRef] = useGrow();
   if (!rows.length) return <div className="text-sm text-slate-500 py-6 text-center">{t('common.no_data')}</div>;
   const max = maxProp || Math.max(...rows.map((r) => Math.abs(r.value))) || 1;
