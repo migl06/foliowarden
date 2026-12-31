@@ -27,6 +27,8 @@ systemctl --user enable --now foliowarden-sim.timer
 
 A running run keeps the rules it was started with. New values in the section `run` apply from the next run. The app's backups hold the database only, back up the folder `profil/` yourself.
 
+On [Windows (experimental)](usage.md#windows-experimental) there are no timers yet: you start every round yourself.
+
 ## AI round while the laptop sleeps
 
 `backend/sim_wake.py` wakes the laptop from sleep two minutes before the AI round, also with the lid closed, keeps it awake until the round is done, and puts it to sleep again unless someone is using it by then.

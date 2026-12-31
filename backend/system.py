@@ -1,4 +1,5 @@
-"""Everything that depends on the operating system. No other module asks which one it is, except install.py (systemd only).
+"""Everything that depends on the operating system. No other module asks which one it is, except install.py (systemd only) and
+windows.py (the Windows commands).
 
     lock, guarded                   one process at a time, for an open file or for a file or folder
     start_program, kill_program     a program together with everything it starts
@@ -10,21 +11,37 @@
     read_at, CLOSING_DROPS_LOCKS    reading a file somebody holds locks on
     session_bus, stop_server
     default_data_dir, default_install_dir, KEY_STORE    where things are kept
-    TEXT_FORM, script_command       what people read about it
+    NAME, TEXT_FORM, script_command     what people read about it
+    venv_python, KEY_PACKAGE        the Python environment of the app
+    program, runnable, OTHER_SHELLS     programs of others, started safely
+    OPENER, find_browser, HOSTS_FILE    the browser and the address
+    show_notice, powershell         a message on the desktop
+    register_app, unregister_app    the name under which messages appear
 
 The Windows half follows Microsoft's documentation of the functions it calls. A limit or a lock that cannot be had is an OSError,
 never a run without it.
 """
 import contextlib
+import errno
 import functools
 import io
 import os
+import re
 import shlex
+import shutil
 import signal
 import stat
 import subprocess
 import sys
 import time
+
+
+def powershell(script, values):
+    """(command, environment) that runs a fixed script of ours in Windows PowerShell. Whatever varies is in `values` and goes through
+    the environment, so nothing of it is ever read as a command. The script has no double quotes, they would not survive the way there."""
+    exe = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+    return [exe, "-NoProfile", "-NonInteractive", "-Command", script], {**os.environ, **values}
+
 
 if sys.platform != "win32":
     import fcntl
@@ -33,6 +50,40 @@ if sys.platform != "win32":
     OUT_OF_TIME = -signal.SIGXCPU   # exit code of run_apart
     KEY_STORE = "SecretService"     # the class in datakey.py
     TEXT_FORM = ""                  # i18n.py takes the text <key><TEXT_FORM> if there is one
+    NAME = "linux"                  # what the interface is told, see main.serve_spa
+    KEY_PACKAGE = "secretstorage"   # what keyring needs here
+    OPENER = "xdg-open"             # in a command: the default program for the address that follows
+    OTHER_SHELLS = ""               # tools of Claude Code besides Bash that run commands, to be switched off with it
+    HOSTS_FILE = "/etc/hosts"
+
+    def venv_python(root):
+        return os.path.join(root, ".venv", "bin", "python")
+
+    def program(name):
+        """The full path of a program, also from ~/.local/bin, which a service does not have in PATH. None if there is none."""
+        local = os.path.expanduser(f"~/.local/bin/{name}")
+        return shutil.which(name) or (local if os.access(local, os.X_OK) else None)
+
+    def runnable(cmd):
+        """The command in a form in which every argument arrives as it is. Always so here."""
+        return cmd
+
+    def find_browser(names):
+        """The first of these that is installed, or None."""
+        return next((found for found in map(shutil.which, names) if found), None)
+
+    def show_notice(app, title, message):
+        """A message on the desktop. False where nothing can show one. OSError."""
+        if not shutil.which("notify-send"):
+            return False
+        subprocess.Popen(["notify-send", "-a", app, "--", title, message])
+        return True
+
+    def register_app(name, icon):
+        """Nothing to do: the menu entry names the app."""
+
+    def unregister_app():
+        pass
 
     def default_data_dir():
         return os.path.join(os.path.expanduser("~"), ".local", "share", "depotlive")
@@ -135,13 +186,18 @@ def limit_memory(size):
 
 else:
     import ctypes
-    import re
     import weakref
 
     CLOSING_DROPS_LOCKS = False     # the locks belong to the handle; and an open file can be neither replaced nor deleted
     OUT_OF_TIME = 1816              # ERROR_NOT_ENOUGH_QUOTA, documented for a whole job. The timeout of run_apart comes first anyway
     KEY_STORE = "WindowsVault"
     TEXT_FORM = ".windows"
+    NAME = "windows"
+    KEY_PACKAGE = "win32ctypes"
+    OPENER = "startfile"            # not a program: start_detached hands the address to Windows
+    OTHER_SHELLS = ",PowerShell"    # Claude Code has a tool of its own for it
+    HOSTS_FILE = os.path.join(os.environ.get("SystemRoot") or r"C:\Windows", "System32", "drivers", "etc", "hosts")
+    _APP_ID = "foliowarden"          # under which messages are sent
     _LOCK_NAME = "foliowarden.lock"
     _DWORD, _BOOL, _SIZE, _TEXT, _PTR = ctypes.c_uint32, ctypes.c_int, ctypes.c_size_t, ctypes.c_wchar_p, ctypes.c_void_p
     _INVALID_HANDLE = ctypes.c_void_p(-1).value
@@ -411,7 +467,7 @@ else:
         job = _ok(kernel.CreateJobObjectW(None, None))
         try:
             _set_limits(job, _JobLimits(LimitFlags=_KILL_ON_CLOSE))
-            proc = subprocess.Popen(cmd, creationflags=_SUSPENDED | _NO_WINDOW, **more)
+            proc = subprocess.Popen(runnable(cmd), creationflags=_SUSPENDED | _NO_WINDOW, **more)
         except BaseException:
             kernel.CloseHandle(job)
             raise
@@ -429,7 +485,122 @@ else:
         _dll("kernel32").TerminateJobObject(proc.job, 1)
 
     def start_detached(cmd, **more):
-        return subprocess.Popen(cmd, creationflags=_NEW_GROUP | _NO_WINDOW, **more)
+        if cmd[0] == OPENER:
+            os.startfile(cmd[1])
+            return None
+        return subprocess.Popen(runnable(cmd), creationflags=_NEW_GROUP | _NO_WINDOW, **more)
+
+    def venv_python(root):
+        return os.path.join(root, ".venv", "Scripts", "python.exe")
+
+    def program(name):
+        """As on Linux; shutil.which finds name.exe and name.cmd, in ~/.local/bin Claude Code's own installer puts claude.exe."""
+        found = shutil.which(name)
+        if found:
+            return found
+        local = os.path.join(os.path.expanduser("~"), ".local", "bin", name)
+        return next((local + end for end in (".exe", ".cmd") if os.path.isfile(local + end)), None)
+
+    def _behind_npm_script(path):
+        """What a .cmd that npm wrote for a program starts, as a command of its own. None if it is no such file."""
+        try:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                text = f.read(20000)
+        except OSError:
+            return None
+        found = re.findall(r'"%(?:~dp0|dp0%)\\?([^"%*?\r\n]+)"[ \t]+%\*', text)
+        if len(set(found)) != 1:
+            return None
+        folder = os.path.dirname(os.path.abspath(path))
+        target = os.path.join(folder, *found[0].split("\\"))
+        kind = os.path.splitext(target)[1].lower()
+        if not os.path.isfile(target) or kind not in (".exe", ".js", ".cjs", ".mjs"):
+            return None
+        if kind == ".exe":
+            return [target]
+        node = os.path.join(folder, "node.exe")
+        node = node if os.path.isfile(node) else shutil.which("node")
+        return [node, target] if node and node.lower().endswith(".exe") else None
+
+    def runnable(cmd):
+        """Windows runs .cmd and .bat files through cmd.exe, which takes some characters of an argument for commands of its own, and
+        no quoting keeps it from that reliably. So the files npm writes for its programs are gone around, and any other one only gets
+        arguments without such characters. FileNotFoundError: the program cannot be started."""
+        found = program(cmd[0])
+        if not found:
+            return cmd              # starting it says what is missing
+        if os.path.splitext(found)[1].lower() not in (".cmd", ".bat"):
+            return [found, *cmd[1:]]
+        behind = _behind_npm_script(found)
+        if behind:
+            return [*behind, *cmd[1:]]
+        special = '&|<>^%!"\r\n'
+        if any(c in found for c in special) or any(c in word for word in cmd[1:] for c in special + "()"):
+            raise FileNotFoundError(errno.ENOENT, "cannot be started safely through cmd.exe, install the program as .exe", found)
+        return [found, *cmd[1:]]
+
+    # ------------------------------------------------------------ browser and messages
+
+    _BROWSERS = (("msedge.exe", ("Microsoft", "Edge", "Application")), ("chrome.exe", ("Google", "Chrome", "Application")))
+
+    def _registered(exe):
+        """Where the registry says a program is (App Paths)."""
+        import winreg
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                value = winreg.QueryValue(hive, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}")
+            except OSError:
+                continue
+            path = os.path.expandvars(value.strip().strip('"'))
+            if os.path.isfile(path):
+                return path
+        return None
+
+    def find_browser(names):
+        """Edge or Chrome. The names are those of Linux, here the programs are in no PATH."""
+        for exe, folders in _BROWSERS:
+            for base in (os.environ.get(v) for v in ("ProgramFiles(x86)", "ProgramFiles", "LOCALAPPDATA")):
+                if base and os.path.isfile(os.path.join(base, *folders, exe)):
+                    return os.path.join(base, *folders, exe)
+            found = _registered(exe)
+            if found:
+                return found
+        return None
+
+    _TOAST = """
+$ErrorActionPreference = 'Stop'
+$null = [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+$xml = [Windows.UI.Notifications.ToastNotificationManager]::GetTemplateContent([Windows.UI.Notifications.ToastTemplateType]::ToastText02)
+$text = $xml.GetElementsByTagName('text')
+$null = $text.Item(0).AppendChild($xml.CreateTextNode($env:FOLIOWARDEN_TITLE))
+$null = $text.Item(1).AppendChild($xml.CreateTextNode($env:FOLIOWARDEN_TEXT))
+$toast = [Windows.UI.Notifications.ToastNotification]::new($xml)
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($env:FOLIOWARDEN_APP_ID).Show($toast)
+"""
+
+    def _plain_text(text, limit):
+        """What neither XML nor an environment variable can hold is left out."""
+        return re.sub("[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]", "", str(text or ""))[:limit]
+
+    def show_notice(app, title, message):
+        cmd, env = powershell(_TOAST, {"FOLIOWARDEN_APP_ID": _APP_ID, "FOLIOWARDEN_TITLE": _plain_text(title, 200),
+                                       "FOLIOWARDEN_TEXT": _plain_text(message, 1000)})
+        start_detached(cmd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        return True
+
+    _APP_KEY = rf"Software\Classes\AppUserModelId\{_APP_ID}"
+
+    def register_app(name, icon):
+        """Name and icon of the messages, for this user."""
+        import winreg
+        with winreg.CreateKey(winreg.HKEY_CURRENT_USER, _APP_KEY) as key:
+            winreg.SetValueEx(key, "DisplayName", 0, winreg.REG_SZ, name)
+            winreg.SetValueEx(key, "IconUri", 0, winreg.REG_SZ, icon)
+
+    def unregister_app():
+        import winreg
+        with contextlib.suppress(FileNotFoundError):
+            winreg.DeleteKey(winreg.HKEY_CURRENT_USER, _APP_KEY)
 
     # The limits are the child's own first step, as on Linux. This module itself is there for it, also without site-packages.
     _LIMITS = f"import sys; sys.path.append({os.path.dirname(os.path.abspath(__file__))!r}); from system import limit_time, limit_memory\n"

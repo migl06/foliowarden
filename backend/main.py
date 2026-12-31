@@ -1697,7 +1697,7 @@ def sim_agent_run():
 
 # Serve frontend build in production / single-server mode
 from fastapi.staticfiles import StaticFiles
-from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 
 DIST_DIR = os.path.join(os.path.dirname(__file__), "..", "frontend", "dist")
 
@@ -1751,4 +1751,6 @@ async def serve_spa(full_path: str, request: Request):
     page = file_path or os.path.join(DIST_DIR, "index.html")
     if not os.path.isfile(page):      # the interface is not built
         raise HTTPException(status_code=404, detail="Not Found")
-    return FileResponse(page, headers=no_cache)
+    with open(page, encoding="utf-8") as f:      # the page says which system the commands it names are for (frontend/src/i18n.js)
+        html = f.read().replace("<head>", f'<head><meta name="app-system" content="{system.NAME}">', 1)
+    return HTMLResponse(html, headers=no_cache)

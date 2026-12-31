@@ -10,7 +10,6 @@ that could otherwise start any program.
 import json
 import logging
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -112,8 +111,7 @@ def model(program, task):
 
 
 def _find(name):
-    local = os.path.expanduser(f"~/.local/bin/{name}")
-    return shutil.which(name) or (local if os.access(local, os.X_OK) else None)
+    return system.program(name)
 
 
 def _describe(program, cfg):

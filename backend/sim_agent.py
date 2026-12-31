@@ -31,6 +31,7 @@ import safety  # noqa: E402
 import sealed  # noqa: E402
 import simulation  # noqa: E402
 import system  # noqa: E402
+from system import OTHER_SHELLS, runnable  # noqa: E402 - _main calls its system prompt `system`
 
 ROOT = os.path.dirname(BACKEND)
 LOG_DIR = paths.agent_log_dir()
@@ -309,7 +310,7 @@ def _main(force=False, trigger=None, manual=False, retry=False):
     cmd = ["claude", "-p", "--model", MODEL, "--output-format", "json", "--no-session-persistence",
            "--mcp-config", mcp_cfg, "--strict-mcp-config", "--settings", json.dumps(ISOLATION_SETTINGS),
            "--allowedTools", ",".join(TOOLS),
-           "--disallowedTools", "Bash,Edit,Write,NotebookEdit",
+           "--disallowedTools", "Bash,Edit,Write,NotebookEdit" + OTHER_SHELLS,
            "--append-system-prompt", system]
     log_path = os.path.join(log_dir(), f"{today}_{now:%H%M}.log")
     if manual and not trigger:
@@ -321,7 +322,7 @@ def _main(force=False, trigger=None, manual=False, retry=False):
              "log": os.path.relpath(log_path, ROOT)})
     raw = ""
     try:
-        res = subprocess.run(cmd, input=message, capture_output=True, text=True, timeout=TIMEOUT_S, cwd=log_dir(),
+        res = subprocess.run(runnable(cmd), input=message, capture_output=True, text=True, timeout=TIMEOUT_S, cwd=log_dir(),
                              env={**os.environ, **ISOLATION_ENV})
         out, err, code = res.stdout, res.stderr, res.returncode
         raw = res.stdout

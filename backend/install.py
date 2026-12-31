@@ -17,8 +17,6 @@ import contextlib
 import difflib
 import fcntl
 import glob
-import hashlib
-import json
 import os
 import re
 import shlex
@@ -35,14 +33,15 @@ import dbaccess  # noqa: E402
 import i18n  # noqa: E402
 import paths  # noqa: E402
 import rulebook  # noqa: E402
+import system  # noqa: E402
 from i18n import t  # noqa: E402
+from setup_common import (NODE_VERSION, add_flags, bring_back, confirmed, keep_views_local, load_manifest, manifest_path,  # noqa: E402
+                          ok as _ok, old_node, removal_plan, run_steps, save_manifest, save_old, setup_steps, sha as _sha, show_steps)
 
 SIM_TIMER = "foliowarden-sim.timer"
 SERVER = "foliowarden.service"
 WAKE = "foliowarden-wake"
 # the former names, see "taking over" below
-YES = ("j", "ja", "y", "yes", "o", "oui", "s", "si", "sí")
-NODE_VERSION = "22.13"
 OLD_SERVER = "depotlive.service"
 OLD_UNITS = (OLD_SERVER, *(f"depotlive-{job}.{kind}" for job in ("sim", "simwatch", "wake") for kind in ("service", "timer")))
 
@@ -180,59 +179,6 @@ PACKAGES = {      # program: (what for, Arch package, Debian/Ubuntu package)
 }
 
 
-def _newest(*files):
-    newest = 0
-    for top in files:
-        if os.path.isfile(top):
-            newest = max(newest, os.path.getmtime(top))
-        for folder, _, names in os.walk(top):
-            newest = max([newest, *(os.path.getmtime(os.path.join(folder, n)) for n in names)])
-    return newest
-
-
-def venv_python(root=paths.ROOT):
-    return os.path.join(root, ".venv", "bin", "python")
-
-
-def _ok(cmd):
-    try:
-        return subprocess.run(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0
-    except OSError:
-        return False
-
-
-def setup_steps(root=paths.ROOT):
-    """[(label, command, folder, required)] for what is missing or outdated."""
-    steps, py = [], venv_python(root)
-    works = os.path.exists(py) and _ok([py, "-c", ""])
-    if not works:
-        clear = ["--clear"] if os.path.lexists(os.path.join(root, ".venv")) else []
-        steps.append((t("install.step_venv"), [sys.executable, "-m", "venv", *clear, ".venv"], root, True))
-    if not works or not _ok([py, "-c", "import fastapi, uvicorn, iroh, yfinance, pypdf, playwright, sqlcipher3, cryptography, keyring, secretstorage"]):
-        steps.append((t("install.step_packages"), [py, "-m", "pip", "install", "-r", "requirements.txt"], root, True))
-        steps.append((t("install.step_browser"), [py, "-m", "playwright", "install", "chromium"], root, False))
-    front = os.path.join(root, "frontend")
-    built = os.path.join(front, "dist", "index.html")
-    sources = [os.path.join(front, n) for n in ("src", "public", "index.html", "package-lock.json", "vite.config.js")]
-    if not os.path.exists(built) or _newest(*sources) > os.path.getmtime(built):
-        lock = os.path.join(front, "node_modules", ".package-lock.json")
-        if not os.path.exists(lock) or os.path.getmtime(os.path.join(front, "package-lock.json")) > os.path.getmtime(lock):
-            steps.append((t("install.step_front_packages"), ["npm", "ci"], front, True))
-        steps.append((t("install.step_front_build"), ["npm", "run", "build"], front, True))
-    return steps
-
-
-def old_node():
-    """The version of node if it is too old for the interface. None if it is new enough or does not say."""
-    try:
-        res = subprocess.run(["node", "--version"], capture_output=True, text=True, timeout=20)
-    except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
-        return None
-    found = re.match(r"v(\d+)\.(\d+)\.\d+", res.stdout)
-    needed = tuple(int(n) for n in NODE_VERSION.split("."))
-    return found[0][1:] if found and (int(found[1]), int(found[2])) < needed else None
-
-
 def missing_programs(steps):
     """(required ones that are missing, optional notes), both as text for the user."""
     need = ["curl", "systemctl", "xdg-open"] + (["node", "npm"] if any(s[1][0] == "npm" for s in steps) else [])
@@ -253,44 +199,6 @@ def missing_programs(steps):
     if not shutil.which("claude") and not os.path.exists(os.path.expanduser("~/.local/bin/claude")):
         notes.append(t("install.no_claude"))
     return missing, notes
-
-
-# ---------------------------------------------------------------- the list of what was written
-
-def manifest_path():
-    return os.path.join(paths.install_state_dir(), "manifest.json")
-
-
-def load_manifest():
-    try:
-        with open(manifest_path(), encoding="utf-8") as f:
-            data = json.load(f)
-    except FileNotFoundError:
-        data = {}
-    return {"files": data.get("files", {}), "created": data.get("created", []), "moving": data.get("moving")}
-
-
-def save_manifest(manifest):
-    paths.write_private(manifest_path(), json.dumps(manifest, indent=1))
-
-
-def _sha(path):
-    try:
-        with open(path, "rb") as f:
-            return hashlib.sha256(f.read()).hexdigest()
-    except OSError:
-        return None
-
-
-def save_old(path, folder):
-    """Keeps what lies at `path` and says how to bring it back."""
-    if os.path.islink(path):
-        return {"link": os.readlink(path)}
-    copy = os.path.join(paths.ensure_dir(folder), os.path.basename(path))
-    if os.path.lexists(copy):      # override.conf of several units
-        copy = os.path.join(folder, f"{os.path.basename(os.path.dirname(path))}-{os.path.basename(path)}")
-    shutil.copy2(path, copy)
-    return {"file": copy}
 
 
 def state(path, text):
@@ -319,16 +227,6 @@ def write(path, text):
     with open(tmp, "w", encoding="utf-8") as f:
         f.write(text)
     os.replace(tmp, path)
-
-
-def _confirmed(args, question):
-    if args.yes:
-        return True
-    try:
-        answer = input(f"\n{question} " + t("install.yes_no") + " ")
-    except EOFError:
-        answer = ""
-    return answer.strip().lower() in YES
 
 
 def _reload():
@@ -572,8 +470,7 @@ def install(args):
         print(t("install.hint", text=text))
     for key, value in adopted.items():
         print(t("takeover.adopted", value=f"{key}={value}"))
-    for label, cmd, folder, _ in steps:
-        print("\n=== " + t("install.step_line", label=label, command=" ".join(cmd), folder=folder))
+    show_steps(steps)
     changed = {}
     for path, text in files.items():
         kind, lines = state(path, text)
@@ -611,23 +508,12 @@ def install(args):
         print("\n" + t("install.already"))
         return 0
     question = t("install.question", steps=len(steps), files=len(changed)) + (" " + t("takeover.question") if old else "")
-    if (changed or steps or old) and not _confirmed(args, question):
+    if (changed or steps or old) and not confirmed(args, question):
         print(t("install.cancelled_write"))
         return 1
 
-    # what did not exist before is ours to remove again
-    fresh = [os.path.join(paths.ROOT, n) for n in (".venv", "frontend/node_modules", "frontend/dist")]
-    fresh = [p for p in fresh if not os.path.lexists(p)]
-    for label, cmd, folder, required in steps:
-        print(f"\n{label} …", flush=True)
-        ok = subprocess.run(cmd, cwd=folder).returncode == 0
-        manifest["created"] += [p for p in fresh if os.path.lexists(p) and p not in manifest["created"]]
-        save_manifest(manifest)
-        if not ok and required:
-            print(t("install.step_failed", label=label))
-            return 1
-        if not ok:
-            print(t("install.step_optional", label=label))
+    if not run_steps(steps, manifest):
+        return 1
 
     backup = os.path.join(paths.install_state_dir(), "backup", datetime.now().strftime("%Y%m%d-%H%M%S-%f"))
     for path in unlisted:
@@ -650,9 +536,7 @@ def install(args):
             return 1
     if os.path.isdir(backup):
         print("\n" + t("install.backup_in", folder=backup))
-    # a new installation has no views saved under localhost that would have to move along (see launcher.py)
-    if not os.path.exists(paths.db_path()) and not os.path.exists(paths.browser_store_path()):
-        paths.write_private(paths.browser_store_path(), "{}")
+    keep_views_local()
     if not done:
         print(t("install.no_reload"))
         return 1
@@ -671,17 +555,7 @@ def uninstall(args):
     if not manifest["files"] and not manifest["created"]:
         print(t("install.nothing"))
         return 0
-    remove, restore, keep = [], [], []
-    for path, entry in manifest["files"].items():
-        if not os.path.lexists(path):
-            if entry["before"]:
-                restore.append((path, entry["before"]))
-        elif os.path.islink(path) or _sha(path) != entry.get("sha"):
-            keep.append(path)
-        elif entry["before"]:
-            restore.append((path, entry["before"]))
-        else:
-            remove.append(path)
+    remove, restore, keep = removal_plan(manifest)
     created = [p for p in manifest["created"] if os.path.isdir(p) and not os.path.islink(p)]
     for path in remove + created:
         print(f"{t('install.removed'):<15} {path}")
@@ -695,7 +569,7 @@ def uninstall(args):
     if args.dry_run:
         print("\n" + t("install.dry_run_uninstall"))
         return 0
-    if not _confirmed(args, t("install.confirm")):
+    if not confirmed(args, t("install.confirm")):
         print(t("install.cancelled_change"))
         return 1
     units_gone = sorted(os.path.basename(p) for p in remove if os.path.dirname(p) == unit_dir())
@@ -708,13 +582,7 @@ def uninstall(args):
         if path.endswith(".conf") and not os.listdir(os.path.dirname(path)):
             os.rmdir(os.path.dirname(path))
     for path, before in restore:
-        if os.path.lexists(path):
-            os.remove(path)
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        if "link" in before:
-            os.symlink(before["link"], path)
-        else:
-            shutil.copy2(before["file"], path)
+        bring_back(path, before)
     for path in created:     # only the three folders install may have made
         if path.endswith((os.sep + ".venv", os.sep + "node_modules", os.sep + "dist")):
             shutil.rmtree(path)
@@ -729,8 +597,7 @@ def uninstall(args):
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="foliowarden.sh install|uninstall", description=t("install.about"))
     ap.add_argument("action", nargs="?", choices=("install", "uninstall"), default="install")
-    ap.add_argument("--dry-run", action="store_true", help=t("install.help_dry"))
-    ap.add_argument("--yes", action="store_true", help=t("install.help_yes"))
+    add_flags(ap)
     args = ap.parse_args(argv)
     return (install if args.action == "install" else uninstall)(args)
 

@@ -36,6 +36,26 @@ cd backend
 python3 -m uvicorn main:app --host 127.0.0.1 --port 8642 --reload
 ```
 
+## Windows (experimental)
+
+**Nobody has tried this on Windows yet.** Set up as in the [README](../README.md#windows-experimental). Commands, in the folder of
+the app:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File foliowarden.ps1 [open|start|stop|restart|status|check|backup|password|encryption|address|window]
+powershell -ExecutionPolicy Bypass -File foliowarden.ps1 uninstall   # takes the set-up back, never data
+```
+
+* `install` creates `.venv`, builds the interface, writes an entry in the Start menu and registers the name of the app's
+  notifications for your user. No service and no autostart.
+* The server runs without a window and ends with the last tab. It writes `server.log` (at most about 2 MB with the one before) into
+  the data folder `%LOCALAPPDATA%\foliowarden`.
+* The app opens in a window of Edge or Chrome, otherwise in the default browser.
+* Not there yet: timed rounds of the simulation (you start each round yourself, and nothing is checked every 15 minutes), and
+  encrypting or decrypting existing data (`encrypt` and `decrypt` change nothing).
+* Programs for the AI features are found as `.exe` or `.cmd`. A `.cmd` that npm did not write is only started if its arguments are
+  harmless to `cmd.exe`, which is usually not the case: install the program as `.exe`.
+
 ## Switching between depots
 
 You choose the depot at the top left. Each one opens at the top of its dashboard on the first visit; when you come back, you are on the tab and at the place you left. This lasts until you reload the app.

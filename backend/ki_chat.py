@@ -14,7 +14,6 @@ import logging
 import os
 import re
 import secrets
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -30,6 +29,7 @@ import ki_dashboard as ki
 import ki_sql
 import kichat_mcp
 from i18n import t
+from system import program, runnable
 
 log = logging.getLogger(__name__)
 
@@ -453,14 +453,14 @@ def _run_model(prompt, token, port):
         return ai_cli.complete("chat", system_prompt(), prompt, SCHEMA, TIMEOUT_S, _server(token, port))
     if ai_provider.active():
         return ai_provider.complete("chat", system_prompt(), prompt, SCHEMA, TIMEOUT_S, _tools(), lambda name, args: tool(token, name, args))
-    exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
+    exe = program("claude") or os.path.expanduser("~/.local/bin/claude")
     server = _server(token, port)
     cmd = [exe, "-p", *ai_models.claude_args("chat"), "--output-format", "json", "--no-session-persistence", "--tools", "",
            "--mcp-config", json.dumps({"mcpServers": {"depot": server}}), "--strict-mcp-config",
            "--allowedTools", CLAUDE_TOOLS,
            "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system_prompt(), "--json-schema", json.dumps(SCHEMA)]
     try:
-        res = subprocess.run(cmd, input=prompt, capture_output=True, text=True, cwd=tempfile.gettempdir(),
+        res = subprocess.run(runnable(cmd), input=prompt, capture_output=True, text=True, cwd=tempfile.gettempdir(),
                              timeout=TIMEOUT_S * ai_models.patience(ai_models.effort("chat")),
                              env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
     except subprocess.TimeoutExpired:

@@ -126,6 +126,7 @@ foliowarden/
 │   ├── demo.py          # invented depot to try out
 │   ├── paths.py         # the only place for all data paths; move_data.py moves data/
 │   ├── system.py        # the only place for what depends on the operating system (locks, child processes, private files)
+│   ├── install.py       # set up on Linux; windows.py on Windows (also start and stop there), setup_common.py is what both do
 │   ├── sealed.py        # encrypted files beside the database: login data, PDFs, AI logs
 │   ├── uploads.py       # uploaded PDF statements: limits while reading, then archive and import
 │   ├── encrypt_data.py  # encrypt existing data and back (foliowarden.sh encrypt|decrypt|encryption)
@@ -158,6 +159,7 @@ foliowarden/
 ├── systemd/             # templates of the services for ./foliowarden.sh install
 ├── site/                # project page (GitHub Pages, started by hand only); pictures from tools/site_images.py
 ├── foliowarden.sh       # start, stop, check, set up; depotlive.sh only forwards
+├── foliowarden.ps1      # the same on Windows (experimental): finds Python and calls backend/windows.py
 ├── start.sh             # quick start script
 └── requirements.txt     # Python dependencies
 ```

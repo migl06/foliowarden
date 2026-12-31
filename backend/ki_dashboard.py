@@ -16,7 +16,6 @@ import json
 import logging
 import os
 import re
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -37,6 +36,7 @@ import ki_sql
 import market_calendar as mcal
 from ai_provider import AskError
 from i18n import t
+from system import program, runnable
 from trade_history import parse_date
 
 log = logging.getLogger(__name__)
@@ -945,14 +945,14 @@ def _run_model(prompt, token=None, port=8642):
             call.kill()
         more = {"tools": ki_chat._tools(), "call": lambda name, args: ki_chat.tool(token, name, args)} if token else {}
         return ai_provider.complete("dashboard", system, prompt, schema, timeout, cancel=call, **more)
-    exe = shutil.which("claude") or os.path.expanduser("~/.local/bin/claude")
+    exe = program("claude") or os.path.expanduser("~/.local/bin/claude")
     tools = ["--mcp-config", json.dumps({"mcpServers": {"depot": ki_chat._server(token, port)}}), "--allowedTools", ki_chat.CLAUDE_TOOLS] if token else []
     cmd = [exe, "-p", *ai_models.claude_args("dashboard"), "--output-format", "json", "--no-session-persistence", "--tools", "", *tools, "--strict-mcp-config",
            "--disable-slash-commands", "--setting-sources", "", "--system-prompt", system, "--json-schema", json.dumps(schema)]
     if _running.get("cancelled"):
         raise AskError(t("kid.cancelled"))
     try:
-        proc = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=tempfile.gettempdir(),
+        proc = subprocess.Popen(runnable(cmd), stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, cwd=tempfile.gettempdir(),
                                 env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
         _running["proc"] = proc
         if _running.get("cancelled"):

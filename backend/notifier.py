@@ -4,11 +4,10 @@ in the ntfy app; works while the phone app is closed, the server can be self-hos
 decided in notifications.py.
 """
 import logging
-import shutil
-import subprocess
 import requests
 
 import appinfo
+import system
 from database import get_setting
 
 logger = logging.getLogger(__name__)
@@ -24,11 +23,8 @@ def _ntfy_target():
 
 
 def send_desktop(title, message):
-    if not shutil.which("notify-send"):
-        return False
     try:
-        subprocess.Popen(["notify-send", "-a", appinfo.NAME, "--", title, message])
-        return True
+        return system.show_notice(appinfo.NAME, title, message)
     except OSError as e:
         logger.warning(f"desktop notification failed: {e}")
         return False
