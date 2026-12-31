@@ -149,7 +149,8 @@ class SetUp(Folder):
         super().setUp()
         self.root, self.data = os.path.join(self.dir, "Pro jekt ü"), os.path.join(self.dir, "data")
         self.file("data", "depot.db", text="invented")
-        env = mock.patch.dict(os.environ, {"XDG_STATE_HOME": os.path.join(self.dir, "state"), "APPDATA": os.path.join(self.dir, "Roaming"),
+        env = mock.patch.dict(os.environ, {"XDG_STATE_HOME": os.path.join(self.dir, "state"),
+                                           "LOCALAPPDATA": os.path.join(self.dir, "Local"), "APPDATA": os.path.join(self.dir, "Roaming"),
                                            "DEPOTLIVE_HOME": self.data, "DEPOTLIVE_DB": "", "DEPOTLIVE_PORT": "9000"})
         env.start()
         self.addCleanup(env.stop)
@@ -275,7 +276,8 @@ class Server(Folder):
         with socket.socket() as s:
             s.bind(("127.0.0.1", 0))
             self.port = s.getsockname()[1]
-        env = mock.patch.dict(os.environ, {"DEPOTLIVE_HOME": self.data, "DEPOTLIVE_PORT": str(self.port), "XDG_STATE_HOME": self.dir})
+        env = mock.patch.dict(os.environ, {"DEPOTLIVE_HOME": self.data, "DEPOTLIVE_PORT": str(self.port), "XDG_STATE_HOME": self.dir,
+                                           "LOCALAPPDATA": self.dir})
         env.start()
         self.addCleanup(env.stop)
         self.file("tiny_app.py", text=TINY)
