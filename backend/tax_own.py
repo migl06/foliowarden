@@ -18,6 +18,7 @@ from i18n import t
 from system import program, runnable
 
 KEY = "tax_own"          # a setting, so it is backed up, encrypted and synced to the phone like the rest
+TIMEOUT_RESEARCH_S = 300
 MAX_TEXT = 40_000
 MAX_OWN = 20
 TIMEOUT_S = 240
@@ -120,6 +121,48 @@ def text_of_pdf(data):
         raise NotUsable("unreadable")
 
 
+def prompt(country):
+    """What to ask an AI with web access about a country, in the language of the app."""
+    name = " ".join(str(country).split())
+    if not 2 <= len(name) <= 60 or not all(c.isalpha() or c in " -'.()" for c in name):
+        raise NotUsable("country")
+    return t("tax.own_prompt", country=name)
+
+
+def research(country):
+    """The current rules as Claude Code finds them on the web, as text for the user to read. It gets the country and no data."""
+    question = prompt(country)
+    if ai_cli.active() or ai_provider.active():
+        raise NotUsable("no_research")      # they have no web search here
+    tools = "WebSearch,WebFetch"
+    cmd = [program("claude") or os.path.expanduser("~/.local/bin/claude"), "-p", *ai_models.claude_args("chat"), "--output-format", "json",
+           "--no-session-persistence", "--tools", tools, "--allowedTools", tools, "--strict-mcp-config", "--disable-slash-commands",
+           "--setting-sources", ""]
+    found = _claude(cmd, question, TIMEOUT_RESEARCH_S).get("result")
+    if not isinstance(found, str) or not found.strip():
+        raise ai_provider.AskError(t("provider.bad_answer"))
+    return found.strip()[:MAX_TEXT]
+
+
+def _claude(cmd, text, timeout):
+    """Runs Claude Code away from the user's own settings and returns its JSON answer."""
+    try:
+        res = subprocess.run(runnable(cmd), input=text, capture_output=True, text=True, encoding="utf-8", cwd=tempfile.gettempdir(),
+                             timeout=timeout * ai_models.patience(ai_models.effort("chat")),
+                             env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
+    except subprocess.TimeoutExpired:
+        raise ai_provider.AskError(t("ai.answer_timeout"))
+    except OSError:
+        raise ai_provider.AskError(t("ai.no_claude"))
+    try:
+        out = json.loads(res.stdout)
+    except ValueError:
+        out = None
+    if not isinstance(out, dict) or out.get("is_error"):
+        raise ai_provider.AskError(t("provider.bad_answer"))
+    return out
+
+
 def _ask(text):
     """The answer of whoever is chosen in the settings; without another choice Claude Code, with no tools at all."""
     if ai_cli.active():
@@ -129,18 +172,7 @@ def _ask(text):
     exe = program("claude") or os.path.expanduser("~/.local/bin/claude")
     cmd = [exe, "-p", *ai_models.claude_args("chat"), "--output-format", "json", "--no-session-persistence", "--tools", "", "--strict-mcp-config",
            "--disable-slash-commands", "--setting-sources", "", "--system-prompt", SYSTEM, "--json-schema", json.dumps(SCHEMA)]
-    try:
-        res = subprocess.run(runnable(cmd), input=text, capture_output=True, text=True, cwd=tempfile.gettempdir(),
-                             timeout=TIMEOUT_S * ai_models.patience(ai_models.effort("chat")),
-                             env={**os.environ, "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1", "CLAUDE_CODE_DISABLE_CLAUDE_MDS": "1"})
-    except subprocess.TimeoutExpired:
-        raise ai_provider.AskError(t("ai.answer_timeout"))
-    except OSError:
-        raise ai_provider.AskError(t("ai.no_claude"))
-    try:
-        out = json.loads(res.stdout)["structured_output"]
-    except (ValueError, KeyError, TypeError):
-        out = None
+    out = _claude(cmd, text, TIMEOUT_S).get("structured_output")
     if not isinstance(out, dict):
         raise ai_provider.AskError(t("provider.bad_answer"))
     return out

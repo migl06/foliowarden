@@ -72,13 +72,17 @@ export function TaxSettingsCard() {
       <div className="space-y-4">
         {!d.country && <p className="text-xs text-amber-300">{offText(d)}</p>}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <div>
-            <label htmlFor="tax-country" className={label}>{t('tax.country')}</label>
-            <select id="tax-country" value={d.country || ''} onChange={(e) => saveTax({ country: e.target.value || null })} className={field}>
-              <option value="">{t('tax.country_none')}</option>
-              {d.countries.map((c) => <option key={c} value={c}>{d.names?.[c] || countryName(c)}</option>)}
-            </select>
-          </div>
+          {/* only own rules are offered; a country chosen before there were own rules stays until it is changed */}
+          {(d.country || Object.keys(d.names || {}).length > 0) && (
+            <div>
+              <label htmlFor="tax-country" className={label}>{t('tax.rules_choice')}</label>
+              <select id="tax-country" value={d.country || ''} onChange={(e) => saveTax({ country: e.target.value || null })} className={field}>
+                <option value="">{t('tax.country_none')}</option>
+                {d.country && !d.names?.[d.country] && <option value={d.country}>{countryName(d.country)}</option>}
+                {Object.entries(d.names || {}).map(([code, name]) => <option key={code} value={code}>{name}</option>)}
+              </select>
+            </div>
+          )}
           {asks('allowance') && (
             <div>
               <label htmlFor="tax-allowance" className={label}>{t('tax.allowance_year')}</label>
@@ -107,7 +111,7 @@ export function TaxSettingsCard() {
             </div>
           )}
         </div>
-        <TaxProfiles d={d} />
+        {(d.unknown_country || (d.country && !d.names?.[d.country])) && <TaxProfiles d={d} />}
         {isNative ? <p className="text-[11px] text-slate-500">{t('tax.own_pc')}</p> : <OwnRules d={d} />}
         {d.papers.length > 0 && (
           <div>
@@ -232,7 +236,8 @@ const base64 = (file) => new Promise((done, failed) => {
 function OwnRules({ d }) {
   const [text, setText] = useState('');
   const [pdf, setPdf] = useState('');
-  const [state, setState] = useState({}); // busy, problem, draft
+  const [country, setCountry] = useState('');
+  const [state, setState] = useState({}); // busy, problem, draft, asked, copied
   const run = async (step) => {
     setState((s) => ({ ...s, busy: true, problem: '' }));
     try { setState(await step()); } catch (e) { setState({ problem: e.message }); }
@@ -242,6 +247,16 @@ function OwnRules({ d }) {
     if (file.name.toLowerCase().endsWith('.pdf')) setPdf(await base64(file));
     else { const more = await file.text(); setText((t0) => (t0 ? `${t0}\n\n${more}` : more)); }
   };
+  const research = () => run(async () => {
+    const found = (await send(`${ROOT}/own/research`, { country })).text;
+    setText(found);
+    return {};
+  });
+  const copy = () => run(async () => {
+    const { prompt } = await send(`${ROOT}/own/prompt`, { country });
+    try { await navigator.clipboard.writeText(prompt); } catch { return { asked: prompt }; } // to be copied by hand
+    return { copied: true };
+  });
   const make = () => run(async () => ({ draft: await send(`${ROOT}/own/draft`, { text, pdf }) }));
   const use = () => run(async () => { put(URL, await send(`${ROOT}/own/save`, { code: state.draft.code })); setText(''); setPdf(''); return {}; });
   const remove = (code) => run(async () => { put(URL, await send(`${ROOT}/own/delete`, { code })); return {}; });
@@ -249,6 +264,13 @@ function OwnRules({ d }) {
   return (
     <div data-tax-own className="space-y-2 text-xs">
       <label htmlFor="tax-own-text" className={label}>{t('tax.own_title')}</label>
+      <label htmlFor="tax-own-country" className="block text-[11px] text-slate-500">{t('tax.own_country')}</label>
+      <input id="tax-own-country" value={country} maxLength={60} onChange={(e) => setCountry(e.target.value)} className={field} />
+      <div className="flex flex-wrap gap-2">
+        <button type="button" disabled={state.busy || country.trim().length < 2} onClick={research} className={`${small} min-h-10 disabled:opacity-50`}>{t(state.busy ? 'tax.own_working' : 'tax.own_research')}</button>
+        <button type="button" disabled={state.busy || country.trim().length < 2} onClick={copy} className={`${small} min-h-10 disabled:opacity-50`}>{t(state.copied ? 'common.copied' : 'tax.own_copy')}</button>
+      </div>
+      {state.asked && <textarea readOnly rows={4} value={state.asked} aria-label={t('tax.own_copy')} onFocus={(e) => e.target.select()} className={field} />}
       <p className="text-[11px] text-slate-500">{t('tax.own_intro')}</p>
       <textarea id="tax-own-text" rows={5} value={text} onChange={(e) => setText(e.target.value)} className={field} />
       <input type="file" aria-label={t('tax.own_file')} accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" onChange={(e) => read(e.target.files[0])} className="block text-slate-400" />

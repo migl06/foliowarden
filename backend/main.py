@@ -1555,6 +1555,30 @@ def draft_tax_rules(body: TaxRulesText):
             "values": tax_profiles.changes(None, entry["profile"])}
 
 
+class TaxCountry(BaseModel):
+    country: str = ""
+
+
+@app.post("/api/tax/own/prompt")
+def tax_rules_prompt(body: TaxCountry):
+    """The question to copy into any AI."""
+    try:
+        return {"prompt": tax_own.prompt(body.country)}
+    except tax_own.NotUsable as e:
+        raise HTTPException(status_code=400, detail=t(f"tax.own_{e}"))
+
+
+@app.post("/api/tax/own/research")
+def research_tax_rules(body: TaxCountry):
+    """Claude Code looks the rules up on the web. Only the country name leaves the computer."""
+    try:
+        return {"text": tax_own.research(body.country)}
+    except tax_own.NotUsable as e:
+        raise HTTPException(status_code=400, detail=t(f"tax.own_{e}"))
+    except ai_provider.AskError as e:
+        raise HTTPException(status_code=502, detail=str(e))
+
+
 @app.post("/api/tax/own/save")
 def save_tax_rules(body: dict[str, Any]):
     """Takes over the draft that was shown and chooses it."""
