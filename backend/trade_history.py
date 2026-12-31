@@ -98,6 +98,64 @@ def _drop_oldest(lots, shares):
             lots.pop(0)
 
 
+def average_trades(old_until=lambda t: None, fees=True):
+    """For countries that take the moving average of the purchase prices of a depot: (sales, holdings), sales as calculate_closed_trades()
+    has them. Purchases before the day old_until(booking) gives are tax-free: they stay apart with their own price and are sold first.
+    Without `fees` the pure prices count. holdings: {(broker, isin): (old purchases [[day, shares, price]], first day, shares, average)}."""
+    from tax import r2
+    closed, held = [], {}
+    for t in sorted(get_transactions(limit=None), key=chronological):
+        kind, shares = str(t.get("type", "")).upper(), float(t.get("shares") or 0.0)
+        sold = "SELL" in kind or "VERKAUF" in kind
+        if shares <= 0 or not (sold or "BUY" in kind or kind == "KAUF"):
+            continue
+        pure = 0.0 if fees else float(t.get("price") or 0.0)
+        price, day = pure or effective_price(t), t.get("date", "")
+        h = held.setdefault((t.get("broker"), t.get("isin") or t.get("name")), {"old": [], "since": "", "shares": 0.0, "price": 0.0})
+        if not sold:
+            before = old_until(t)
+            if before and datetime.min < parse_date(day) < before:
+                h["old"].append([day, shares, price])
+            else:
+                h["price"] = (h["shares"] * h["price"] + shares * price) / (h["shares"] + shares)
+                h["shares"] += shares
+                h["since"] = h["since"] or day
+            continue
+        parts, rest = [], shares
+        while rest > 1e-4 and h["old"]:
+            n = min(h["old"][0][1], rest)
+            parts.append((h["old"][0][0], n, h["old"][0][2]))
+            _drop_oldest(h["old"], n)
+            rest -= n
+        n = min(h["shares"], rest)
+        if n > 1e-4:
+            parts.append((h["since"], n, h["price"]))
+            rest -= n
+            h["shares"] -= n
+            if h["shares"] <= 1e-4:
+                h.update(since="", shares=0.0, price=0.0)
+        if rest > 1e-4:
+            parts.append(("", rest, None))
+        for bought, n, cost in parts:
+            closed.append({"name": t.get("name"), "isin": t.get("isin") or "", "broker": t.get("broker") or "?", "buy_date": bought, "sell_date": day,
+                           "shares": round(n, 4), "cost_basis": None if cost is None else r2(n * cost), "proceeds": r2(n * price),
+                           "realized_profit": None if cost is None else r2(n * price - n * cost), "taxes": 0.0 if pure else r2(withheld_tax(t) * n / shares)})
+    closed.sort(key=lambda c: parse_date(c["sell_date"]), reverse=True)
+    return closed, {k: (h["old"], h["since"], h["shares"], h["price"]) for k, h in held.items()}
+
+
+def average_lots(holdings, position):
+    """The holding of a position as tax.sale() wants it, or None where purchases are missing."""
+    old, since, shares, price = holdings.get((position.get("broker"), position.get("isin")), ([], "", 0.0, 0.0))
+    held = float(position.get("shares") or 0.0)
+    known = sum(lot[1] for lot in old) + shares
+    if known <= 0 or known < held - 1e-4:
+        return None
+    _drop_oldest(old, known - held)     # sold, but the sale was never booked
+    rest = held - sum(lot[1] for lot in old)
+    return [*(tuple(lot) for lot in old), *([(since, rest, price)] if shares > 0 and rest > 0 else [])] or None
+
+
 def calculate_closed_trades(broker=None):
     txs = get_transactions(broker=broker, limit=None)
     

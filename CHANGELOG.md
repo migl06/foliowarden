@@ -7,6 +7,10 @@
   yearly view and the sale calculator calculate alike, on the PC and the phone, and say what is missing. It stays an estimate
 - "Trades → Tax & allowance → Tax details": country, allowance, church tax and the kind of each security, synced with the phone. The app
   suggests the kind from the name; where it is unclear, it calculates without exemption and says so. An allowance already set stays
+- Tax rules for Austria, France, Spain and Switzerland, each value from an official source: average purchase price, rates that rise with
+  the amount, losses that expire. No person has checked any tax profile yet, and the app says so
+- "Tax details → Search for new profiles": loads newer tax rules from this repository, only on request. They are checked strictly and
+  shown value by value before they count
 - Tax views show gains before tax: the tax a bank kept from a sale no longer looks like a loss
 - "Settings → Data" on the PC (before: "Encryption"): all backups with date, reason, size and bookings. Back up now, check a backup
   and restore it without a terminal. Today's state is saved first; if anything fails, the data stays as it was

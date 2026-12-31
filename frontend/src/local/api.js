@@ -187,6 +187,8 @@ on('GET', '/api/tax/lots', () => TX.openLots());
 on('POST', '/api/tax/simulate', async ({ b }) => { try { return await TX.taxSimulate(b); } catch (e) { return fail(404, e.message); } });
 on('GET', '/api/tax/settings', () => TS.view());
 on('POST', '/api/tax/settings', async ({ b }) => { try { return await TX.setTax(b); } catch { return fail(400, t('err.tax_setting')); } });
+on('POST', '/api/tax/profiles/check', async () => { try { return await TX.checkProfiles(); } catch (e) { return fail(502, e.message); } });
+on('POST', '/api/tax/profiles/apply', async ({ b }) => { try { return await TX.applyProfiles(b?.files); } catch (e) { return fail(409, e.message); } });
 on('GET', '/api/costs/yearly', () => TX.costsYearly());
 
 /* Sim-Depot: the phone only shows the data copied from the PC; the rounds run on the PC */

@@ -5,9 +5,11 @@ The allowance used to be a setting of its own ('sparerpauschbetrag'). It counts 
 phones with an older version of the app."""
 import json
 import math
-from datetime import datetime, timezone
+import re
+from datetime import date, datetime, timezone
 
 import tax
+import tax_profiles
 from database import get_positions, get_setting, get_transactions, set_setting
 
 KEY = "tax_config"
@@ -50,6 +52,12 @@ def _stored():
         return {}
 
 
+def unknown_country(raw=None):
+    """The chosen country if its rules are not on this device (they were loaded on the other one), else None."""
+    country = (_stored() if raw is None else raw).get("country")
+    return country if isinstance(country, str) and re.fullmatch("[a-z]{2}", country) and country not in tax.countries() else None
+
+
 def load():
     """The answers, checked, as tax.py wants them."""
     cfg = _clean(_stored())
@@ -64,16 +72,24 @@ def names():
 
 
 def view():
-    cfg, p = load(), tax.profiles(load()["country"])[-1]
-    papers = [{"isin": i, "name": n, **dict(zip(("kind", "by"), tax.kind_of(i, n, cfg["kinds"])))} for i, n in names().items()]
+    cfg = load()
+    p = tax.profile(cfg["country"], date.today().year)
+    papers = [{"isin": i, "name": n, **dict(zip(("kind", "by"), tax.kind_in(p, cfg, i, n)))} for i, n in names().items()]
     held = {x["isin"] for x in get_positions()}
     papers.sort(key=lambda x: (x["by"] != "unclear", x["isin"] not in held, str(x["name"]).lower()))
     legal = p.get("allowance")
     return {"country": cfg["country"], "countries": tax.countries(), "questions": p["questions"], "church": cfg["church"], "rate": cfg["rate"],
             "states": [{"id": k, "name": v["name"], "percent": v["value"]} for k, v in _states(cfg["country"]).items()],
             "allowance": tax.allowance(p, cfg), "legal_allowance": legal and {k: v["value"] for k, v in legal.items()},
-            "kinds": [{"id": k, "free": v.get("gains_free", {}).get("value", 0)} for k, v in p["kinds"].items()], "papers": papers,
-            "sources": list(p["sources"].values()), "checked_until": p["checked_until"]}
+            "kinds": [{"id": k, "free": v.get("gains_free", {}).get("value", 0), "after_years": v.get("free_after_years", {}).get("value")}
+                      for k, v in p["kinds"].items()], "papers": papers, "sources": list(p["sources"].values()), "checked_until": p["checked_until"],
+            "unknown_country": unknown_country(), "profile": origin(p)}
+
+
+def origin(p):
+    """Where the rules come from: {year, version, checked by a person, downloaded}."""
+    entry = tax_profiles.in_use()[p["country"]][p["from_year"]][0]
+    return {"year": p["from_year"], **{k: entry[k] for k in ("version", "checked", "downloaded")}}
 
 
 def _write(updated_at, cfg):
@@ -96,6 +112,6 @@ def save(changes):
 
 
 def merge(theirs):
-    """From a paired phone: the newer choice wins."""
-    if isinstance(theirs, dict) and isinstance(theirs.get("updated_at"), str) and theirs["updated_at"] > str(_stored().get("updated_at") or ""):
+    """From a paired phone: the newer choice wins. A country whose rules are not here waits until they are."""
+    if isinstance(theirs, dict) and not unknown_country(theirs) and isinstance(theirs.get("updated_at"), str) and theirs["updated_at"] > str(_stored().get("updated_at") or ""):
         _write(theirs["updated_at"], theirs)

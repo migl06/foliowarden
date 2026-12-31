@@ -5,7 +5,7 @@ import { eur, pct, tone } from './utils';
 import { percent, t } from './i18n';
 import { useData } from './cache';
 import { Placeholder } from './Placeholder';
-import { KindSelect, saveTax, TaxNotes } from './TaxSettings';
+import { KindSelect, saveTax, TaxBasis, TaxNotes } from './TaxSettings';
 
 // the same stock can be held at two brokers
 const posKey = (p) => `${p.broker}|${p.isin}`;
@@ -73,6 +73,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
     estimated_tax_paid: 0,
   };
 
+  const hasAllowance = d.basis?.allowance !== false; // not every country has one
   const pctUsed = Math.min(100, Math.max(0, d.allowance_percent));
 
   return (
@@ -85,13 +86,13 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
               <ShieldCheck size={20} />
             </span>
             <div>
-              <h3 className="font-bold text-base text-white">{t('tax.title', { year: d.year })}</h3>
+              <h3 className="font-bold text-base text-white">{t(hasAllowance ? 'tax.title' : 'tax.title_plain', { year: d.year })}</h3>
               <p className="text-xs text-slate-400">
-                {t('tax.subtitle')}
+                {t(hasAllowance ? 'tax.subtitle' : 'tax.subtitle_plain')}
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          {hasAllowance && <div className="flex items-center gap-2">
             {editingLimit ? (
               <div className="flex items-center gap-1.5">
                 <input
@@ -118,11 +119,11 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                 <span>{t('tax.limit')}</span>
               </button>
             )}
-          </div>
+          </div>}
         </div>
 
         {/* Progress Bar */}
-        <div className="space-y-2">
+        {hasAllowance && <div className="space-y-2">
           <div className="flex justify-between items-center text-xs">
             <span className="font-semibold text-slate-300">
               {t('tax.used', { used: eur(d.allowance_used), total: eur(d.allowance_total), share: percent(pctUsed) })}
@@ -143,24 +144,24 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
               }`}
             />
           </div>
-        </div>
+        </div>}
 
         {d.loss_carry_used > 0 && <p className="text-xs text-slate-400">{t('tax.carry_offset', { amount: eur(d.loss_carry_used) })}</p>}
 
         {/* 4 Key Metric Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-          <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
+          {hasAllowance && <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
             <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('tax.allowance')}</span>
             <span className="text-base font-black text-white">{eur(d.allowance_total)}</span>
-          </div>
+          </div>}
           <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
             <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('tax.realized_ytd')}</span>
             <span className={`text-base font-black ${tone(d.net_realized_ytd)}`}>{eur(d.net_realized_ytd)}</span>
           </div>
-          <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
+          {hasAllowance && <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
             <span className="text-[10px] uppercase font-bold text-emerald-400/90 block">{t('tax.buffer')}</span>
             <span className="text-base font-black text-emerald-400">{eur(d.allowance_remaining)}</span>
-          </div>
+          </div>}
           <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
             <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('tax.due_ytd')}</span>
             <span className="text-base font-black text-slate-200">{eur(d.estimated_tax_paid)}</span>
@@ -284,12 +285,12 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                       <span className="font-semibold text-emerald-400">{eur(simResult.exempt)}</span>
                     </div>
                   )}
-                  <div>
+                  {hasAllowance && <div>
                     <span className="text-slate-500 block">{t('tax.allowance_used')}</span>
                     <span className="font-semibold text-emerald-400">
                       {eur(simResult.allowance_applied)}
                     </span>
-                  </div>
+                  </div>}
                   <div>
                     <span className="text-slate-500 block">{t('tax.taxable')}</span>
                     <span className="font-semibold text-slate-300">
@@ -323,10 +324,10 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                       {eur(simResult.net_proceeds)}
                     </span>
                   </div>
-                  <div className="text-right text-[11px] text-slate-400">
+                  {hasAllowance && <div className="text-right text-[11px] text-slate-400">
                     <div>{t('tax.after')}</div>
                     <div className="font-bold text-white">{t('tax.free', { allowance_remaining_after: eur(simResult.allowance_remaining_after) })}</div>
-                  </div>
+                  </div>}
                 </div>
               </div>
             )}
@@ -347,7 +348,7 @@ export function TaxYearsWidget() {
     <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
       <div>
         <h3 className="font-bold text-base text-white">{t('tax.years_title')}</h3>
-        <p className="text-xs text-slate-500">{t('tax.years_hint')}</p>
+        {d.basis?.allowance !== false && <p className="text-xs text-slate-500">{t('tax.years_hint')}</p>}
       </div>
       {years.map((y) => (
         <div key={y.year} className="rounded-xl border border-slate-800 p-3 space-y-2">
@@ -375,20 +376,21 @@ export function TaxYearsWidget() {
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
             <div><span className="text-slate-500 block">{t('tax.offset')}</span>{eur(y.offset)}</div>
             <div><span className="text-slate-500 block">{t(y.carry_in > 0 ? 'tax.carry_from_last' : 'tax.carry')}</span>{y.carry_in > 0 ? `${eur(y.carry_in)} → ${eur(y.carry_out)}` : eur(y.carry_out)}</div>
-            <div><span className="text-slate-500 block">{t('tax.taxable_after', { allowance: eur(y.allowance, 0) })}</span>{eur(y.taxable)}</div>
+            <div><span className="text-slate-500 block">{d.basis?.allowance === false ? t('tax.taxable_year') : t('tax.taxable_after', { allowance: eur(y.allowance, 0) })}</span>{eur(y.taxable)}</div>
             <div><span className="text-slate-500 block">{t('tax.due_paid')}</span>{eur(y.tax_due)} / {eur(y.tax_paid)}</div>
             {y.dividends !== 0 && <div><span className="text-slate-500 block">{t('tax.dividends')}</span>{eur(y.dividends)}</div>}
             {y.exempt !== 0 && <div><span className="text-slate-500 block">{t('tax.exempt')}</span>{eur(y.exempt)}</div>}
             {y.private_sales !== 0 && <div><span className="text-slate-500 block">{t('tax.private_sales')}</span>{eur(y.private_sales)}</div>}
           </div>
           {y.pots.stock > 0 && <p className="text-[11px] text-slate-400">{t('tax.pots', { stock: eur(y.pots.stock), other: eur(y.pots.other) })}</p>}
+          {y.pots.gains !== undefined && y.carry_out > 0 && <p className="text-[11px] text-slate-400">{t('tax.pots_gains', { gains: eur(y.pots.gains), other: eur(y.pots.other) })}</p>}
           {Object.keys(y.brokers).length > 1 && Object.entries(y.bank_pots).map(([b, v]) => (
             <p key={b} className="text-[11px] text-slate-500">{t('tax.bank_pots', { broker: b, stock: eur(v.stock ?? 0), other: eur(v.other) })}</p>
           ))}
           <TaxNotes d={y} disclaimer={false} />
         </div>
       ))}
-      <p className="text-[11px] text-slate-500">{t('tax.estimate', { rate: share(d.rate_percent) })}</p>
+      <TaxBasis d={d} />
       <TaxNotes d={d} />
     </div>
   );

@@ -15,7 +15,7 @@ const yearOf = (s) => parseDate(s).getUTCFullYear();
 /** The rules of a year. Before the first profile the first one counts. */
 export const profile = (country, year) => PROFILES[country].filter((p) => p.from_year <= year).at(-1) || PROFILES[country][0];
 
-/** The whole rate as a share, or null while the user has not named a personal one. */
+/** The whole rate as a share, or null while the user has not named a personal one. Not for a scale. */
 export function rate(p, cfg) {
   const rules = p.rate;
   let income = rules.income.ask ? cfg.rate : rules.income.value;
@@ -24,9 +24,36 @@ export function rate(p, cfg) {
   const church = state ? state.value / 100 : 0;
   income /= 100;
   if (church && rules.church_lowers_income_tax.value) income /= 1 + income * church;
-  return income * (1 + rules.surcharge.value / 100 + church);
+  return income * (1 + (rules.surcharge?.value ?? 0) / 100 + church);
 }
 export const percentOf = (share) => (share == null ? null : Math.floor(share * 1e6 + 0.5) / 1e4);
+
+/** [[from this amount, percent]] of a country whose rate rises with the amount, else null. */
+export const scale = (p) => (p.rate.scale ? Object.entries(p.rate.scale).map(([k, v]) => [Number(k), v.value]).sort((a, b) => a[0] - b[0]) : null);
+
+/** The tax on a year's taxable amount, or null without a rate. */
+export function taxOn(p, cfg, amount) {
+  const steps = scale(p);
+  if (!steps) {
+    const share = rate(p, cfg);
+    return share == null ? null : r2(amount * share);
+  }
+  let total = 0;
+  steps.forEach(([start, pct], i) => { total += (Math.max(0, Math.min(amount, steps[i + 1]?.[0] ?? Infinity) - start) * pct) / 100; });
+  return r2(total);
+}
+
+/** The rate in percent. Of a scale the share really paid on the amount, for nothing its first step. */
+export function ratePercent(p, cfg, amount = 0, tax = 0) {
+  const steps = scale(p);
+  if (!steps) return percentOf(rate(p, cfg));
+  return amount > 0 ? percentOf(tax / amount) : steps[0][1];
+}
+
+/** How the country calculates, in a form the interface can put into words. */
+export const basis = (p) => ({ order: p.sale_order.value, fees: p.fees_count?.value ?? true, loss_years: p.loss_years?.value ?? null,
+  bank_pots: p.bank_pots?.value ?? false, allowance: 'allowance' in p, rate_to: scale(p)?.at(-1)[1] ?? null,
+  gains_free: Object.values(p.kinds).every((k) => k.gains_free?.value === 100) });
 
 /** What the user set, but in years with a lower legal amount not more than that. Without a setting the amount for one person. */
 export function allowance(p, cfg) {
@@ -51,7 +78,26 @@ export function kindOf(isin, name, chosen = {}) {
   if (/^(IE|LU)/i.test(isin || '') && !has('company')) return [OTHER, 'unclear']; // most funds come from there, but also a few companies
   return ['stock', 'name'];
 }
-const kindIn = (cfg, item) => kindOf(item.isin, cfg.names?.[item.isin] || item.name, cfg.kinds);
+
+/** Whether the kind of a paper makes no difference in this country: then an unclear one is no problem. */
+function alike(p) {
+  const fields = ['pot', 'gains_free', 'dividends_free', 'free_if_bought_before', 'free_after_years'];
+  const kinds = Object.values(p.kinds).map((kind) => JSON.stringify(fields.map((f) => kind[f]?.value ?? null)));
+  return kinds.every((k) => k === kinds[0]);
+}
+
+/** [kind, who says so] by the rules of the profile. */
+export function kindIn(p, cfg, isin, name) {
+  const [kind, by] = kindOf(isin, cfg.names?.[isin] || name, cfg.kinds);
+  if (!p.kinds[kind]) return [OTHER, 'unclear'];
+  return [kind, by === 'unclear' && alike(p) ? 'name' : by];
+}
+
+/** The day before which a purchase of this paper is tax-free, or null. */
+export function oldUntil(p, cfg, item) {
+  const before = p.kinds[kindIn(p, cfg, item.isin, item.name)[0]].free_if_bought_before;
+  return before ? parseDate(before.value) : null;
+}
 
 /* ---------------------------------------------------------------- calculation */
 
@@ -65,8 +111,7 @@ const known = (bought) => bought.getTime() !== 0; // parseDate gives 1970 for a 
 /** { pot, taxed: the part of the amount that counts for tax, kind, by }. pot null: a private sale, not in this calculation. */
 function taxed(cfg, item, amount, dividend = false) {
   const p = profile(cfg.country, yearOf(dividend ? item.date : item.sell_date));
-  let [kind, by] = kindIn(cfg, item);
-  if (!p.kinds[kind]) [kind, by] = [OTHER, 'unclear'];
+  const [kind, by] = kindIn(p, cfg, item.isin, item.name);
   const rules = p.kinds[kind];
   if (dividend) return { pot: p.dividends.pot.value, taxed: r2((amount * (100 - rules.dividends_free.value)) / 100), kind, by };
   if (rules.pot.value === null) return { pot: null, taxed: 0, kind, by };
@@ -75,29 +120,41 @@ function taxed(cfg, item, amount, dividend = false) {
   return { pot: rules.pot.value, taxed: r2((amount * (100 - free)) / 100), kind, by };
 }
 
-/** One year's pots in the order of the tax office: this year's losses first, then those of earlier years, each time a pot of its own
- * before the general one. `now` {pot: [gains, losses]}, losses positive. Gives what is left to tax and the pots afterwards. */
-function settle(p, now, carry) {
-  const pots = Object.keys(p.pots);
-  const left = {}, lost = {}, old = {};
+/** The losses {pot: [[year, amount]]} that still count in `year`. */
+const usable = (p, year, carry) => Object.fromEntries(Object.entries(carry).map(([k, losses]) => (
+  [k, losses.filter(([y, v]) => v > 0 && (p.loss_years == null || year - y <= p.loss_years.value))])));
+const sums = (carry) => Object.fromEntries(Object.entries(carry).map(([k, losses]) => [k, r2(sum(losses.map(([, v]) => v)))]));
+
+/** One year's pots in the order of the tax office: this year's losses first, then those of earlier years, each time every pot against
+ * itself before it goes against the others. `now` {pot: [gains, losses]}, losses positive; `carry` {pot: [[year, loss]]}, oldest first.
+ * Gives what is left to tax and the pots as they go into the next year. */
+function settle(p, year, now, carry) {
+  const pots = Object.keys(p.pots), against = (own) => p.pots[own];
+  const left = {}, lost = {}, limit = {};
   for (const k of pots) {
     const [gains, losses] = now[k] || [0, 0];
     left[k] = r2(Math.max(0, gains - losses));
-    lost[k] = r2(Math.max(0, losses - gains));
+    lost[k] = k in now ? [[year, r2(Math.max(0, losses - gains))]] : [];
   }
-  for (const k of new Set([...pots, ...Object.keys(carry)])) old[k] = carry[k] || 0;
+  for (const k of pots) limit[k] = Object.fromEntries(pots.map((own) => [own, against(own).others_percent ? r2((left[k] * against(own).others_percent.value) / 100) : left[k]]));
+  const old = usable(p, year, { ...Object.fromEntries(pots.map((k) => [k, []])), ...carry });
+  const before = r2(sum(Object.values(sums(old))));
+  const spend = (losses, own, pot) => {
+    for (const loss of losses[own]) {
+      const used = own === pot ? Math.min(loss[1], left[pot]) : Math.min(loss[1], left[pot], limit[pot][own]);
+      loss[1] = r2(loss[1] - used);
+      left[pot] = r2(left[pot] - used);
+      if (own !== pot) limit[pot][own] = r2(limit[pot][own] - used);
+    }
+  };
+  for (const k of Object.keys(old)) old[k] = old[k].map((x) => [...x]);
   const everywhere = [OTHER, ...pots.filter((k) => k !== OTHER)];
   for (const losses of [lost, old]) {
-    for (const own of [...everywhere].reverse()) {
-      for (const pot of p.pots[own].losses_against.value === 'all' ? everywhere : [own]) {
-        const used = Math.min(losses[own], left[pot]);
-        losses[own] = r2(losses[own] - used);
-        left[pot] = r2(left[pot] - used);
-      }
-    }
+    for (const pot of everywhere) spend(losses, pot, pot);
+    for (const own of everywhere) for (const pot of everywhere) if (own !== pot && against(own).losses_against.value === 'all') spend(losses, own, pot);
   }
-  return { left: r2(sum(Object.values(left))), lost, carry: Object.fromEntries(Object.keys(old).map((k) => [k, r2(old[k] + (lost[k] || 0))])),
-    carryUsed: r2(sum(Object.values(carry)) - sum(Object.values(old))) };
+  return { left: r2(sum(Object.values(left))), lost: sums(lost), before, used: r2(before - sum(Object.values(sums(old)))),
+    carry: usable(p, year + 1, Object.fromEntries(Object.keys(old).map((k) => [k, [...old[k], ...(lost[k] || [])]]))) };
 }
 
 function add(pots, pot, amount) {
@@ -148,18 +205,18 @@ export function yearly(closed, cfg, paid = {}, dividends = [], include = null) {
     const brokers = Object.fromEntries(Object.entries(y.brokers).map(([k, v]) => [k,
       { gains: r2(v.gains), losses: r2(v.losses), net: r2(v.gains + v.losses), trades: v.trades, dividends: r2(v.dividends) }]));
     const gains = sum(Object.values(brokers).map((v) => v.gains)), losses = sum(Object.values(brokers).map((v) => v.losses));
-    const before = r2(sum(Object.values(carry)));
-    const done = settle(p, y.pots, carry);
-    for (const bank of new Set([...Object.keys(banks), ...Object.keys(y.banks)])) banks[bank] = settle(p, y.banks[bank] || {}, banks[bank] || {}).carry;
+    const done = settle(p, n, y.pots, carry);
+    if (p.bank_pots?.value) for (const bank of new Set([...Object.keys(banks), ...Object.keys(y.banks)])) banks[bank] = settle(p, n, y.banks[bank] || {}, banks[bank] || {}).carry;
     carry = done.carry;
-    const full = allowance(p, cfg), share = rate(p, cfg);
-    const used = r2(Math.min(full, done.left)), taxable = r2(done.left - used);
+    const pots = sums(carry), bankPots = Object.entries(banks).map(([k, v]) => [k, sums(v)]);
+    const full = allowance(p, cfg);
+    const used = r2(Math.min(full, done.left)), taxable = r2(done.left - used), due = taxOn(p, cfg, taxable);
     out.push({ year: String(n), brokers, gains: r2(gains), losses: r2(losses), net: r2(gains + losses), dividends: r2(y.dividends),
       exempt: r2(gains + losses + y.dividends - y.taxed), offset: r2(sum(Object.values(y.pots).map((v) => v[1])) - sum(Object.values(done.lost))),
-      carry_in: before, carry_used: done.carryUsed, carry_out: r2(sum(Object.values(carry))), pots: { ...carry },
-      bank_pots: Object.fromEntries(Object.entries(banks).filter(([, v]) => Object.values(v).some(Boolean)).map(([k, v]) => [k, { ...v }])),
-      allowance: full, allowance_used: used, taxable, tax_due: share == null ? null : r2(taxable * share), tax_paid: r2(paid[n] || 0),
-      rate_percent: percentOf(share), rules_year: Math.min(Math.max(n, p.from_year), p.checked_until),
+      carry_in: done.before, carry_used: done.used, carry_out: r2(sum(Object.values(pots))), pots,
+      bank_pots: Object.fromEntries(bankPots.filter(([, v]) => Object.values(v).some(Boolean))),
+      allowance: full, allowance_used: used, taxable, tax_due: due, tax_paid: r2(paid[n] || 0),
+      rate_percent: ratePercent(p, cfg, taxable, due), rules_year: Math.min(Math.max(n, p.from_year), p.checked_until),
       private_sales: r2(y.private), private_early: y.early, unclear: y.unclear.size, no_cost: y.no_cost });
   }
   return out;
@@ -196,16 +253,16 @@ export function sale(closed, cfg, day, paper, lots, shares, price, dividends = [
   const gain = r2(sum(added.map((c) => c.realized_profit)));
   const parts = added.map((c) => taxed(cfg, c, c.realized_profit));
   const counts = r2(sum(parts.map((x) => x.taxed)));
-  const [kind, by] = kindIn(cfg, paper);
-  const p = profile(cfg.country, year), share = rate(p, cfg);
+  const p = profile(cfg.country, year), [kind, by] = kindIn(p, cfg, paper.isin, paper.name);
   const taxable = r2(Math.max(0, now.taxable - was.taxable)), allowed = r2(Math.max(0, now.allowance_used - was.allowance_used));
-  const tax = share == null ? null : r2(taxable * share), proceeds = r2(shares * price);
+  // with a scale the next euros are taxed at its end, not from its beginning
+  const tax = scale(p) ? r2(Math.max(0, now.tax_due - was.tax_due)) : taxOn(p, cfg, taxable), proceeds = r2(shares * price);
   return {
     proceeds, cost_basis: r2(proceeds - gain), capital_gain: gain, exempt: r2(gain - counts),
     allowance_remaining_before: r2(was.allowance - was.allowance_used), loss_applied: counts > 0 ? r2(Math.max(0, counts - allowed - taxable)) : 0,
     allowance_applied: allowed, taxable_gain: taxable, estimated_tax: tax, net_proceeds: tax == null ? null : r2(proceeds - tax),
     effective_tax_percent: tax == null ? null : gain > 0 ? r2((tax / gain) * 100) : 0,
-    allowance_remaining_after: r2(now.allowance - now.allowance_used), tax_rate_percent: now.rate_percent, kind, kind_by: by,
+    allowance_remaining_after: r2(now.allowance - now.allowance_used), tax_rate_percent: ratePercent(p, cfg, taxable, tax), kind, kind_by: by,
     private_sale: parts.length > 0 && parts[0].pot === null, private_early: now.private_early - was.private_early, missing: p.missing,
   };
 }

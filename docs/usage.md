@@ -102,12 +102,15 @@ The real depot refreshes its prices while the screen is on and the exchange is o
 
 ## Taxes
 
-"Trades → Taxes & allowance" estimates the tax on your sales and dividends, for now by German rules. Enter your allowance, church tax and
-state under "Tax details" there, and check the kind of each security: the app only suggests it from the name. It matters because part of a
-fund's gain is free, and losses on shares count against gains on shares only. The answers are synced with the phone.
+"Trades → Taxes & allowance" estimates the tax on your sales and dividends by the rules of your country: Germany, Austria, Switzerland, France or Spain.
+Choose the country under "Tax details" there, answer what it asks for (in Germany allowance, church tax and state), and check the kind of each security: the app only suggests it from the name. It matters: in Germany, for
+example, part of a fund's gain is free, and losses on shares count against gains on shares only. The answers are synced with the phone.
 
-It is an estimate, not tax advice. Under every result the app says what is not included, such as the advance lump sum of funds. Where the
-rules come from: [tax-profiles](../tax-profiles/README.md).
+"Search for new profiles" in the same place looks for newer tax rules on GitHub, only when you press it. It shows every value that would
+change, and nothing counts before you agree.
+
+It is an estimate, not tax advice, and no person has checked the rules yet. Under every result the app says what is not included, such as the advance lump sum of funds. Where the
+rules come from and how to add a country: [Tax profiles](tax-profiles.md).
 
 ## Settings
 

@@ -134,6 +134,46 @@ class TaxDetails(BuiltApp):
         self.assertCountEqual(sent, [{"kinds": {"XX1": "private_sale", "XX2": None}}, {"church": "BY"}, {"kinds": {"XX2": "private_sale"}}, {"allowance": 2000}])
 
 
+    def test_new_profiles_are_shown_before_they_count(self):
+        evil = "<img src=x onerror=\"document.title='owned'\"> (https://www.boe.es/)"
+        found = {"country": "it", "year": 2027, "version": 3, "checked": False, "sha256": "a" * 64, "changes": [
+            {"path": "rate.income", "old": 25, "new": 26}, {"path": "rate.scale.6000", "new": 21}, {"path": "rate.church.BY", "name": "Bayern", "old": 8},
+            {"path": "kinds.private_sale.pot", "old": "other", "new": None}, {"path": "pots.gains.losses_against", "new": "same"},
+            {"path": "missing", "old": [], "new": ["foreign_tax"]}, {"path": "sources.x", "new": evil}]}
+        es = {**TAX, "country": "es", "countries": ["de", "es"], "questions": [], "legal_allowance": None, "states": [],
+              "profile": {"year": 2025, "version": 1, "checked": False, "downloaded": False},
+              "kinds": [{"id": "stock", "free": 0, "after_years": None}, {"id": "other", "free": 0, "after_years": None}, {"id": "private_sale", "free": 0, "after_years": None}]}
+        basis = {"order": "average", "fees": False, "loss_years": 4, "bank_pots": False, "allowance": False, "rate_to": 30, "gains_free": False}
+        now = {"rate_percent": 19, "missing": ["wash_sales"], "basis": basis, "country": "es", "checked": False, "unknown_country": None}
+        page = self.open({"/api/transactions": [BOOKING], "/api/tax/settings": es, "/api/tax/lots": {"positions": []},
+                          "/api/tax/yearly": {"years": [{"year": "2026", "brokers": {}, "pots": {"gains": 5, "other": 0}, "bank_pots": {}, "carry_in": 0, "carry_out": 5,
+                                                         "dividends": 0, "exempt": 0, "private_sales": 0, "allowance": 0}], **now},
+                          "/api/tax/summary": {"year": 2026, "allowance_total": 0, "allowance_percent": 0, "allowance_remaining": 0, **now},
+                          "/api/portfolio/closed-trades": {"summary": {}, "closed_trades": []},
+                          "POST /api/tax/profiles/check": (502, {"detail": "no answer"}), "POST /api/tax/profiles/apply": {**es, "profile": {**es["profile"], "version": 3}}})
+        page.get_by_role("button", name="Trades").click()
+        page.get_by_role("button", name="Taxes & allowance").click()
+        page.get_by_role("button", name="Tax details").click()
+        self.assertIn("19.00% to 30.00%, rising with the amount. The average purchase price at each broker counts. Fees do not count.", page.inner_text("main"))
+        self.assertNotIn("Verlustbescheinigung", page.inner_text("main"))
+        box = page.locator("[data-tax-profiles]")
+        self.assertIn("Tax profile Spain 2025, version 1 · No person has checked", box.inner_text())
+        self.assertEqual([p for p, _ in self.posts if "profiles" in p], [])
+        box.get_by_role("button", name="Search for new profiles").click()
+        box.get_by_text("no answer").wait_for()
+        self.api["POST /api/tax/profiles/check"] = {"found": [found], "refused": [{"country": "fr", "year": 2026, "reason": "checksum"}]}
+        box.get_by_role("button", name="Search for new profiles").click()
+        new = box.locator("[data-tax-found]")
+        new.wait_for()
+        for text in ("Italy 2027, version 3", "25.00% → 26.00%", "Church tax Bayern", "Gold and the like: belongs to", "other income → none", evil):
+            self.assertIn(text, new.inner_text())
+        self.assertIn("France 2026 not taken: The checksum does not match.", box.inner_text())
+        self.assertEqual((new.locator("img").count(), page.title() == "owned"), (0, False))
+        box.get_by_role("button", name="Use these profiles").click()
+        box.get_by_text("version 3").wait_for()
+        self.assertEqual(self.posts[-1], ("/api/tax/profiles/apply", {"files": ["a" * 64]}))
+
+
 BOOKING = {"id": 1, "date": "2026-01-02", "type": "BUY", "name": "Muster AG", "symbol": "MUS", "shares": 1, "price": 2, "amount": 2}
 
 

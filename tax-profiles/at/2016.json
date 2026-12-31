@@ -1,0 +1,79 @@
+{
+  "format": 1,
+  "country": "at",
+  "from_year": 2016,
+  "checked_until": 2026,
+  "questions": [],
+  "rate": {
+    "income": {"value": 27.5, "source": "estg-27a-1"}
+  },
+  "pots": {"other": {"losses_against": {"value": "all", "source": "bmf-losses"}}},
+  "loss_years": {"value": 0, "source": "e1kv"},
+  "dividends": {"pot": {"value": "other", "source": "estg-27"}},
+  "kinds": {
+    "stock": {
+      "pot": {"value": "other", "source": "estg-27"},
+      "gains_free": {"value": 0, "source": "estg-27a-1"},
+      "dividends_free": {"value": 0, "source": "estg-27a-1"},
+      "free_if_bought_before": {"value": "2011-01-01", "source": "estg-124b-185"}
+    },
+    "equity_fund": {
+      "pot": {"value": "other", "source": "estg-27"},
+      "gains_free": {"value": 0, "source": "estg-27a-1"},
+      "dividends_free": {"value": 0, "source": "estg-27a-1"},
+      "free_if_bought_before": {"value": "2011-01-01", "source": "estg-124b-185"}
+    },
+    "mixed_fund": {
+      "pot": {"value": "other", "source": "estg-27"},
+      "gains_free": {"value": 0, "source": "estg-27a-1"},
+      "dividends_free": {"value": 0, "source": "estg-27a-1"},
+      "free_if_bought_before": {"value": "2011-01-01", "source": "estg-124b-185"}
+    },
+    "real_estate_fund": {
+      "pot": {"value": "other", "source": "estg-27"},
+      "gains_free": {"value": 0, "source": "estg-27a-1"},
+      "dividends_free": {"value": 0, "source": "estg-27a-1"},
+      "free_if_bought_before": {"value": "2011-01-01", "source": "estg-124b-185"}
+    },
+    "other": {
+      "pot": {"value": "other", "source": "estg-27"},
+      "gains_free": {"value": 0, "source": "estg-27a-1"},
+      "dividends_free": {"value": 0, "source": "estg-27a-1"}
+    }
+  },
+  "sale_order": {"value": "average", "source": "estg-27a-4"},
+  "fees_count": {"value": false, "source": "estg-27a-4"},
+  "missing": ["fund_income", "old_holdings", "large_holdings", "foreign_tax", "tariff_option"],
+  "sources": {
+    "estg-27": {
+      "title": "Capital income: dividends, gains and derivatives, § 27 Abs. 2 to 4 EStG 1988",
+      "url": "https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004570&Paragraf=27",
+      "read": "2026-12-31"
+    },
+    "estg-27a-1": {
+      "title": "Special rate, § 27a Abs. 1 Z 2 EStG 1988 (27.5% since 2016)",
+      "url": "https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004570&Paragraf=27a",
+      "read": "2026-12-31"
+    },
+    "estg-27a-4": {
+      "title": "Moving average per depot, purchase costs do not count, § 27a Abs. 4 Z 2 and 3 EStG 1988",
+      "url": "https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004570&Paragraf=27a",
+      "read": "2026-12-31"
+    },
+    "estg-124b-185": {
+      "title": "Shares and funds bought before 2011, § 124b Z 185 EStG 1988",
+      "url": "https://www.ris.bka.gv.at/NormDokument.wxe?Abfrage=Bundesnormen&Gesetzesnummer=10004570&Paragraf=124b",
+      "read": "2026-12-31"
+    },
+    "bmf-losses": {
+      "title": "Loss offset within capital income of the same year, Ministry of Finance",
+      "url": "https://www.bmf.gv.at/themen/steuern/sparen-veranlagen/verluste-aus-veraeusserung-von-kapitalvermoegen-und-derivaten.html",
+      "read": "2026-12-31"
+    },
+    "e1kv": {
+      "title": "Losses cannot be carried forward, notes to form E 1kv for 2025",
+      "url": "https://formulare.bmf.gv.at/service/formulare/inter-Steuern/pdfs/2025/E1kv.pdf?open=download",
+      "read": "2026-12-31"
+    }
+  }
+}

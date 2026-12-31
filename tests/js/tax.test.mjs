@@ -67,6 +67,20 @@ test('from the bookings, with the settings', async () => {
   await summary(c.summary);
 });
 
+test('countries with the average price', async () => {
+  const c = JSON.parse(readFileSync(new URL('../tax_bookings_average.json', import.meta.url), 'utf8').replaceAll('{y}', year));
+  kv.set('transactions', [...c.transactions, c.later].map((x, id) => ({ id, ...x })));
+  kv.set('positions', [{ id: 1, ...c.position }]);
+  kv.set('settings', {});
+  for (const [country, want] of Object.entries(c.countries)) {
+    await TX.setTax({ country });
+    assert.deepEqual(pick(await TX.taxSummary(), want.summary), want.summary, country);
+    assert.deepEqual(pick(await TX.taxSimulate({ isin: 'XXA' }), want.sale), want.sale, country);
+  }
+  kv.set('positions', [{ id: 1, ...c.position, shares: 99 }]);
+  assert.equal((await TX.taxSimulate({ isin: 'XXA' })).by_lots, false); // more held than bought
+});
+
 test('settings: the old allowance stays, wrong answers change nothing', async () => {
   kv.set('settings', { sparerpauschbetrag: '750.5' });
   assert.equal((await TX.setTax({ church: 'NW' })).allowance, 750.5);

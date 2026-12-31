@@ -1,0 +1,68 @@
+{
+  "format": 1,
+  "country": "fr",
+  "from_year": 2026,
+  "checked_until": 2026,
+  "questions": [],
+  "rate": {
+    "income": {"value": 31.4, "source": "pfu"}
+  },
+  "pots": {
+    "gains": {"losses_against": {"value": "same", "source": "bofip-losses"}},
+    "other": {"losses_against": {"value": "same", "source": "bofip-losses"}}
+  },
+  "loss_years": {"value": 10, "source": "bofip-losses"},
+  "dividends": {"pot": {"value": "other", "source": "pfu"}},
+  "kinds": {
+    "stock": {
+      "pot": {"value": "gains", "source": "gains"},
+      "gains_free": {"value": 0, "source": "gains"},
+      "dividends_free": {"value": 0, "source": "pfu"}
+    },
+    "equity_fund": {
+      "pot": {"value": "gains", "source": "gains"},
+      "gains_free": {"value": 0, "source": "gains"},
+      "dividends_free": {"value": 0, "source": "pfu"}
+    },
+    "mixed_fund": {
+      "pot": {"value": "gains", "source": "gains"},
+      "gains_free": {"value": 0, "source": "gains"},
+      "dividends_free": {"value": 0, "source": "pfu"}
+    },
+    "other": {
+      "pot": {"value": "gains", "source": "gains"},
+      "gains_free": {"value": 0, "source": "gains"},
+      "dividends_free": {"value": 0, "source": "pfu"}
+    }
+  },
+  "sale_order": {"value": "average", "source": "bofip-average"},
+  "fees_count": {"value": true, "source": "bofip-costs"},
+  "missing": ["tariff_option", "tax_free_accounts", "high_income", "foreign_tax", "large_holdings"],
+  "sources": {
+    "pfu": {
+      "title": "Flat tax 31.4% since 1 January 2026: 12.8% income tax, 18.6% social levies (also on dividends), Service Public",
+      "url": "https://entreprendre.service-public.gouv.fr/actualites/A18796",
+      "read": "2026-12-31"
+    },
+    "gains": {
+      "title": "Gains on securities, flat tax 31.4%, Service Public",
+      "url": "https://www.service-public.gouv.fr/particuliers/vosdroits/F21618",
+      "read": "2026-12-31"
+    },
+    "bofip-average": {
+      "title": "Weighted average purchase price, per account, BOI-RPPM-PVBMI-20-10-20-40",
+      "url": "https://bofip.impots.gouv.fr/bofip/3619-PGP.html/identifiant=BOI-RPPM-PVBMI-20-10-20-40-20191220",
+      "read": "2026-12-31"
+    },
+    "bofip-costs": {
+      "title": "Purchase costs are part of the price, BOI-RPPM-PVBMI-20-10-20-10",
+      "url": "https://bofip.impots.gouv.fr/bofip/3648-PGP.html/identifiant=BOI-RPPM-PVBMI-20-10-20-10-20230525",
+      "read": "2026-12-31"
+    },
+    "bofip-losses": {
+      "title": "Losses only against gains on securities, same year and the ten following, BOI-RPPM-PVBMI-20-10-40",
+      "url": "https://bofip.impots.gouv.fr/bofip/2841-PGP.html/identifiant=BOI-RPPM-PVBMI-20-10-40-20250410",
+      "read": "2026-12-31"
+    }
+  }
+}

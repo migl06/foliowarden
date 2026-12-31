@@ -5,6 +5,7 @@ import { Native, isNative, httpGet, realFetch } from './net';
 import { resolveSymbol, updateAllQuotes, searchStocks } from './market';
 import { fetching as holdLock } from './lock';
 import { openLotCostBasis } from './portfolio';
+import { sha256 } from './checksum.js';
 import source from '../plugins/source.json';
 import { t, msg, tx } from '../i18n';
 
@@ -68,11 +69,6 @@ async function catalogue(fresh = false) {
   } catch { throw new Error(t('plug.unreachable')); }
 }
 export const shop = async () => ({ configured: !!source.repository, plugins: await catalogue() });
-
-export async function sha256(body) {
-  const sum = await crypto.subtle.digest('SHA-256', typeof body === 'string' ? new TextEncoder().encode(body) : body);
-  return [...new Uint8Array(sum)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
 
 /* ---------------------------------------------------------------- installed */
 

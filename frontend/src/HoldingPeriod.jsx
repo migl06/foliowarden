@@ -17,7 +17,7 @@ function useChoices() {
     // "no" is only an answer where the app would have thought of it; everything else goes back to its suggestion
     return holdingKind(data.papers.find((p) => p.isin === isin) || { isin }) === 'no' ? null : 'other';
   };
-  const offered = !!data?.kinds?.some((k) => k.id === 'private_sale');
+  const offered = !!data?.kinds?.some((k) => k.id === 'private_sale' && (k.after_years === undefined || k.after_years === 1));
   useEffect(() => {
     if (!offered) return;
     const old = readOld();

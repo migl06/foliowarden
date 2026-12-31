@@ -29,6 +29,7 @@
   },
   "allowance": {"single": {"value": 1000, "source": "estg-20-9"}, "joint": {"value": 2000, "source": "estg-20-9"}},
   "pots": {"stock": {"losses_against": {"value": "same", "source": "estg-20-6"}}, "other": {"losses_against": {"value": "all", "source": "bmf-2025-05-14"}}},
+  "bank_pots": {"value": true, "source": "estg-43a-3"},
   "dividends": {"pot": {"value": "other", "source": "estg-20-1-1"}},
   "kinds": {
     "stock": {
@@ -97,6 +98,7 @@
       "url": "https://www.gesetze-im-internet.de/estg/__32d.html",
       "read": "2026-12-31"
     },
+    "estg-43a-3": {"title": "Each bank offsets and carries its own losses, § 43a Abs. 3 EStG", "url": "https://www.gesetze-im-internet.de/estg/__43a.html", "read": "2026-12-31"},
     "estg-52-28": {
       "title": "Shares bought before 2009, § 52 Abs. 28 Satz 11 EStG",
       "url": "https://www.gesetze-im-internet.de/estg/__52.html",
