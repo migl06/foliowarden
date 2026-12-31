@@ -420,6 +420,53 @@
     "shares": 1500,
     "price": 0.02
    }
+  },
+  {
+   "what": "title Wertpapier Abrechnung Ausgabe Investmentfonds",
+   "text": "Wertpapier Abrechnung Ausgabe Investmentfonds\nStück 5 Beispiel Fonds XX0000000001\nSchlusstag 05.03.2026\nAusführungskurs 48,80 EUR\nEndbetrag 244,00 EUR",
+   "want": {
+    "type": "BUY",
+    "shares": 5
+   }
+  },
+  {
+   "what": "title Wertpapier Abrechnung Rücknahme Investmentfonds",
+   "text": "Wertpapier Abrechnung Rücknahme Investmentfonds\nStück 5 Beispiel Fonds XX0000000001\nSchlusstag 05.03.2026\nAusführungskurs 48,80 EUR\nEndbetrag 244,00 EUR",
+   "want": {
+    "type": "SELL",
+    "shares": 5
+   }
+  },
+  {
+   "what": "title Fondsausschüttung",
+   "text": "Fondsausschüttung\nStück 5 Beispiel Fonds XX0000000001\nSchlusstag 05.03.2026\nAusführungskurs 48,80 EUR\nEndbetrag 244,00 EUR",
+   "want": {
+    "type": "DIVIDEND",
+    "shares": 5
+   }
+  },
+  {
+   "what": "title Schlussdividende",
+   "text": "Schlussdividende\nStück 5 Beispiel Fonds XX0000000001\nSchlusstag 05.03.2026\nAusführungskurs 48,80 EUR\nEndbetrag 244,00 EUR",
+   "want": {
+    "type": "DIVIDEND",
+    "shares": 5
+   }
+  },
+  {
+   "what": "title Zukauf",
+   "text": "Zukauf\nStück 5 Beispiel Fonds XX0000000001\nSchlusstag 05.03.2026\nAusführungskurs 48,80 EUR\nEndbetrag 244,00 EUR",
+   "want": {
+    "type": "BUY",
+    "shares": 5
+   }
+  },
+  {
+   "what": "kind below the stock",
+   "text": "Wertpapierabrechnung\nBeispiel AG\nISIN XX0000000001\nOrdertyp: Kauf\nHandelstag 05.03.2026\nStück 10\nKurs 100,00 EUR\nEndbetrag 1.000,00 EUR",
+   "want": {
+    "type": "BUY"
+   }
   }
  ],
  "stored": [
