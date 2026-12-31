@@ -20,6 +20,7 @@ import threading
 import urllib.parse
 
 import paths
+import system
 
 log = logging.getLogger(__name__)
 
@@ -111,8 +112,8 @@ class SecretService:
 @contextlib.contextmanager
 def _session_bus():
     """Some AI programs start their MCP servers with an almost empty environment. The bus then is where systemd puts it."""
-    name, bus = "DBUS_SESSION_BUS_ADDRESS", f"/run/user/{os.getuid()}/bus"
-    if os.environ.get(name) or not os.path.exists(bus):
+    name, bus = "DBUS_SESSION_BUS_ADDRESS", system.session_bus()
+    if os.environ.get(name) or not bus or not os.path.exists(bus):
         yield
         return
     os.environ[name] = f"unix:path={bus}"
@@ -261,7 +262,7 @@ def copy_to_backups(db):
         pass
     old = id_in(target)
     if old and old != json.loads(text).get("id"):
-        os.replace(target, paths.old_data_key_path(db, old))
+        system.replace(target, paths.old_data_key_path(db, old))
     paths.write_private(target, text, sync=True)
 
 

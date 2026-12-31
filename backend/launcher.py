@@ -16,6 +16,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import appconfig  # noqa: E402
 import browser_store  # noqa: E402
 import paths  # noqa: E402
+import system  # noqa: E402
 from i18n import t  # noqa: E402
 
 
@@ -59,8 +60,7 @@ def open_app():
     cmd = command()
     for attempt in (cmd, ["xdg-open", cmd[-1].removeprefix("--app=")]):
         try:
-            subprocess.Popen(attempt, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             start_new_session=True)
+            system.start_detached(attempt, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return 0
         except OSError:
             continue

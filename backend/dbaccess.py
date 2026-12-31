@@ -2,19 +2,17 @@
 
 A file is what its first bytes say: unencrypted ones are opened with sqlite3 as ever, encrypted ones with SQLCipher and the key
 of their data folder (datakey.py). Callers notice no difference: same rows, same errors."""
-import fcntl
 import functools
 import hashlib
 import itertools
 import marshal
 import os
-import signal
 import sqlite3
 import subprocess
-import sys
 import threading
 
 import datakey
+import system
 
 # Rows and errors belong to the driver that made the connection, so callers take them from here as well
 Row = sqlite3.Row
@@ -30,10 +28,11 @@ def _read(path, take):
     """take(descriptor) of the file; b"" for a missing one, None if it cannot be read.
 
     Closing any descriptor of a file drops all locks this process holds on it (POSIX), also those of a connection in another
-    thread. So the descriptor stays open as long as the file exists. Backups are written by one thread and never shared."""
+    thread. So the descriptor stays open as long as the file exists. Backups are written by one thread and never shared.
+    Windows has no such rule, but an open file could not be replaced there."""
     with _lock:
         try:
-            if os.path.basename(os.path.dirname(os.path.abspath(path))) == "backups":
+            if not system.CLOSING_DROPS_LOCKS or os.path.basename(os.path.dirname(os.path.abspath(path))) == "backups":
                 with open(path, "rb") as f:
                     return take(f.fileno())
             st = os.stat(path)
@@ -54,14 +53,14 @@ def _read(path, take):
 
 def _head(path):
     """The first 16 bytes; b"" for a missing or empty file, None if it cannot be read."""
-    return _read(path, lambda fd: os.pread(fd, 16, 0))
+    return _read(path, lambda fd: system.read_at(fd, 16, 0))
 
 
 def fingerprint(path):
     """SHA-256 of the file. Safe while this process holds a lock on it, unlike opening and closing it anew."""
     def take(fd):
         digest, at = hashlib.sha256(), 0
-        while block := os.pread(fd, 1 << 20, at):
+        while block := system.read_at(fd, 1 << 20, at):
             digest.update(block)
             at += len(block)
         return digest.hexdigest()
@@ -217,17 +216,13 @@ def key_of(path, prompt=False):
 
 def _start_file(path, key):
     """The first page holds a random salt. Two processes that fill the same empty file would each make up their own."""
-    guard = os.open(datakey.beside(path) or os.path.dirname(os.path.abspath(path)), os.O_RDONLY)
-    try:
-        fcntl.flock(guard, fcntl.LOCK_EX)
+    with system.guarded(datakey.beside(path) or os.path.dirname(os.path.abspath(path))):
         if not _head(path):
             conn = _open_encrypted(path, key, timeout=30)
             try:
                 conn.execute("PRAGMA user_version = 0")
             finally:
                 conn.close()
-    finally:
-        os.close(guard)
 
 
 def connect(path, *, timeout=5.0, isolation_level="", row_factory=None, readonly=False, immutable=False, same_as=None):
@@ -263,13 +258,12 @@ MAX_RESULT = 4_000_000      # bytes a query may answer with
 _START = 3                  # seconds a busy computer may need to start and load on top of the query's own time
 
 # The other process of read_apart(). SQLite's hard_heap_limit counts for a whole process, so the server cannot set it for one query.
-# The system's limit on top holds what SQLite does not count: rows in Python, or an SQLite built without counting.
+# The system's limit on top holds what SQLite does not count: rows in Python, or an SQLite built without counting. limit_time and
+# limit_memory come from system.py.
 _APART = """
-import marshal, os, resource, sqlite3, sys, time
+import marshal, os, sqlite3, sys, time
 sql, limit, seconds, memory, most, reading, names = marshal.load(sys.stdin.buffer)
-cpu = int(seconds) + 5
-resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-resource.setrlimit(resource.RLIMIT_CPU, (cpu, cpu))
+limit_time(int(seconds) + 5)
 data = sys.stdin.buffer.read()
 conn = sqlite3.connect(":memory:")
 conn.execute("PRAGMA temp_store = MEMORY")
@@ -285,7 +279,7 @@ def allow(action, first, *_):
 
 try:
     conn.execute(f"PRAGMA hard_heap_limit = {own + memory}").fetchall()
-    resource.setrlimit(resource.RLIMIT_DATA, (own + memory + 32_000_000,) * 2)       # 32 MB: Python and the answer
+    limit_memory(own + memory + 32_000_000)       # 32 MB: Python and the answer
     conn.setlimit(sqlite3.SQLITE_LIMIT_LENGTH, 100_000)
     conn.set_authorizer(allow)
     end = time.monotonic() + seconds
@@ -320,22 +314,21 @@ def read_apart(conn, sql, *, limit, seconds, memory, names):
     It runs in a short-lived process on a copy of the scratch database `conn`, can only read there, for at most `seconds` and with
     at most `memory` bytes on top of the copy. MemoryError: it wanted more."""
     task = marshal.dumps((sql, limit, seconds, memory, MAX_RESULT, _READING, tuple(names)))
+
+    def fill(f):
+        f.write(task)
+        f.write(conn.serialize())
     try:
-        with open(os.memfd_create("query"), "w+b") as f:       # in memory only, and much faster than a pipe
-            f.write(task)
-            f.write(conn.serialize())
-            f.seek(0)
-            done = subprocess.run([sys.executable, "-I", "-S", "-c", _APART], stdin=f, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                                  timeout=seconds + _START)
+        code, out = system.run_apart(_APART, fill, seconds + _START)
     except subprocess.TimeoutExpired:      # inside one long step SQLite does not look at the clock
         raise Error("interrupted")
     except OSError as e:
         raise Error(str(e))
-    if done.returncode or not done.stdout:
-        if done.returncode == -signal.SIGXCPU:
+    if code or not out:
+        if code == system.OUT_OF_TIME:
             raise Error("interrupted")
         raise MemoryError                  # not even enough left for an answer, or ended by the system
-    kind, *rest = marshal.loads(done.stdout)
+    kind, *rest = marshal.loads(out)
     if kind == "memory":
         raise MemoryError
     if kind == "error":
@@ -349,7 +342,7 @@ def convert(source, target, key):
     """Writes a new file with everything in `source`, encrypted with `key` or, with None, unencrypted. The source is only read.
     This process must not hold a lock on the source: closing the second SQLite library's file would drop it."""
     old = key_of(source) if is_encrypted(source) else None
-    os.close(os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600))
+    os.close(system.create_private(target))
     conn = _open_encrypted(source, old, timeout=30, isolation_level=None)
     try:
         conn.execute("ATTACH DATABASE ? AS target KEY ?", (target, _raw(key) if key else ""))

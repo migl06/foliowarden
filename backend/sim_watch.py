@@ -18,6 +18,7 @@ import database  # noqa: E402
 import rulebook  # noqa: E402
 import safety  # noqa: E402
 import simulation  # noqa: E402
+import system  # noqa: E402
 
 
 def _recheck(zone, state, looked_at):
@@ -90,8 +91,8 @@ def _zone_check(book, today):
 
 def _spawn_live(*args):
     """A round of the real-money depot's own AI run, detached (like its own timer job); the simulation's jobs never wait for it."""
-    subprocess.Popen([sys.executable, os.path.join(BACKEND, "sim_agent.py"), "--book", "live", *args],
-                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
+    system.start_detached([sys.executable, os.path.join(BACKEND, "sim_agent.py"), "--book", "live", *args],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
 def _live_agent(today, now):

@@ -9,7 +9,6 @@ The session may only use the DepotLive tools listed in TOOLS plus web search; it
 edit files. Each run is logged to sim_agent/<date>.log in the data folder (sealed.py), the last result is shown in the app.
 """
 import contextlib
-import fcntl
 import json
 import os
 import re
@@ -31,6 +30,7 @@ import rulebook  # noqa: E402
 import safety  # noqa: E402
 import sealed  # noqa: E402
 import simulation  # noqa: E402
+import system  # noqa: E402
 
 ROOT = os.path.dirname(BACKEND)
 LOG_DIR = paths.agent_log_dir()
@@ -77,11 +77,11 @@ def round_lock(book, wait_s=0):
     """Only one round per book at a time. Yields False if another one still runs after wait_s. The system releases the lock
     when the process ends, however it ends."""
     paths.ensure_dir(log_dir(book))
-    with open(os.path.join(log_dir(book), "round.lock"), "w") as f:
+    with open(os.path.join(log_dir(book), "round.lock"), "a") as f:      # "w" would touch a file another round has locked
         end = time.monotonic() + wait_s
         while True:
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                system.lock(f, wait=False)
                 break
             except BlockingIOError:
                 if time.monotonic() >= end:
@@ -95,7 +95,7 @@ def round_running(book):
     """True while a round of this book is really running (its process holds the lock)."""
     try:
         with open(os.path.join(log_dir(book), "round.lock")) as f:
-            fcntl.flock(f, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            system.lock(f, shared=True, wait=False)
             return False
     except FileNotFoundError:
         return False
