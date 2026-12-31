@@ -18,7 +18,6 @@ import database
 import datakey
 import dbaccess
 import encrypt_data
-import install
 import key_page
 import mcp_access
 import move_data
@@ -599,10 +598,12 @@ class Interface(Existing):
         self.assertEqual((next(iter(data)), data["encrypted"], len(data["positions"])), ("notice", False, 2))
         self.assertIn("nicht verschlüsselt", data["notice"])
 
+    @needs_linux("install.py sets up the Linux services")
     def test_install_only_gives_a_hint(self):
         for encrypted in (False, True):
             if encrypted:
                 self.change()
+            import install
             out = io.StringIO()
             args = mock.Mock(dry_run=True, yes=False)
             elsewhere = {k: os.path.join(self._dir, "x") for k in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR")}
