@@ -29,6 +29,14 @@ A file is refused, and the profile in use stays, if
 What is left is shown value by value, old and new, and counts only after "Use these profiles". Texts from a file are shown as plain text.
 The checks are in `backend/tax_profiles.py` and `frontend/src/local/taxLoad.js`; `tests/tax_bad_profiles.json` has the files both refuse.
 
+## Own rules
+
+On the PC, under "Tax details", the rules can also be written down or loaded as a text, Markdown or PDF file. The AI you chose turns them
+into a profile of the format below, the app checks it like every other one, and it counts only after you have seen each value and confirmed it.
+It is marked as not checked, stays in your data (not in this repository) and reaches the phone with the next sync.
+
+Without a chosen country no tax is calculated.
+
 ## The format
 
 A file counts from its year (`from_year`) until the next file of the country. `checked_until` is the last year it was compared with the

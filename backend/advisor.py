@@ -14,7 +14,8 @@ from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor
 
 from database import get_positions, get_setting, set_setting, get_connection
-from quant import load_history, features, sale_tax, rolling_positive_rate
+from quant import load_history, features, rolling_positive_rate
+import tax_settings
 from i18n import msg
 from universe import UNIVERSE, MARKET_PROXY, is_fund
 import backtest
@@ -258,7 +259,7 @@ def analyse():
     for h in holdings:
         f, hist = hold.get(h["yf"], (None, None))
         weight = h["value"] / total * 100 if total else 0
-        tax, gain = sale_tax(float(h["shares"]), float(h["buy_price"]), h["price"])
+        tax, gain = tax_settings.sale_estimate(float(h["shares"]), float(h["buy_price"]), h["price"])
         mrank = mom_pct_rank(f["mom_12_1"]) if f and not h["fund"] else None
         ed = _earnings_date(h["yf"]) if not h["fund"] else None
         hold_rows.append({"symbol": h["yf"], "name": h["name"], "weight": round(weight, 1), "value": round(h["value"], 2),
@@ -272,7 +273,7 @@ def analyse():
             target = max_weight - 5
             trim_val = h["value"] - total * target / 100
             trim_shares = trim_val / h["price"]
-            t_tax, _ = sale_tax(trim_shares, float(h["buy_price"]), h["price"])
+            t_tax, _ = tax_settings.sale_estimate(trim_shares, float(h["buy_price"]), h["price"])
             sev = "high" if weight > max_weight + 15 else "medium"
             signals.append(dict(
                 key=f"concentration:{h['isin']}", type="concentration", action="REDUCE", severity=sev, symbol=h["yf"], name=h["name"],

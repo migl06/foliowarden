@@ -89,12 +89,22 @@ function averageLots(held, p) {
   return [...h.old.map((l) => [l.date, l.shares, l.cost]), ...(h.shares > 0 && rest > 0 ? [[h.since, rest, h.price]] : [])];
 }
 
+/** What the tax views get while no country is chosen: nothing is calculated. */
+async function off() {
+  if ((await TS.load()).country) return null;
+  return { off: true, chosen: (await TS.view()).chosen, unknown_country: await TS.unknownCountry() };
+}
+
 export async function taxSummary() {
+  const none = await off();
+  if (none) return none;
   const [closed, paidOut, cfg] = await basis();
   return { ...await rulesNow(cfg), ...R.summary(closed, cfg, thisYear(), paidOut) };
 }
 
 export async function taxYearly() {
+  const none = await off();
+  if (none) return { ...none, years: [] };
   const paid = {};
   for (const t of await db.getTransactions(null, null)) if (t.taxes) { const y = String(parseDate(t.date).getUTCFullYear()); paid[y] = (paid[y] || 0) + Number(t.taxes); }
   const [closed, paidOut, cfg] = await basis();
@@ -133,6 +143,8 @@ function dropOldest(lots, shares) {
 export async function taxSimulate({ isin, broker, shares, price }) {
   const pos = (await db.getPositions()).find((p) => p.isin === isin && (!broker || p.broker === broker));
   if (!pos) throw new Error(t('err.position'));
+  const none = await off();
+  if (none) return none;
   const held = Number(pos.shares) || 0;
   const sell = shares > 0 ? Math.min(held, Number(shares)) : held;
   const buy = Number(pos.buy_price) || 0;

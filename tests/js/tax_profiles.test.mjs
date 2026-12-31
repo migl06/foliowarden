@@ -104,7 +104,7 @@ test('shown first, then in use, also after a restart; an older one is refused', 
 test('a country only the PC knows is named', async () => {
   kv.set('settings', { tax_config: JSON.stringify({ updated_at: '2999-01-01T00:00:00.000Z', country: 'it' }) });
   const view = await TS.view();
-  assert.deepEqual([view.country, view.unknown_country], ['de', 'it']);
+  assert.deepEqual([view.country, view.unknown_country], [null, 'it']);
   const body = JSON.stringify({ ...ES, country: 'it' });
   offer([entry(body, 'it/2025.json', 1), body]);
   await L.apply((await L.check()).found.map((f) => f.sha256));

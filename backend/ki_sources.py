@@ -104,7 +104,7 @@ def readers(kd):
         "tax_years": lambda: load["tax"]()["years"],
         "tax_brokers": lambda: [{"year": y["year"], "broker": b, **v} for y in load["tax"]()["years"] for b, v in y["brokers"].items()],
         "tax_now": lambda: [{"allowance": s["allowance_total"], "used": s["allowance_used"], "left": s["allowance_remaining"], "used_pct": s["allowance_percent"],
-                             "net": s["net_realized_ytd"], "carry_out": s["loss_carryforward"]} for s in [load["tax_now"]()]],
+                             "net": s["net_realized_ytd"], "carry_out": s["loss_carryforward"]} for s in [load["tax_now"]()] if not s.get("off")],
         "cost_brokers": lambda: [{"year": y["year"], "broker": b, **v} for y in load["costs"]()["years"] for b, v in y["by_broker"].items()],
         "holding_lots": lambda: [{"date": kd._iso(lot["date"]), "name": p["name"], "broker": p["broker"], "shares": lot["shares"]} for p in load["lots"]()["positions"]
                                  for lot in [*p["lots"], *([{"date": None, "shares": p["unknown"]}] if p["unknown"] else [])]],

@@ -362,6 +362,7 @@ class Stdio(McpCase):
         from mcp.client.client import Client
         from mcp.client.stdio import StdioServerParameters, stdio_client
         self.seed_depot()
+        main.update_tax_settings({"country": "de"})
         _, token = mcp_access.create("KI", ["taxes"])
 
         async def talk(secret):

@@ -5,7 +5,7 @@ import { eur, pct, tone } from './utils';
 import { percent, t } from './i18n';
 import { useData } from './cache';
 import { Placeholder } from './Placeholder';
-import { KindSelect, saveTax, TaxBasis, TaxNotes } from './TaxSettings';
+import { KindSelect, saveTax, TaxBasis, TaxNotes, offText } from './TaxSettings';
 
 // the same stock can be held at two brokers
 const posKey = (p) => `${p.broker}|${p.isin}`;
@@ -49,8 +49,8 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
   const request = activePos ? taxSimRequest(activePos, simShares) : null;
   const sim = useData(request?.[0], request?.[1]);
   const lastSim = useRef(null);
-  if (sim.data) lastSim.current = sim.data;
-  const simResult = sim.data || lastSim.current;
+  if (sim.data && !sim.data.off) lastSim.current = sim.data;
+  const simResult = sim.data?.off ? null : sim.data || lastSim.current;
 
   const saveLimit = async () => {
     const val = parseFloat(limitInput.replace(',', '.'));
@@ -58,6 +58,10 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
     if (!await saveTax({ allowance: val })) return;
     setEditingLimit(false);
   };
+
+  if (taxData?.off) {
+    return <p className="p-5 rounded-2xl bg-slate-900 border border-slate-800 text-sm text-slate-400">{offText(taxData)}</p>;
+  }
 
   if (!taxData && !taxError) {
     return <Placeholder h={620} className="rounded-2xl bg-slate-900 border border-slate-800">{t('tax.loading')}</Placeholder>;

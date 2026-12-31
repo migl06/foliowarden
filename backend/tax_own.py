@@ -12,11 +12,12 @@ from datetime import date
 import ai_cli
 import ai_models
 import ai_provider
-import paths
 import tax_profiles
+from database import get_setting, set_setting
 from i18n import t
 from system import program, runnable
 
+KEY = "tax_own"          # a setting, so it is backed up, encrypted and synced to the phone like the rest
 MAX_TEXT = 40_000
 MAX_OWN = 20
 TIMEOUT_S = 240
@@ -91,8 +92,7 @@ def profile_of(answer, code, year):
 def stored():
     """[{code, name, text, not_covered, profile}] of the saved ones; a damaged entry is left out."""
     try:
-        with open(paths.tax_own_path(), encoding="utf-8") as f:
-            entries = json.load(f)
+        entries = json.loads(get_setting(KEY, "") or "[]")
         out = []
         for e in entries:
             try:
@@ -101,12 +101,23 @@ def stored():
             except (tax_profiles.Refused, KeyError, TypeError):
                 continue
         return out
-    except (OSError, ValueError, TypeError, RecursionError):
+    except (ValueError, TypeError, RecursionError):
         return []
 
 
 def _write(entries):
-    paths.write_private(paths.tax_own_path(), json.dumps(entries, ensure_ascii=False), sync=True)
+    set_setting(KEY, json.dumps(entries, ensure_ascii=False))
+    tax_profiles.own_changed()
+
+
+def text_of_pdf(data):
+    """The words in a PDF, for draft()."""
+    import io
+    import pypdf
+    try:
+        return "\n".join(page.extract_text() or "" for page in pypdf.PdfReader(io.BytesIO(data)).pages[:60])
+    except Exception:
+        raise NotUsable("unreadable")
 
 
 def _ask(text):

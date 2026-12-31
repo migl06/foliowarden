@@ -14,12 +14,13 @@ const amount = (v, highest = 1e9) => {
 };
 const object = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const own = (map, k) => typeof k === 'string' && Object.hasOwn(map || {}, k);
-const newest = (country) => PROFILES[country].at(-1);
+const newest = (country) => PROFILES[country]?.at(-1);
+const KINDS = ['stock', 'equity_fund', 'mixed_fund', 'real_estate_fund', 'foreign_real_estate_fund', 'other', 'private_sale'];
 
 function clean(raw) {
-  const r = object(raw), country = own(PROFILES, r.country) ? r.country : 'de';
-  const known = new Set(PROFILES[country].flatMap((p) => Object.keys(p.kinds)));
-  return { country, church: own(newest(country).rate.church, r.church) ? r.church : null, rate: amount(r.rate, 100), allowance: amount(r.allowance),
+  const r = object(raw), country = own(PROFILES, r.country) ? r.country : null;
+  const known = new Set(country ? PROFILES[country].flatMap((p) => Object.keys(p.kinds)) : KINDS); // tax off: what was said stays
+  return { country, church: own(newest(country)?.rate.church, r.church) ? r.church : null, rate: amount(r.rate, 100), allowance: amount(r.allowance),
     kinds: Object.fromEntries(Object.entries(object(r.kinds)).filter(([i, k]) => i && known.has(k))) };
 }
 
@@ -36,9 +37,22 @@ export async function unknownCountry() {
 
 export async function load() {
   await ready();
-  const cfg = clean(await stored());
+  let raw = await stored();
+  // answered before there was a choice of country: then it was Germany
+  if (!Object.keys(raw).length && (await getSettings())[OLD_ALLOWANCE]) raw = { country: 'de' };
+  const cfg = clean(raw);
   if (cfg.allowance == null) cfg.allowance = amount((await getSettings())[OLD_ALLOWANCE]);
   return cfg;
+}
+
+/** {tax, gain} of a sale for hints beside a position; same as sale_estimate() on the PC. */
+export async function saleEstimator() {
+  const cfg = await load(), p = cfg.country && cfg.country !== 'de' ? profile(cfg.country, new Date().getFullYear()) : null;
+  return (shares, buy, price) => {
+    const flat = saleTax(shares, buy, price);
+    if (cfg.country === 'de') return flat;
+    return { gain: flat.gain, tax: p ? taxOn(p, cfg, Math.max(flat.gain, 0)) ?? 0 : 0 };
+  };
 }
 
 /** {isin: name}: one name per paper, or a sale could be read as another kind than its dividend. */
@@ -48,16 +62,22 @@ export async function names() {
 }
 
 export async function view() {
-  const cfg = await load(), p = profile(cfg.country, new Date().getFullYear());
+  const cfg = await load();
+  const every = { countries: Object.keys(PROFILES).sort(), names: ownNames(), unknown_country: await unknownCountry(),
+    chosen: Object.keys(await stored()).length > 0 || cfg.country != null };
+  if (!cfg.country) return { ...every, country: null, questions: [], church: null, rate: null, states: [], allowance: 0, legal_allowance: null, kinds: [], papers: [], sources: [], checked_until: null, profile: null };
+  const p = profile(cfg.country, new Date().getFullYear());
   const held = new Set((await getPositions()).map((x) => x.isin));
   const papers = Object.entries(await names()).map(([isin, name]) => { const [kind, by] = kindIn(p, cfg, isin, name); return { isin, name, kind, by }; });
   papers.sort((a, b) => (a.by !== 'unclear') - (b.by !== 'unclear') || !held.has(a.isin) - !held.has(b.isin) || String(a.name).localeCompare(String(b.name)));
-  return { country: cfg.country, countries: Object.keys(PROFILES).sort(), questions: p.questions, church: cfg.church, rate: cfg.rate,
+  return { ...every, country: cfg.country, questions: p.questions, church: cfg.church, rate: cfg.rate,
     states: Object.entries(newest(cfg.country).rate.church || {}).map(([id, v]) => ({ id, name: v.name, percent: v.value })),
     allowance: allowance(p, cfg), legal_allowance: p.allowance ? Object.fromEntries(Object.entries(p.allowance).map(([k, v]) => [k, v.value])) : null,
     kinds: Object.entries(p.kinds).map(([id, v]) => ({ id, free: v.gains_free?.value ?? 0, after_years: v.free_after_years?.value ?? null })), papers, sources: Object.values(p.sources), checked_until: p.checked_until,
-    unknown_country: await unknownCountry(), profile: origin(p) };
+    profile: origin(p) };
 }
+
+const ownNames = () => Object.fromEntries(Object.values(ENTRIES).filter((e) => e.own).map((e) => [e.country, e.own]));
 
 /** Where the rules come from: {year, version, checked by a person, downloaded}. */
 export function origin(p) {

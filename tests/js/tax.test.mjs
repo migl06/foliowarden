@@ -55,6 +55,7 @@ test('from the bookings, with the settings', async () => {
   kv.set('transactions', c.transactions.map((x, id) => ({ id, broker: 'Musterbroker', ...x })));
   kv.set('positions', [{ id: 1, broker: 'Musterbroker', ...c.position }]);
   kv.set('settings', {});
+  await TX.setTax({ country: 'de' });
   const summary = async (want) => assert.deepEqual(pick(await TX.taxSummary(), want), want);
   await summary(c.summary);
   assert.equal((await TX.taxYearly()).years.at(-1).tax_paid, 290.12);
@@ -86,12 +87,12 @@ test('settings: the old allowance stays, wrong answers change nothing', async ()
   assert.equal((await TX.setTax({ church: 'NW' })).allowance, 750.5);
   assert.equal((await TX.setTax({ sparerpauschbetrag: -5 })).sparerpauschbetrag, 0);
   const before = await TS.load();
-  for (const wrong of [{ country: 'xx' }, { country: null }, { country: 'toString' }, { church: 'XX' }, { church: ['BY'] }, { allowance: 'viel' }, { allowance: NaN }, { kinds: { X: 'car' } }, { rate: {} }]) {
+  for (const wrong of [{ country: 'xx' }, { country: 'toString' }, { church: 'XX' }, { church: ['BY'] }, { allowance: 'viel' }, { allowance: NaN }, { kinds: { X: 'car' } }, { rate: {} }]) {
     await assert.rejects(TX.setTax(wrong), undefined, JSON.stringify(wrong));
     assert.deepEqual(await TS.load(), before);
   }
   for (const broken of ['', 'null', '[]', '{', '{"country":5,"kinds":[],"allowance":"x","church":{}}']) {
     kv.set('settings', { tax_config: broken });
-    assert.deepEqual(await TS.load(), { country: 'de', church: null, rate: null, allowance: null, kinds: {} }, broken);
+    assert.deepEqual(await TS.load(), { country: null, church: null, rate: null, allowance: null, kinds: {} }, broken);
   }
 });
