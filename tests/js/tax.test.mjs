@@ -46,3 +46,38 @@ for (const c of CASES) {
     assert.deepEqual(pick(await TX.taxSimulate({ isin: 'XXPOS' }), c.sale), c.sale);
   });
 }
+
+const TS = await import('../../frontend/src/local/taxSettings.js');
+
+test('from the bookings, with the settings', async () => {
+  const text = readFileSync(new URL('../tax_bookings.json', import.meta.url), 'utf8');
+  const c = JSON.parse(text.replaceAll('{y}', year).replaceAll('{p}', year - 1));
+  kv.set('transactions', c.transactions.map((x, id) => ({ id, broker: 'Musterbroker', ...x })));
+  kv.set('positions', [{ id: 1, broker: 'Musterbroker', ...c.position }]);
+  kv.set('settings', {});
+  const summary = async (want) => assert.deepEqual(pick(await TX.taxSummary(), want), want);
+  await summary(c.summary);
+  assert.equal((await TX.taxYearly()).years.at(-1).tax_paid, 290.12);
+  assert.deepEqual(pick(await TX.taxSimulate({ isin: 'XXA', shares: 5 }), c.sale), c.sale);
+  await TX.setTax({ church: c.church.state });
+  await summary({ estimated_tax_paid: c.church.estimated_tax_paid });
+  await TX.setTax({ church: null, kinds: { XXE: 'stock' } });
+  await summary(c.etf_as_share);
+  await TX.setTax({ kinds: { XXE: null } });
+  await summary(c.summary);
+});
+
+test('settings: the old allowance stays, wrong answers change nothing', async () => {
+  kv.set('settings', { sparerpauschbetrag: '750.5' });
+  assert.equal((await TX.setTax({ church: 'NW' })).allowance, 750.5);
+  assert.equal((await TX.setTax({ sparerpauschbetrag: -5 })).sparerpauschbetrag, 0);
+  const before = await TS.load();
+  for (const wrong of [{ country: 'xx' }, { country: null }, { country: 'toString' }, { church: 'XX' }, { church: ['BY'] }, { allowance: 'viel' }, { allowance: NaN }, { kinds: { X: 'car' } }, { rate: {} }]) {
+    await assert.rejects(TX.setTax(wrong), undefined, JSON.stringify(wrong));
+    assert.deepEqual(await TS.load(), before);
+  }
+  for (const broken of ['', 'null', '[]', '{', '{"country":5,"kinds":[],"allowance":"x","church":{}}']) {
+    kv.set('settings', { tax_config: broken });
+    assert.deepEqual(await TS.load(), { country: 'de', church: null, rate: null, allowance: null, kinds: {} }, broken);
+  }
+});

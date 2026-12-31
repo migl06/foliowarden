@@ -1,22 +1,35 @@
 // "Tax-free after holding": shows for gold and the like when each purchase can be sold tax-free.
-import React, { useSyncExternalStore } from 'react';
+import React, { useEffect } from 'react';
 import { Hourglass } from 'lucide-react';
 import { useData } from './cache';
 import { holdingKind, schedule } from './holding';
+import { saveTax } from './TaxSettings';
 import { date, number, t } from './i18n';
 
-const KEY = 'depot.holding'; // the user's choice per ISIN
-const listeners = new Set();
-const subscribe = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
-const stored = () => localStorage.getItem(KEY) || '{}';
+const KEY = 'depot.holding'; // the choices of earlier versions, kept on this device only; now they are the kind of the paper
 
+/** The user's choice per ISIN ('yes' or 'no') and how to change it: one answer with "kind of paper" in the tax settings. */
 function useChoices() {
-  const choices = JSON.parse(useSyncExternalStore(subscribe, stored));
-  const choose = (isin, value) => {
-    localStorage.setItem(KEY, JSON.stringify({ ...choices, [isin]: value }));
-    listeners.forEach((fn) => fn());
+  const { data } = useData('/api/tax/settings');
+  const choices = Object.fromEntries((data?.papers || []).filter((p) => p.by === 'user').map((p) => [p.isin, p.kind === 'private_sale' ? 'yes' : 'no']));
+  const kindFor = (isin, value) => {
+    if (value === 'yes') return 'private_sale';
+    // "no" is only an answer where the app would have thought of it; everything else goes back to its suggestion
+    return holdingKind(data.papers.find((p) => p.isin === isin) || { isin }) === 'no' ? null : 'other';
   };
-  return [choices, choose];
+  const offered = !!data?.kinds?.some((k) => k.id === 'private_sale');
+  useEffect(() => {
+    if (!offered) return;
+    const old = readOld();
+    if (!old) return;
+    const kinds = Object.fromEntries(Object.entries(old).filter(([isin]) => !(isin in choices)).map(([isin, v]) => [isin, kindFor(isin, v)]));
+    saveTax({ kinds }).then((done) => { if (done) localStorage.removeItem(KEY); });
+  }, [offered]); // eslint-disable-line react-hooks/exhaustive-deps
+  return { choices, choose: (isin, value) => saveTax({ kinds: { [isin]: kindFor(isin, value) } }), offered };
+}
+
+function readOld() {
+  try { return JSON.parse(localStorage.getItem(KEY)); } catch { return null; }
 }
 
 const amount = (n) => number(n, n % 1 ? 3 : 0);
@@ -64,10 +77,10 @@ function Position({ p, kind, choose }) {
 /** Renders nothing unless something held has such a period. With `isin` it covers that position only and lets the user switch it. */
 export function HoldingPeriod({ isin, broker }) {
   const { data } = useData('/api/tax/lots');
-  const [choices, choose] = useChoices();
+  const { choices, choose, offered } = useChoices();
   const all = (data?.positions || []).filter((p) => !isin || (p.isin === isin && (!broker || p.broker === broker)));
   const rows = all.map((p) => [p, holdingKind(p, choices)]).filter(([, kind]) => kind !== 'no');
-  if (!all.length || (!isin && !rows.length)) return null; // no card with a heading only
+  if (!offered || !all.length || (!isin && !rows.length)) return null; // no card with a heading only
   return (
     <div className="p-5 rounded-2xl bg-slate-900 border border-slate-800 space-y-3">
       <div className="flex items-center gap-2.5">

@@ -15,6 +15,12 @@ export function effectivePrice(t) {
   return sh > 0 && tot > 0 ? tot / sh : Number(t.price) || 0;
 }
 
+/** The tax by which the payout of a sale or dividend is smaller; 0 if the amount was booked before tax. */
+export function withheldTax(t) {
+  const total = Number(t.total_amount) || 0, before = (Number(t.shares) || 0) * (Number(t.price) || 0) - (Number(t.fees) || 0);
+  return total <= 0 || Math.abs(before - total) < 0.02 ? 0 : Number(t.taxes) || 0;
+}
+
 // Keys under which a position and its booked transactions recognise the same stock.
 const stockKeys = (isin, name) => {
   const up = String(name || '').trim().toUpperCase(), keys = [isin, `name:${up}`];

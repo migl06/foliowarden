@@ -49,6 +49,10 @@ async function keepPhoneState(data) {
   if (settings.surprise_config && chosen(settings.surprise_config) > chosen(data.settings?.surprise_config)) out.settings.surprise_config = settings.surprise_config;
   if (settings.comparisons_config && chosen(settings.comparisons_config) > chosen(data.settings?.comparisons_config)) out.settings.comparisons_config = settings.comparisons_config;
   if (settings.depot_marks && chosen(settings.depot_marks) > chosen(data.settings?.depot_marks)) out.settings.depot_marks = settings.depot_marks;
+  if (settings.tax_config && chosen(settings.tax_config) > chosen(data.settings?.tax_config)) {
+    out.settings.tax_config = settings.tax_config;
+    if (settings.sparerpauschbetrag) out.settings.sparerpauschbetrag = settings.sparerpauschbetrag;
+  }
   if (Array.isArray(data.alerts)) {
     const mine = (await kvGet('alerts', [])) || [];
     const known = new Set(mine.map((a) => a.key));
@@ -224,6 +228,8 @@ async function phoneDepotStays({ reply, started, state }, auto) {
 /** The cards' values are an extra: a sync does not fail because of them. */
 const takeKiValues = (part) => KI.receive(part).catch((e) => { console.error('ki values', e); return false; });
 
+const parsed = (text) => { try { return JSON.parse(text || 'null'); } catch { return null; } };
+
 async function exchange({ qr, auto = false, busy } = {}) {
   let link = await kvGet(PC_LINK, null);
   let pair = '';
@@ -242,7 +248,7 @@ async function exchange({ qr, auto = false, busy } = {}) {
   const device = isNative ? await Native.deviceInfo?.().catch(() => null) : null;
   // the phone's watchlists + alarms go along, the PC merges them and answers with the result
   const request = JSON.stringify({ ...device, pair, watchlists: await kvGet('watchlists', null), alert_rules: await kvGet('alert_rules', null),
-    notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), surprise_events: await S.events(), depot_marks: await M.raw(),
+    notify_config: await N.raw(), comparisons_config: await C.raw(), surprise_config: await S.raw(), surprise_events: await S.events(), depot_marks: await M.raw(), tax_config: parsed(before.settings.tax_config),
     ki_values: await KI.request(),
     ...(auto && state.stamp ? { have: state.stamp } : {}) });
   const reply = JSON.parse((await pcSync({ ...link, request })).body);

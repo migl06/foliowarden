@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Tax follows the rules of a country, Germany first: separate loss pots for shares and other income, partial exemption of funds (for
+  losses too), dividends, church tax by state, the allowance of each year, pots per bank, oldest shares sold first. The overview, the
+  yearly view and the sale calculator calculate alike, on the PC and the phone, and say what is missing. It stays an estimate
+- "Trades → Tax & allowance → Tax details": country, allowance, church tax and the kind of each security, synced with the phone. The app
+  suggests the kind from the name; where it is unclear, it calculates without exemption and says so. An allowance already set stays
+- Tax views show gains before tax: the tax a bank kept from a sale no longer looks like a loss
 - "Settings → Data" on the PC (before: "Encryption"): all backups with date, reason, size and bookings. Back up now, check a backup
   and restore it without a terminal. Today's state is saved first; if anything fails, the data stays as it was
 - A second place for backups, for example a USB drive or a network drive: after every backup an encrypted copy goes there, the last

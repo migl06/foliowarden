@@ -1,0 +1,15 @@
+{
+  "why": "Invented bookings, {y} is this year, {p} the year before. Shares: 1736.25 paid out + 263.75 tax kept - 1000 = 1000 gain. ETF: 73.63 + 26.37 tax kept = 100, 30 % free = 70. 1000 + 70 - 1000 allowance = 70; x 26.375 % = 18.46. Selling 5 of the oldest shares: 5 x (300 - 100) = 1000; x 26.375 % = 263.75 (with the average price of 150 it would be 750)",
+  "transactions": [
+    {"isin": "XXA", "name": "Musterwerke AG", "type": "BUY", "shares": 10, "price": 100, "total_amount": 1000, "fees": 0, "taxes": 0, "date": "{p}-01-02"},
+    {"isin": "XXA", "name": "Musterwerke AG", "type": "BUY", "shares": 10, "price": 200, "total_amount": 2000, "fees": 0, "taxes": 0, "date": "{p}-02-02"},
+    {"isin": "XXB", "name": "Beispiel SE", "type": "BUY", "shares": 10, "price": 100, "total_amount": 1000, "fees": 0, "taxes": 0, "date": "{p}-01-02"},
+    {"isin": "XXB", "name": "Beispiel SE", "type": "SELL", "shares": 10, "price": 200, "total_amount": 1736.25, "fees": 0, "taxes": 263.75, "date": "{y}-01-01"},
+    {"isin": "XXE", "name": "Muster MSCI World UCITS ETF", "type": "DIVIDEND", "shares": 100, "price": 1, "total_amount": 73.63, "fees": 0, "taxes": 26.37, "date": "01.01.{y}"}
+  ],
+  "position": {"isin": "XXA", "name": "Musterwerke AG", "shares": 20, "buy_price": 150, "current_price": 300},
+  "summary": {"net_realized_ytd": 1000, "dividends_ytd": 100, "exempt_ytd": 30, "allowance_used": 1000, "estimated_tax_paid": 18.46, "unclear": 0},
+  "sale": {"by_lots": true, "buy_price": 100, "capital_gain": 1000, "estimated_tax": 263.75},
+  "church": {"state": "BY", "estimated_tax_paid": 19.47},
+  "etf_as_share": {"exempt_ytd": 0, "estimated_tax_paid": 26.38}
+}

@@ -47,7 +47,26 @@ def open_lot_cost_basis(isin, broker=None):
         return 0.0, 0.0
     return open_shares, sum(l[0] * l[1] for l in lots) / open_shares
 
-def open_lots(positions):
+def withheld_tax(t):
+    """The tax by which the payout of a sale or dividend is smaller; 0 if the amount was booked before tax."""
+    taxes, total = float(t.get("taxes") or 0.0), float(t.get("total_amount") or 0.0)
+    before = float(t.get("shares") or 0.0) * float(t.get("price") or 0.0) - float(t.get("fees") or 0.0)
+    return 0.0 if total <= 0 or abs(before - total) < 0.02 else taxes
+
+
+def dividends():
+    """Every dividend as it was before tax and fees."""
+    out = []
+    for t in get_transactions(limit=None):
+        if "DIVIDEND" in str(t.get("type", "")).upper():
+            paid = float(t.get("total_amount") or 0.0)
+            gross = paid + withheld_tax(t) + float(t.get("fees") or 0.0) if paid else float(t.get("shares") or 0.0) * float(t.get("price") or 0.0)
+            out.append({"date": t.get("date", ""), "isin": t.get("isin"), "name": t.get("name"), "broker": t.get("broker"),
+                        "amount": round(gross, 2)})
+    return out
+
+
+def open_lots(positions, with_cost=False):
     """What is still held of each position, by purchase day (FIFO). `unknown` = shares without a recorded purchase."""
     txs = sorted(get_transactions(limit=None), key=chronological)
     out = []
@@ -59,14 +78,14 @@ def open_lots(positions):
             typ = str(t.get("type", "")).upper()
             shares = float(t.get("shares") or 0.0)
             if "BUY" in typ or "KAUF" == typ:
-                lots.append([t.get("date", ""), shares])
+                lots.append([t.get("date", ""), shares, effective_price(t)])
             elif "SELL" in typ or "VERKAUF" in typ:
                 _drop_oldest(lots, shares)
         held = float(p.get("shares") or 0.0)
-        _drop_oldest(lots, sum(s for _, s in lots) - held)  # sold, but the sale was never booked
+        _drop_oldest(lots, sum(lot[1] for lot in lots) - held)  # sold, but the sale was never booked
         out.append({"broker": p.get("broker"), "isin": p.get("isin"), "name": p.get("name"), "shares": held,
-                    "unknown": round(max(0.0, held - sum(s for _, s in lots)), 4),
-                    "lots": [{"date": d, "shares": round(s, 4)} for d, s in lots]})
+                    "unknown": round(max(0.0, held - sum(lot[1] for lot in lots)), 4),
+                    "lots": [{"date": d, "shares": round(s, 4), **({"cost": c} if with_cost else {})} for d, s, c in lots]})
     return out
 
 
@@ -102,6 +121,7 @@ def calculate_closed_trades(broker=None):
             tx_type = str(t.get("type", "")).upper()
             shares = float(t.get("shares") or 0.0)
             price = effective_price(t)
+            withheld = withheld_tax(t)
             date_str = t.get("date", "")
             name = t.get("name", key[1])
             isin = t.get("isin", "")
@@ -143,6 +163,7 @@ def calculate_closed_trades(broker=None):
                         "proceeds": round(sell_revenue, 2),
                         "realized_profit": round(pnl, 2),
                         "realized_profit_percent": pnl_pct,
+                        "taxes": round(withheld * matched_qty / shares, 2),
                         "holding_days": holding_days
                     })
                     

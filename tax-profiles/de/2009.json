@@ -1,0 +1,131 @@
+{
+  "format": 1,
+  "country": "de",
+  "from_year": 2009,
+  "checked_until": 2017,
+  "questions": ["allowance", "church"],
+  "rate": {
+    "income": {"value": 25, "source": "estg-32d-1"},
+    "surcharge": {"value": 5.5, "source": "solzg-4"},
+    "church_lowers_income_tax": {"value": true, "source": "estg-32d-1"},
+    "church": {
+      "BW": {"name": "Baden-Württemberg", "value": 8, "source": "btd-17-2865"},
+      "BY": {"name": "Bayern", "value": 8, "source": "btd-17-2865"},
+      "BE": {"name": "Berlin", "value": 9, "source": "btd-17-2865"},
+      "BB": {"name": "Brandenburg", "value": 9, "source": "btd-17-2865"},
+      "HB": {"name": "Bremen", "value": 9, "source": "btd-17-2865"},
+      "HH": {"name": "Hamburg", "value": 9, "source": "btd-17-2865"},
+      "HE": {"name": "Hessen", "value": 9, "source": "btd-17-2865"},
+      "MV": {"name": "Mecklenburg-Vorpommern", "value": 9, "source": "btd-17-2865"},
+      "NI": {"name": "Niedersachsen", "value": 9, "source": "btd-17-2865"},
+      "NW": {"name": "Nordrhein-Westfalen", "value": 9, "source": "btd-17-2865"},
+      "RP": {"name": "Rheinland-Pfalz", "value": 9, "source": "btd-17-2865"},
+      "SL": {"name": "Saarland", "value": 9, "source": "btd-17-2865"},
+      "SN": {"name": "Sachsen", "value": 9, "source": "btd-17-2865"},
+      "ST": {"name": "Sachsen-Anhalt", "value": 9, "source": "btd-17-2865"},
+      "SH": {"name": "Schleswig-Holstein", "value": 9, "source": "btd-17-2865"},
+      "TH": {"name": "Thüringen", "value": 9, "source": "btd-17-2865"}
+    }
+  },
+  "allowance": {"single": {"value": 801, "source": "bt-48-08"}, "joint": {"value": 1602, "source": "bt-48-08"}},
+  "pots": {"stock": {"losses_against": {"value": "same", "source": "estg-20-6"}}, "other": {"losses_against": {"value": "all", "source": "bmf-2025-05-14"}}},
+  "dividends": {"pot": {"value": "other", "source": "estg-20-1-1"}},
+  "kinds": {
+    "stock": {
+      "pot": {"value": "stock", "source": "estg-20-6"},
+      "gains_free": {"value": 0, "source": "estg-20-6"},
+      "dividends_free": {"value": 0, "source": "estg-20-1-1"},
+      "free_if_bought_before": {"value": "2009-01-01", "source": "estg-52-28"}
+    },
+    "equity_fund": {
+      "pot": {"value": "other", "source": "invstg-56-1"},
+      "gains_free": {"value": 0, "source": "invstg-56-1"},
+      "dividends_free": {"value": 0, "source": "invstg-56-1"},
+      "free_if_bought_before": {"value": "2009-01-01", "source": "invstg-56-6"}
+    },
+    "mixed_fund": {
+      "pot": {"value": "other", "source": "invstg-56-1"},
+      "gains_free": {"value": 0, "source": "invstg-56-1"},
+      "dividends_free": {"value": 0, "source": "invstg-56-1"},
+      "free_if_bought_before": {"value": "2009-01-01", "source": "invstg-56-6"}
+    },
+    "real_estate_fund": {
+      "pot": {"value": "other", "source": "invstg-56-1"},
+      "gains_free": {"value": 0, "source": "invstg-56-1"},
+      "dividends_free": {"value": 0, "source": "invstg-56-1"},
+      "free_if_bought_before": {"value": "2009-01-01", "source": "invstg-56-6"}
+    },
+    "foreign_real_estate_fund": {
+      "pot": {"value": "other", "source": "invstg-56-1"},
+      "gains_free": {"value": 0, "source": "invstg-56-1"},
+      "dividends_free": {"value": 0, "source": "invstg-56-1"},
+      "free_if_bought_before": {"value": "2009-01-01", "source": "invstg-56-6"}
+    },
+    "other": {
+      "pot": {"value": "other", "source": "estg-20-6"},
+      "gains_free": {"value": 0, "source": "estg-20-6"},
+      "dividends_free": {"value": 0, "source": "estg-20-6"}
+    },
+    "private_sale": {
+      "pot": {"value": null, "source": "estg-23-1-2"},
+      "free_after_years": {"value": 1, "source": "estg-23-1-2"},
+      "dividends_free": {"value": 0, "source": "estg-20-6"}
+    }
+  },
+  "sale_order": {"value": "fifo", "source": "estg-20-4-7"},
+  "missing": ["foreign_tax", "lower_rate"],
+  "sources": {
+    "estg-20-1-1": {
+      "title": "Dividends are capital income, § 20 Abs. 1 Nr. 1 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__20.html",
+      "read": "2026-12-31"
+    },
+    "estg-20-4-7": {"title": "First bought, first sold, § 20 Abs. 4 Satz 7 EStG", "url": "https://www.gesetze-im-internet.de/estg/__20.html", "read": "2026-12-31"},
+    "estg-20-6": {
+      "title": "Losses, own pot for sales of shares, § 20 Abs. 6 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__20.html",
+      "read": "2026-12-31"
+    },
+    "bt-48-08": {
+      "title": "Allowance from 2009, German Bundestag, Aktueller Begriff 48/08",
+      "url": "https://www.bundestag.de/resource/blob/503338/88aef1d1ff0755dcaccc99bddb11025c/Einfuehrung-einer-Abgeltungsteuer-data.pdf",
+      "read": "2026-12-31"
+    },
+    "estg-23-1-2": {
+      "title": "Private sales, one year, § 23 Abs. 1 Satz 1 Nr. 2 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__23.html",
+      "read": "2026-12-31"
+    },
+    "estg-32d-1": {
+      "title": "Flat tax and its reduction with church tax, § 32d Abs. 1 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__32d.html",
+      "read": "2026-12-31"
+    },
+    "estg-52-28": {
+      "title": "Shares bought before 2009, § 52 Abs. 28 Satz 11 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__52.html",
+      "read": "2026-12-31"
+    },
+    "solzg-4": {"title": "Solidarity surcharge, § 4 SolZG 1995", "url": "https://www.gesetze-im-internet.de/solzg_1995/__4.html", "read": "2026-12-31"},
+    "invstg-56-1": {
+      "title": "Partial exemption applies from 2018 on, § 56 Abs. 1 InvStG",
+      "url": "https://www.gesetze-im-internet.de/invstg_2018/__56.html",
+      "read": "2026-12-31"
+    },
+    "invstg-56-6": {
+      "title": "Fund units bought before 2009, § 56 Abs. 6 InvStG",
+      "url": "https://www.gesetze-im-internet.de/invstg_2018/__56.html",
+      "read": "2026-12-31"
+    },
+    "bmf-2025-05-14": {
+      "title": "Order of the loss offset, BMF letter of 14 May 2025, no. 118 and 212",
+      "url": "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Abgeltungsteuer/2025-05-14-einzelfragen-zur-abgeltungsteuer.pdf?__blob=publicationFile&v=4",
+      "read": "2026-12-31"
+    },
+    "btd-17-2865": {
+      "title": "Church tax rate by state 2010, Bundestag printed paper 17/2865",
+      "url": "https://dserver.bundestag.de/btd/17/028/1702865.pdf",
+      "read": "2026-12-31"
+    }
+  }
+}

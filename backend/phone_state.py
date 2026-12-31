@@ -17,7 +17,7 @@ from database import get_connection
 # settings the phone uses; the rest are caches and bookkeeping of the PC
 SETTINGS = ("broker_last_sync", "sparerpauschbetrag", "ui_config", "dashboards", "ntfy_server", "ntfy_topic",
             "watchlist_extra", "app_url", "notify_config",
-            "surprise_config", "comparisons_config", "depot_marks")
+            "surprise_config", "comparisons_config", "depot_marks", "tax_config")
 
 
 def _rows(conn, sql):

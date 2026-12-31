@@ -1,0 +1,15 @@
+{
+  "private_sale": ["DE000A0S9GB0", "DE000EWG0LD1", "DE000EWG2LD7"],
+  "words": {
+    "other": ["ANLEIHE", " SCHATZANWEISUNG", "OPTIONSSCHEIN", "ZERTIFIKAT", " KNOCK OUT ", " TURBO ", "GELDMARKT", "RENTENFONDS"],
+    "real_estate_fund": ["IMMOBILIENFONDS", " HAUSINVEST ", " GRUNDBESITZ ", " DEKA IMMOBILIEN"],
+    "mixed_fund": ["MISCHFONDS"],
+    "unclear": [" ETC ", " ETN ", " ETP "],
+    "fund": [" ETF", " UCITS ", "FONDS", " FUND ", " ISHARES ", " ISHS ", " ISHSIII ", " XTRACKERS ", " XTR ", " VANGUARD ", " VANG ", " AMUNDI ", " MUL AM",
+             " LYXOR ", " SPDR ", " DEKA ", " DWS ", " UNIGLOBAL ", " ARERO ", " MSCI WORLD ", " ALL WORLD ", " FTSE ", "STOXX"],
+    "other_fund": [" BOND ", " BONDS ", " BD ", " TREASURY ", " TREASURIES ", " GOVT ", " GOVERNMENT ", " CORP ", " CORPORATE ", " MONEY MARKET ", " OVERNIGHT ",
+                   " FIXED INCOME ", " AGGREGATE "],
+    "equity_fund": [" MSCI ", " S&P 500 ", "STOXX", " FTSE ", " NASDAQ ", " DAX ", " RUSSELL ", " ALL WORLD ", "AKTIENFONDS", " AKTIEN ", " EQUITY ", " EQUITIES "],
+    "company": [" PLC ", " INC ", " SE ", " SA ", " S A ", " AG ", " LTD ", " NV ", " N V ", " CORP "]
+  }
+}

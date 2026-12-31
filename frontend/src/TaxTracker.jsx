@@ -3,12 +3,14 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, Calculator, ArrowRight, Settings2, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { eur, pct, tone } from './utils';
 import { percent, t } from './i18n';
-import { attempt, send } from './send';
-import { load as fetchNow, useData } from './cache';
+import { useData } from './cache';
 import { Placeholder } from './Placeholder';
+import { KindSelect, saveTax, TaxNotes } from './TaxSettings';
 
 // the same stock can be held at two brokers
 const posKey = (p) => `${p.broker}|${p.isin}`;
+
+const share = (v) => (v == null ? '–' : percent(v));
 
 /** [key, loader] of "what tax would selling this cost", for the cache. */
 export function taxSimRequest(p, shares) {
@@ -26,8 +28,6 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
   // Simulator state
   const [selectedIsin, setSelectedIsin] = useState(() => (positions[0] ? posKey(positions[0]) : ''));
   const [simShares, setSimShares] = useState(() => positions[0]?.shares || 1);
-
-  const loadTaxSummary = () => fetchNow('/api/tax/summary').catch(() => {});
 
   // Set default selected ISIN when positions load
   useEffect(() => {
@@ -55,9 +55,8 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
   const saveLimit = async () => {
     const val = parseFloat(limitInput.replace(',', '.'));
     if (Number.isNaN(val) || val < 0) return;
-    if (!await attempt(() => send('/api/tax/settings', { sparerpauschbetrag: val }))) return;
+    if (!await saveTax({ allowance: val })) return;
     setEditingLimit(false);
-    loadTaxSummary();
   };
 
   if (!taxData && !taxError) {
@@ -167,6 +166,8 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
             <span className="text-base font-black text-slate-200">{eur(d.estimated_tax_paid)}</span>
           </div>
         </div>
+        {d.dividends_ytd > 0 && <p className="text-xs text-slate-400">{t('tax.dividends_ytd', { amount: eur(d.dividends_ytd) })}</p>}
+        <TaxNotes d={d} />
       </div>
 
       {/* 2. INTERAKTIVER VERKAUFS- & STEUER-SIMULATOR */}
@@ -242,6 +243,13 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
               </div>
             </div>
 
+            {activePos && (
+              <div>
+                <span className="block text-[11px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">{t('tax.kind')}</span>
+                <KindSelect isin={activePos.isin} />
+              </div>
+            )}
+
             {/* Simulation Results Table */}
             {!simResult && activePos && <Placeholder h={230} pending={!sim.error} className="rounded-2xl border border-slate-800/80">{sim.error ? t('tax.failed') : t('tax.calculating')}</Placeholder>}
             {simResult && (
@@ -270,6 +278,12 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                       <span className="font-semibold text-emerald-400">{eur(simResult.loss_applied)}</span>
                     </div>
                   )}
+                  {!simResult.private_sale && simResult.exempt !== 0 && (
+                    <div>
+                      <span className="text-slate-500 block">{t('tax.exempt')}</span>
+                      <span className="font-semibold text-emerald-400">{eur(simResult.exempt)}</span>
+                    </div>
+                  )}
                   <div>
                     <span className="text-slate-500 block">{t('tax.allowance_used')}</span>
                     <span className="font-semibold text-emerald-400">
@@ -283,7 +297,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                     </span>
                   </div>
                   <div>
-                    <span className="text-slate-500 block">{t('tax.expected', { rate: percent(26.38) })}</span>
+                    <span className="text-slate-500 block">{t('tax.expected', { rate: share(simResult.tax_rate_percent) })}</span>
                     <span className={`font-semibold ${simResult.estimated_tax > 0 ? 'text-rose-400' : 'text-slate-400'}`}>
                       {eur(simResult.estimated_tax)}
                     </span>
@@ -291,10 +305,13 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                   <div>
                     <span className="text-slate-500 block">{t('tax.effective')}</span>
                     <span className="font-semibold text-amber-400">
-                      {percent(simResult.effective_tax_percent)}
+                      {share(simResult.effective_tax_percent)}
                     </span>
                   </div>
                 </div>
+
+                {simResult.private_sale && <p className="text-xs text-slate-400">{t('tax.private_sale')}</p>}
+                <TaxNotes d={simResult} />
 
                 {/* Net Payout Banner */}
                 <div className="p-3 rounded-xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-transparent border border-emerald-500/30 flex items-center justify-between">
@@ -360,10 +377,19 @@ export function TaxYearsWidget() {
             <div><span className="text-slate-500 block">{t(y.carry_in > 0 ? 'tax.carry_from_last' : 'tax.carry')}</span>{y.carry_in > 0 ? `${eur(y.carry_in)} → ${eur(y.carry_out)}` : eur(y.carry_out)}</div>
             <div><span className="text-slate-500 block">{t('tax.taxable_after', { allowance: eur(y.allowance, 0) })}</span>{eur(y.taxable)}</div>
             <div><span className="text-slate-500 block">{t('tax.due_paid')}</span>{eur(y.tax_due)} / {eur(y.tax_paid)}</div>
+            {y.dividends !== 0 && <div><span className="text-slate-500 block">{t('tax.dividends')}</span>{eur(y.dividends)}</div>}
+            {y.exempt !== 0 && <div><span className="text-slate-500 block">{t('tax.exempt')}</span>{eur(y.exempt)}</div>}
+            {y.private_sales !== 0 && <div><span className="text-slate-500 block">{t('tax.private_sales')}</span>{eur(y.private_sales)}</div>}
           </div>
+          {y.pots.stock > 0 && <p className="text-[11px] text-slate-400">{t('tax.pots', { stock: eur(y.pots.stock), other: eur(y.pots.other) })}</p>}
+          {Object.keys(y.brokers).length > 1 && Object.entries(y.bank_pots).map(([b, v]) => (
+            <p key={b} className="text-[11px] text-slate-500">{t('tax.bank_pots', { broker: b, stock: eur(v.stock ?? 0), other: eur(v.other) })}</p>
+          ))}
+          <TaxNotes d={y} disclaimer={false} />
         </div>
       ))}
-      <p className="text-[11px] text-slate-500">{t('tax.estimate', { rate: percent(d.rate_percent) })}</p>
+      <p className="text-[11px] text-slate-500">{t('tax.estimate', { rate: share(d.rate_percent) })}</p>
+      <TaxNotes d={d} />
     </div>
   );
 }

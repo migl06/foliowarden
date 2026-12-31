@@ -1,0 +1,122 @@
+{
+  "format": 1,
+  "country": "de",
+  "from_year": 2018,
+  "checked_until": 2022,
+  "questions": ["allowance", "church"],
+  "rate": {
+    "income": {"value": 25, "source": "estg-32d-1"},
+    "surcharge": {"value": 5.5, "source": "solzg-4"},
+    "church_lowers_income_tax": {"value": true, "source": "estg-32d-1"},
+    "church": {
+      "BW": {"name": "Baden-Württemberg", "value": 8, "source": "bund-church"},
+      "BY": {"name": "Bayern", "value": 8, "source": "bund-church"},
+      "BE": {"name": "Berlin", "value": 9, "source": "bund-church"},
+      "BB": {"name": "Brandenburg", "value": 9, "source": "bund-church"},
+      "HB": {"name": "Bremen", "value": 9, "source": "bund-church"},
+      "HH": {"name": "Hamburg", "value": 9, "source": "bund-church"},
+      "HE": {"name": "Hessen", "value": 9, "source": "bund-church"},
+      "MV": {"name": "Mecklenburg-Vorpommern", "value": 9, "source": "bund-church"},
+      "NI": {"name": "Niedersachsen", "value": 9, "source": "bund-church"},
+      "NW": {"name": "Nordrhein-Westfalen", "value": 9, "source": "bund-church"},
+      "RP": {"name": "Rheinland-Pfalz", "value": 9, "source": "bund-church"},
+      "SL": {"name": "Saarland", "value": 9, "source": "bund-church"},
+      "SN": {"name": "Sachsen", "value": 9, "source": "bund-church"},
+      "ST": {"name": "Sachsen-Anhalt", "value": 9, "source": "bund-church"},
+      "SH": {"name": "Schleswig-Holstein", "value": 9, "source": "bund-church"},
+      "TH": {"name": "Thüringen", "value": 9, "source": "bund-church"}
+    }
+  },
+  "allowance": {"single": {"value": 801, "source": "estg-20-9-2021"}, "joint": {"value": 1602, "source": "estg-20-9-2021"}},
+  "pots": {"stock": {"losses_against": {"value": "same", "source": "estg-20-6"}}, "other": {"losses_against": {"value": "all", "source": "bmf-2025-05-14"}}},
+  "dividends": {"pot": {"value": "other", "source": "estg-20-1-1"}},
+  "kinds": {
+    "stock": {
+      "pot": {"value": "stock", "source": "estg-20-6"},
+      "gains_free": {"value": 0, "source": "estg-20-6"},
+      "dividends_free": {"value": 0, "source": "estg-20-1-1"},
+      "free_if_bought_before": {"value": "2009-01-01", "source": "estg-52-28"}
+    },
+    "equity_fund": {
+      "pot": {"value": "other", "source": "invstg-20"},
+      "gains_free": {"value": 30, "source": "invstg-20"},
+      "dividends_free": {"value": 30, "source": "invstg-20"}
+    },
+    "mixed_fund": {
+      "pot": {"value": "other", "source": "invstg-20"},
+      "gains_free": {"value": 15, "source": "invstg-20"},
+      "dividends_free": {"value": 15, "source": "invstg-20"}
+    },
+    "real_estate_fund": {
+      "pot": {"value": "other", "source": "invstg-20"},
+      "gains_free": {"value": 60, "source": "invstg-20"},
+      "dividends_free": {"value": 60, "source": "invstg-20"}
+    },
+    "foreign_real_estate_fund": {
+      "pot": {"value": "other", "source": "invstg-20"},
+      "gains_free": {"value": 80, "source": "invstg-20"},
+      "dividends_free": {"value": 80, "source": "invstg-20"}
+    },
+    "other": {
+      "pot": {"value": "other", "source": "estg-20-6"},
+      "gains_free": {"value": 0, "source": "estg-20-6"},
+      "dividends_free": {"value": 0, "source": "estg-20-6"}
+    },
+    "private_sale": {
+      "pot": {"value": null, "source": "estg-23-1-2"},
+      "free_after_years": {"value": 1, "source": "estg-23-1-2"},
+      "dividends_free": {"value": 0, "source": "estg-20-6"}
+    }
+  },
+  "sale_order": {"value": "fifo", "source": "estg-20-4-7"},
+  "missing": ["advance_lump_sum", "foreign_tax", "old_funds", "lower_rate"],
+  "sources": {
+    "estg-20-1-1": {
+      "title": "Dividends are capital income, § 20 Abs. 1 Nr. 1 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__20.html",
+      "read": "2026-12-31"
+    },
+    "estg-20-4-7": {"title": "First bought, first sold, § 20 Abs. 4 Satz 7 EStG", "url": "https://www.gesetze-im-internet.de/estg/__20.html", "read": "2026-12-31"},
+    "estg-20-6": {
+      "title": "Losses, own pot for sales of shares, § 20 Abs. 6 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__20.html",
+      "read": "2026-12-31"
+    },
+    "estg-20-9-2021": {
+      "title": "Allowance until 2022, § 20 Abs. 9 EStG in the income tax handbook 2021 of the Federal Ministry of Finance",
+      "url": "https://ao.bundesfinanzministerium.de/esth/2021/A-Einkommensteuergesetz/II-Einkommen/8-Die-einzelnen-Einkunftsarten/e-Kapitalvermoegen/Paragraf-20/inhalt.html",
+      "read": "2026-12-31"
+    },
+    "estg-23-1-2": {
+      "title": "Private sales, one year, § 23 Abs. 1 Satz 1 Nr. 2 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__23.html",
+      "read": "2026-12-31"
+    },
+    "estg-32d-1": {
+      "title": "Flat tax and its reduction with church tax, § 32d Abs. 1 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__32d.html",
+      "read": "2026-12-31"
+    },
+    "estg-52-28": {
+      "title": "Shares bought before 2009, § 52 Abs. 28 Satz 11 EStG",
+      "url": "https://www.gesetze-im-internet.de/estg/__52.html",
+      "read": "2026-12-31"
+    },
+    "solzg-4": {"title": "Solidarity surcharge, § 4 SolZG 1995", "url": "https://www.gesetze-im-internet.de/solzg_1995/__4.html", "read": "2026-12-31"},
+    "invstg-20": {
+      "title": "Partial exemption of funds, for losses too, § 20 and § 21 InvStG",
+      "url": "https://www.gesetze-im-internet.de/invstg_2018/__20.html",
+      "read": "2026-12-31"
+    },
+    "bmf-2025-05-14": {
+      "title": "Order of the loss offset, BMF letter of 14 May 2025, no. 118 and 212",
+      "url": "https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Abgeltungsteuer/2025-05-14-einzelfragen-zur-abgeltungsteuer.pdf?__blob=publicationFile&v=4",
+      "read": "2026-12-31"
+    },
+    "bund-church": {
+      "title": "Church tax rate by state, Bundesportal",
+      "url": "https://verwaltung.bund.de/leistungsverzeichnis/de/rechte-und-pflichten/102835434",
+      "read": "2026-12-31"
+    }
+  }
+}
