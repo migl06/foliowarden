@@ -1473,33 +1473,43 @@ def _tax_basis():
     """(sales, dividends, answers of the user, holdings) for tax.py. Holdings only where the average price counts, else None."""
     from trade_history import average_trades, calculate_closed_trades, dividends
     cfg = {**tax_settings.load(), "names": tax_settings.names()}
+    txs = tax_settings.bookings(tax_settings.rates(cfg["country"]))
     p = tax.profile(cfg["country"], date.today().year)
     how = tax.basis(p)
     if how["order"] == "average":
-        closed, held = average_trades(lambda t: tax.old_until(p, cfg, t), how["fees"])
+        closed, held = average_trades(lambda t: tax.old_until(p, cfg, t), how["fees"], txs)
     else:
-        closed, held = calculate_closed_trades().get("closed_trades", []), None
-    return closed, dividends(), cfg, held
+        closed, held = calculate_closed_trades(txs=txs)["closed_trades"], None
+    return closed, dividends(txs), cfg, held
 
 
 @app.get("/api/tax/yearly")
 def get_tax_yearly():
     """Per year: gains, losses and dividends per broker, the pots over all brokers, allowance, loss carried forward, estimated tax."""
+    if off := _tax_off():
+        return {**off, "years": []}
+    return _shown(_tax_yearly)
+
+
+def _tax_yearly():
     from trade_history import parse_date
+    closed, dividends, cfg, _ = _tax_basis()
     paid = {}
-    for t in get_transactions(limit=None):
+    for t in tax_settings.bookings(tax_settings.rates(cfg["country"])):
         if t.get("taxes"):
             y = str(parse_date(t.get("date", "")).year)
             paid[y] = paid.get(y, 0.0) + float(t["taxes"])
-    if off := _tax_off():
-        return {**off, "years": []}
-    closed, dividends, cfg, _ = _tax_basis()
+    paid = {y: None if v != v else v for y, v in paid.items()}      # a rate is missing: no sum to name
     return {"years": tax.yearly(closed, cfg, paid, dividends), **_tax_rules_now(cfg)}
 
 
 def _tax_rules_now(cfg):
-    p = tax.profile(cfg["country"], date.today().year)
-    return {"rate_percent": tax.rate_percent(p, cfg), "missing": p["missing"], "basis": tax.basis(p), "country": cfg["country"],
+    p, table = tax.profile(cfg["country"], date.today().year), tax_settings.rates(cfg["country"])
+    named = {}
+    if table is not None:      # the currency of the rules, and the newest rate that was used
+        rate, day = table.latest() or (None, None)
+        named = {"currency": table.ccy, "ecb": {"rate": rate, "day": day} if rate else None}
+    return {**named, "rate_percent": tax.rate_percent(p, cfg), "missing": p["missing"], "basis": tax.basis(p), "country": cfg["country"],
             "checked": tax_settings.origin(p)["checked"], "unknown_country": tax_settings.unknown_country()}
 
 
@@ -1508,8 +1518,10 @@ def get_tax_summary():
     """This year's tax and allowance, with the losses of earlier years."""
     if off := _tax_off():
         return off
-    closed, dividends, cfg, _ = _tax_basis()
-    return {**_tax_rules_now(cfg), **tax.summary(closed, cfg, date.today().year, dividends)}
+    def make():
+        closed, dividends, cfg, _ = _tax_basis()
+        return {**_tax_rules_now(cfg), **tax.summary(closed, cfg, date.today().year, dividends)}
+    return _shown(make)
 
 
 class TaxSimulateRequest(BaseModel):
@@ -1540,8 +1552,11 @@ def simulate_tax(req: TaxSimulateRequest):
         return off
     from trade_history import average_lots, open_lots
     closed, dividends, cfg, held = _tax_basis()
+    table = tax_settings.rates(cfg["country"])
+    if table is not None:
+        current_price, buy_price = table.now(current_price), None      # without the day of the purchase there is no rate for it
     if held is None:
-        booked = open_lots([pos], with_cost=True)[0]
+        booked = open_lots([pos], with_cost=True, txs=tax_settings.bookings(table))[0]
         lots = [(lot["date"], lot["shares"], lot["cost"]) for lot in booked["lots"]] if booked["unknown"] < 1e-4 else []
     else:
         lots = average_lots(held, pos)
@@ -1550,6 +1565,7 @@ def simulate_tax(req: TaxSimulateRequest):
         lots[-1] = (lots[-1][0], shares_held, lots[-1][2])      # the rounded shares may miss a trace of the holding
     else:
         lots = [("", shares_held, buy_price)]
+    lots = [(bought, n, None if cost != cost else cost) for bought, n, cost in lots]
     result = tax.sale(closed, cfg, date.today().isoformat(), {"isin": req.isin, "name": pos.get("name"), "broker": pos.get("broker")},
                       lots, shares_to_sell, current_price, dividends)
     return {
@@ -1558,7 +1574,7 @@ def simulate_tax(req: TaxSimulateRequest):
         "shares_to_sell": shares_to_sell,
         "shares_remaining": round(max(0.0, shares_held - shares_to_sell), 4),
         "sell_price": current_price,
-        "buy_price": round(result["cost_basis"] / shares_to_sell, 4) if by_lots and shares_to_sell else buy_price,
+        "buy_price": round(result["cost_basis"] / shares_to_sell, 4) if by_lots and shares_to_sell and "cost_basis" in result else None if by_lots and shares_to_sell else buy_price,
         "by_lots": by_lots,
         **_tax_rules_now(cfg),
         **result,
@@ -1605,7 +1621,7 @@ def draft_tax_rules(body: TaxRulesText):
         raise HTTPException(status_code=422, detail=t("tax.own_unclear"))
     except ai_provider.AskError as e:
         raise HTTPException(status_code=502, detail=str(e))
-    return {"code": entry["code"], "name": entry["name"], "not_covered": entry["not_covered"],
+    return {"code": entry["code"], "name": entry["name"], "currency": entry["currency"], "not_covered": entry["not_covered"],
             "values": tax_profiles.changes(None, entry["profile"])}
 
 
@@ -1640,6 +1656,16 @@ def save_tax_rules(body: dict[str, Any]):
     if not tax_own.save(code):
         raise HTTPException(status_code=409, detail=t("tax.profiles_again"))
     tax_settings.save({"country": code})
+    return tax_settings.view()
+
+
+@app.post("/api/tax/own/currency")
+def set_tax_rules_currency(body: dict[str, Any]):
+    """The currency of own rules from before it was asked for: {code, currency}."""
+    try:
+        tax_own.set_currency(body.get("code"), body.get("currency"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("err.tax_setting"))
     return tax_settings.view()
 
 

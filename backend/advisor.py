@@ -262,12 +262,12 @@ def analyse():
     for h in holdings:
         f, hist = hold.get(h["yf"], (None, None))
         weight = h["value"] / total * 100 if total else 0
-        tax, gain = tax_settings.sale_estimate(float(h["shares"]), float(h["buy_price"]), h["price"])
+        tax, gain = tax_settings.sale_estimate(float(h["shares"]), float(h["buy_price"]), h["price"], h)
         mrank = mom_pct_rank(f["mom_12_1"]) if f and not h["fund"] else None
         ed = _earnings_date(h["yf"]) if not h["fund"] else None
         hold_rows.append({"symbol": h["yf"], "name": h["name"], "weight": round(weight, 1), "value": round(h["value"], 2),
                           "fund": h["fund"], "features": _round_feat(f), "momentum_rank_pct": round(mrank, 0) if mrank is not None else None,
-                          "unrealized_gain": round(gain, 2), "tax_if_sold": round(tax, 2),
+                          "unrealized_gain": round(gain, 2), "tax_if_sold": None if tax is None else round(tax, 2),
                           "history_3y": rolling_positive_rate(hist, 3),
                           "earnings_date": ed.strftime("%Y-%m-%d") if ed else None})
 
@@ -276,7 +276,7 @@ def analyse():
             target = max_weight - 5
             trim_val = h["value"] - total * target / 100
             trim_shares = trim_val / h["price"]
-            t_tax, _ = tax_settings.sale_estimate(trim_shares, float(h["buy_price"]), h["price"])
+            t_tax = tax_settings.sale_estimate(trim_shares, float(h["buy_price"]), h["price"], h)[0] or 0.0
             sev = "high" if weight > max_weight + 15 else "medium"
             signals.append(dict(
                 key=f"concentration:{h['isin']}", type="concentration", action="REDUCE", severity=sev, symbol=h["yf"], name=h["name"],

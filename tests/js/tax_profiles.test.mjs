@@ -55,7 +55,7 @@ test('damaged and hostile files are refused for the same reason as on the PC', a
   const good = JSON.stringify(ES);
   const all = cases.map((c) => {
     const body = c.raw ?? JSON.stringify(changed(JSON.parse(read(c.of || 'es/2025.json')), ...c.set));
-    return [c.what, body, entry(body, c.of), c.reason];
+    return [c.what, body, entry(body, c.of, 9), c.reason];
   });
   all.push(['other content than announced', `${good} `, entry(good), 'checksum'], ['too large', good + ' '.repeat(1e5), entry(good + ' '.repeat(1e5)), 'too_big'],
     ['large in bytes only', `"${'ü'.repeat(6e4)}"`, entry(`"${'ü'.repeat(6e4)}"`), 'too_big'], ['same version, other content', good, entry(good, 'es/2025.json', 1), 'changed']);

@@ -35,8 +35,9 @@ export async function openLotCostBasis(isin, broker = null) {
   return open > 0 ? [open, lots.reduce((s, l) => s + l[0] * l[1], 0) / open] : [0, 0];
 }
 
-export async function closedTrades(broker = null, fx = null) {
-  const txs = CV.bookings(await getTransactions(broker, null), fx).sort(chronological);
+/** `booked`: the bookings in the currency of the tax rules (tax.js); an amount without a rate is NaN there. */
+export async function closedTrades(broker = null, fx = null, booked = null) {
+  const txs = [...(booked || CV.bookings(await getTransactions(broker, null), fx))].sort(chronological);
   const byInst = new Map();
   for (const t of txs) {
     const k = `${t.broker}|${t.isin || t.name}`; // FIFO applies per depot
@@ -59,7 +60,7 @@ export async function closedTrades(broker = null, fx = null) {
           closed.push({ ...base, buy_date: b.date, sell_date: t.date, shares: round(q, 4), buy_price: r2(b.price), sell_price: r2(price),
             cost_basis: r2(cost), proceeds: r2(rev), realized_profit: r2(pnl), realized_profit_percent: cost > 0 ? r2((pnl / cost) * 100) : 0,
             taxes: r2((withheldTax(t) * q) / sh),
-            holding_days: Math.max(0, Math.round((parseDate(t.date) - b.dt) / 864e5)) });
+            holding_days: Math.max(0, Math.round((parseDate(t.date) - b.dt) / 864e5)), ...(Number.isNaN(pnl) ? { no_rate: true } : {}) });
           total += pnl;
           b.shares -= q; rem -= q;
           if (b.shares <= 0.0001) lots.shift();

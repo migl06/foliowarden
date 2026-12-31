@@ -16,7 +16,7 @@ export function useRate(ccy) {
   return !ccy ? 1 : data?.currency === ccy ? data.rate ?? undefined : undefined;
 }
 
-/** For what is always in euro (the simulation, tax, AI cards): says so while another currency is chosen. */
+/** For what is always in euro (the simulation, AI cards): says so while another currency is chosen. */
 export function EuroNote({ className = '' }) {
   return useChosenCurrency() === EURO ? null : <span data-euro-note className={`text-xs text-slate-500 ${className}`}>{t('currency.here_euro')}</span>;
 }

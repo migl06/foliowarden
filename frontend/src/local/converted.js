@@ -14,7 +14,7 @@ import { current } from './currency';
 import { iso, rates } from './fx';
 import { EURO, known } from '../currency.js';
 
-const BOOKED = ['price', 'total_amount', 'fees', 'taxes'];
+export const BOOKED = ['price', 'total_amount', 'fees', 'taxes'];
 // what the research pages show in euro, all of today
 const QUOTED = new Set(['price', 'market_cap', 'fifty_two_week_high', 'fifty_two_week_low', 'target_price', 'mean_target', 'median_target', 'high_target',
   'low_target', 'prior_target_price', 'current_price', 'support', 'resistance', 'major_support', 'major_resistance', 'buy_range_min', 'buy_range_max',
@@ -60,11 +60,11 @@ export const depot = async (view = null) => ((await current()) === EURO || (awai
 /** An answer names its currency. In euro it is exactly what it was before there was a choice. */
 export const marked = (answer, fx) => (fx ? { ...answer, currency: fx.ccy } : answer);
 
-/** Each amount at the rate of its booking day; `fx` is that rate. */
-export function bookings(txs, fx) {
+/** Each amount at the rate of its booking day; `fx` is that rate. `without` stands for the rate of a day that has none. */
+export function bookings(txs, fx, without = null) {
   if (!fx) return txs;
   return txs.map((t) => {
-    const { rate } = fx.on(t.date);
+    const { rate } = fx.on(t.date) || (without === null ? null : { rate: without });
     return { ...t, ...Object.fromEntries(BOOKED.filter((k) => t[k]).map((k) => [k, Number(t[k]) * rate])), currency: fx.ccy, fx: rate };
   });
 }

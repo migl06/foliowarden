@@ -11,6 +11,7 @@ import glob
 import hashlib
 import json
 import os
+import sys
 
 DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "tax-profiles")
 
@@ -21,11 +22,16 @@ def main():
     if os.path.exists(path):
         with open(path, encoding="utf-8") as f:
             known = {e["file"]: e for e in json.load(f)["profiles"]}
-    lines = []
+    lines, currencies = [], {}
     for file in sorted(glob.glob(os.path.join(DIR, "??", "????.json"))):
         name = os.path.relpath(file, DIR).replace(os.sep, "/")
         with open(file, "rb") as f:
-            checksum = hashlib.sha256(f.read()).hexdigest()
+            body = f.read()
+        checksum, profile = hashlib.sha256(body).hexdigest(), json.loads(body)
+        if profile["format"] != (2 if "currency" in profile else 1):
+            sys.exit(f"{name}: a profile with a currency has format 2, one in euro format 1 and no currency")
+        if currencies.setdefault(name[:2], profile.get("currency")) != profile.get("currency"):
+            sys.exit(f"{name}: all files of a country need the same currency, losses are carried from one year to the next")
         entry = known.get(name)
         if not entry or entry["sha256"] != checksum:
             entry = {"country": name[:2], "year": int(name[3:7]), "file": name, "version": entry["version"] + 1 if entry else 1,

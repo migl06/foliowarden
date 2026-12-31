@@ -3,8 +3,11 @@ import { useEffect, useState } from 'react';
 import { put, useData } from './cache';
 import { Fold } from './Fold';
 import { attempt, send } from './send';
-import { eur } from './utils';
-import { getLang, percent, t } from './i18n';
+import { money } from './utils';
+import { currencies, currencyName, EURO } from './currency';
+import { useChosenCurrency } from './CurrencyNotes';
+import { inEuroArea } from './euroArea';
+import { currencySign, date, getLang, percent, t } from './i18n';
 import { isNative } from './local/net';
 
 const ROOT = '/api/tax', URL = '/api/tax/settings';
@@ -85,12 +88,12 @@ export function TaxSettingsCard() {
           )}
           {asks('allowance') && (
             <div>
-              <label htmlFor="tax-allowance" className={label}>{t('tax.allowance_year')}</label>
+              <label htmlFor="tax-allowance" className={label}>{t('tax.allowance_year', { sign: currencySign(d.currency) })}</label>
               <NumberField id="tax-allowance" value={d.allowance} onSave={(v) => saveTax({ allowance: v })} />
               {legal && (
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
-                  <button className={small} onClick={() => saveTax({ allowance: legal.single })}>{t('tax.single', { amount: eur(legal.single, 0) })}</button>
-                  <button className={small} onClick={() => saveTax({ allowance: legal.joint })}>{t('tax.joint', { amount: eur(legal.joint, 0) })}</button>
+                  <button className={small} onClick={() => saveTax({ allowance: legal.single })}>{t('tax.single', { amount: money(legal.single, d.currency, 0) })}</button>
+                  <button className={small} onClick={() => saveTax({ allowance: legal.joint })}>{t('tax.joint', { amount: money(legal.joint, d.currency, 0) })}</button>
                 </div>
               )}
             </div>
@@ -112,6 +115,7 @@ export function TaxSettingsCard() {
           )}
         </div>
         {(d.unknown_country || (d.country && !d.names?.[d.country])) && <TaxProfiles d={d} />}
+        {d.currency_unsaid && !inEuroArea(d.names?.[d.country]) && <UnsaidCurrency d={d} />}
         {isNative ? <p className="text-[11px] text-slate-500">{t('tax.own_pc')}</p> : <OwnRules d={d} />}
         {d.papers.length > 0 && (
           <div>
@@ -138,15 +142,32 @@ export function TaxSettingsCard() {
   );
 }
 
+/** Own rules from before the currency was asked for count as euro; for a country outside the euro area somebody has to look. */
+function UnsaidCurrency({ d }) {
+  const say = (currency) => currency && attempt(async () => { put(URL, await send(`${ROOT}/own/currency`, { code: d.country, currency })); });
+  return (
+    <div data-tax-unsaid className="space-y-1.5 text-xs text-amber-300">
+      <p>{t('tax.own_unsaid')}{isNative && ` ${t('tax.own_unsaid_pc')}`}</p>
+      {!isNative && (
+        <select aria-label={t('tax.own_unsaid_pick', { name: d.names[d.country] })} value="" onChange={(e) => say(e.target.value)} className={field}>
+          <option value="">{t('tax.own_unsaid_pick', { name: d.names[d.country] })}</option>
+          {currencies().map(([code, name]) => <option key={code} value={code}>{`${name} (${code})`}</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
+
 /* ---------------------------------------------------------------- newer rules, only on request */
 
 const PERCENT = /^(rate\.(income|surcharge|church\.|scale\.)|kinds\..*_free$|pots\..*others_percent$)/;
-/** One value of a profile in words. Whatever comes from the file itself is shown as plain text. */
-function valueText(path, v) {
+/** One value of a profile in words, amounts in the currency of the profile. Whatever comes from the file itself is shown as plain text. */
+function valueText(path, v, ccy) {
   if (v === undefined || v === null) return t('tax.word_none');
   if (typeof v === 'boolean') return t(v ? 'common.yes' : 'common.no');
   if (path === 'missing') return v.map((k) => t(`tax.missing_${k}`)).join('; ') || t('tax.word_none');
-  if (path.startsWith('allowance.')) return eur(v, 0);
+  if (path === 'currency') return `${currencyName(v)} (${v})`;
+  if (path.startsWith('allowance.')) return money(v, ccy, 0);
   if (typeof v === 'number') return PERCENT.test(path) ? percent(v) : String(v);
   if (path.endsWith('.pot')) return t(`tax.word_pot_${v}`);
   if (path.endsWith('losses_against') || path === 'sale_order' || v === 'ask') return t(`tax.word_${v}`);
@@ -155,17 +176,20 @@ function valueText(path, v) {
 
 const PLAIN = { 'rate.income': 'income', 'rate.surcharge': 'surcharge', 'rate.church_lowers_income_tax': 'church_lowers', 'allowance.single': 'single',
   'allowance.joint': 'joint', loss_years: 'loss_years', fees_count: 'fees_count', bank_pots: 'bank_pots', 'dividends.pot': 'dividends_pot',
-  sale_order: 'sale_order', checked_until: 'checked_until', missing: 'missing' };
+  sale_order: 'sale_order', currency: 'currency', checked_until: 'checked_until', missing: 'missing' };
 const OF_KIND = { pot: 'pot', gains_free: 'gains_free', dividends_free: 'dividends_free', free_if_bought_before: 'free_before', free_after_years: 'free_after' };
-function valueName({ path, name }) {
+function valueName({ path, name }, ccy) {
   const [group, part, field] = path.split('.');
   if (PLAIN[path]) return t(`tax.value_${PLAIN[path]}`);
   if (group === 'kinds') return t(`tax.value_${OF_KIND[field]}`, { kind: plainKind(part, null) });
   if (group === 'pots') return t(`tax.value_${field}`, { pot: t(`tax.word_pot_${part}`) });
-  if (path.startsWith('rate.scale.')) return t('tax.value_scale', { amount: eur(Number(field), 0) });
+  if (path.startsWith('rate.scale.')) return t('tax.value_scale', { amount: money(Number(field), ccy, 0) });
   if (path.startsWith('rate.church.')) return t('tax.value_church', { state: name });
   return t('tax.value_sources');
 }
+
+/** The currency of the old values: another one only where it changes itself. */
+const before = (f) => { const c = f.changes.find((x) => x.path === 'currency'); return c && 'old' in c ? c.old : f.currency; };
 
 const Checked = ({ checked }) => <span className={checked ? 'text-emerald-400' : 'text-amber-300'}>{t(checked ? 'tax.checked' : 'tax.not_checked')}</span>;
 
@@ -208,8 +232,8 @@ function TaxProfiles({ d }) {
           <ul className="max-h-72 overflow-y-auto divide-y divide-slate-800/60">
             {f.changes.map((c) => (
               <li key={c.path} className="py-1 flex flex-wrap justify-between gap-x-3">
-                <span className="text-slate-400">{valueName(c)}</span>
-                <span className="text-slate-200 break-words min-w-0">{'old' in c && <><s className="text-slate-500">{valueText(c.path, c.old)}</s>{' → '}</>}{valueText(c.path, c.new)}</span>
+                <span className="text-slate-400">{valueName(c, 'new' in c ? f.currency : before(f))}</span>
+                <span className="text-slate-200 break-words min-w-0">{'old' in c && <><s className="text-slate-500">{valueText(c.path, c.old, before(f))}</s>{' → '}</>}{valueText(c.path, c.new, f.currency)}</span>
               </li>
             ))}
           </ul>
@@ -261,6 +285,7 @@ function OwnRules({ d }) {
   const use = () => run(async () => { put(URL, await send(`${ROOT}/own/save`, { code: state.draft.code })); setText(''); setPdf(''); return {}; });
   const remove = (code) => run(async () => { put(URL, await send(`${ROOT}/own/delete`, { code })); return {}; });
   const { draft } = state;
+  const leftOut = draft ? [...(draft.values.find((c) => c.path === 'missing')?.new || []).map((k) => t(`tax.missing_${k}`)), ...draft.not_covered] : [];
   return (
     <div data-tax-own className="space-y-2 text-xs">
       <label htmlFor="tax-own-text" className={label}>{t('tax.own_title')}</label>
@@ -273,7 +298,7 @@ function OwnRules({ d }) {
       {state.asked && <textarea readOnly rows={4} value={state.asked} aria-label={t('tax.own_copy')} onFocus={(e) => e.target.select()} className={field} />}
       <p className="text-[11px] text-slate-500">{t('tax.own_intro')}</p>
       <textarea id="tax-own-text" rows={5} value={text} onChange={(e) => setText(e.target.value)} className={field} />
-      <input type="file" aria-label={t('tax.own_file')} accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" onChange={(e) => read(e.target.files[0])} className="block text-slate-400" />
+      <input type="file" aria-label={t('tax.own_file')} accept=".txt,.md,.pdf,text/plain,text/markdown,application/pdf" onChange={(e) => read(e.target.files[0])} className="block max-w-full text-slate-400" />
       <button type="button" disabled={state.busy || !(text.trim() || pdf)} onClick={make} className={`${small} min-h-10 disabled:opacity-50`}>{t(state.busy ? 'tax.own_working' : 'tax.own_make')}</button>
       <div role="status">{state.problem && <p className="text-rose-300">{state.problem}</p>}</div>
       {draft && (
@@ -282,15 +307,15 @@ function OwnRules({ d }) {
           <ul className="max-h-72 overflow-y-auto divide-y divide-slate-800/60">
             {draft.values.filter((c) => !c.path.startsWith('sources.') && c.path !== 'checked_until' && c.path !== 'missing').map((c) => (
               <li key={c.path} className="py-1 flex flex-wrap justify-between gap-x-3">
-                <span className="text-slate-400">{valueName(c)}</span>
-                <span className="text-slate-200 break-words min-w-0">{valueText(c.path, c.new)}</span>
+                <span className="text-slate-400">{valueName(c, draft.currency)}</span>
+                <span className={`break-words min-w-0 ${c.path === 'currency' ? 'font-semibold text-white' : 'text-slate-200'}`}>{valueText(c.path, c.new, draft.currency)}</span>
               </li>
             ))}
           </ul>
-          {draft.not_covered.length > 0 && (
+          {leftOut.length > 0 && (
             <div className="text-amber-300">
               <p>{t('tax.own_left_out')}</p>
-              <ul className="list-disc pl-4">{draft.not_covered.map((s) => <li key={s}>{s}</li>)}</ul>
+              <ul className="list-disc pl-4">{leftOut.map((s) => <li key={s}>{s}</li>)}</ul>
             </div>
           )}
           <div className="flex gap-2">
@@ -321,6 +346,15 @@ export function TaxBasis({ d }) {
   return <p className="text-[11px] text-slate-500">{lines.filter(Boolean).join(' ')}</p>;
 }
 
+/** Said where the tax is in another currency than the one the user chose for the app. */
+export function TaxCurrency({ d }) {
+  const chosen = useChosenCurrency(), ccy = d.currency || EURO;
+  return chosen === ccy ? null : <p data-tax-currency className="text-xs text-slate-500">{t('tax.currency_note', { name: currencyName(ccy) })}</p>;
+}
+
+/** "Musterwerke AG (02.03.2026), …": the first few of what could not be converted. */
+const named = (rows) => rows.slice(0, 5).map((r) => (r.date ? `${r.name || '?'} (${date(r.date)})` : r.name || '?')).join(', ') + (rows.length > 5 ? ', …' : '');
+
 /** Under every result: what may be wrong with this one, that it is an estimate, and what is never part of it. */
 export function TaxNotes({ d, missing = d.missing, disclaimer = true }) {
   const now = d.year == null ? null : Number(d.year);
@@ -329,6 +363,7 @@ export function TaxNotes({ d, missing = d.missing, disclaimer = true }) {
     d.tax_rate_percent === null || d.rate_percent === null ? t('tax.warn_rate') : null,
     d.unclear > 0 || d.kind_by === 'unclear' ? t('tax.warn_unclear', { n: d.unclear || 1 }) : null,
     d.no_cost > 0 ? t('tax.warn_no_cost', { n: d.no_cost }) : null,
+    d.currency && !d.ecb ? t('tax.no_rates', { name: currencyName(d.currency) }) : d.no_rate?.length ? t('tax.warn_no_rate', { n: d.no_rate.length, list: named(d.no_rate) }) : null,
     d.private_early > 0 ? t('tax.warn_private', { n: d.private_early }) : null,
     d.by_lots === false ? t('tax.warn_average') : null,
     now && d.rules_year && d.rules_year !== now ? t('tax.warn_rules', { rules: d.rules_year, year: now }) : null,
@@ -336,6 +371,7 @@ export function TaxNotes({ d, missing = d.missing, disclaimer = true }) {
   return (
     <div className="space-y-1 text-[11px]">
       {warnings.map((w) => <p key={w} className="text-amber-300">{w}</p>)}
+      {disclaimer && d.ecb && <p data-tax-rates className="text-slate-500">{t('tax.rates_used', { day: date(d.ecb.day), rate: money(d.ecb.rate, d.currency, 4) })}</p>}
       {disclaimer && <p className="text-slate-500">{t('tax.not_advice', { list: (missing || []).map((k) => t(`tax.missing_${k}`)).join('; ') })}{d.checked === false && ` ${t('tax.not_checked')}`}</p>}
     </div>
   );

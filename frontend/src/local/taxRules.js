@@ -1,4 +1,6 @@
 // Tax on realized trades and dividends (port of backend/tax.py - keep both in sync, both are checked against tests/tax_cases.json).
+// Every amount comes in the currency of the profile, converted by tax.js; a sale or dividend marked `no_rate` could not be, it is named
+// and counts for nothing.
 // `cfg` holds the user's answers (load() in taxSettings.js) and the names of the papers.
 import { PAPERS, PROFILES } from './taxProfiles';
 import { parseDate } from './trades';
@@ -165,7 +167,7 @@ function add(pots, pot, amount) {
 /** Per year, oldest first; see yearly() in backend/tax.py. */
 export function yearly(closed, cfg, paid = {}, dividends = [], include = null) {
   const years = {};
-  const year = (y) => (years[y] ??= { brokers: {}, banks: {}, pots: {}, taxed: 0, dividends: 0, private: 0, early: 0, unclear: new Set(), no_cost: 0 });
+  const year = (y) => (years[y] ??= { brokers: {}, banks: {}, pots: {}, taxed: 0, dividends: 0, private: 0, early: 0, unclear: new Set(), no_cost: 0, no_rate: [] });
   const broker = (y, c) => (y.brokers[c.broker || '?'] ??= { gains: 0, losses: 0, trades: 0, dividends: 0 });
   const book = (y, c, amount, dividend) => {
     const part = taxed(cfg, c, amount, dividend);
@@ -180,6 +182,7 @@ export function yearly(closed, cfg, paid = {}, dividends = [], include = null) {
   if (include) year(include);
   for (const c of closed) {
     const sold = parseDate(c.sell_date), y = year(sold.getUTCFullYear());
+    if (c.no_rate) { y.no_rate.push({ name: c.name ?? null, date: c.sell_date }); continue; }
     if (c.realized_profit == null) { y.no_cost += 1; continue; }
     const b = broker(y, c);
     b.trades += 1;
@@ -193,6 +196,7 @@ export function yearly(closed, cfg, paid = {}, dividends = [], include = null) {
   }
   for (const d of dividends) {
     const y = year(yearOf(d.date));
+    if (d.no_rate) { y.no_rate.push({ name: d.name ?? null, date: d.date }); continue; }
     broker(y, d).dividends += d.amount;
     y.dividends += d.amount;
     book(y, d, d.amount, true);
@@ -215,9 +219,10 @@ export function yearly(closed, cfg, paid = {}, dividends = [], include = null) {
       exempt: r2(gains + losses + y.dividends - y.taxed), offset: r2(sum(Object.values(y.pots).map((v) => v[1])) - sum(Object.values(done.lost))),
       carry_in: done.before, carry_used: done.used, carry_out: r2(sum(Object.values(pots))), pots,
       bank_pots: Object.fromEntries(bankPots.filter(([, v]) => Object.values(v).some(Boolean))),
-      allowance: full, allowance_used: used, taxable, tax_due: due, tax_paid: r2(paid[n] || 0),
+      allowance: full, allowance_used: used, taxable, tax_due: due, tax_paid: paid[n] === null ? null : r2(paid[n] || 0),
       rate_percent: ratePercent(p, cfg, taxable, due), rules_year: Math.min(Math.max(n, p.from_year), p.checked_until),
-      private_sales: r2(y.private), private_early: y.early, unclear: y.unclear.size, no_cost: y.no_cost });
+      private_sales: r2(y.private), private_early: y.early, unclear: y.unclear.size, no_cost: y.no_cost,
+      ...(y.no_rate.length ? { no_rate: y.no_rate } : {}) });
   }
   return out;
 }
@@ -232,14 +237,23 @@ export function summary(closed, cfg, year, dividends = []) {
     realized_gains_ytd: row.gains, realized_losses_ytd: Math.abs(row.losses), net_realized_ytd: row.net, dividends_ytd: row.dividends,
     exempt_ytd: row.exempt, taxable_ytd: row.taxable, tax_rate_percent: row.rate_percent, estimated_tax_paid: row.tax_due,
     loss_carry_in: row.carry_in, loss_carry_used: row.carry_used, loss_carryforward: row.carry_out, loss_pots: row.pots,
-    rules_year: row.rules_year, unclear: row.unclear, no_cost: row.no_cost, private_early: row.private_early,
+    rules_year: row.rules_year, unclear: row.unclear, no_cost: row.no_cost, private_early: row.private_early, ...(row.no_rate ? { no_rate: row.no_rate } : {}),
     missing: profile(cfg.country, year).missing, trades_count_ytd: sales.length, closed_trades_ytd: sales,
   };
 }
 
-/** What selling `shares` of a paper on `day` changes in that year's tax. `lots` [[bought, shares, cost per share]], oldest first. */
+/** What selling `shares` of a paper on `day` changes in that year's tax. `lots` [[bought, shares, cost per share]], oldest first.
+ * A cost or price of null has no rate of its day: then there is no gain and no tax to name, only `no_rate`. */
 export function sale(closed, cfg, day, paper, lots, shares, price, dividends = []) {
   let rest = shares;
+  const used = lots.filter(([, held]) => { const now = rest > 1e-9 && held > 0; if (now) rest -= held; return now; });
+  if (price == null || used.some(([, , cost]) => cost == null)) {
+    const p = profile(cfg.country, yearOf(day)), [kind, by] = kindIn(p, cfg, paper.isin, paper.name);
+    const lost = used.filter(([, , cost]) => cost == null).map(([bought]) => ({ name: paper.name ?? null, date: bought }));
+    return { proceeds: price == null ? null : r2(shares * price), kind, kind_by: by, missing: p.missing,
+      no_rate: lost.length ? lost : [{ name: paper.name ?? null, date: day }] };
+  }
+  rest = shares;
   const added = [];
   for (const [bought, held, cost] of lots) {
     const n = Math.min(held, rest);

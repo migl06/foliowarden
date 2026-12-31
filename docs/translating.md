@@ -62,6 +62,7 @@ what the user types until that is converted too. Everything else is stored in eu
   `table`/`fx`; without one a function calculates in euro as before. Never pass one to the simulation, real orders or an AI.
 - An answer names its currency (`currency`; nothing for euro). Write its amounts with that one, `money(x, summary.currency)`, never with
   the chosen one: the rate may be missing. `currencySign(ccy)` is the sign alone, for a placeholder `{sign}` in headings and switches.
+- Tax has a currency of its own, that of its rules (`tax_settings.rates`, `local/tax.js`): its answers name it in `currency` too.
 - `CurrencyNotes.jsx` has the notes: `<EuroNote />` where amounts stay in euro, `<MissingRate />`, `<CostDay of={position} />`.
 - `tests/test_currency.py` lists every place that may write a fixed "€", with its reason.
 - Digits count as for euro. A currency without cents (yen) shows two less, so `money(x, ccy, 2)` fits every currency.

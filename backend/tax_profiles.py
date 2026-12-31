@@ -14,10 +14,12 @@ import threading
 from datetime import date
 
 import paths
+from currency import CURRENCIES, EURO
 
 DIR = os.path.join(paths.ROOT, "tax-profiles")
 ADDRESS = "https://raw.githubusercontent.com/migl06/foliowarden/main/tax-profiles/"
-FORMAT = 1
+FORMAT = 1                   # of the index, and of a profile in euro
+FORMAT_CURRENCY = 2          # of a profile with `currency`: an app that would take its amounts for euros refuses it
 MAX_BYTES, MAX_FILES = 100_000, 300
 
 KINDS = {"stock", "equity_fund", "mixed_fund", "real_estate_fund", "foreign_real_estate_fund", "other", "private_sale"}
@@ -26,7 +28,7 @@ OTHER = "other"              # the pot and the kind every profile has
 QUESTIONS = {"allowance", "church", "rate"}
 MISSING = {"advance_lump_sum", "foreign_tax", "old_funds", "lower_rate", "tariff_option", "fund_income", "large_holdings", "old_holdings",
            "business", "wealth_tax", "one_time_interest", "personal_minimum", "wash_sales", "fund_switches", "regional_rules",
-           "several_brokers", "tax_free_accounts", "high_income"}
+           "several_brokers", "tax_free_accounts", "high_income", "tax_year"}
 _NAME = re.compile(r"[a-z]{2}/[12][0-9]{3}\.json")
 _URL = re.compile(r"https://[a-z0-9-]+(\.[a-z0-9-]+)+(/[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]*)?")
 _CONTROL = re.compile("[\x00-\x1f\x7f-\x9f\u2028-\u202e\u2066-\u2069\ud800-\udfff]")
@@ -97,9 +99,12 @@ def parse(text):
 def valid(p, country, year):
     """The profile, or Refused. Only what tax.py can calculate passes; an unknown field is refused, never ignored."""
     _need(isinstance(p, dict) and _whole(p.get("format"), 10**6, 1))
-    _need(p["format"] == FORMAT, "newer_app")
+    _need(p["format"] == FORMAT or p["format"] == FORMAT_CURRENCY and "currency" in p, "newer_app")
     _fields(p, ("format", "country", "from_year", "checked_until", "questions", "rate", "pots", "dividends", "kinds", "sale_order",
-                "missing", "sources"), ("allowance", "loss_years", "fees_count", "bank_pots"))
+                "missing", "sources", *(["currency"] if p["format"] == FORMAT_CURRENCY else [])),
+            ("allowance", "loss_years", "fees_count", "bank_pots"))
+    if "currency" in p:
+        _one_of(p["currency"], {EURO, *CURRENCIES})     # only what fx.py has rates for
     _need(p["country"] == country and _whole(p["from_year"], 2100, 1990) and p["from_year"] == year)
     _need(_whole(p["checked_until"], year + 60, year))
 
@@ -143,7 +148,7 @@ def valid(p, country, year):
     if "allowance" in p:
         _fields(p["allowance"], ("single", "joint"))
         for x in p["allowance"].values():
-            value(x, lambda v: _number(v, 10**6))
+            value(x, lambda v: _number(v, 10**9 if "currency" in p else 10**6))      # a yen or a won is small
     if "loss_years" in p:
         value(p["loss_years"], lambda v: _whole(v, 50))
     for key in ("fees_count", "bank_pots"):
@@ -268,7 +273,7 @@ def _in_use(stamp):
     for own in tax_own.stored():
         year = own["profile"]["from_year"]
         found[own["code"], year] = ({"country": own["code"], "year": year, "version": 1, "checked": False, "downloaded": False,
-                                     "own": own["name"]}, own["profile"])
+                                     "own": own["name"], "currency_said": "currency" in own}, own["profile"])
     out = {}
     for (country, year), pair in sorted(found.items()):
         out.setdefault(country, {})[year] = pair
@@ -287,6 +292,11 @@ def own_names():
 
 # ---------------------------------------------------------------- loading newer ones
 
+def currency_of(p):
+    """The currency of a profile's amounts, which is also the one its tax is calculated in."""
+    return p.get("currency", EURO)
+
+
 def flat(p):
     """{path: value} of everything that counts, to show what is new."""
     out = {}
@@ -298,7 +308,7 @@ def flat(p):
             for k, v in x.items():
                 walk(v, f"{path}.{k}" if path else k)
     walk({k: v for k, v in p.items() if k != "sources"}, "")
-    out["checked_until"], out["missing"] = p["checked_until"], p["missing"]
+    out["currency"], out["checked_until"], out["missing"] = currency_of(p), p["checked_until"], p["missing"]
     for key, s in p["sources"].items():
         out[f"sources.{key}"] = f"{s['title']} ({s['url']})"
     return out
@@ -360,7 +370,7 @@ def check():
         years = used.get(country, {})
         before = years.get(max((y for y in years if y <= year), default=None))      # what counts for that year until now
         shown[entry["sha256"]] = entry, body.decode("utf-8")
-        found.append({**{k: entry[k] for k in ("country", "year", "version", "checked", "sha256")}, "changes": changes(before and before[1], new)})
+        found.append({**{k: entry[k] for k in ("country", "year", "version", "checked", "sha256")}, "currency": currency_of(new), "changes": changes(before and before[1], new)})
     with _lock:
         _shown.clear()
         _shown.update(shown)

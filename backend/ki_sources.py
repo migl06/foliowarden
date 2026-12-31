@@ -100,11 +100,16 @@ def readers(kd):
         return [{"date": kd._iso(i["date"]), "name": i["name"], **{f"{k}_{f}": (i.get(k) or {}).get(src) for k in ("short", "mid")
                                                                  for f, src in (("pct", "target_pct"), ("status", "status"))}} for i in items]
 
+    def tax_years():
+        """Everything here is in euro. The tax of a country with another currency is not, and a finished gain is never converted."""
+        tax = load["tax"]()
+        return [] if "currency" in tax else tax["years"]
+
     out = {
-        "tax_years": lambda: load["tax"]()["years"],
-        "tax_brokers": lambda: [{"year": y["year"], "broker": b, **v} for y in load["tax"]()["years"] for b, v in y["brokers"].items()],
+        "tax_years": lambda: tax_years(),
+        "tax_brokers": lambda: [{"year": y["year"], "broker": b, **v} for y in tax_years() for b, v in y["brokers"].items()],
         "tax_now": lambda: [{"allowance": s["allowance_total"], "used": s["allowance_used"], "left": s["allowance_remaining"], "used_pct": s["allowance_percent"],
-                             "net": s["net_realized_ytd"], "carry_out": s["loss_carryforward"]} for s in [load["tax_now"]()] if not s.get("off")],
+                             "net": s["net_realized_ytd"], "carry_out": s["loss_carryforward"]} for s in [load["tax_now"]()] if not s.get("off") and "currency" not in s],
         "cost_brokers": lambda: [{"year": y["year"], "broker": b, **v} for y in load["costs"]()["years"] for b, v in y["by_broker"].items()],
         "holding_lots": lambda: [{"date": kd._iso(lot["date"]), "name": p["name"], "broker": p["broker"], "shares": lot["shares"]} for p in load["lots"]()["positions"]
                                  for lot in [*p["lots"], *([{"date": None, "shares": p["unknown"]}] if p["unknown"] else [])]],

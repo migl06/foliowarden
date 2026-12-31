@@ -1,0 +1,60 @@
+{
+  "why": "Invented bookings in euro and an invented country with pounds: 20 %, 500 free, losses count 3 years. {y} is this year, {p} the one before. Rates are pounds per euro: 0.80, 0.50, 0.90; the newest is 0.90. None of the results is a converted result in euro.",
+  "rates": {
+    "GBP": [["{p}-03-01", 0.8], ["{p}-06-01", 0.5], ["{y}-01-01", 0.9]],
+    "CHF": [["{p}-03-01", 0.95], ["{p}-06-01", 0.94], ["{y}-01-01", 0.93]],
+    "JPY": [["{p}-03-01", 160], ["{p}-06-01", 150], ["{y}-01-01", 170]]
+  },
+  "answer": {"name": "Pfundland", "currency": "GBP", "rate_percent": 20, "scale": [], "allowance_single": 500, "allowance_joint": null, "loss_years": 3,
+             "losses_only_same_pot": [], "sale_order": "fifo", "kinds": [], "tax_year_starts_in_january": false, "not_covered": []},
+  "transactions": [
+    {"isin": "XXA", "name": "Musterwerke AG", "type": "BUY", "shares": 10, "price": 99, "total_amount": 1000, "fees": 10, "taxes": 0, "date": "{p}-03-01"},
+    {"isin": "XXA", "name": "Musterwerke AG", "type": "SELL", "shares": 10, "price": 120, "total_amount": 1090, "fees": 10, "taxes": 100, "date": "{y}-01-01"},
+    {"isin": "XXA", "name": "Musterwerke AG", "type": "DIVIDEND", "shares": 10, "price": 50, "total_amount": 450, "fees": 0, "taxes": 50, "date": "01.01.{y}"},
+    {"isin": "XXC", "name": "Cent AG", "type": "BUY", "shares": 1, "price": 100.07, "total_amount": 100.07, "fees": 0, "taxes": 0, "date": "{p}-03-01"},
+    {"isin": "XXC", "name": "Cent AG", "type": "SELL", "shares": 1, "price": 100.06, "total_amount": 100.06, "fees": 0, "taxes": 0, "date": "{y}-01-01"},
+    {"isin": "XXP", "name": "Halte SE", "type": "BUY", "shares": 10, "price": 100, "total_amount": 1000, "fees": 0, "taxes": 0, "date": "{p}-06-01"},
+    {"isin": "XXO", "name": "Uralt AG", "type": "BUY", "shares": 5, "price": 10, "total_amount": 50, "fees": 0, "taxes": 0, "date": "1998-06-01"},
+    {"isin": "XXO", "name": "Uralt AG", "type": "SELL", "shares": 2, "price": 100, "total_amount": 200, "fees": 0, "taxes": 0, "date": "{y}-01-01"},
+    {"isin": "XXS", "name": "Startbestand AG", "type": "BUY", "shares": 4, "price": 25, "total_amount": 100, "fees": 0, "taxes": 0, "date": "{p}-06-01", "order_no": "A-XXS"},
+    {"isin": "XXO", "name": "Uralt AG", "type": "DIVIDEND", "shares": 5, "price": 1, "total_amount": 4, "fees": 0, "taxes": 1, "date": "1998-07-01"},
+    {"isin": "XXN", "name": "Ohne Kauf AG", "type": "SELL", "shares": 1, "price": 50, "total_amount": 50, "fees": 0, "taxes": 0, "date": "{y}-01-01"}
+  ],
+  "positions": [
+    {"isin": "XXP", "name": "Halte SE", "shares": 10, "buy_price": 100, "current_price": 110},
+    {"isin": "XXO", "name": "Uralt AG", "shares": 3, "buy_price": 10, "current_price": 100},
+    {"isin": "XXS", "name": "Startbestand AG", "shares": 4, "buy_price": 25, "current_price": 50},
+    {"isin": "XXU", "name": "Ohne Buchung AG", "shares": 1, "buy_price": 10, "current_price": 20}
+  ],
+  "summary": {
+    "by_hand": "A: 1090 x 0.90 = 981, + 90 tax kept - 1000 x 0.80 = 271 (in euro it would be 190). C: 100.06 x 0.9 - 100.07 x 0.8 = 90.054 - 80.056 = 9.998, so 10.00; rounded too early it would be 9.99. A loss in euro is a gain here. Dividend (450 + 50) x 0.9 = 450. 281 + 450 - 500 = 231, x 20 % = 46.20",
+    "want": {"currency": "GBP", "allowance_total": 500, "allowance_used": 500, "net_realized_ytd": 281, "dividends_ytd": 450, "taxable_ytd": 231, "estimated_tax_paid": 46.2,
+             "no_cost": 1, "no_rate": [{"name": "Uralt AG", "date": "{y}-01-01"}], "missing": ["tax_year"], "ecb": {"rate": 0.9, "day": "{y}-01-01"}}
+  },
+  "years": {
+    "by_hand": "tax kept this year: (100 + 50) x 0.9 = 135. 1998 has no rate, so its dividend is named and its tax is not known",
+    "want": {"{y}": {"tax_paid": 135, "tax_due": 46.2, "net": 281}, "1998": {"tax_paid": null, "tax_due": 0, "dividends": 0, "no_rate": [{"name": "Uralt AG", "date": "1998-07-01"}]}}
+  },
+  "sales": [
+    {"isin": "XXP", "by_hand": "10 x 110 x 0.90 = 990, bought for 1000 x 0.50 = 500; 490 x 20 % = 98, the allowance is used up", "want": {"proceeds": 990, "cost_basis": 500, "capital_gain": 490, "estimated_tax": 98, "net_proceeds": 892, "buy_price": 50, "sell_price": 99}},
+    {"isin": "XXO", "by_hand": "bought before the first rate", "want": {"proceeds": 270, "no_rate": [{"name": "Uralt AG", "date": "1998-06-01"}], "buy_price": null}},
+    {"isin": "XXS", "by_hand": "only the day is known on which a plugin first saw it", "want": {"proceeds": 180, "no_rate": [{"name": "Startbestand AG", "date": "{p}-06-01"}], "buy_price": null}},
+    {"isin": "XXU", "by_hand": "no booking, so no day", "want": {"proceeds": 18, "no_rate": [{"name": "Ohne Buchung AG", "date": ""}], "buy_price": null}}
+  ],
+  "hints": {
+    "by_hand": "in euro beside a position: 98 / 0.90 = 108.89 on a gain of 100 euro; without a rate no tax is named",
+    "want": {"XXP": [108.89, 100], "XXO": [null, 270], "XXS": [null, 100], "XXU": [null, 10]}
+  },
+  "average": {
+    "by_hand": "average price: (1000 x 0.80 + 2000 x 0.50) / 20 = 90; 5 sold for 1000 x 0.90 = 900, gain 450. Of the other one a purchase has no rate, so its average is not known",
+    "transactions": [
+      {"isin": "XXD", "name": "Schnitt AG", "type": "BUY", "shares": 10, "price": 100, "total_amount": 1000, "fees": 0, "taxes": 0, "date": "{p}-03-01"},
+      {"isin": "XXD", "name": "Schnitt AG", "type": "BUY", "shares": 10, "price": 200, "total_amount": 2000, "fees": 0, "taxes": 0, "date": "{p}-06-01"},
+      {"isin": "XXD", "name": "Schnitt AG", "type": "SELL", "shares": 5, "price": 200, "total_amount": 1000, "fees": 0, "taxes": 0, "date": "{y}-01-01"},
+      {"isin": "XXO", "name": "Uralt AG", "type": "BUY", "shares": 1, "price": 10, "total_amount": 10, "fees": 0, "taxes": 0, "date": "1998-06-01"},
+      {"isin": "XXO", "name": "Uralt AG", "type": "BUY", "shares": 9, "price": 10, "total_amount": 90, "fees": 0, "taxes": 0, "date": "{p}-03-01"},
+      {"isin": "XXO", "name": "Uralt AG", "type": "SELL", "shares": 5, "price": 20, "total_amount": 100, "fees": 0, "taxes": 0, "date": "{y}-01-01"}
+    ],
+    "want": {"net_realized_ytd": 450, "estimated_tax_paid": 0, "no_rate": [{"name": "Uralt AG", "date": "{y}-01-01"}]}
+  }
+}

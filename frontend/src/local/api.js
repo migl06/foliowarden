@@ -197,8 +197,8 @@ on('GET', '/api/backtest', async () => ({ stats: await getStats(), state: BT.STA
 on('POST', '/api/backtest/run', () => { if (BT.STATE.running) return { started: false }; BT.runBacktest().catch(() => {}); return { started: true }; });
 
 /* tax & costs (computed from the stored transactions) */
-on('GET', '/api/tax/summary', () => TX.taxSummary());
-on('GET', '/api/tax/yearly', () => TX.taxYearly());
+on('GET', '/api/tax/summary', shown((_, view) => TX.taxSummary(view)));
+on('GET', '/api/tax/yearly', shown((_, view) => TX.taxYearly(view)));
 on('GET', '/api/tax/lots', () => TX.openLots());
 on('POST', '/api/tax/simulate', async ({ b }) => { try { return await TX.taxSimulate(b); } catch (e) { return fail(404, e.message); } });
 on('GET', '/api/tax/settings', () => TS.view());

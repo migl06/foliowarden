@@ -174,7 +174,6 @@ FIXED_EURO = {
     "Glance.jsx": (8, SIMULATION), "SimOverview.jsx": (2, SIMULATION), "Simulation.jsx": (58, SIMULATION), "frozen.js": (16, SIMULATION),
     "widgets.jsx": (6, "the comparison of the depots with the simulation is in euro"),
     "KiCards.jsx": (3, AI), "KiChat.jsx": (7, AI),
-    "TaxSettings.jsx": (4, "amounts of the law"), "TaxTracker.jsx": (43, "tax is calculated in euro"),
     "local/alertRules.js": (2, "the unit of the limit, " + STORED), "local/market.js": (4, "German texts, converted in market_texts.js"), "market_texts.js": (17, "finds these texts"),
     "local/pdf.js": (2, "reads statements"), "local/portfolio.js": (5, "a function named eur: prices to euro"), "StockProChart.jsx": (3, "how the euro is written"),
     "i18n.js": (5, "how the euro is written"), "utils.js": (4, "how the euro is written"), "scenes.js": (1, "a coin in the picture"),
@@ -184,8 +183,8 @@ EURO_TEXTS = {
     "only shown in euro, *_hint_in otherwise": ["cmp.gold_hint", "cmp.silver_hint", "cmp.btc_hint"],
     "a placeholder named eur": ["div.amount", "div.about", "strategy.summary_size", "depots.each"],
     AI: ["ai.amounts_yes", "ai.amounts_no", "kid.mixed_units"],
-    STORED: ["widget.goal_target", "watchlist.target_placeholder", "alarm.hint_price", "tax.allowance_year"],
-    "about the euro": ["currency.rate", "currency.no_rate", "currency.stays", "currency.here_euro", "currency.missing", "pdf.no_euro", "holding.note"],
+    STORED: ["widget.goal_target", "watchlist.target_placeholder", "alarm.hint_price"],
+    "about the euro": ["tax.rates_used", "tax.own_unsaid", "currency.rate", "currency.no_rate", "currency.stays", "currency.here_euro", "currency.missing", "pdf.no_euro", "holding.note"],
     SIMULATION: ["sim.ask_capital", "sim.rule_fee", "profile_field.start_capital_eur", "profile_field.min_order_eur", "profile_field.fee_eur"],
 }
 

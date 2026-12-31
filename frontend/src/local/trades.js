@@ -10,7 +10,9 @@ export function parseDate(s) {
 }
 export const dayKey = (s) => parseDate(s).toISOString().slice(0, 10);
 
+/** What a share really cost or brought. An amount without a rate (tax.js) is NaN and must not read as nothing. */
 export function effectivePrice(t) {
+  if (Number.isNaN(t.total_amount) || Number.isNaN(t.price)) return NaN;
   const sh = Number(t.shares) || 0, tot = Number(t.total_amount) || 0;
   return sh > 0 && tot > 0 ? tot / sh : Number(t.price) || 0;
 }

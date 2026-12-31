@@ -1,6 +1,7 @@
 {
-  "format": 1,
+  "format": 2,
   "country": "ch",
+  "currency": "CHF",
   "from_year": 2025,
   "checked_until": 2026,
   "questions": ["rate"],
