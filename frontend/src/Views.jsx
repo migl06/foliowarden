@@ -146,6 +146,19 @@ function PositionList({ rows, ctx }) {
   );
 }
 
+const PAGE = 500; // rows a table draws at first; thousands at once would make opening the tab slow
+
+/** How many of the rows a table shows, and the button for the next ones. */
+function MoreRows({ total, shown, more, label }) {
+  if (!total) return null;
+  return (
+    <div className="flex flex-wrap items-center justify-center gap-3 py-3 text-xs text-slate-500">
+      <span>{label}</span>
+      {total > shown && <button onClick={more} className="text-sky-300 hover:underline">{t('views.show_more', { n: total - shown })}</button>}
+    </div>
+  );
+}
+
 /** Closed trades or bookings as rows for the small screen. */
 function TradeList({ items }) {
   const [shown, setShown] = useState(30);
@@ -160,7 +173,7 @@ function TradeList({ items }) {
           </li>
         ))}
       </ul>
-      {items.length > shown && <button onClick={() => setShown(shown + 30)} className="w-full py-3 text-xs text-sky-300 border-t border-slate-800">{t('views.show_more', { n: items.length - shown })}</button>}
+      {items.length > shown && <button onClick={() => setShown(shown + 200)} className="w-full py-3 text-xs text-sky-300 border-t border-slate-800">{t('views.show_more', { n: items.length - shown })}</button>}
     </div>
   );
 }
@@ -274,6 +287,7 @@ export function TradesView({ ctx }) {
   const [brokerFilter, setBrokerFilter] = useState('ALL');
   const [monthMetric, setMonthMetric] = useState('twr');
   const [showUpload, setShowUpload] = useState(false);
+  const [rows, setRows] = useState(PAGE);
   const [uploading, setUploading] = useState(false);
   const [uploadMsg, setUploadMsg] = useState(null);
   const fileInputRef = useRef(null);
@@ -282,6 +296,9 @@ export function TradesView({ ctx }) {
   useEffect(() => {
     if (kiTarget?.tab !== 'trades' || !kiTarget.sub) return;
     setTab(kiTarget.sub); setQ(''); setType('ALL'); setBrokerFilter('ALL');
+    const [list, kind, day] = kiTarget.sub === 'tx' ? [ctx.transactions, 'tx', 'date'] : [ctx.tradeHistory.closed_trades || [], 'closed', 'sell_date'];
+    const at = list.findIndex((x) => `${kind}:${isoDay(x[day])}:${x.name}` === kiTarget.key);
+    setRows(Math.max(PAGE, at + 1)); // the row has to be drawn to be shown
   }, [kiTarget?.n]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const monthly = calcMonthlyPerformance(ctx.history, ctx.stats?.months);
@@ -449,9 +466,12 @@ export function TradesView({ ctx }) {
       ) : tab === 'strategy' ? (
         <StrategyPanel result={strategy} />
       ) : narrow && (tab === 'tx' || tab === 'trades') ? (
+        <>
+        <p className="text-xs text-slate-500">{t(tab === 'tx' ? 'views.tx_count' : 'views.closed_count', { n: tab === 'tx' ? txs.length : trades.length })}</p>
         <TradeList key={tab} items={tab === 'tx'
           ? txs.map((tx) => ({ name: tx.name, sub: `${tx.type === 'BUY' ? t('column.buy') : tx.type === 'SELL' ? t('column.sell') : tx.type} · ${tradeDate(tx.date)}`, value: eur(Math.abs(tx.total_amount)), right: `${num(tx.shares, tx.shares % 1 ? 3 : 0)} × ${eur(tx.price)}` }))
           : trades.map((tx) => ({ name: tx.name, sub: `${t('views.sold_on', { day: tradeDate(tx.sell_date) })} · ${t('chart.days', { n: tx.holding_days ?? 0 })}`, value: signedEur(tx.realized_profit), cls: tone(tx.realized_profit), right: pct(tx.realized_profit_percent) }))} />
+        </>
       ) : (
         <Card>
           <div className="overflow-x-auto -mx-2">
@@ -560,7 +580,7 @@ export function TradesView({ ctx }) {
             <table className="w-full text-sm">
               <thead className="text-xs text-slate-500 uppercase tracking-wide"><tr className="text-right"><th className="text-left py-2 px-2 font-medium">{t('column.date')}</th><th className="text-left font-medium">{t('views.security')}</th><th className="font-medium">{t('column.shares')}</th><th className="font-medium">{t('column.price')}</th><th className="font-medium">{t('column.fees')}</th><th className="font-medium">{t('column.taxes')}</th><th className="font-medium pr-2">{t('column.amount')}</th></tr></thead>
               <tbody className="divide-y divide-slate-800/70">
-                {txs.map((tx) => (
+                {txs.slice(0, rows).map((tx) => (
                   <tr key={tx.id} data-ki={`tx:${isoDay(tx.date)}:${tx.name}`} className="text-right">
                     <td className="text-left py-2.5 px-2 tabular-nums text-slate-400">{tradeDate(tx.date)}</td>
                     <td className="text-left">
@@ -580,7 +600,7 @@ export function TradesView({ ctx }) {
             <table className="w-full text-sm">
               <thead className="text-xs text-slate-500 uppercase tracking-wide"><tr className="text-right"><th className="text-left py-2 px-2 font-medium">{t('views.security')}</th><th className="font-medium">{t('views.bought')}</th><th className="font-medium">{t('views.sold')}</th><th className="font-medium">{t('column.shares')}</th><th className="font-medium">{t('column.days')}</th><th className="font-medium pr-2">{t('column.gain')}</th></tr></thead>
               <tbody className="divide-y divide-slate-800/70">
-                {trades.map((tx, i) => (
+                {trades.slice(0, rows).map((tx, i) => (
                   <tr key={i} data-ki={`closed:${isoDay(tx.sell_date)}:${tx.name}`} className="text-right">
                     <td className="text-left py-2.5 px-2">
                       <span className="text-[10px] font-medium px-1.5 py-0.5 rounded mr-2 bg-slate-800 text-slate-400 border border-slate-700">{brokerName(tx.broker) || t('common.depot')}</span>
@@ -602,6 +622,8 @@ export function TradesView({ ctx }) {
               </tbody>
             </table>
           )}
+          {tab === 'tx' && <MoreRows total={txs.length} shown={rows} more={() => setRows(rows + PAGE)} label={t('views.tx_count', { n: txs.length })} />}
+          {tab === 'trades' && <MoreRows total={trades.length} shown={rows} more={() => setRows(rows + PAGE)} label={t('views.closed_count', { n: trades.length })} />}
         </div>
       </Card>
       )}

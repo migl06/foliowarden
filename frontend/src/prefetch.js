@@ -27,7 +27,7 @@ function prefetchAll({ account, live, onPc, cards, history, positions }, list) {
   const real = account === 'real';
   const books = live ? ['ki', 'regel', 'live'] : ['ki', 'regel'];
   const own = [...DEPOT_KEYS, ...(live ? ['/api/sim/account?book=live'] : []), ...books.map((b) => `/api/sim/account/analysis?book=${b}`),
-    '/api/portfolio', '/api/portfolio/closed-trades', '/api/transactions', '/api/portfolio/analysis', '/api/portfolio/analytics', '/api/portfolio/stats',
+    '/api/portfolio', '/api/portfolio/closed-trades', '/api/transactions?all=1', '/api/portfolio/analysis', '/api/portfolio/analytics', '/api/portfolio/stats',
     '/api/alerts/settings', '/api/depot-marks', '/api/notifications', '/api/surprise', '/api/watchlists', '/api/alert-rules', '/api/costs/yearly', '/api/tax/yearly', '/api/tax/summary', '/api/tax/lots',
     ...(phone ? ['/api/backup/paired'] : ['/api/sync/device/status', '/api/sim/profile', '/api/app', '/api/mcp', '/api/ai-models']), ...(onPc ? ['/api/ki/blocks'] : [])].map((k) => [k]);
   inTurn(own).then(() => {

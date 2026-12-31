@@ -27,7 +27,7 @@ def effective_price(t):
 
 def open_lot_cost_basis(isin, broker=None):
     """FIFO: returns (open_shares, avg_cost_per_share) from recorded transactions."""
-    txs = [t for t in get_transactions(broker=broker, limit=5000) if t.get("isin") == isin]
+    txs = [t for t in get_transactions(broker=broker, limit=None) if t.get("isin") == isin]
     txs.sort(key=chronological)
     lots = []
     for t in txs:
@@ -49,7 +49,7 @@ def open_lot_cost_basis(isin, broker=None):
 
 def open_lots(positions):
     """What is still held of each position, by purchase day (FIFO). `unknown` = shares without a recorded purchase."""
-    txs = sorted(get_transactions(limit=10**7), key=chronological)
+    txs = sorted(get_transactions(limit=None), key=chronological)
     out = []
     for p in positions:
         lots = []
@@ -80,7 +80,7 @@ def _drop_oldest(lots, shares):
 
 
 def calculate_closed_trades(broker=None):
-    txs = get_transactions(broker=broker, limit=1000)
+    txs = get_transactions(broker=broker, limit=None)
     
     # Sort chronologically (oldest first)
     txs_sorted = sorted(txs, key=chronological)

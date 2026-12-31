@@ -153,6 +153,8 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
           </div>
         </div>
 
+        {d.loss_carry_used > 0 && <p className="text-xs text-slate-400">{t('tax.carry_offset', { amount: eur(d.loss_carry_used) })}</p>}
+
         {/* 4 Key Metric Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
           <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">

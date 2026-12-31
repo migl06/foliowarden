@@ -1199,7 +1199,7 @@ def update_all_positions_quotes(force=True):
     positions = get_positions()
     updated, prices = [], []
     tx_isins = [(re.sub(r"[^A-Z0-9]", "", (t.get("name") or "").upper()), t["isin"])
-                for t in get_transactions(limit=5000) if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}\d", t.get("isin") or "")]
+                for t in get_transactions(limit=None) if re.fullmatch(r"[A-Z]{2}[A-Z0-9]{9}\d", t.get("isin") or "")]
     quote_isin = {p.get("isin"): _quote_isin(p, tx_isins) for p in positions}
     from trading_calendar import position_market_closed, tradegate_usable
     with ThreadPoolExecutor(6) as ex:

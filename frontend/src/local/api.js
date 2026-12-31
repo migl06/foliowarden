@@ -103,7 +103,7 @@ on('POST', '/api/positions', READ_ONLY);
 on('PUT', '/api/positions/(\\d+)', READ_ONLY);
 on('DELETE', '/api/positions/(\\d+)', READ_ONLY);
 on('POST', '/api/positions/clear-all', READ_ONLY);
-on('GET', '/api/transactions', ({ q }) => db.getTransactions(q.get('broker'), 500));
+on('GET', '/api/transactions', ({ q }) => db.getTransactions(q.get('broker'), q.get('all') ? null : 500));
 on('POST', '/api/transactions/upload-pdf', ({ b }) => SYNC.importPdfFiles(b));
 
 /* plugins */
