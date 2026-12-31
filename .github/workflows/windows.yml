@@ -1,0 +1,146 @@
+# Runs the offline tests and plays through the installation on a real Windows. Slow, and therefore not part of "all checks passed" (ci.yml).
+name: windows
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["backend/**", "tests/**", "requirements.txt", "foliowarden.ps1", ".github/workflows/windows.yml"]
+  pull_request:
+    paths: ["backend/**", "tests/**", "requirements.txt", "foliowarden.ps1", ".github/workflows/windows.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: offline tests with Python 3.13
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: "1"      # as foliowarden.ps1 sets it
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install packages
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python -m pip install -r requirements.txt
+          python -m playwright install chromium
+          npm ci --prefix frontend
+      - name: Offline tests
+        run: python -W ignore -m unittest discover -s tests -t .
+
+  install:
+    name: install, start, uninstall
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      PY_PYTHON3: "3.13"      # which Python "py -3" in foliowarden.ps1 takes
+      DEMO: ${{ github.workspace }}\Erfundenes Depot ü
+    defaults:
+      run:
+        working-directory: Folio Wärden      # a space and an umlaut in the path
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: Folio Wärden
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: foliowarden.ps1 finds Python 3.13
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $found = py -3 --version
+          if ($found -notlike 'Python 3.13.*') { throw "py -3 is $found" }
+      - name: install --dry-run changes nothing
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          powershell -ExecutionPolicy Bypass -File foliowarden.ps1 install --dry-run
+          $made = '.venv', 'frontend\node_modules', 'frontend\dist', "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\FolioWarden.lnk",
+            "$env:LOCALAPPDATA\foliowarden", "$env:LOCALAPPDATA\foliowarden-install", 'HKCU:\Software\Classes\AppUserModelId\foliowarden'
+          foreach ($path in $made) { if (Test-Path -LiteralPath $path) { throw "the dry run made $path" } }
+      - name: install
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          powershell -ExecutionPolicy Bypass -File foliowarden.ps1 install --yes
+          $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\FolioWarden.lnk"
+          if (-not (Test-Path -LiteralPath $link)) { throw 'no entry in the Start menu' }
+          $target = (New-Object -ComObject WScript.Shell).CreateShortcut($link).TargetPath
+          if (-not (Test-Path -LiteralPath $target)) { throw "the entry in the Start menu points to nothing: $target" }
+          if (-not (Test-Path -LiteralPath 'HKCU:\Software\Classes\AppUserModelId\foliowarden')) { throw 'the app is not registered' }
+      - name: The app's own code reaches the Credential Manager
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          @'
+          import sys
+          sys.path.insert(0, "backend")
+          import datakey
+          datakey.store.set("ci-probe", "x")
+          assert datakey.store.get("ci-probe") == "x"
+          datakey.store.delete("ci-probe")
+          assert datakey.store.get("ci-probe") is None
+          '@ | .venv\Scripts\python.exe -
+      - name: Start the app and ask for the start page
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          powershell -ExecutionPolicy Bypass -File foliowarden.ps1 start
+          powershell -ExecutionPolicy Bypass -File foliowarden.ps1 status
+          # without its key the server answers 503, which --fail refuses
+          curl.exe --fail -sS --resolve foliowarden.localhost:8642:127.0.0.1 -o "$env:RUNNER_TEMP\page.html" http://foliowarden.localhost:8642/
+          if (-not (Select-String -LiteralPath "$env:RUNNER_TEMP\page.html" -SimpleMatch 'id="root"' -Quiet)) { throw 'not the start page' }
+          curl.exe --fail -sS -o NUL http://localhost:8642/api/settings
+          @'
+          import os
+          folder = os.path.join(os.environ["LOCALAPPDATA"], "foliowarden")
+          assert os.path.getsize(os.path.join(folder, "datakey.json")), "no key file"
+          with open(os.path.join(folder, "depot.db"), "rb") as f:
+              head = f.read(16)
+          assert len(head) == 16 and not head.startswith(b"SQLite format 3"), "the database is not encrypted"
+          '@ | .venv\Scripts\python.exe -
+      - name: Invented portfolio
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          .venv\Scripts\python.exe backend\demo.py --home "$env:DEMO"
+          $env:DEPOTLIVE_HOME = $env:DEMO
+          $env:DEPOTLIVE_PORT = '8643'
+          powershell -ExecutionPolicy Bypass -File foliowarden.ps1 start
+          curl.exe --fail -sS -o "$env:RUNNER_TEMP\demo.json" http://localhost:8643/api/portfolio
+          if (-not (Select-String -LiteralPath "$env:RUNNER_TEMP\demo.json" -SimpleMatch '.DEMO' -Quiet)) { throw 'no invented depot' }
+          powershell -ExecutionPolicy Bypass -File foliowarden.ps1 stop
+      - name: stop ends the server
+        run: |
+          powershell -ExecutionPolicy Bypass -File foliowarden.ps1 stop
+          if ($LASTEXITCODE -ne 0) { throw 'stop failed' }
+          curl.exe -s -o NUL http://localhost:8642/
+          if ($LASTEXITCODE -eq 0) { throw 'the server still answers' }
+          exit 0
+      - name: uninstall takes the entries away and keeps the data
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $data = "$env:LOCALAPPDATA\foliowarden"
+          $before = (Get-FileHash -LiteralPath "$data\datakey.json").Hash
+          powershell -ExecutionPolicy Bypass -File foliowarden.ps1 uninstall --yes
+          $gone = '.venv', 'frontend\node_modules', 'frontend\dist', "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\FolioWarden.lnk",
+            "$env:LOCALAPPDATA\foliowarden-install\manifest.json", 'HKCU:\Software\Classes\AppUserModelId\foliowarden'
+          foreach ($path in $gone) { if (Test-Path -LiteralPath $path) { throw "uninstall left $path" } }
+          if ((Get-FileHash -LiteralPath "$data\datakey.json").Hash -ne $before) { throw 'the key file changed' }
+          foreach ($path in "$data\depot.db", "$env:DEMO\depot.db") { if (-not (Test-Path -LiteralPath $path)) { throw "data is gone: $path" } }
+      - name: Log of the app
+        if: failure()
+        run: |
+          foreach ($log in "$env:LOCALAPPDATA\foliowarden\server.log", "$env:DEMO\server.log") {
+            if (Test-Path -LiteralPath $log) { "=== $log"; Get-Content -LiteralPath $log -Encoding utf8 -Tail 100 }
+          }

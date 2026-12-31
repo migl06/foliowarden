@@ -14,6 +14,12 @@ npx cap sync android
 cd android && ./gradlew assembleDebug    # app/build/outputs/apk/debug/app-debug.apk
 ```
 
+### Tests on Windows
+
+The workflow "windows" runs the offline tests and plays through install, start and uninstall on a real Windows. Start it by hand;
+it also runs when `backend/`, `tests/`, `requirements.txt` or `foliowarden.ps1` change. It is not part of `all checks passed`.
+Tests that cannot work without Linux skip themselves there (`needs_linux` in `tests/__init__.py`).
+
 ### Tests in an emulator
 
 `./gradlew testDebugUnitTest` runs on the computer. The tests in `android/app/src/androidTest` need Android itself: start of the app,
