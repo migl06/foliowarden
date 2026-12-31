@@ -6,8 +6,8 @@ import { eur, num, share, GAIN, LOSS } from './utils';
 import { t, fmtDate, localized, term } from './i18n';
 import { useGrow, EASE, CountUp, GrowBar, Reveal } from './anim';
 import { EarningsBadge } from './Earnings';
+import { attempt, send } from './send';
 
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
 
 export const ACTIONS = {
   BUY: { get label() { return t('action.BUY'); }, cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30' },
@@ -65,11 +65,11 @@ export function useAdvisor() {
     return () => clearTimeout(timer);
   }, [data, load]);
 
-  const act = useCallback(async (url) => { await post(url); return load(); }, [load]);
+  const act = useCallback(async (url) => { await attempt(() => send(url)); return load(); }, [load]);
   return {
     data, load, toasts,
     dropToast: (id) => setToasts((list) => list.filter((x) => x.id !== id)),
-    run: async () => { await post('/api/advisor/run'); setData((d) => (d ? { ...d, running: true } : d)); setTimeout(load, 1500); },
+    run: async () => { if (await attempt(() => send('/api/advisor/run'))) setData((d) => (d ? { ...d, running: true } : d)); setTimeout(load, 1500); },
     markRead: (id) => act(`/api/alerts/${id}/read`),
     dismiss: (id) => act(`/api/alerts/${id}/dismiss`),
     readAll: () => act('/api/alerts/read-all'),

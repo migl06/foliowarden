@@ -3,6 +3,7 @@ import { put, useData } from './cache';
 import { flushStorage } from './storage';
 import { Placeholder } from './Placeholder';
 import { t } from './i18n';
+import { send } from './send';
 import { Rich } from './lang';
 
 const choice = (on) => `px-3 py-1.5 rounded-lg text-sm border ${on ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'border-slate-700 text-slate-400 hover:bg-slate-800'}`;
@@ -16,9 +17,8 @@ export default function AppCard({ Card }) {
   const save = async (body) => {
     setProblem('');
     await flushStorage(); // while this address is still accepted
-    const res = await fetch('/api/app', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-    const next = await res.json().catch(() => ({}));
-    if (!res.ok) return setProblem(next.detail || t('common.save_failed'));
+    let next;
+    try { next = await send('/api/app', body); } catch (e) { return setProblem(e.message); }
     // the old name is no longer accepted: move to the new one at once
     if (body.host && location.hostname !== 'localhost' && location.hostname !== next.active && location.port === String(next.port)) return location.replace(next.url);
     put('/api/app', next);

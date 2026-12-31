@@ -627,7 +627,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       <div
         ref={containerRef}
         className="relative select-none cursor-crosshair overflow-hidden w-full flex-1"
-        style={{ height: chartHeight, touchAction: 'pan-y' }}
+        style={{ height: chartHeight, touchAction: 'pan-y pinch-zoom' }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
         onTouchStart={handleTouch}

@@ -181,3 +181,9 @@ test('an AI card that reads another depot than its dashboard is marked', () => {
   assert.equal(A.foreignDepot(card('markets'), 'sim'), null);
   assert.equal(A.foreignDepot(card('history', ['twr', 'ki_twr']), 'sim'), null);
 });
+
+test('what can never be saved is refused with 400, so that it is not sent again', async () => {
+  for (const [depot, list] of [['nobody', []], ['real', []], ['real', null], ['real', 'broken']]) {
+    await assert.rejects(P.save(depot, list), { status: 400 });
+  }
+});

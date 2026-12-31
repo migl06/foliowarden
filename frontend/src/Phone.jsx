@@ -6,6 +6,7 @@ import { WIDGETS, kpiFigures, useValueChart } from './widgets';
 import { versus } from './valueChart.js';
 import { eur, pct, signedEur, tone } from './utils';
 import { t } from './i18n';
+import { ErrorBoundary } from './ErrorBoundary';
 
 const CHART_H = 210;
 const ON_TOP = ['value', 'day', 'gain'];   // figures that stand above the chart
@@ -90,6 +91,17 @@ function StartChart({ ctx, opts: saved, onOpts }) {
   );
 }
 
+/** The key figures below the chart. */
+function Figures({ ctx, opts, all }) {
+  const items = (opts ? kpiFigures(ctx, opts) : all).filter((k) => !ON_TOP.includes(k.id));
+  if (!items.length) return null;
+  return (
+    <div data-ki="widget:kpis" className="mt-3 pt-3 border-t border-slate-800/70 grid grid-cols-2 gap-3">
+      {items.map((k) => <Figure key={k.id} label={k.label} value={k.value} sub={k.sub} cls={k.t != null ? tone(k.t) : ''} />)}
+    </div>
+  );
+}
+
 /** Top of every dashboard on the small screen: value of the depot, today, total gain, then the chart and the key figures of
     the dashboard's own cards (see phoneStart). */
 export function PhoneStart({ ctx, chart, figures, withChart, onOpts }) {
@@ -97,7 +109,6 @@ export function PhoneStart({ ctx, chart, figures, withChart, onOpts }) {
   const s = ctx.summary;
   const all = kpiFigures(ctx, { figures: ['gain', ...FEW] });
   const total = all.find((k) => k.id === 'gain');
-  const items = (figures ? kpiFigures(ctx, figures.opts) : all).filter((k) => !ON_TOP.includes(k.id));
   return (
     <section data-start className="@container min-w-0 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
       <div className="text-xs text-slate-500">{t('kpi.depot_value')}</div>
@@ -106,12 +117,8 @@ export function PhoneStart({ ctx, chart, figures, withChart, onOpts }) {
         <Figure label={t('earn.today')} value={signedEur(s.day_change_amount)} sub={<span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>} cls={tone(s.day_change_amount)} />
         <Figure label={t('phone.gain_total')} value={signedEur(s.all_time_profit)} sub={total?.sub} cls={tone(s.all_time_profit)} />
       </div>
-      {withChart && <div data-ki="widget:value_chart"><StartChart ctx={ctx} opts={chart ? chart.opts : own} onOpts={chart ? (opts) => onOpts(chart.id, opts) : setOwn} /></div>}
-      {(figures || withChart) && items.length > 0 && (
-        <div data-ki="widget:kpis" className="mt-3 pt-3 border-t border-slate-800/70 grid grid-cols-2 gap-3">
-          {items.map((k) => <Figure key={k.id} label={k.label} value={k.value} sub={k.sub} cls={k.t != null ? tone(k.t) : ''} />)}
-        </div>
-      )}
+      {withChart && <ErrorBoundary><div data-ki="widget:value_chart"><StartChart ctx={ctx} opts={chart ? chart.opts : own} onOpts={chart ? (opts) => onOpts(chart.id, opts) : setOwn} /></div></ErrorBoundary>}
+      {(figures || withChart) && <ErrorBoundary resetKey={JSON.stringify(figures?.opts)}><Figures ctx={ctx} opts={figures?.opts} all={all} /></ErrorBoundary>}
     </section>
   );
 }

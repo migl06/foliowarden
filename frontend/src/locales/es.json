@@ -3350,5 +3350,15 @@
   "licenses.group_web": "Interfaz (PC y móvil)",
   "licenses.group_android": "Aplicación Android",
   "licenses.group_rust": "Bibliotecas Rust dentro de iroh",
-  "licenses.group_python": "Paquetes de Python (PC)"
+  "licenses.group_python": "Paquetes de Python (PC)",
+  "crash.app": "No se pudo mostrar la aplicación.",
+  "crash.part": "No se pudo mostrar esta parte.",
+  "crash.retry": "Reintentar",
+  "crash.reload": "Recargar",
+  "crash.details": "Detalles técnicos",
+  "crash.copy": "Copiar",
+  "crash.copied": "Copiado",
+  "save.failed": "No se ha guardado: {x}",
+  "save.refused": "No se ha guardado el panel: {x}",
+  "save.retrying": "El panel aún no se ha guardado. Se volverá a intentar."
 }

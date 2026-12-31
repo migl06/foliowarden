@@ -3350,5 +3350,15 @@
   "licenses.group_web": "Oberfläche (PC und Handy)",
   "licenses.group_android": "Android-App",
   "licenses.group_rust": "Rust-Bibliotheken in iroh",
-  "licenses.group_python": "Python-Pakete (PC)"
+  "licenses.group_python": "Python-Pakete (PC)",
+  "crash.app": "Die App konnte nicht angezeigt werden.",
+  "crash.part": "Dieser Teil konnte nicht angezeigt werden.",
+  "crash.retry": "Erneut versuchen",
+  "crash.reload": "Neu laden",
+  "crash.details": "Technische Details",
+  "crash.copy": "Kopieren",
+  "crash.copied": "Kopiert",
+  "save.failed": "Nicht gespeichert: {x}",
+  "save.refused": "Das Dashboard wurde nicht gespeichert: {x}",
+  "save.retrying": "Das Dashboard ist noch nicht gespeichert. Es wird erneut versucht."
 }

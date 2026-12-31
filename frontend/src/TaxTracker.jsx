@@ -3,6 +3,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, Calculator, ArrowRight, Settings2, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { eur, pct, tone } from './utils';
 import { percent, t } from './i18n';
+import { attempt, send } from './send';
 import { load as fetchNow, useData } from './cache';
 import { Placeholder } from './Placeholder';
 
@@ -54,17 +55,9 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
   const saveLimit = async () => {
     const val = parseFloat(limitInput.replace(',', '.'));
     if (Number.isNaN(val) || val < 0) return;
-    try {
-      await fetch('/api/tax/settings', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sparerpauschbetrag: val }),
-      });
-      setEditingLimit(false);
-      loadTaxSummary();
-    } catch {
-      /* error */
-    }
+    if (!await attempt(() => send('/api/tax/settings', { sparerpauschbetrag: val }))) return;
+    setEditingLimit(false);
+    loadTaxSummary();
   };
 
   if (!taxData && !taxError) {

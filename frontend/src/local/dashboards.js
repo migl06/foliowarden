@@ -166,10 +166,11 @@ export async function view() {
 }
 
 export async function save(name, dashboards) {
-  if (!DEPOTS.includes(name)) throw new Error(name);
+  const refused = () => Object.assign(new Error(name), { status: 400 });   // content that can never be saved
+  if (!DEPOTS.includes(name)) throw refused();
   const { raw, store } = await load();
   const boards = clean(dashboards);
-  if (!boards.length) throw new Error(name);
+  if (!boards.length) throw refused();
   // what can't be read is put aside before something takes its place
   if (raw != null && (!store || (name in store.depots && !clean(store.depots[name]).length))) await setSetting('dashboards_broken', raw);
   const next = store || { version: 1, depots: {} };
