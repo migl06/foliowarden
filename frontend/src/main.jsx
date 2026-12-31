@@ -12,6 +12,7 @@ import { startLanguage } from './i18n'
 import { carryStorage, flushStorage, handOver } from './storage'
 import { askLock, beforeLock, watchLock } from './lock'
 import LockScreen from './LockScreen.jsx'
+import { ErrorBoundary } from './ErrorBoundary.jsx'
 
 // Phone app: everything runs on the device. Desktop browser: talks to the PC server
 // (append ?local=1 once to test the on-device engine in the browser).
@@ -33,7 +34,7 @@ if (window.DepotBg) {
     window.addEventListener('pagehide', () => navigator.sendBeacon('/api/heartbeat', new Blob([JSON.stringify({ id: tab, bye: true })], { type: 'application/json' })))
   }
   const root = createRoot(document.getElementById('root'))
-  const render = (page) => root.render(<StrictMode>{page}</StrictMode>)
+  const render = (page) => root.render(<StrictMode><ErrorBoundary outer>{page}</ErrorBoundary></StrictMode>)
   const show = () => {
     watchChanges() // after the local API: it wraps whatever fetch is then
     render(<App />)

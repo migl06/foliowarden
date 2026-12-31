@@ -5,8 +5,7 @@ import { Send, RefreshCw, Loader2 } from 'lucide-react';
 import { APP, t } from './i18n';
 import { Rich } from './lang';
 import { Switch } from './Views';
-
-const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+import { attempt, send } from './send';
 
 // texts: notify.<id> and notify.<id>_desc; a third entry is the label of the value
 const GROUPS = [
@@ -45,21 +44,19 @@ export default function Notifications({ phone }) {
   }
 
   const say = (text) => { setMsg(text); setTimeout(() => setMsg(null), 4000); };
-  const send = async (url, body) => {
-    const r = await post(url, body);
-    if (!r.ok) say(t('common.save_error'));
+  const save = async (url, body) => {
+    await attempt(() => send(url, body));
     window.dispatchEvent(new Event('depot:notify'));
   };
-  const change = (kind, patch) => send('/api/notifications', { kinds: { [kind]: patch } });
-  const store = (key, value) => send('/api/alerts/settings', { [key]: value });
+  const change = (kind, patch) => save('/api/notifications', { kinds: { [kind]: patch } });
+  const store = (key, value) => save('/api/alerts/settings', { [key]: value });
   const on = Object.values(kinds).some((k) => k.on);
   const ntfy = Object.values(kinds).some((k) => k.on && k.ntfy);
   const analysis = ANALYSIS.some((k) => kinds[k].on);
-  const test = async () => say((await post('/api/alerts/test').then((r) => r.json())).message);
+  const test = () => attempt(async () => say((await send('/api/alerts/test')).message));
   const analyse = async () => {
     setRunning(true);
-    await post('/api/advisor/run');
-    window.dispatchEvent(new Event('depot:notify'));
+    await save('/api/advisor/run');
     setTimeout(() => setRunning(false), 1500);
   };
 

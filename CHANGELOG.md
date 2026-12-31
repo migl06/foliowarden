@@ -21,6 +21,12 @@
 - The tax overview and the sale calculator count losses of earlier years, like the yearly view
 - Phone: an import, a sync with the PC and going back to the earlier version are saved completely or not at all, also when Android
   ends the app in between. What is changed on the phone during a sync stays
+- A card or tab that fails to show no longer empties the whole app: the rest stays usable, with "Try again" and copyable
+  technical details (error text and component names, no amounts). Nothing is sent
+- A change that could not be saved no longer goes unnoticed: dashboards are sent again until they arrive, settings jump back
+  to the stored value, and the app says what went wrong
+- Zooming with two fingers is possible, also in the Android app. Input fields on phones have larger text, so that tapping one
+  does not zoom in by itself
 
 ## 0.1.0
 

@@ -28,6 +28,9 @@ import { DepotTag } from './depotKind';
 import { refreshWidget } from './local/widget';
 import { updateFavicon } from './favicon';
 import { DialogHost } from './dialog';
+import { ErrorBoundary } from './ErrorBoundary';
+import { boardSaver } from './boardSaver';
+import { SaveNotice } from './SaveNotice';
 import { beforeLock, lock, lockState, subscribeLock } from './lock';
 import { RecoveryCode } from './RecoveryCode';
 import { DayBanner, DailyQuote } from './Surprise';
@@ -402,29 +405,27 @@ export default function App() {
   const classic = useComparisons()?.classic;
   const standardBoard = () => standard(account, account !== 'real' || !!classic);
   const boards = depots[account]?.length ? depots[account] : [standardBoard()];
-  const unsaved = useRef({});
+  const [boardSave, setBoardSave] = useState({ failing: false, refused: null });
+  const [saver] = useState(() => boardSaver(setBoardSave));
   const saveTimer = useRef(null);
   const holding = useRef(null); // depot whose dashboards are being edited: stored when that ends
   const [editingBoards, setEditingBoards] = useState(false);
   const [previewing, setPreviewing] = useState(false); // a proposal of the AI has its bar at the bottom
   const saveBoards = useCallback(() => {
     clearTimeout(saveTimer.current);
-    const sent = Object.entries(unsaved.current).map(([name, list]) => {
-      const body = JSON.stringify({ depot: name, dashboards: list });
-      // keepalive: it also arrives when the page is just being closed (browsers allow that up to 64 KB)
-      return fetch('/api/dashboards', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: body.length < 60000 }).catch(() => {});
-    });
-    unsaved.current = {};
-    return Promise.all(sent);
-  }, []);
+    return saver.flush();
+  }, [saver]);
   useEffect(() => { // closing the page stores what is still waiting, also from the middle of editing
-    window.addEventListener('pagehide', saveBoards);
-    const forget = beforeLock(saveBoards);
-    return () => { window.removeEventListener('pagehide', saveBoards); forget(); };
-  }, [saveBoards]);
+    const all = () => { clearTimeout(saveTimer.current); return saver.flush(true); };
+    window.addEventListener('pagehide', all);
+    const forget = beforeLock(all);
+    return () => { window.removeEventListener('pagehide', all); forget(); };
+  }, [saver]);
   const holdBoards = (on) => {
-    saveBoards();
+    if (on) saveBoards(); // what waited from before goes first
     holding.current = on ? accountRef.current : null;
+    saver.hold(holding.current);
+    if (!on) saveBoards();
     setEditingBoards(on);
   };
   const setBoards = (update) => { // bound to the depot it was made for, also when an answer arrives later
@@ -432,7 +433,7 @@ export default function App() {
     setDepots((all) => {
       const next = update(all[depot]?.length ? all[depot] : [start]);
       if (ready) {   // otherwise the server's own version is still on its way
-        unsaved.current[depot] = next;
+        saver.change(depot, next);
         clearTimeout(saveTimer.current);
         if (holding.current !== depot) saveTimer.current = setTimeout(saveBoards, 600);
       }
@@ -632,6 +633,7 @@ export default function App() {
         {!isSim && !loading && !stock && DEPOT_TABS.includes(tab) && <Freshness positions={portfolio.positions} seconds={refreshSec} busy={quotesBusy || refreshing} />}
         {/* keyed: nothing of one depot is carried over into another */}
         <Fragment key={`${lang} ${account}`}>
+        <ErrorBoundary resetKey={`${tab} ${stock?.symbol || ''} ${settingsPage}`}>
         {/* a Sim-Depot only with its running simulation on screen, not with an earlier run */}
         {!loading && !stock && (account === 'real' || (sim?.book === bookOf(account) && sim.run?.active)) &&
           <DayBanner key={`${account}:${sim?.run?.run_id || ''}`} depot={account} run={account === 'real' ? null : sim.run.run_id}
@@ -668,6 +670,7 @@ export default function App() {
             {tab === 'sync' && !isSim && <SyncView settings={settings} setSettings={setSettings} reloadAll={reloadAll} />}
           </>
         )}
+        </ErrorBoundary>
         </Fragment>
       </main>
 
@@ -700,6 +703,7 @@ export default function App() {
       </>}
       {/* stays mounted through a narrow window and a change of language: the talk and whether it is open stay */}
       {!window.__depotLocal && <KiChat account={account} tab={tab} aside={editingBoards || previewing} off={!onPc || !aiOn} />}
+      <SaveNotice boards={boardSave} />
       <DialogHost />
       {!window.__depotLocal && <RecoveryCode />}
     </div>

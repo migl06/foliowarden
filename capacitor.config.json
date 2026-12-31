@@ -3,7 +3,8 @@
   "appName": "FolioWarden",
   "webDir": "frontend/dist",
   "android": {
-    "allowMixedContent": false
+    "allowMixedContent": false,
+    "zoomEnabled": true
   },
   "loggingBehavior": "none",
   "plugins": {

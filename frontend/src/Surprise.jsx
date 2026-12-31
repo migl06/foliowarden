@@ -7,7 +7,8 @@ import { Medal, Spark } from './SurpriseCard';
 import library from './sprueche.json';
 import { sayingsFor, isHidden } from './sayings';
 import { askFor, newState } from './bannerAsk';
-import { useData, put } from './cache';
+import { useData, put, load } from './cache';
+import { attempt, send } from './send';
 import { Placeholder } from './Placeholder';
 import { eur, signedEur } from './utils';
 import { t, fmtDate, getLang } from './i18n';
@@ -175,7 +176,7 @@ export function Quote({ config, onHide }) {
 
 async function store(current, changes) {
   put('/api/surprise', { ...current, ...changes }); // at once on screen
-  await post('/api/surprise', changes);
+  if (!await attempt(() => send('/api/surprise', changes))) await load('/api/surprise').catch(() => put('/api/surprise', current));
 }
 
 export function DailyQuote() {

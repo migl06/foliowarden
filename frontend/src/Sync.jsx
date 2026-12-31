@@ -8,6 +8,7 @@ import { Shop } from './plugins/Shop';
 import { BackupCard } from './LocalCards';
 import { Rich } from './lang';
 import { lockState, subscribeLock } from './lock';
+import { attempt, send } from './send';
 import { t, date } from './i18n';
 
 /* Tab "Sync": broker accounts, the phone or backups, and how often prices are fetched */
@@ -177,8 +178,11 @@ export function SyncView(props) {
 
 function PricesCard({ settings, setSettings }) {
   const saveMode = async (mode) => {
-    setSettings({ ...settings, sync_mode: mode });
-    await fetch('/api/settings', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ sync_mode: mode }) });
+    const before = settings.sync_mode;
+    setSettings((s) => ({ ...s, sync_mode: mode }));
+    if (await attempt(() => send('/api/settings', { sync_mode: mode }))) return;
+    const real = await send('/api/settings', undefined, { method: 'GET' }).catch(() => ({ sync_mode: before }));
+    setSettings((s) => ({ ...s, ...real }));
   };
   return (
     <Card title={t('sync.prices')}>

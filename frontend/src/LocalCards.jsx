@@ -4,6 +4,7 @@ import { Database, Download, Upload, Loader2, RefreshCw, QrCode, X, CheckCircle2
 import jsQR from 'jsqr';
 import { Native, isNative } from './local/net';
 import { t, date } from './i18n';
+import { attempt, send } from './send';
 
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined }).then(async (r) => {
   const d = await r.json().catch(() => ({}));
@@ -149,7 +150,7 @@ export function BackupCard({ reloadAll }) {
   }, []);
   const toggleAuto = async (on) => {
     put('/api/backup/paired', { ...peek('/api/backup/paired'), auto: on });
-    await post('/api/backup/auto', { on }).catch(() => {});
+    await attempt(() => send('/api/backup/auto', { on }));
     loadPc();
   };
 

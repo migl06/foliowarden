@@ -232,6 +232,14 @@ class Phone(support.TempDb):
     def test_card_choices(self):
         self.node("--test", "tests/js/card_choices.test.mjs")
 
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_what_a_crash_says(self):
+        self.node("--test", "tests/js/crash_text.test.mjs")
+
+    @unittest.skipUnless(shutil.which("node"), "node not installed")
+    def test_a_save_that_fails(self):
+        self.node("--test", "tests/js/saving.test.mjs")
+
     def test_phone_and_pc_read_the_old_settings_alike(self):
         cases = [{"ui_config": json.dumps(c), "ki_dashboards": json.dumps(KI)} for c in [LAYOUT, *OLDER]] + [{"ui_config": "{broken"}, {}]
         got = json.loads(self.node("tests/js/dashboards.test.mjs", "read", stdin=json.dumps(cases)).splitlines()[0])
