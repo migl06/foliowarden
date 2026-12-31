@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Groundwork for another display currency than euro: daily rates of the European Central Bank and the way amounts are written. There is
+  nothing to choose yet, everything stays in euro
 - The Android app is a much smaller download: it no longer carries libraries that only the emulator needs
 - Store listing brought up to date and also in German. Preparation for an own F-Droid repository; it is not online yet
 - The discontinued Python package `bleach` is replaced by a tiny one of our own that only escapes text. After updating, run
