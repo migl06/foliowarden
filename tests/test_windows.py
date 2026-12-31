@@ -110,7 +110,7 @@ class Commands(Folder):
         self.assertIs(system.runnable(["tool", "&"])[1], "&")
 
     def test_programs_as_exe_and_cmd_in_the_folder_of_the_user(self):
-        with mock.patch.dict(os.environ, {"HOME": self.dir, "PATH": ""}):
+        with mock.patch.dict(os.environ, {"HOME": self.dir, "USERPROFILE": self.dir, "PATH": ""}):
             self.assertIsNone(self.win.program("claude"))
             for end in (".cmd", ".exe"):
                 path = self.file(".local", "bin", "claude" + end)

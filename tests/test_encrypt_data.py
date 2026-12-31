@@ -196,6 +196,7 @@ class Encrypting(Existing):
         before[self.db] = self.content()
         self.assert_usable(before)
 
+    @needs_linux("Windows closes the locks before the last look")
     def test_a_writer_waits_for_the_swap(self):
         seen = []
         def idle(db):
@@ -569,7 +570,7 @@ class Interface(Existing):
     def test_card(self):
         now = self.client.get("/api/encryption/state").json()
         self.assertEqual((now["kind"], now["recovery"], now["can_delete"]), ("plain", False, False))
-        self.assertTrue(now["commands"]["encrypt"].endswith("foliowarden.sh encrypt"))
+        self.assertRegex(now["commands"]["encrypt"], r"foliowarden\.ps1' encrypt$" if ON_WINDOWS else r"foliowarden\.sh encrypt$")
         self.assertEqual(self.client.post("/api/encryption/delete-plain", json={"files": now["copies"] and [now["copies"][0]["file"]]}).status_code, 409)
         self.change()
         now = self.client.get("/api/encryption/state").json()

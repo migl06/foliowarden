@@ -268,6 +268,14 @@ def main(force=False, trigger=None, manual=False, retry=False, book="ki"):
     return 0
 
 
+def _from_app(path):
+    """The path as seen from the folder of the app; on another drive (Windows) there is no such way."""
+    try:
+        return os.path.relpath(path, ROOT)
+    except ValueError:
+        return path
+
+
 def _main(force=False, trigger=None, manual=False, retry=False):
     database.init_db()
     simulation.init_sim_tables()
@@ -319,7 +327,7 @@ def _main(force=False, trigger=None, manual=False, retry=False):
         trigger_label = trigger
     _record({"date": today, "started": now.isoformat(timespec="seconds"), "running": True, "ok": False, "trigger": trigger_label,
              "model": MODEL, "model_name": ai_models.model_label(MODEL), "prompt_version": version,
-             "log": os.path.relpath(log_path, ROOT)})
+             "log": _from_app(log_path)})
     raw = ""
     try:
         res = subprocess.run(runnable(cmd), input=message, capture_output=True, text=True, timeout=TIMEOUT_S, cwd=log_dir(),

@@ -175,10 +175,12 @@ class Windows(unittest.TestCase):
         sizes = [ctypes.sizeof(c) for c in (self.win._JobLimits, self.win._ThreadEntry, self.win._Overlapped, self.win._SecurityAttributes)]
         self.assertEqual(sizes, [144, 28, 32, 24] if ctypes.sizeof(ctypes.c_void_p) == 8 else [112, 28, 20, 12])
 
+    @needs_linux("compares the Linux half with the Windows one")
     def test_both_halves_offer_the_same(self):
         public = lambda m: {n for n, v in vars(m).items() if not n.startswith("_") and not isinstance(v, types.ModuleType)}      # noqa: E731
         self.assertEqual(public(self.win) - {"limit_time", "limit_memory"}, public(system))
 
+    @needs_linux("stands in for the errors of Windows")
     def test_lock_flags_and_errors(self):
         with open(os.path.join(self.dir, "x"), "a") as f:
             for kw, flags in (({}, 2), ({"wait": False}, 3), ({"shared": True, "wait": False}, 1)):
@@ -230,6 +232,7 @@ class Windows(unittest.TestCase):
                 with self.subTest(rights):
                     self.assertIs(self.win._private(rights, me), private)
 
+    @needs_linux("stands in for the places of Windows")
     def test_places_and_key_store(self):
         with mock.patch.dict(os.environ, {"LOCALAPPDATA": "/invented/Local", "HOME": "/invented", "XDG_STATE_HOME": ""}):
             self.assertEqual((self.win.default_data_dir(), self.win.default_install_dir()), ("/invented/Local/foliowarden", "/invented/Local/foliowarden-install"))

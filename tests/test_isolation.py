@@ -2,10 +2,11 @@
 import unittest
 
 import sim_agent
-from tests import ROOT
+from tests import needs_linux, ROOT
 
 
 class IsolationTests(unittest.TestCase):
+    @needs_linux("the expected name is of a Unix path")
     def test_project_name_is_built_like_claude_code_does(self):
         self.assertEqual(sim_agent.claude_project_name("/home/alice/my projects/depot_live.v2"), "-home-alice-my-projects-depot-live-v2")
 

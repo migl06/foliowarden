@@ -1,4 +1,5 @@
 """The app answers to localhost and the one configured name, to nothing else, and only its own pages may write."""
+import system
 import json
 import os
 import tempfile
@@ -165,14 +166,14 @@ class LauncherTests(AddressCase):
     def test_window(self):
         url = f"http://{appconfig.DEFAULT_HOST}:{launcher.port()}/"
         self.assertEqual(self.command(), ["/usr/bin/chromium", f"--app={url}"])
-        self.assertEqual(self.command(browser=None), ["xdg-open", url])
+        self.assertEqual(self.command(browser=None), [system.OPENER, url])
         appconfig.save(window="browser")
-        self.assertEqual(self.command(), ["xdg-open", url])
+        self.assertEqual(self.command(), [system.OPENER, url])
 
     def test_old_server_gets_localhost_and_the_views_move_over_once(self):
         local = f"http://localhost:{launcher.port()}/"
         self.assertEqual(self.command(accepts=False, pending=True), ["/usr/bin/chromium", f"--app={local}"])
-        self.assertEqual(self.command(pending=True), ["xdg-open", local + "?uebernehmen=1"])
+        self.assertEqual(self.command(pending=True), [system.OPENER, local + "?uebernehmen=1"])
 
 
 if __name__ == "__main__":

@@ -24,7 +24,7 @@ import paths
 import safety
 import simulation
 import system
-from tests import ROOT, assert_private
+from tests import needs_linux, ROOT, assert_private
 from tests.fake_keyring import FakeKeyring
 from tests.support import TempDb
 
@@ -379,6 +379,7 @@ class RealKeyring(unittest.TestCase):
             except datakey.Unavailable as e:
                 return e.kind, found, create
 
+    @needs_linux("the Linux keyring")
     def test_only_the_user_opens_the_window(self):
         kind, found, _ = self.ask(False)
         self.assertEqual(kind, "locked")
@@ -392,6 +393,7 @@ class RealKeyring(unittest.TestCase):
         create.assert_not_called()
         self.assertIsNone(self.ask(False, locked=False)[0])
 
+    @needs_linux("the Linux keyring")
     def test_no_service(self):
         import secretstorage
         with mock.patch.object(secretstorage, "dbus_init", side_effect=secretstorage.exceptions.SecretServiceNotAvailableException("x")), \

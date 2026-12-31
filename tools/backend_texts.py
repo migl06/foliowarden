@@ -67,7 +67,7 @@ def count():
     out = {}
     for folder, _, files in os.walk(BACKEND):
         for name in files:
-            rel = os.path.relpath(os.path.join(folder, name), BACKEND)
+            rel = os.path.relpath(os.path.join(folder, name), BACKEND).replace(os.sep, "/")
             if name.endswith(".py") and name not in FROZEN and (n := len(texts(os.path.join(folder, name)))):
                 out[rel] = n
     return dict(sorted(out.items()))

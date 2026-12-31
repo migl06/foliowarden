@@ -57,7 +57,7 @@ def documents():
         for name in names:
             path = os.path.join(folder, name)
             if name.lower().endswith(".pdf") and os.path.isfile(path):
-                out.append(File(path, DOCUMENT, os.path.relpath(path, root)))
+                out.append(File(path, DOCUMENT, os.path.relpath(path, root).replace(os.sep, "/")))      # the name is bound to the content
     return sorted(out)
 
 

@@ -35,7 +35,7 @@ STAYS = """Stays as it is, or installations and paired phones would be lost:
 
 
 def files(root):
-    found = {os.path.relpath(p, root) for pattern in FILES
+    found = {os.path.relpath(p, root).replace(os.sep, "/") for pattern in FILES
              for p in glob.glob(os.path.join(root, pattern), recursive=True, include_hidden=True) if os.path.isfile(p)}
     return sorted(found - set(PRIVATE))
 

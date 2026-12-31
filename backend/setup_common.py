@@ -89,7 +89,7 @@ def show_steps(steps):
 def run_steps(steps, manifest, root=paths.ROOT):
     """Runs them and notes which of the folders in CREATED are new. False if a required one failed."""
     # what did not exist before is ours to remove again
-    fresh = [os.path.join(root, n) for n in CREATED]
+    fresh = [os.path.join(root, *n.split("/")) for n in CREATED]      # as uninstall looks for them
     fresh = [p for p in fresh if not os.path.lexists(p)]
     for label, cmd, folder, required in steps:
         print(f"\n{label} …", flush=True)

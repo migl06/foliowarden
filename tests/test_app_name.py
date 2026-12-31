@@ -40,7 +40,7 @@ def code_with(word):
                 if name.endswith((".py", ".js", ".jsx", ".json", ".java", ".kt", ".xml")) and name != "appname.json":
                     with open(file, encoding="utf-8") as f:
                         if re.search(rf"\b{re.escape(word)}\b", f.read()):
-                            found.add(os.path.relpath(file, ROOT))
+                            found.add(os.path.relpath(file, ROOT).replace(os.sep, "/"))
     return found
 
 
@@ -105,7 +105,7 @@ class Rename(TempDb):
         for folder, _, names in os.walk(self._dir):
             for name in names:
                 with open(os.path.join(folder, name), "rb") as f:
-                    out[os.path.relpath(os.path.join(folder, name), self._dir)] = f.read()
+                    out[os.path.relpath(os.path.join(folder, name), self._dir).replace(os.sep, "/")] = f.read()
         return out
 
     def test_preview_changes_nothing(self):

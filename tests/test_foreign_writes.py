@@ -12,6 +12,8 @@ import simulation
 from tests.support import TempDb
 
 
+from tests.support import listed
+
 class ForeignWrites(TempDb):
     def test_other_websites_cannot_end_the_simulation(self):
         self.start_run()
@@ -35,7 +37,7 @@ class ForeignWrites(TempDb):
         for name in ("../../out.pdf", "/tmp/depotlive-out.pdf", "..\\out.pdf", "plain.pdf"):
             with mock.patch.object(main, "import_pdf_document", return_value={"success": True, "count": 0}):
                 self.assertEqual(client.post("/api/transactions/upload-pdf", files={"files": (name, b"%PDF-1.4")}).status_code, 200)
-        self.assertEqual(sorted(os.listdir(folder)), ["depotlive-out.pdf", "out.pdf", "plain.pdf"])
+        self.assertEqual(listed(folder), ["depotlive-out.pdf", "out.pdf", "plain.pdf"])
         self.assertFalse(os.path.exists("/tmp/depotlive-out.pdf"))
         self.assertEqual(set(os.listdir(os.path.dirname(os.path.dirname(folder)))), before)
 

@@ -21,6 +21,8 @@ PAGES = {"/login": "<input id=user><button onclick=\"location='/depot'\">Weiter<
          "/file": "%PDF-1.4 invented", "/page": "<a href='/file'>PDF</a>"}
 
 
+from tests.support import listed
+
 class Portal(http.server.BaseHTTPRequestHandler):
     elsewhere = None
 
@@ -119,7 +121,7 @@ class Browser(Steps):
             self.assertEqual((await do("document", url="/file", name="../../a b"))["state"], "saved")
             self.assertEqual((await do("document", url="/file", name="../../a b"))["state"], "exists")
         self.run_steps(steps)
-        self.assertEqual(os.listdir(os.path.join(self._dir, "postbox")), ["a_b.pdf"])
+        self.assertEqual(listed(os.path.join(self._dir, "postbox")), ["a_b.pdf"])
 
     def test_the_browser_is_not_disguised(self):
         async def steps(do):
