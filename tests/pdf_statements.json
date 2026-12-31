@@ -394,6 +394,32 @@
    "want": {
     "taxes": 50
    }
+  },
+  {
+   "what": "point as decimal sign, three digits",
+   "text": "Sparplanausführung\nBeispiel Fonds\nISIN XX0000000001\nAusführungstag 05.03.2026\nStück 1.234\nKurs 40.52 EUR\nEndbetrag 50.00 EUR",
+   "want": {
+    "shares": 1.234,
+    "price": 40.52,
+    "total_amount": 50
+   }
+  },
+  {
+   "what": "price with three decimals after a point",
+   "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 1000\nKurs 1.234 EUR\nEndbetrag 1.234,00 EUR",
+   "want": {
+    "shares": 1000,
+    "price": 1.234,
+    "total_amount": 1234
+   }
+  },
+  {
+   "what": "thousands that cost little",
+   "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 1.500\nKurs 0,02 EUR\nEndbetrag 30,00 EUR",
+   "want": {
+    "shares": 1500,
+    "price": 0.02
+   }
   }
  ],
  "stored": [

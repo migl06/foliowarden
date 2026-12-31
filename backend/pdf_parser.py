@@ -193,6 +193,23 @@ def _taxes_of(text, foreign, explains):
     return next((x for x in (*ways, *(-w for w in ways)) if x and explains(x)), ways[0])
 
 
+def _written_with_point(text, value):
+    """Whether the text has this number as 1.234, which may also be a little more than one."""
+    return 1000 <= value < 1e6 and value % 1 == 0 and bool(
+        re.search(rf"(?<![0-9.,]){int(value) // 1000}\.{int(value) % 1000:03d}(?![0-9]|[.,][0-9])", text))
+
+
+def _in_scale(text, shares, price, value):
+    """(shares, price). 1.234 means thousands, unless only the decimal reading comes near the amount paid."""
+    near = lambda s, p: 0.5 < s * p / value < 2
+    if shares and price and value and not near(shares, price):
+        if _written_with_point(text, shares) and near(shares / 1000, price):
+            return shares / 1000, price
+        if _written_with_point(text, price) and near(shares, price / 1000):
+            return shares, price / 1000
+    return shares, price
+
+
 def _order_no_of(text):
     for pattern in RULES["order"]:
         m = _regex(pattern).search(text)
@@ -225,6 +242,8 @@ def parse_broker_document(text, filename="", broker=None):
     for pattern in RULES["shares"]:
         numbers = [m[1] for m in _regex(pattern).finditer(text) if not re.search(RULES["numbers"]["date"], m[1])]
         shares = shares or _first([(parse_german_number(n), None) for n in numbers], False)
+
+    shares, price = _in_scale(text, shares, price, market_value or total)
 
     bare = text
     for pattern in RULES["rates"]:

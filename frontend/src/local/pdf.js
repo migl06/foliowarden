@@ -144,6 +144,20 @@ function taxesOf(text, foreign, explains) {
   return [...ways, ...ways.map((w) => -w)].find((x) => x && explains(x)) ?? ways[0];
 }
 
+/** Whether the text has this number as 1.234, which may also be a little more than one. */
+const writtenWithPoint = (text, value) => value >= 1000 && value < 1e6 && value % 1 === 0
+  && has(text, `(?<![0-9.,])${Math.trunc(value / 1000)}\\.${String(value % 1000).padStart(3, '0')}(?![0-9]|[.,][0-9])`);
+
+/** [shares, price]. 1.234 means thousands, unless only the decimal reading comes near the amount paid. */
+function inScale(text, shares, price, value) {
+  const near = (s, p) => s * p / value > 0.5 && s * p / value < 2;
+  if (shares && price && value && !near(shares, price)) {
+    if (writtenWithPoint(text, shares) && near(shares / 1000, price)) return [shares / 1000, price];
+    if (writtenWithPoint(text, price) && near(shares, price / 1000)) return [shares, price / 1000];
+  }
+  return [shares, price];
+}
+
 function orderNoOf(text) {
   for (const pattern of RULES.order) {
     const m = text.match(regex(pattern, 'i'));
@@ -173,6 +187,7 @@ export function parseBrokerDocument(raw, filename = '', chosen = null, plugins =
     const numbers = [...text.matchAll(regex(pattern))].map((m) => m[1]).filter((n) => !has(n, RULES.numbers.date));
     shares ||= first(numbers.map((n) => [germanNumber(n), null]), false);
   }
+  [shares, price] = inScale(text, shares, price, marketValue || total);
 
   const bare = RULES.rates.reduce((s, p) => s.replace(regex(p), ''), text);
   const fees = first(amounts(bare, RULES.fees[0]), foreign);
