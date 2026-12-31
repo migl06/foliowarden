@@ -9,10 +9,10 @@ import ipaddress
 import json
 import os
 import re
-import shutil
 
 import appinfo
 import paths
+import system
 from i18n import t
 
 DEFAULT_HOST = appinfo.SLUG + ".localhost"
@@ -20,7 +20,7 @@ ALWAYS = ("localhost", "127.0.0.1")
 WINDOWS = ("app", "browser")           # own window without address bar, or the default browser
 APP_BROWSERS = ("chromium", "chromium-browser", "google-chrome-stable", "google-chrome", "brave", "brave-browser",
                 "microsoft-edge-stable", "vivaldi-stable", "vivaldi")
-HOSTS_FILE = "/etc/hosts"
+HOSTS_FILE = system.HOSTS_FILE
 _LABEL = r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?"
 
 
@@ -114,4 +114,4 @@ def save(host=None, window=None):
 
 def app_browser():
     """A Chromium-like browser that can show the app in a window of its own, or None."""
-    return next((found for found in map(shutil.which, APP_BROWSERS) if found), None)
+    return system.find_browser(APP_BROWSERS)

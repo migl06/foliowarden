@@ -10,8 +10,10 @@
 import { LOCALES } from './locales/index.js';
 import appName from './appname.json' with { type: 'json' };
 
-// the app runs on the computer whose browser shows it; only there do the two differ, never on the phone
-export const WINDOWS = typeof navigator !== 'undefined' && /\bWindows NT\b/.test(navigator.userAgent);
+// Only on a computer do the two differ, never on the phone. The server says in the page which one it runs on; without it (the dev
+// server) the browser tells, which runs on the same computer.
+const SERVER = globalThis.document?.querySelector?.('meta[name="app-system"]')?.content;
+export const WINDOWS = SERVER ? SERVER === 'windows' : typeof navigator !== 'undefined' && /\bWindows NT\b/.test(navigator.userAgent);
 
 export const APP = appName.name;   // the visible name; texts say {app}
 

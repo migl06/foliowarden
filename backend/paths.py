@@ -51,6 +51,11 @@ def moved_by_env():
     return {k: os.path.abspath(os.path.expanduser(os.environ[k])) for k in ("DEPOTLIVE_HOME", "DEPOTLIVE_DB") if os.environ.get(k)}
 
 
+def env_for(home):
+    """The environment of a program that is to work on `home` and on nothing of the user's."""
+    return {**os.environ, "DEPOTLIVE_HOME": home, "DEPOTLIVE_DB": ""}
+
+
 def pdf_dir(root=ROOT):
     """Uploaded documents and the postbox. Older installations keep them next to data/, not inside."""
     home = data_dir(root)

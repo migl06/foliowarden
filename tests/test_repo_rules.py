@@ -189,7 +189,7 @@ class Files(unittest.TestCase):
         others = read(".github/workflows/ci.yml")
         for action in re.findall(r"uses: (\S+)", text):
             self.assertIn("uses: %s\n" % action, others)
-        node = re.search(r'NODE_VERSION = "(.*)"', read("backend/install.py")).group(1)
+        node = re.search(r'NODE_VERSION = "(.*)"', read("backend/setup_common.py")).group(1)
         self.assertEqual(text.count('node-version: "%s.0"' % node), 2)
 
     def test_dependabot_leaves_held_back_packages_alone(self):

@@ -1,4 +1,4 @@
-"""Opens the running app and changes its address and window from the command line (used by foliowarden.sh).
+"""Opens the running app and changes its address and window from the command line (used by foliowarden.sh and windows.py).
 
     python backend/launcher.py open                      opens the app
     python backend/launcher.py url                       prints the address in use
@@ -51,14 +51,14 @@ def command():
     """The command that opens the app."""
     url = address()
     if url != appconfig.url(port(), "localhost") and handover_pending():
-        return ["xdg-open", appconfig.url(port(), "localhost") + "?uebernehmen=1"]
+        return [system.OPENER, appconfig.url(port(), "localhost") + "?uebernehmen=1"]
     browser = appconfig.app_browser() if appconfig.load()["window"] == "app" else None
-    return [browser, f"--app={url}"] if browser else ["xdg-open", url]
+    return [browser, f"--app={url}"] if browser else [system.OPENER, url]
 
 
 def open_app():
     cmd = command()
-    for attempt in (cmd, ["xdg-open", cmd[-1].removeprefix("--app=")]):
+    for attempt in (cmd, [system.OPENER, cmd[-1].removeprefix("--app=")]):
         try:
             system.start_detached(attempt, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
             return 0

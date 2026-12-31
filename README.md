@@ -72,6 +72,21 @@ cd frontend && npm ci && npm run build && cd ..
 ./start.sh                                          # http://localhost:8642
 ```
 
+### Windows (experimental)
+
+**Nobody has tried this on Windows yet.** It is written from the documentation and tested on Linux with stand-ins, so expect
+errors and keep your recovery code. Needed: `git`, Python 3.12 or newer from python.org (not the one from the Microsoft Store),
+Node 22.13 or newer. No administrator rights.
+
+```powershell
+git clone https://github.com/migl06/foliowarden.git
+cd foliowarden
+powershell -ExecutionPolicy Bypass -File foliowarden.ps1 install --dry-run   # shows everything, changes nothing
+powershell -ExecutionPolicy Bypass -File foliowarden.ps1 install             # shows, asks, sets up
+```
+
+Then open **FolioWarden** from the Start menu. [What differs from Linux](docs/usage.md#windows-experimental).
+
 ### Download the Android app
 
 For Android 8 or later (not yet tried on Android 8 itself); after installing, pair it with your PC ([how](docs/phone-sync.md)).
@@ -173,7 +188,8 @@ have your open computer or unlocked phone; it is not a second encryption.
 
 - Your trading profile (`profil/`), because you edit it by hand.
 - On the PC: view settings (among them search history, login names a plugin remembers and the draft of the profile form), stored
-  prices (they show which stocks you looked at), installed plugins, a few settings files and the names of the PDFs.
+  prices (they show which stocks you looked at), installed plugins, a few settings files and the names of the PDFs. On Windows also
+  `server.log`, the messages of the server.
 - On the phone: view settings.
 - Every export and "Save backup" file.
 - The demo portfolio.
