@@ -12,7 +12,7 @@ import browser_store
 import launcher
 import main
 import paths
-from tests import ROOT
+from tests import ROOT, assert_private
 
 PORT = main.PORT
 
@@ -152,7 +152,7 @@ class StoreTests(AddressCase):
         self.assertEqual(browser_store.load(), {"depot.account": "sim", "depotlive_search_history": "[]"})
         self.post(None, {"depot.account": None})
         self.assertEqual(self.get("localhost", "/api/ui-storage").json(), {"values": {"depotlive_search_history": "[]"}})
-        self.assertEqual(os.stat(paths.browser_store_path()).st_mode & 0o777, 0o600)
+        assert_private(self, paths.browser_store_path())
 
 
 class LauncherTests(AddressCase):

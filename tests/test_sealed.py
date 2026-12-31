@@ -18,7 +18,7 @@ import paths
 import sealed
 import sim_agent
 import simulation
-from tests import ROOT
+from tests import ROOT, assert_private
 from tests.test_datakey import Encrypted
 
 PDF = b"%PDF-1.4 Testfirma"
@@ -37,7 +37,7 @@ class Sealed(Encrypted):
         self.assertTrue(sealed.is_sealed(path), path)
         for text in secrets:
             self.assertNotIn(text.encode(), self.raw(path))
-        self.assertEqual(os.stat(path).st_mode & 0o777, 0o600)
+        assert_private(self, path)
 
 
 class Format(Sealed):

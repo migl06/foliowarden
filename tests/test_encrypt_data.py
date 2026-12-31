@@ -26,7 +26,7 @@ import paths
 import safety
 import sealed
 import simulation
-from tests import ROOT
+from tests import ROOT, assert_private, needs_linux
 from tests.support import TempDb
 from tests.test_datakey import FAKE, WithKeyring, plain
 
@@ -138,12 +138,13 @@ class Encrypting(Existing):
         self.assertTrue(plain(self.old_backup), "old backups stay")
         self.assertTrue(any("vor-verschluesselung" in n and plain(os.path.join(safety.backup_dir(), n)) for n in os.listdir(safety.backup_dir()) if n.endswith(".db")))
         self.assertFalse(os.path.exists(paths.conversion_dir(self.db)))
-        self.assertEqual(os.stat(self.db).st_mode & 0o777, 0o600)
+        assert_private(self, self.db)
         self.assertEqual(self.others(), {n: (True, content) for n, content in OTHERS.items()})
         for name, content in OTHERS.items():
             with open(os.path.join(self._dir, name), "rb") as f:
                 self.assertNotIn(content[-9:], f.read())
-            self.assertEqual((os.stat(f.name).st_mode & 0o777, os.stat(f.name).st_mtime), (0o600, 1_700_000_000))
+            assert_private(self, f.name)
+            self.assertEqual(os.stat(f.name).st_mtime, 1_700_000_000)
         self.assertFalse(self.change(), "nothing left to do")
         first, first_backup = self.codes[0], safety.backup("verschluesselt-2")
 
@@ -496,6 +497,7 @@ class Backups(Existing):
         self.assertEqual(encrypt_data.plain_copies(self.db), [])
         self.assertTrue(os.path.exists(foreign) and safety.check()["ok"])
 
+    @needs_linux("move_data.py looks for running programs in /proc")
     def test_moving_an_encrypted_folder(self):
         self.change()
         root = os.path.join(tempfile.mkdtemp(dir=os.path.dirname(self.ring.path)), "projekt")

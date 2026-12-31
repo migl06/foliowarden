@@ -19,7 +19,7 @@ import mcp_access
 import mcp_data
 import mcp_share
 import watchlists
-from tests import ROOT
+from tests import ROOT, assert_private
 from tests.support import TempDb
 
 ALL = list(mcp_access.SCOPES)
@@ -171,7 +171,7 @@ class Tokens(McpCase):
         self.assertNotIn(token, client.get("/api/mcp").text)
         with open(mcp_access._path(), "rb") as f:
             self.assertNotIn(token.encode(), f.read())
-        self.assertEqual(os.stat(mcp_access._path()).st_mode & 0o777, 0o600)
+        assert_private(self, mcp_access._path())
         self.assertNotIn("mcp", " ".join(client.get("/api/backup/export").json()["settings"]))
         self.assertFalse(res.json()["share"]["amounts"], "amounts only when ticked")
 

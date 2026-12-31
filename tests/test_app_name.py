@@ -16,6 +16,7 @@ import appinfo
 
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 import rename_app  # noqa: E402
+from tests import needs_linux
 
 CODE = ("backend", "frontend/src", "android/app/src/main/java", "android/app/src/main/res/layout", "android/app/src/main/AndroidManifest.xml")
 # the former name as a technical identifier; anywhere else it would be a text that the rename missed
@@ -44,6 +45,7 @@ def code_with(word):
 
 
 class OnePlace(unittest.TestCase):
+    @needs_linux("needs bash")
     def test_server_and_start_script_read_the_file(self):
         self.assertEqual(appinfo.NAME, json.loads(read("frontend", "src", "appname.json"))["name"])
         line = next(l for l in read("foliowarden.sh").splitlines() if l.startswith("APP="))

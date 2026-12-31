@@ -24,7 +24,7 @@ import paths
 import safety
 import simulation
 import system
-from tests import ROOT
+from tests import ROOT, assert_private
 from tests.fake_keyring import FakeKeyring
 from tests.support import TempDb
 
@@ -103,7 +103,7 @@ class NewFolder(Encrypted):
                     content = f.read()
                 for secret in (self.key.encode(), bytes.fromhex(self.key), code.encode(), code.replace("-", "").encode()):
                     self.assertNotIn(secret, content, name)
-        self.assertEqual(os.stat(paths.data_key_path(self.db)).st_mode & 0o777, 0o600)
+        assert_private(self, paths.data_key_path(self.db))
         self.assertNotIn(self.key, repr(database.get_connection()))
 
     def test_callers_notice_no_difference(self):

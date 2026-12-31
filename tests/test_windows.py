@@ -6,6 +6,7 @@ import importlib.util
 import io
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
@@ -422,7 +423,7 @@ class Interface(Folder):
                 self.assertIn("Content-Security-Policy", answer.headers)
         self.assertTrue(os.path.exists(page))
 
-    @unittest.skipUnless(subprocess.run(["sh", "-c", "command -v node"], capture_output=True).returncode == 0, "no node")
+    @unittest.skipUnless(shutil.which("node"), "no node")
     def test_the_server_counts_more_than_the_browser(self):
         for said, agent, script_name in (("linux", "Windows NT 10.0", "foliowarden.sh"), ("windows", "X11; Linux", "foliowarden.ps1"),
                                          (None, "Windows NT 10.0", "foliowarden.ps1")):
