@@ -129,6 +129,7 @@ foliowarden/
 │   ├── uploads.py       # uploaded PDF statements: limits while reading, then archive and import
 │   ├── encrypt_data.py  # encrypt existing data and back (foliowarden.sh encrypt|decrypt|encryption)
 │   ├── applock.py       # optional password for the app on the PC
+│   ├── web_headers.py   # security headers of every answer, content policy of the page (a new outside address goes in here)
 │   ├── safety.py        # backups, data check, reference replay (CLI: backup|check|list|restore|golden-update)
 │   ├── broker.py        # execution: pass-through broker (sim) and real-money broker with guards; broker_adapters/ for the bank
 │   ├── dashboards.py    # dashboards per depot: format, limits, move from the old layout

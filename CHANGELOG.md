@@ -27,6 +27,8 @@
   to the stored value, and the app says what went wrong
 - Zooming with two fingers is possible, also in the Android app. Input fields on phones have larger text, so that tapping one
   does not zoom in by itself
+- The app on the PC sends security headers with every answer: other websites cannot show it inside theirs, and the page only
+  loads from and connects to the few addresses it needs
 
 ## 0.1.0
 
