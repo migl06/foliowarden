@@ -6,7 +6,8 @@ import { viewed } from './yahoo';
 import * as A from './advisor';
 import * as BT from './backtest';
 import { getStats } from './stats';
-import { realFetch } from './net';
+import { httpGet, realFetch } from './net';
+import { updates } from './updateCheck';
 import * as SYNC from './sync';
 import * as PL from './plugins';
 import * as BK from './backup';
@@ -130,6 +131,15 @@ on('POST', '/api/dashboards', async ({ b }) => {
 });
 on('GET', '/api/language', () => L.settings());
 on('POST', '/api/language', ({ b }) => L.save(b));
+
+/* is there a newer version; per device, so it is not among the settings that come from the PC */
+const UPDATE = updates({
+  load: () => db.kvGet('update_check', {}), update: (fn) => db.kvUpdate('update_check', {}, fn),
+  get: (url) => httpGet(url, { timeoutMs: 5000 }), installed: typeof __APP_VERSION__ === 'undefined' ? '' : __APP_VERSION__,
+});
+on('GET', '/api/update', () => UPDATE.view());
+on('POST', '/api/update', ({ b }) => UPDATE.setWeekly(b.weekly));
+on('POST', '/api/update/check', () => UPDATE.checkNow());
 
 /* advisor & alerts */
 on('GET', '/api/advisor', async () => {

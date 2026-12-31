@@ -28,6 +28,7 @@ import i18n
 from i18n import t
 import paths
 import tax
+import updates
 import rulebook
 from pdf_parser import import_pdf_document, scan_and_import_pdf_directory
 
@@ -1299,6 +1300,25 @@ def mcp_share_revoke(share_id: str):
 def mcp_share_remove(share_id: str):
     mcp_access.remove(share_id)
     return _mcp_view()
+
+
+class UpdateSettings(BaseModel):
+    weekly: bool
+
+
+@app.get("/api/update")
+def update_view():
+    return updates.view()
+
+
+@app.post("/api/update")
+def update_settings(body: UpdateSettings):
+    return updates.set_weekly(body.weekly)
+
+
+@app.post("/api/update/check")
+def update_check():
+    return updates.check_now()
 
 
 @app.get("/api/portfolio/benchmark")

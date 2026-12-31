@@ -114,6 +114,27 @@ class Crashes(BuiltApp):
 BOOKING = {"id": 1, "date": "2026-01-02", "type": "BUY", "name": "Muster AG", "symbol": "MUS", "shares": 1, "price": 2, "amount": 2}
 
 
+class NewVersion(BuiltApp):
+    def test_a_newer_version_is_a_dot_and_a_note(self):
+        link = "https://github.com/migl06/foliowarden/releases/tag/v9.0.0"
+        newer = {"installed": "0.1.0", "weekly": True, "latest": "9.0.0", "status": "newer", "newer": True, "url": link}
+        page = self.open({"/api/update": newer})
+        page.locator("[data-settings] [data-update-dot]").wait_for()
+        page.locator("[data-settings]").click()
+        page.get_by_role("tab", name="App").click()
+        self.assertEqual(page.locator("[data-update-newer] a").get_attribute("href"), link)
+        self.assertEqual(page.get_by_role("dialog").count(), 0)
+        phone = self.open({"/api/update": newer}, phone=True)
+        phone.locator("nav [data-update-dot]").wait_for()
+
+    def test_without_one_there_is_no_dot(self):
+        for answer in ({}, (500, {}), {"newer": False, "status": "unknown"}):
+            page = self.open({"/api/update": answer})
+            page.locator("[data-settings]").click()
+            page.get_by_role("tab", name="App").wait_for()
+            self.assertEqual(page.locator("[data-update-dot]").count(), 0, answer)
+
+
 class Saving(BuiltApp):
     def test_a_dashboard_the_server_did_not_get_is_sent_again(self):
         page = self.open({"/api/transactions": [BOOKING], "POST /api/dashboards": (500, {})})

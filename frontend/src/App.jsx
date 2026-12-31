@@ -34,7 +34,7 @@ import { SaveNotice } from './SaveNotice';
 import { beforeLock, lock, lockState, subscribeLock } from './lock';
 import { RecoveryCode } from './RecoveryCode';
 import { DayBanner, DailyQuote } from './Surprise';
-import { follow, getJson, load, loadTogether, peek, put, invalidate, reloadAll as reloadCache } from './cache';
+import { follow, getJson, load, loadTogether, peek, put, invalidate, useData, reloadAll as reloadCache } from './cache';
 import { makePlaces } from './places';
 import { Placeholder } from './Placeholder';
 import { prefetchTabs, keepKiCards } from './prefetch';
@@ -281,6 +281,8 @@ export default function App() {
   const [more, setMore] = useState(false);
   const [signalsOpen, setSignalsOpen] = useState(false);
   const [settingsPage, setSettingsPage] = useState('notify');
+  const newVersion = !!useData('/api/update').data?.newer; // a dot on the way to the settings, never a window
+  const versionDot = (at) => newVersion && <span data-update-dot role="img" aria-label={t('update.dot')} className={`w-2 h-2 rounded-full bg-sky-400 ${at}`} />;
   const [account, setAccountState] = useAccount();
   const isSim = account !== 'real';             // Sim-Depot of the AI agent or the control group without AI
   const book = bookOf(account);
@@ -625,7 +627,7 @@ export default function App() {
             <RefreshControl seconds={refreshSec} onSeconds={setRefreshSec} busy={refreshing} onRefresh={refreshPrices} />
             {lockOn && <button type="button" onClick={() => lock(true)} title={t('lock.now')} aria-label={t('lock.now')} className="p-2 rounded-xl text-slate-400 hover:text-slate-200 hover:bg-slate-900"><Lock size={18} /></button>}
             <button type="button" data-settings onClick={() => go('settings')} title={t('common.settings')} aria-label={t('common.settings')} aria-current={tab === 'settings' && !stock ? 'page' : undefined}
-              className={`hidden md:block p-2 rounded-xl ${tab === 'settings' && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}><Settings size={18} /></button>
+              className={`hidden md:block relative p-2 rounded-xl ${tab === 'settings' && !stock ? 'bg-slate-800 text-white' : 'text-slate-400 hover:text-slate-200 hover:bg-slate-900'}`}><Settings size={18} />{versionDot('absolute top-1.5 right-1.5')}</button>
           </div>
         </div>
       </header>
@@ -682,7 +684,7 @@ export default function App() {
           </button>
         ))}
         <button onClick={() => setMore(!more)} aria-expanded={more} className={`flex-auto relative flex flex-col items-center gap-1 py-2.5 text-[11px] ${more || moreTabs.some((t) => t.id === tab) ? 'text-sky-400' : 'text-slate-400'}`}>
-          {syncing ? <Loader2 size={20} className="animate-spin" /> : more ? <X size={20} /> : <Menu size={20} />}{t('header.more')}
+          {syncing ? <Loader2 size={20} className="animate-spin" /> : more ? <X size={20} /> : <Menu size={20} />}{t('header.more')}{versionDot('absolute top-2 right-[calc(50%-1rem)]')}
         </button>
       </nav>
       {more && (
@@ -690,7 +692,7 @@ export default function App() {
           <div className="w-full rounded-t-2xl border-t border-slate-700 bg-slate-900 p-3 pb-[calc(5rem+env(safe-area-inset-bottom))] space-y-1" onClick={(e) => e.stopPropagation()}>
             {moreTabs.map(({ id, label, icon: Icon }) => (
               <button key={id} data-nav onClick={() => go(id)} className={`w-full flex items-center gap-3 px-3 py-3.5 rounded-xl text-sm text-left ${tab === id ? 'bg-slate-800 text-white' : 'text-slate-200'}`}>
-                <Icon size={19} className="text-slate-400" />{label}{id === 'sync' && syncing && <span className="ml-auto text-xs text-sky-300">{t('header.running')}</span>}
+                <Icon size={19} className="text-slate-400" />{label}{id === 'settings' && versionDot('ml-auto')}{id === 'sync' && syncing && <span className="ml-auto text-xs text-sky-300">{t('header.running')}</span>}
               </button>
             ))}
           </div>

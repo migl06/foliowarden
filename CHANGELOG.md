@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- "Settings → App", also on the phone: the installed version and "Check now". Optionally a check once a week, off by default. It
+  asks GitHub; a newer version shows as a short note and a dot at the settings. Nothing is downloaded or installed
 - Windows (experimental, tried by nobody yet): `foliowarden.ps1` sets the app up without administrator rights, starts and stops it
   and takes the set-up back; entry in the Start menu, window of Edge or Chrome, notifications. Timed rounds of the simulation and
   encrypting existing data are not there yet
