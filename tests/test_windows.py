@@ -396,8 +396,6 @@ class Restart(Folder):
 
     def test_the_other_commands(self):
         with contextlib.redirect_stdout(io.StringIO()) as out, mock.patch.object(windows, "script", return_value=0) as ran:
-            self.assertEqual(windows.main(["encrypt"]), 1)
-            ran.assert_not_called()
             self.assertEqual(windows.main(["password", "reset"]), 0)
             self.assertEqual(windows.main(["ADDRESS", "a b.localhost"]), 0)
             self.assertEqual(windows.main(["nonsense"]), 2)
@@ -409,6 +407,31 @@ class Restart(Folder):
                 mock.patch.object(sys, "stdout", None), mock.patch.object(sys, "stderr", None):
             self.assertEqual(windows.main([]), 1)
         self.assertIn("invented", told.call_args.args[0])
+
+
+class Conversion(Folder):
+    def convert(self, was_running, code=0):
+        done = []
+        with mock.patch.object(windows, "running", return_value={} if was_running else None), \
+                mock.patch.object(windows, "stop", side_effect=lambda **kw: done.append("stop") or 0), \
+                mock.patch.object(windows, "start", side_effect=lambda: done.append("start") or True), \
+                mock.patch.object(windows, "script", side_effect=lambda *args: done.append(args) or code):
+            self.assertEqual(windows.main(["encrypt"]), code)
+        return done
+
+    def test_a_running_app_is_stopped_and_started_again(self):
+        self.assertEqual(self.convert(True), ["stop", ("encrypt_data.py", "encrypt"), "start"])
+        self.assertEqual(self.convert(True, code=1), ["stop", ("encrypt_data.py", "encrypt"), "start"])
+
+    def test_a_stopped_app_stays_stopped(self):
+        self.assertEqual(self.convert(False), [("encrypt_data.py", "encrypt")])
+
+    def test_no_server_starts_meanwhile(self):
+        def script(*args):
+            self.assertIsNone(windows.hold())
+            return 0
+        with mock.patch.object(windows, "script", side_effect=script):
+            self.assertEqual(windows.convert("decrypt"), 0)
 
 
 class Interface(Folder):

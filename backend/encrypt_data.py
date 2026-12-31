@@ -101,6 +101,13 @@ def active_units():
     return [n for n in names if n.endswith((".service", ".timer"))]
 
 
+def _users(db):
+    """Who else uses the data folder. Where an open file blocks, it is asked file by file, so this process must not hold any."""
+    if system.OPEN_FILES_BLOCK:
+        return [p for p in (*datakey.main_files(db), *(f.path for f in sealed.files(db))) if system.in_use(p)]
+    return move_data.users_of(paths.ROOT, [os.path.dirname(os.path.abspath(db))])
+
+
 def require_idle(db):
     port = move_data.server_answers()
     if port:
@@ -108,7 +115,7 @@ def require_idle(db):
     units = active_units()
     if units:
         raise Stop(t("crypt.units", names=", ".join(units)))
-    busy = move_data.users_of(paths.ROOT, [os.path.dirname(os.path.abspath(db))])
+    busy = _users(db)
     if busy:
         raise Stop(t("crypt.busy", names=", ".join(busy)))
 
@@ -191,7 +198,10 @@ def _confirm_code(stage, say, ask):
 
 
 def _swap(db, todo, stage, marks, encrypt):
-    """The only part that touches the data in use. Until depot.db is replaced, everything is taken back on an error."""
+    """The only part that touches the data in use. Until depot.db is replaced, everything is taken back on an error.
+
+    Where an open file cannot be replaced (Windows), the locks have to go first. Whoever opens a file then makes replacing it
+    fail, and each file is compared once more right before."""
     folder, guards, swapped, placed = os.path.dirname(os.path.abspath(db)), [], [], False
     key_file, new_key = paths.data_key_path(db), paths.data_key_path(stage)
     try:
@@ -199,6 +209,9 @@ def _swap(db, todo, stage, marks, encrypt):
             conn = dbaccess.connect(path, timeout=5, isolation_level=None)
             guards.append(conn)
             conn.execute("BEGIN IMMEDIATE")        # nobody can write from here on
+        if system.OPEN_FILES_BLOCK:
+            while guards:
+                guards.pop().close()
         require_idle(db)
         if any(dbaccess.fingerprint(p) != marks[p] for p in todo):
             raise Stop(t("crypt.changed"))
@@ -207,6 +220,8 @@ def _swap(db, todo, stage, marks, encrypt):
             placed = True
             paths.sync_dir(folder)
         for path in todo:
+            if system.OPEN_FILES_BLOCK and dbaccess.fingerprint(path) != marks[path]:
+                raise Stop(t("crypt.changed"))
             system.replace(os.path.join(os.path.dirname(stage), os.path.basename(path)), path)
             swapped.append(path)
             paths.sync_dir(folder)
@@ -330,7 +345,7 @@ def _change_databases(db, todo, encrypt, say, ask):
         if need_code:
             _confirm_code(stage, say, ask)
         for name in os.listdir(folder):
-            with open(os.path.join(folder, name), "rb") as f:
+            with open(os.path.join(folder, name), "rb+") as f:      # Windows flushes only what may be written
                 os.fsync(f.fileno())
         paths.sync_dir(folder)
         say(t("crypt.step_swap"))

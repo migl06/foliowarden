@@ -4,7 +4,7 @@ import { confirmDialog } from './dialog';
 import { CopyBox } from './AiAccess';
 import { Placeholder } from './Placeholder';
 import { postKey, RecoveryDialog } from './RecoveryCode';
-import { date, t, WINDOWS } from './i18n';
+import { date, t } from './i18n';
 
 const STATE = '/api/encryption/state';
 
@@ -36,8 +36,7 @@ export default function EncryptionCard({ Card }) {
         <div className="space-y-3 text-sm text-slate-300">
           <p data-encryption={kind} className={kind === 'encrypted' ? 'text-emerald-300' : kind === 'partly' ? 'text-amber-300' : 'text-slate-200'}>{text}</p>
           {data.open_folder && <p role="alert" className="text-amber-300 break-words">{t('crypt.folder_open', { folder: data.open_folder })}</p>}
-          {todo && WINDOWS && <p className="text-slate-400">{t('crypt.step2')}</p>}      {/* no conversion there yet */}
-          {todo && !WINDOWS && <>
+                    {todo && <>
             <p className="text-slate-400">{t('crypt.why')}</p>
             <ol className="list-decimal pl-5 space-y-2">
               <li>{t('crypt.step1')}</li>
@@ -56,7 +55,7 @@ export default function EncryptionCard({ Card }) {
             <details>
               <summary className="cursor-pointer text-slate-400 hover:text-slate-200">{t('crypt.undo')}</summary>
               <p className="my-2">{t('crypt.undo_note')}</p>
-              {!WINDOWS && <CopyBox label={t('crypt.undo')} text={data.commands.decrypt} />}
+              <CopyBox label={t('crypt.undo')} text={data.commands.decrypt} />
             </details>
           )}
         </div>

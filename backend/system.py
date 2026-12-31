@@ -8,6 +8,7 @@ windows.py (the Windows commands).
     create_private, only_mine       files only the user can read
     make_private_dir, open_to_others    the same for folders
     replace, sync_dir               a new name for a file that survives a power failure
+    OPEN_FILES_BLOCK, in_use        whether an open file keeps others from replacing it, and whether somebody has it open
     read_at, CLOSING_DROPS_LOCKS    reading a file somebody holds locks on
     session_bus, stop_server
     default_data_dir, default_install_dir, KEY_STORE    where things are kept
@@ -209,11 +210,17 @@ def limit_memory(size):
         """Ends this process in order, like `kill` from outside."""
         os.kill(os.getpid(), signal.SIGTERM)
 
+    OPEN_FILES_BLOCK = False        # who uses a file is found in /proc, see move_data.users_of
+
+    def in_use(path):
+        return False
+
 else:
     import ctypes
     import weakref
 
     CLOSING_DROPS_LOCKS = False     # the locks belong to the handle; and an open file can be neither replaced nor deleted
+    OPEN_FILES_BLOCK = True
     OUT_OF_TIME = 1816              # ERROR_NOT_ENOUGH_QUOTA, documented for a whole job. The timeout of run_apart comes first anyway
     KEY_STORE = "WindowsVault"
     TEXT_FORM = ".windows"
@@ -313,7 +320,10 @@ else:
     def script_command(root, script, args, env):
         """For PowerShell: in single quotes only the quote itself is special."""
         quote = lambda s: "'" + re.sub("(['\u2018-\u201b])", r"\1\1", s) + "'"      # noqa: E731 - it takes curly ones for quotes too
-        run = " ".join(["&", quote(sys.executable), quote(os.path.join(root, "backend", script)), *args])
+        if script == "encrypt_data.py" and args[0] in ("encrypt", "decrypt"):      # foliowarden.ps1 stops the app around it
+            run = " ".join(["powershell -ExecutionPolicy Bypass -File", quote(os.path.join(root, "foliowarden.ps1")), *args])
+        else:
+            run = " ".join(["&", quote(sys.executable), quote(os.path.join(root, "backend", script)), *args])
         return "; ".join([*(f"$env:{k} = {quote(v)}" for k, v in env.items()), run])
 
     # ------------------------------------------------------------ files
@@ -355,6 +365,21 @@ else:
             if pause is None or code not in (5, 32):                     # ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION
                 raise _error(code, source, target)
             time.sleep(pause)
+
+    def in_use(path):
+        """Whether anybody, this process included, has the file open: opening it without sharing it fails then. A missing file
+        is not in use. OSError if it cannot be told."""
+        # GENERIC_READ, no sharing, OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL
+        handle = _dll("kernel32").CreateFileW(path, 0x80000000, 0, None, 3, 0x80, None)
+        if handle not in (None, _INVALID_HANDLE):
+            _dll("kernel32").CloseHandle(handle)
+            return False
+        code = ctypes.get_last_error()
+        if code == 32:                      # ERROR_SHARING_VIOLATION
+            return True
+        if code in (2, 3):                  # ERROR_FILE_NOT_FOUND, ERROR_PATH_NOT_FOUND
+            return False
+        raise _error(code, path)
 
     def sync_dir(path):
         """Nothing to do: replace() returns only when the new name is on the disk, and a folder cannot be flushed."""

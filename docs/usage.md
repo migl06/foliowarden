@@ -42,7 +42,7 @@ python3 -m uvicorn main:app --host 127.0.0.1 --port 8642 --reload
 the app:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File foliowarden.ps1 [open|start|stop|restart|status|check|backup|password|encryption|address|window]
+powershell -ExecutionPolicy Bypass -File foliowarden.ps1 [open|start|stop|restart|status|check|backup|encrypt|decrypt|encryption|password|address|window]
 powershell -ExecutionPolicy Bypass -File foliowarden.ps1 uninstall   # takes the set-up back, never data
 ```
 
