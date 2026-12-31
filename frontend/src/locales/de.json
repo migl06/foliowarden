@@ -1712,7 +1712,6 @@
   "err.foreign": "Anfrage von einer fremden Seite abgelehnt.",
   "err.stock": "Aktie konnte nicht geladen werden",
   "err.proxy_host": "Nur Yahoo- und Tradegate-Adressen erlaubt",
-  "err.apk": "APK nicht gefunden",
   "err.position": "Position nicht gefunden",
   "err.unreadable": "Nicht lesbar: {error}",
   "err.read_only": "Positionen kommen nur aus dem Broker-Abgleich und lassen sich nicht manuell anlegen, ändern oder löschen.",
@@ -1740,10 +1739,6 @@
   "pdf.several": "'{name}': Mehrere frühere Buchungen stammen aus einer Datei mit diesem Namen. Zum Importieren als neue Buchung die Datei umbenennen.",
   "pdf.imported_from": {"one":"{n} Buchung aus '{name}' importiert.","other":"{n} Buchungen aus '{name}' importiert."},
   "pdf.imported": {"one":"{n} Buchung importiert","other":"{n} Buchungen importiert"},
-
-  "net.wifi": "WLAN / Lokales Netzwerk",
-  "net.other": "Netzwerk",
-  "net.tailscale": "Tailscale (Weltweit von überall)",
 
   "device.export_failed": "Der PC konnte die Daten nicht zusammenstellen (siehe Server-Log).",
   "device.not_paired": "Dieses Gerät ist nicht gekoppelt. Am PC „Gerät koppeln“ wählen und den neuen QR-Code scannen.",

@@ -1301,38 +1301,6 @@ def mcp_share_remove(share_id: str):
     return _mcp_view()
 
 
-@app.get("/api/network-info")
-def get_network_info():
-    """Returns local and tailscale IP addresses so user can easily connect from mobile"""
-    ips = []
-    try:
-        import subprocess
-        out = subprocess.check_output(["ip", "-4", "addr", "show"]).decode()
-        for line in out.splitlines():
-            line = line.strip()
-            if line.startswith("inet ") and not line.startswith("inet 127."):
-                ip = line.split()[1].split("/")[0]
-                label = t("net.wifi") if "172.24." in ip or "192.168." in ip or "10." in ip else t("net.other")
-                if ip.startswith("100."):
-                    label = t("net.tailscale")
-                ips.append({"ip": ip, "label": label, "url": f"http://{ip}:{PORT}"})
-    except Exception:
-        pass
-
-    return {
-        "local_url": f"http://localhost:{PORT}",
-        "mobile_urls": ips
-    }
-
-@app.get("/DepotLive.apk")
-def download_apk():
-    from fastapi.responses import FileResponse
-    apk_path = os.path.join(os.path.dirname(__file__), "..", "DepotLive.apk")
-    if not os.path.exists(apk_path):
-        raise HTTPException(status_code=404, detail=t("err.apk"))
-    return FileResponse(apk_path, media_type="application/vnd.android.package-archive", filename=f"{appinfo.NAME}.apk")
-
-
 @app.get("/api/portfolio/benchmark")
 def get_benchmark_endpoint(id: str = "sp500", range: Optional[str] = None):
     """

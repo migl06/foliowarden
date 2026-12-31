@@ -1712,7 +1712,6 @@
   "err.foreign": "Request from another site refused.",
   "err.stock": "The stock could not be loaded",
   "err.proxy_host": "Only Yahoo and Tradegate addresses are allowed",
-  "err.apk": "APK not found",
   "err.position": "Position not found",
   "err.unreadable": "Not readable: {error}",
   "err.read_only": "Positions come only from the broker sync and cannot be added, changed or deleted by hand.",
@@ -1740,10 +1739,6 @@
   "pdf.several": "'{name}': several earlier bookings come from a file with this name. Rename the file to import it as a new booking.",
   "pdf.imported_from": {"one":"{n} booking imported from '{name}'.","other":"{n} bookings imported from '{name}'."},
   "pdf.imported": {"one":"{n} booking imported","other":"{n} bookings imported"},
-
-  "net.wifi": "Wi-Fi / local network",
-  "net.other": "Network",
-  "net.tailscale": "Tailscale (from anywhere)",
 
   "device.export_failed": "The PC could not put the data together (see the server log).",
   "device.not_paired": "This device is not paired. Choose “Pair device” on the PC and scan the new QR code.",

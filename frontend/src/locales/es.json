@@ -1712,7 +1712,6 @@
   "err.foreign": "Solicitud de otra página rechazada.",
   "err.stock": "No se pudo cargar la acción",
   "err.proxy_host": "Solo se permiten direcciones de Yahoo y Tradegate",
-  "err.apk": "APK no encontrado",
   "err.position": "Posición no encontrada",
   "err.unreadable": "Ilegible: {error}",
   "err.read_only": "Las posiciones solo llegan de la sincronización con el bróker; no se pueden añadir, cambiar ni borrar a mano.",
@@ -1740,10 +1739,6 @@
   "pdf.several": "«{name}»: varios movimientos anteriores proceden de un archivo con este nombre. Cambie el nombre del archivo para importarlo como movimiento nuevo.",
   "pdf.imported_from": {"one":"{n} movimiento importado de «{name}».","other":"{n} movimientos importados de «{name}»."},
   "pdf.imported": {"one":"{n} movimiento importado","other":"{n} movimientos importados"},
-
-  "net.wifi": "Wi-Fi / red local",
-  "net.other": "Red",
-  "net.tailscale": "Tailscale (desde cualquier lugar)",
 
   "device.export_failed": "El PC no pudo reunir los datos (vea el registro del servidor).",
   "device.not_paired": "Este dispositivo no está emparejado. Elija «Emparejar dispositivo» en el PC y escanee el nuevo código QR.",

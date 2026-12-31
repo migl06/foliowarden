@@ -130,7 +130,6 @@ on('POST', '/api/dashboards', async ({ b }) => {
 });
 on('GET', '/api/language', () => L.settings());
 on('POST', '/api/language', ({ b }) => L.save(b));
-on('GET', '/api/network-info', () => ({ local_mode: true }));
 
 /* advisor & alerts */
 on('GET', '/api/advisor', async () => {
