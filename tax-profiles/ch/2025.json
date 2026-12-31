@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "country": "ch",
+  "from_year": 2025,
+  "checked_until": 2026,
+  "questions": ["rate"],
+  "rate": {
+    "income": {"ask": true, "source": "dbg-20"}
+  },
+  "pots": {"other": {"losses_against": {"value": "same", "source": "dbg-16-3"}}},
+  "dividends": {"pot": {"value": "other", "source": "dbg-20"}},
+  "kinds": {
+    "stock": {
+      "pot": {"value": "other", "source": "dbg-16-3"},
+      "gains_free": {"value": 100, "source": "dbg-16-3"},
+      "dividends_free": {"value": 0, "source": "dbg-20"}
+    },
+    "equity_fund": {
+      "pot": {"value": "other", "source": "dbg-16-3"},
+      "gains_free": {"value": 100, "source": "dbg-16-3"},
+      "dividends_free": {"value": 0, "source": "dbg-20"}
+    },
+    "mixed_fund": {
+      "pot": {"value": "other", "source": "dbg-16-3"},
+      "gains_free": {"value": 100, "source": "dbg-16-3"},
+      "dividends_free": {"value": 0, "source": "dbg-20"}
+    },
+    "other": {
+      "pot": {"value": "other", "source": "dbg-16-3"},
+      "gains_free": {"value": 100, "source": "dbg-16-3"},
+      "dividends_free": {"value": 0, "source": "dbg-20"}
+    },
+    "private_sale": {
+      "pot": {"value": "other", "source": "dbg-16-3"},
+      "gains_free": {"value": 100, "source": "dbg-16-3"},
+      "dividends_free": {"value": 0, "source": "dbg-20"}
+    }
+  },
+  "sale_order": {"value": "fifo", "source": "dbg-16-3"},
+  "missing": ["wealth_tax", "business", "fund_income", "one_time_interest", "large_holdings", "foreign_tax"],
+  "sources": {
+    "dbg-16-3": {
+      "title": "Gains on private assets are tax-free, so neither losses nor the order of sales matter, Art. 16 Abs. 3 DBG",
+      "url": "https://www.fedlex.admin.ch/eli/cc/1991/1184_1184_1184/de#art_16",
+      "read": "2026-12-31"
+    },
+    "dbg-20": {
+      "title": "Dividends and interest are taxable income at the personal rate, Art. 20 DBG",
+      "url": "https://www.fedlex.admin.ch/eli/cc/1991/1184_1184_1184/de#art_20",
+      "read": "2026-12-31"
+    }
+  }
+}

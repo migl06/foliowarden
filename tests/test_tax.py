@@ -66,6 +66,21 @@ class Tax(support.TempDb):
         main.update_tax_settings({"kinds": {"XXE": None}})      # back to the suggestion
         summary(case["summary"])
 
+    def test_countries_with_the_average_price(self):
+        with open(os.path.join(ROOT, "tests", "tax_bookings_average.json"), encoding="utf-8") as f:
+            case = json.loads(f.read().replace("{y}", str(date.today().year)))
+        for i, tx in enumerate([*case["transactions"], case["later"]]):
+            database.add_transaction({"order_no": str(i), "source_file": "test", **tx})
+        database.save_position({"symbol": "S", "wkn": "", "day_change_percent": 0, "day_change_amount": 0, "currency": "EUR", **case["position"]})
+        for country, want in case["countries"].items():
+            with self.subTest(country):
+                main.update_tax_settings({"country": country})
+                got, sale = main.get_tax_summary(), main.simulate_tax(main.TaxSimulateRequest(isin="XXA"))
+                self.assertEqual({k: got[k] for k in want["summary"]}, want["summary"])
+                self.assertEqual({k: sale[k] for k in want["sale"]}, want["sale"])
+        database.save_position({"symbol": "S", "wkn": "", "day_change_percent": 0, "day_change_amount": 0, "currency": "EUR", **case["position"], "shares": 99})
+        self.assertFalse(main.simulate_tax(main.TaxSimulateRequest(isin="XXA"))["by_lots"])      # more held than bought
+
     def test_settings(self):
         database.set_setting("sparerpauschbetrag", "750.5")      # from a version without profiles
         self.assertEqual(main.get_tax_settings()["allowance"], 750.5)

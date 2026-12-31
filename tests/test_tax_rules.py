@@ -14,11 +14,18 @@ from unittest import mock
 from tests import ROOT, support
 
 import tax
+import tax_profiles
 
 with open(os.path.join(ROOT, "tests", "tax_rule_cases.json"), encoding="utf-8") as f:
     CASES = json.load(f)
 KINDS = ("stock", "equity_fund", "mixed_fund", "real_estate_fund", "foreign_real_estate_fund", "other", "private_sale")
-OFFICIAL = re.compile(r"https://(www\.gesetze-im-internet\.de|[a-z.]*bundesfinanzministerium\.de|[a-z.]*bundestag\.de|verwaltung\.bund\.de)/")
+OFFICIAL = {
+    "at": re.compile(r"https://(www\.ris\.bka\.gv\.at|www\.bmf\.gv\.at|formulare\.bmf\.gv\.at)/"),
+    "ch": re.compile(r"https://www\.fedlex\.admin\.ch/"),
+    "de": re.compile(r"https://(www\.gesetze-im-internet\.de|[a-z.]*bundesfinanzministerium\.de|[a-z.]*bundestag\.de|verwaltung\.bund\.de)/"),
+    "es": re.compile(r"https://www\.boe\.es/"),
+    "fr": re.compile(r"https://(bofip\.impots\.gouv\.fr|(www|entreprendre)\.service-public\.gouv\.fr)/"),
+}
 
 
 def invented(country, income, gains_free):
@@ -51,12 +58,12 @@ def yearly_args(case):
             int(case.get("year", 0)) or None]
 
 
-def random_cases(n):
-    rnd = random.Random(38)
+def random_cases(n, country="de"):
+    rnd = random.Random(f"38{country}" if country != "de" else 38)
     for _ in range(n):
         def day():
             return f"{rnd.randint(2015, 2027)}-{rnd.randint(1, 12):02d}-{rnd.randint(1, 28):02d}"
-        yield {"cfg": {"church": rnd.choice([None, "BY", "NW"]), "allowance": rnd.choice([None, 0, 500, 1000, 2000])},
+        yield {"cfg": {"country": country, "rate": 30 if country == "ch" else None, "church": rnd.choice([None, "BY", "NW"]), "allowance": rnd.choice([None, 0, 500, 1000, 2000])},
                "sales": [[day(), rnd.choice(KINDS), rnd.choice("ABC"), rnd.choice([0, round(rnd.uniform(-9000, 9000), 2)]), day(), round(rnd.uniform(-5, 90), 2)]
                          for _ in range(rnd.randint(0, 25))],
                "dividends": [[day(), rnd.choice(KINDS), rnd.choice("ABC"), round(rnd.uniform(0, 900), 2)] for _ in range(rnd.randint(0, 8))]}
@@ -95,9 +102,17 @@ class TaxRules(unittest.TestCase):
                 counts = y["net"] + y["dividends"] - y["exempt"]
                 self.assertAlmostEqual(counts, y["taxable"] + y["allowance_used"] - (y["carry_out"] - y["carry_in"]), delta=0.05)
 
+    def test_what_must_hold_in_every_country(self):
+        for country in tax.countries():
+            for case in random_cases(60, country):
+                for y in tax.yearly(*yearly_args(case)):
+                    self.assertGreaterEqual(min(y["tax_due"], y["taxable"], y["carry_in"] - y["carry_used"], *y["pots"].values()), 0)
+                    self.assertLessEqual(y["tax_due"], y["taxable"] * 0.45 + 0.01)
+                    self.assertLessEqual(y["taxable"], y["gains"] + y["dividends"] + 0.05)      # losses never make it more
+
     @unittest.skipUnless(shutil.which("node"), "node missing")
     def test_phone_comes_to_the_same_cent(self):
-        years = [yearly_args(c) for c in [*CASES, *random_cases(200)]]
+        years = [yearly_args(c) for c in [*CASES, *random_cases(200), *(c for land in tax.countries() if land != "de" for c in random_cases(60, land))]]
         sales = [self.sale(c) for c in CASES if "sale" in c]
         given = {"files": {c: tax.profiles(c) for c in tax.countries()}, "invented": INVENTED, "years": years, "sales": sales, "names": NAMES}
         res = subprocess.run(["node", "tests/js/tax_rules_cases.mjs"], input=json.dumps(given), cwd=ROOT, capture_output=True, text=True, timeout=120)
@@ -146,8 +161,7 @@ class Profiles(unittest.TestCase):
                 for name, v in found:
                     self.assertIsInstance(v.get("value"), (int, float, str, bool, type(None)), name)
                 for s in p["sources"].values():
-                    if p["country"] == "de":
-                        self.assertRegex(s["url"], OFFICIAL)
+                    self.assertRegex(s["url"], OFFICIAL[p["country"]])
                     self.assertRegex(s["read"], r"^20\d\d-\d\d-\d\d$")
 
     def test_what_the_calculation_can_do(self):
@@ -156,14 +170,17 @@ class Profiles(unittest.TestCase):
             known = tax.profiles(country)
             for p, following in zip(known, [*known[1:], None]):
                 with self.subTest(country, year=p["from_year"]):
+                    self.assertIs(tax_profiles.valid(p, country, p["from_year"]), p)
+                    if following:
+                        self.assertEqual(p["checked_until"] + 1, following["from_year"])
+                    if country != "de":
+                        continue
                     self.assertEqual(p["sale_order"]["value"], "fifo")
                     self.assertEqual(p["pots"]["other"]["losses_against"]["value"], "all")
                     self.assertTrue(all(v["losses_against"]["value"] == "same" for k, v in p["pots"].items() if k != "other"))
                     self.assertIn("other", p["kinds"])
                     self.assertTrue(all(k["pot"]["value"] in p["pots"] or k["pot"]["value"] is None and "free_after_years" in k for k in p["kinds"].values()))
                     self.assertTrue(set(p["questions"]) <= {"allowance", "church", "rate"})
-                    if following:
-                        self.assertEqual(p["checked_until"] + 1, following["from_year"])
 
 
 if __name__ == "__main__":

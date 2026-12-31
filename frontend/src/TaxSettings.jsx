@@ -4,9 +4,9 @@ import { put, useData } from './cache';
 import { Fold } from './Fold';
 import { attempt, send } from './send';
 import { eur } from './utils';
-import { percent, t } from './i18n';
+import { getLang, percent, t } from './i18n';
 
-const URL = '/api/tax/settings';
+const ROOT = '/api/tax', URL = '/api/tax/settings';
 const field = 'w-full min-h-10 px-3 py-2 text-xs rounded-xl bg-slate-800 border border-slate-700 text-white outline-none focus:border-sky-500';
 const small = 'px-2.5 py-1 text-xs rounded-lg border border-slate-700 text-slate-300 hover:bg-slate-800';
 const label = 'block text-[11px] font-semibold text-slate-400 mb-1.5';
@@ -19,7 +19,17 @@ export async function saveTax(changes) {
   return true;
 }
 
-const kindName = (k) => (k.free > 0 && k.free < 100 ? t('tax.kind_free', { kind: t(`tax.kind_${k.id}`), free: percent(k.free) }) : t(`tax.kind_${k.id}`));
+/** A country by its code, in the language of the app: a loaded profile may be of one the texts do not know. */
+export function countryName(code) {
+  try { return new Intl.DisplayNames([getLang()], { type: 'region' }).of(code.toUpperCase()); } catch { return String(code).toUpperCase(); }
+}
+
+/** The name of a kind; only some countries free gold and the like after some years (`after_years`). */
+const plainKind = (id, after) => (id !== 'private_sale' ? t(`tax.kind_${id}`) : after === null ? t('tax.kind_gold') : t('tax.kind_private_sale', { n: after ?? 1 }));
+function kindName(k) {
+  const kind = plainKind(k.id, k.after_years);
+  return k.free > 0 && k.free < 100 ? t('tax.kind_free', { kind, free: percent(k.free) }) : kind;
+}
 
 /** The kind of one paper: the app's suggestion, or what the user chose. */
 export function KindSelect({ isin }) {
@@ -28,7 +38,7 @@ export function KindSelect({ isin }) {
   if (!paper) return null;
   return (
     <select aria-label={t('tax.kind_of', { name: paper.name })} value={paper.by === 'user' ? paper.kind : ''} onChange={(e) => saveTax({ kinds: { [isin]: e.target.value || null } })} className={field}>
-      <option value="">{paper.by === 'user' ? t('tax.kind_auto') : paper.by === 'unclear' ? t('tax.kind_unclear') : t('tax.kind_suggested', { kind: t(`tax.kind_${paper.kind}`) })}</option>
+      <option value="">{paper.by === 'user' ? t('tax.kind_auto') : paper.by === 'unclear' ? t('tax.kind_unclear') : t('tax.kind_suggested', { kind: plainKind(paper.kind, data.kinds.find((k) => k.id === paper.kind)?.after_years) })}</option>
       {data.kinds.map((k) => <option key={k.id} value={k.id}>{kindName(k)}</option>)}
     </select>
   );
@@ -57,7 +67,7 @@ export function TaxSettingsCard() {
           <div>
             <label htmlFor="tax-country" className={label}>{t('tax.country')}</label>
             <select id="tax-country" value={d.country} onChange={(e) => saveTax({ country: e.target.value })} className={field}>
-              {d.countries.map((c) => <option key={c} value={c}>{t(`tax.country_${c}`)}</option>)}
+              {d.countries.map((c) => <option key={c} value={c}>{countryName(c)}</option>)}
             </select>
           </div>
           {asks('allowance') && (
@@ -88,6 +98,7 @@ export function TaxSettingsCard() {
             </div>
           )}
         </div>
+        <TaxProfiles d={d} />
         {d.papers.length > 0 && (
           <div>
             <h4 className="text-xs font-semibold text-slate-300">{t('tax.papers')}</h4>
@@ -113,10 +124,113 @@ export function TaxSettingsCard() {
   );
 }
 
+/* ---------------------------------------------------------------- newer rules, only on request */
+
+const PERCENT = /^(rate\.(income|surcharge|church\.|scale\.)|kinds\..*_free$|pots\..*others_percent$)/;
+/** One value of a profile in words. Whatever comes from the file itself is shown as plain text. */
+function valueText(path, v) {
+  if (v === undefined || v === null) return t('tax.word_none');
+  if (typeof v === 'boolean') return t(v ? 'common.yes' : 'common.no');
+  if (path === 'missing') return v.map((k) => t(`tax.missing_${k}`)).join('; ') || t('tax.word_none');
+  if (path.startsWith('allowance.')) return eur(v, 0);
+  if (typeof v === 'number') return PERCENT.test(path) ? percent(v) : String(v);
+  if (path.endsWith('.pot')) return t(`tax.word_pot_${v}`);
+  if (path.endsWith('losses_against') || path === 'sale_order' || v === 'ask') return t(`tax.word_${v}`);
+  return v;
+}
+
+const PLAIN = { 'rate.income': 'income', 'rate.surcharge': 'surcharge', 'rate.church_lowers_income_tax': 'church_lowers', 'allowance.single': 'single',
+  'allowance.joint': 'joint', loss_years: 'loss_years', fees_count: 'fees_count', bank_pots: 'bank_pots', 'dividends.pot': 'dividends_pot',
+  sale_order: 'sale_order', checked_until: 'checked_until', missing: 'missing' };
+const OF_KIND = { pot: 'pot', gains_free: 'gains_free', dividends_free: 'dividends_free', free_if_bought_before: 'free_before', free_after_years: 'free_after' };
+function valueName({ path, name }) {
+  const [group, part, field] = path.split('.');
+  if (PLAIN[path]) return t(`tax.value_${PLAIN[path]}`);
+  if (group === 'kinds') return t(`tax.value_${OF_KIND[field]}`, { kind: plainKind(part, null) });
+  if (group === 'pots') return t(`tax.value_${field}`, { pot: t(`tax.word_pot_${part}`) });
+  if (path.startsWith('rate.scale.')) return t('tax.value_scale', { amount: eur(Number(field), 0) });
+  if (path.startsWith('rate.church.')) return t('tax.value_church', { state: name });
+  return t('tax.value_sources');
+}
+
+const Checked = ({ checked }) => <span className={checked ? 'text-emerald-400' : 'text-amber-300'}>{t(checked ? 'tax.checked' : 'tax.not_checked')}</span>;
+
+/** Which rules count, and newer ones from GitHub: searched by a press of the button, shown value by value, then taken over by another. */
+function TaxProfiles({ d }) {
+  const [state, setState] = useState({}); // busy, problem, found, refused, done
+  const run = async (step) => {
+    setState((s) => ({ ...s, busy: true, problem: '' }));
+    try { setState(await step()); } catch (e) { setState({ problem: e.message }); }
+  };
+  const search = () => run(async () => {
+    const { found, refused } = await send(`${ROOT}/profiles/check`, {});
+    return { found, refused };
+  });
+  const take = () => run(async () => {
+    put(URL, await send(`${ROOT}/profiles/apply`, { files: state.found.map((f) => f.sha256) }));
+    return { done: true };
+  });
+  const { found = [], refused = [] } = state;
+  return (
+    <div data-tax-profiles className="space-y-2 text-xs">
+      {d.unknown_country && <p className="text-amber-300">{t('tax.warn_country', { country: countryName(d.unknown_country), used: countryName(d.country) })}</p>}
+      {d.profile && (
+        <p className="text-slate-400">
+          {t('tax.profile', { country: countryName(d.country), year: d.profile.year, version: d.profile.version })}{' · '}<Checked checked={d.profile.checked} />
+        </p>
+      )}
+      <button type="button" disabled={state.busy} onClick={search} className={`${small} min-h-10 disabled:opacity-50`}>{t(state.busy ? 'tax.profiles_searching' : 'tax.profiles_search')}</button>
+      <p className="text-[11px] text-slate-500">{t('tax.profiles_note')}</p>
+      <div role="status" className="space-y-1">
+        {state.problem && <p className="text-rose-300">{state.problem}</p>}
+        {state.done && <p className="text-emerald-400">{t('tax.profiles_done')}</p>}
+        {state.found && !found.length && !refused.length && <p className="text-slate-300">{t('tax.profiles_current')}</p>}
+        {refused.map((r) => <p key={r.country + r.year} className="text-amber-300">{t('tax.profiles_refused', { country: countryName(r.country), year: r.year, reason: t(`tax.refused_${r.reason}`) })}</p>)}
+      </div>
+      {found.map((f) => (
+        <div key={f.sha256} data-tax-found className="rounded-xl border border-slate-800 p-3 space-y-1.5">
+          <p className="text-slate-300">{t('tax.profile', { country: countryName(f.country), year: f.year, version: f.version })}{' · '}<Checked checked={f.checked} /></p>
+          <h5 className="text-slate-500">{t('tax.profiles_changes')}</h5>
+          <ul className="max-h-72 overflow-y-auto divide-y divide-slate-800/60">
+            {f.changes.map((c) => (
+              <li key={c.path} className="py-1 flex flex-wrap justify-between gap-x-3">
+                <span className="text-slate-400">{valueName(c)}</span>
+                <span className="text-slate-200 break-words min-w-0">{'old' in c && <><s className="text-slate-500">{valueText(c.path, c.old)}</s>{' → '}</>}{valueText(c.path, c.new)}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
+      {found.length > 0 && (
+        <div className="flex gap-2">
+          <button type="button" disabled={state.busy} onClick={take} className="px-4 py-2.5 rounded-xl font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25 disabled:opacity-50">{t('tax.profiles_use')}</button>
+          <button type="button" disabled={state.busy} onClick={() => setState({})} className={small}>{t('common.cancel')}</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** How the country calculates, as one short paragraph. */
+export function TaxBasis({ d }) {
+  const b = d.basis;
+  if (!b || b.bank_pots) return <p className="text-[11px] text-slate-500">{t('tax.estimate', { rate: d.rate_percent == null ? '–' : percent(d.rate_percent) })}</p>;
+  const lines = [
+    b.rate_to != null ? t('tax.basis_scale', { from: percent(d.rate_percent), to: percent(b.rate_to) }) : d.rate_percent == null ? null : t('tax.basis_rate', { rate: percent(d.rate_percent) }),
+    ...(b.gains_free ? [t('tax.basis_gains_free')] : [
+      t(b.order === 'average' ? 'tax.basis_average' : 'tax.basis_fifo'),
+      b.fees ? null : t('tax.basis_no_fees'),
+      b.loss_years == null ? null : b.loss_years === 0 ? t('tax.basis_same_year') : t('tax.basis_loss_years', { n: b.loss_years }),
+    ]),
+  ];
+  return <p className="text-[11px] text-slate-500">{lines.filter(Boolean).join(' ')}</p>;
+}
+
 /** Under every result: what may be wrong with this one, that it is an estimate, and what is never part of it. */
 export function TaxNotes({ d, missing = d.missing, disclaimer = true }) {
   const now = d.year == null ? null : Number(d.year);
   const warnings = [
+    disclaimer && d.unknown_country ? t('tax.warn_country', { country: countryName(d.unknown_country), used: countryName(d.country) }) : null,
     d.tax_rate_percent === null || d.rate_percent === null ? t('tax.warn_rate') : null,
     d.unclear > 0 || d.kind_by === 'unclear' ? t('tax.warn_unclear', { n: d.unclear || 1 }) : null,
     d.no_cost > 0 ? t('tax.warn_no_cost', { n: d.no_cost }) : null,
@@ -127,7 +241,7 @@ export function TaxNotes({ d, missing = d.missing, disclaimer = true }) {
   return (
     <div className="space-y-1 text-[11px]">
       {warnings.map((w) => <p key={w} className="text-amber-300">{w}</p>)}
-      {disclaimer && <p className="text-slate-500">{t('tax.not_advice', { list: (missing || []).map((k) => t(`tax.missing_${k}`)).join('; ') })}</p>}
+      {disclaimer && <p className="text-slate-500">{t('tax.not_advice', { list: (missing || []).map((k) => t(`tax.missing_${k}`)).join('; ') })}{d.checked === false && ` ${t('tax.not_checked')}`}</p>}
     </div>
   );
 }

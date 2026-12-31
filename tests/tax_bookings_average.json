@@ -1,0 +1,22 @@
+{
+  "why": "Invented bookings for countries with the average purchase price; {y} is this year. XXA at broker A: 10 for 100 and 10 for 200 (each with 5 fees), 5 sold for 300 with 3 fees, 10 bought for 250. Austria without fees: average 150, gain 5 x 150 = 750; then (15 x 150 + 10 x 250) / 25 = 190, selling all 25 for 300 gains 2750. France with fees: average 150.50, gain 5 x 299.40 - 752.50 = 744.50; then (15 x 150.50 + 10 x 250) / 25 = 190.30, selling all gains 2742.50. Broker B has its own average. XXO was bought in 2010 (free in Austria) and in 2020: 10 at 1, 10 at 5; 15 sold at 11 are 10 x 10 free and 5 x 6 = 30 taxed there; in France the average is 3, gain 15 x 8 = 120.",
+  "transactions": [
+    {"broker": "A", "isin": "XXA", "name": "Musterwerke AG", "type": "BUY", "shares": 10, "price": 100, "total_amount": 1005, "fees": 5, "taxes": 0, "date": "2024-01-02"},
+    {"broker": "B", "isin": "XXA", "name": "Musterwerke AG", "type": "BUY", "shares": 10, "price": 1, "total_amount": 10, "fees": 0, "taxes": 0, "date": "2024-01-03"},
+    {"broker": "A", "isin": "XXA", "name": "Musterwerke AG", "type": "BUY", "shares": 10, "price": 200, "total_amount": 2005, "fees": 5, "taxes": 0, "date": "2024-02-02"},
+    {"broker": "A", "isin": "XXA", "name": "Musterwerke AG", "type": "SELL", "shares": 5, "price": 300, "total_amount": 1290.75, "fees": 3, "taxes": 206.25, "date": "{y}-01-01"},
+    {"broker": "A", "isin": "XXA", "name": "Musterwerke AG", "type": "SELL", "shares": 0, "price": 300, "total_amount": 0, "fees": 0, "taxes": 0, "date": "{y}-01-01"},
+    {"broker": "A", "isin": "XXO", "name": "Beispiel SE", "type": "BUY", "shares": 10, "price": 1, "total_amount": 10, "fees": 0, "taxes": 0, "date": "30.12.2010"},
+    {"broker": "A", "isin": "XXO", "name": "Beispiel SE", "type": "BUY", "shares": 10, "price": 5, "total_amount": 50, "fees": 0, "taxes": 0, "date": "2020-01-02"},
+    {"broker": "A", "isin": "XXO", "name": "Beispiel SE", "type": "SELL", "shares": 15, "price": 11, "total_amount": 165, "fees": 0, "taxes": 0, "date": "{y}-01-01"},
+    {"broker": "A", "isin": "XXN", "name": "Ohne Kauf AG", "type": "SELL", "shares": 1, "price": 50, "total_amount": 50, "fees": 0, "taxes": 0, "date": "{y}-01-01"}
+  ],
+  "later": {"broker": "A", "isin": "XXA", "name": "Musterwerke AG", "type": "BUY", "shares": 10, "price": 250, "total_amount": 2500, "fees": 0, "taxes": 0, "date": "{y}-12-31"},
+  "position": {"broker": "A", "isin": "XXA", "name": "Musterwerke AG", "shares": 25, "buy_price": 1, "current_price": 300},
+  "countries": {
+    "at": {"summary": {"net_realized_ytd": 880, "exempt_ytd": 100, "taxable_ytd": 780, "estimated_tax_paid": 214.5, "no_cost": 1, "allowance_total": 0},
+           "sale": {"by_lots": true, "buy_price": 190, "capital_gain": 2750, "estimated_tax": 756.25}},
+    "fr": {"summary": {"net_realized_ytd": 864.5, "exempt_ytd": 0, "taxable_ytd": 864.5, "estimated_tax_paid": 271.45, "no_cost": 1},
+           "sale": {"by_lots": true, "buy_price": 190.3, "capital_gain": 2742.5, "estimated_tax": 861.15}}
+  }
+}

@@ -17,7 +17,7 @@ const r2 = (v) => round(v, 2);
 
 // Bookings carry only the date: on the same day the buy comes first, or a day trade reads as a sale of shares not owned yet
 const sells = (t) => (/BUY|^KAUF/.test(String(t.type).toUpperCase()) ? 0 : 1);
-const chronological = (a, b) => parseDate(a.date) - parseDate(b.date) || sells(a) - sells(b) || a.id - b.id;
+export const chronological = (a, b) => parseDate(a.date) - parseDate(b.date) || sells(a) - sells(b) || a.id - b.id;
 
 export async function openLotCostBasis(isin, broker = null) {
   const txs = (await getTransactions(broker, null)).filter((t) => t.isin === isin).sort(chronological);

@@ -1,0 +1,83 @@
+{
+  "format": 1,
+  "country": "es",
+  "from_year": 2025,
+  "checked_until": 2026,
+  "questions": [],
+  "rate": {
+    "scale": {
+      "0": {"value": 19, "source": "lirpf-66-76"},
+      "6000": {"value": 21, "source": "lirpf-66-76"},
+      "50000": {"value": 23, "source": "lirpf-66-76"},
+      "200000": {"value": 27, "source": "lirpf-66-76"},
+      "300000": {"value": 30, "source": "lirpf-66-76"}
+    }
+  },
+  "pots": {
+    "gains": {"losses_against": {"value": "all", "source": "lirpf-49"}, "others_percent": {"value": 25, "source": "lirpf-49"}},
+    "other": {"losses_against": {"value": "all", "source": "lirpf-49"}, "others_percent": {"value": 25, "source": "lirpf-49"}}
+  },
+  "loss_years": {"value": 4, "source": "lirpf-49"},
+  "dividends": {"pot": {"value": "other", "source": "lirpf-25"}},
+  "kinds": {
+    "stock": {
+      "pot": {"value": "gains", "source": "lirpf-46"},
+      "gains_free": {"value": 0, "source": "lirpf-46"},
+      "dividends_free": {"value": 0, "source": "lirpf-25"}
+    },
+    "equity_fund": {
+      "pot": {"value": "gains", "source": "lirpf-46"},
+      "gains_free": {"value": 0, "source": "lirpf-46"},
+      "dividends_free": {"value": 0, "source": "lirpf-25"}
+    },
+    "mixed_fund": {
+      "pot": {"value": "gains", "source": "lirpf-46"},
+      "gains_free": {"value": 0, "source": "lirpf-46"},
+      "dividends_free": {"value": 0, "source": "lirpf-25"}
+    },
+    "real_estate_fund": {
+      "pot": {"value": "gains", "source": "lirpf-46"},
+      "gains_free": {"value": 0, "source": "lirpf-46"},
+      "dividends_free": {"value": 0, "source": "lirpf-25"}
+    },
+    "private_sale": {
+      "pot": {"value": "gains", "source": "lirpf-46"},
+      "gains_free": {"value": 0, "source": "lirpf-46"},
+      "dividends_free": {"value": 0, "source": "lirpf-25"}
+    },
+    "other": {
+      "pot": {"value": "other", "source": "lirpf-25"},
+      "gains_free": {"value": 0, "source": "lirpf-25"},
+      "dividends_free": {"value": 0, "source": "lirpf-25"}
+    }
+  },
+  "sale_order": {"value": "fifo", "source": "lirpf-37-2"},
+  "missing": ["personal_minimum", "wash_sales", "fund_switches", "several_brokers", "foreign_tax", "old_holdings", "regional_rules"],
+  "sources": {
+    "lirpf-25": {
+      "title": "Dividends, interest and the sale of bonds and certificates are income from capital, art. 25.1 and 25.2 LIRPF",
+      "url": "https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764#a25",
+      "read": "2026-12-31"
+    },
+    "lirpf-37-2": {
+      "title": "Shares bought first are sold first, art. 37.2 LIRPF",
+      "url": "https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764#a37",
+      "read": "2026-12-31"
+    },
+    "lirpf-46": {
+      "title": "Gains from sales and income from capital are savings income, art. 46 LIRPF",
+      "url": "https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764#a46",
+      "read": "2026-12-31"
+    },
+    "lirpf-49": {
+      "title": "Offset within savings income, 25% limit, four years, art. 49 LIRPF",
+      "url": "https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764#a49",
+      "read": "2026-12-31"
+    },
+    "lirpf-66-76": {
+      "title": "Rates for savings income, state and regional half added up, art. 66 and 76 LIRPF (as amended by Ley 7/2024)",
+      "url": "https://www.boe.es/buscar/act.php?id=BOE-A-2006-20764#a66",
+      "read": "2026-12-31"
+    }
+  }
+}

@@ -1,8 +1,9 @@
 // What the user says about their tax, on the phone (port of backend/tax_settings.py - keep both in sync).
 // settings.tax_config = JSON {updated_at, country, church, rate, allowance, kinds}; synced with the PC, the newer choice wins.
 import { getPositions, getSettings, getTransactions, setSettings } from './db';
-import { PROFILES } from './taxProfiles';
-import { allowance, kindOf } from './taxRules';
+import { ready } from './taxLoad';
+import { ENTRIES, PROFILES } from './taxProfiles';
+import { allowance, kindIn, profile } from './taxRules';
 
 const KEY = 'tax_config', OLD_ALLOWANCE = 'sparerpauschbetrag';
 
@@ -26,7 +27,15 @@ async function stored() {
   try { return object(JSON.parse((await getSettings())[KEY] || '{}')); } catch { return {}; }
 }
 
+/** The chosen country if its rules are not on this device (they were loaded on the other one), else null. */
+export async function unknownCountry() {
+  await ready();
+  const { country } = await stored();
+  return typeof country === 'string' && /^[a-z]{2}$/.test(country) && !own(PROFILES, country) ? country : null;
+}
+
 export async function load() {
+  await ready();
   const cfg = clean(await stored());
   if (cfg.allowance == null) cfg.allowance = amount((await getSettings())[OLD_ALLOWANCE]);
   return cfg;
@@ -39,14 +48,21 @@ export async function names() {
 }
 
 export async function view() {
-  const cfg = await load(), p = newest(cfg.country);
+  const cfg = await load(), p = profile(cfg.country, new Date().getFullYear());
   const held = new Set((await getPositions()).map((x) => x.isin));
-  const papers = Object.entries(await names()).map(([isin, name]) => { const [kind, by] = kindOf(isin, name, cfg.kinds); return { isin, name, kind, by }; });
+  const papers = Object.entries(await names()).map(([isin, name]) => { const [kind, by] = kindIn(p, cfg, isin, name); return { isin, name, kind, by }; });
   papers.sort((a, b) => (a.by !== 'unclear') - (b.by !== 'unclear') || !held.has(a.isin) - !held.has(b.isin) || String(a.name).localeCompare(String(b.name)));
   return { country: cfg.country, countries: Object.keys(PROFILES).sort(), questions: p.questions, church: cfg.church, rate: cfg.rate,
-    states: Object.entries(p.rate.church || {}).map(([id, v]) => ({ id, name: v.name, percent: v.value })),
+    states: Object.entries(newest(cfg.country).rate.church || {}).map(([id, v]) => ({ id, name: v.name, percent: v.value })),
     allowance: allowance(p, cfg), legal_allowance: p.allowance ? Object.fromEntries(Object.entries(p.allowance).map(([k, v]) => [k, v.value])) : null,
-    kinds: Object.entries(p.kinds).map(([id, v]) => ({ id, free: v.gains_free?.value ?? 0 })), papers, sources: Object.values(p.sources), checked_until: p.checked_until };
+    kinds: Object.entries(p.kinds).map(([id, v]) => ({ id, free: v.gains_free?.value ?? 0, after_years: v.free_after_years?.value ?? null })), papers, sources: Object.values(p.sources), checked_until: p.checked_until,
+    unknown_country: await unknownCountry(), profile: origin(p) };
+}
+
+/** Where the rules come from: {year, version, checked by a person, downloaded}. */
+export function origin(p) {
+  const { version, checked, downloaded } = ENTRIES[`${p.country}/${p.from_year}.json`];
+  return { year: p.from_year, version, checked, downloaded };
 }
 
 /** `changes` has only what is new; a kind of null goes back to the suggestion. Throws for an answer that does not exist. */

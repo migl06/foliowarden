@@ -1,0 +1,12 @@
+{
+  "format": 1,
+  "profiles": [
+    {"country": "at", "year": 2016, "file": "at/2016.json", "version": 1, "sha256": "4a741b24a7db1911c4631c96e0b29a4479d9708a429aa03268d25cb207b8c125", "checked": false},
+    {"country": "ch", "year": 2025, "file": "ch/2025.json", "version": 1, "sha256": "50e87eb42251c9c162d9c730d86e64c66b6a4cee70714445b9b5635d72567e58", "checked": false},
+    {"country": "de", "year": 2009, "file": "de/2009.json", "version": 1, "sha256": "f7f18fe155d64ffb6cdfb02c25939c9faa029ca0e7947ce03ecc1602aeff1edf", "checked": false},
+    {"country": "de", "year": 2018, "file": "de/2018.json", "version": 1, "sha256": "2957ec850b408993223f4d7d75acc83dd87cf37dfec184174d9835cc367ffab0", "checked": false},
+    {"country": "de", "year": 2023, "file": "de/2023.json", "version": 1, "sha256": "0daa944c0424373d4996968d58c1f505cf7fb5aa6657d7bdad4cc298c0962102", "checked": false},
+    {"country": "es", "year": 2025, "file": "es/2025.json", "version": 1, "sha256": "59762211ac1f1689953c60e1964ca473ae0c6c63b9bb40251076c290dc3bf7a1", "checked": false},
+    {"country": "fr", "year": 2026, "file": "fr/2026.json", "version": 1, "sha256": "32251e8a9b530a6f76f21096217287cdc58a087f413e0430c6ff88b6a53f5e91", "checked": false}
+  ]
+}

@@ -29,6 +29,7 @@ import i18n
 from i18n import t
 import paths
 import tax
+import tax_profiles
 import tax_settings
 import updates
 import rulebook
@@ -1405,9 +1406,16 @@ def get_tax_lots():
 
 
 def _tax_basis():
-    """(sales, dividends, answers of the user) for tax.py."""
-    from trade_history import calculate_closed_trades, dividends
-    return calculate_closed_trades().get("closed_trades", []), dividends(), {**tax_settings.load(), "names": tax_settings.names()}
+    """(sales, dividends, answers of the user, holdings) for tax.py. Holdings only where the average price counts, else None."""
+    from trade_history import average_trades, calculate_closed_trades, dividends
+    cfg = {**tax_settings.load(), "names": tax_settings.names()}
+    p = tax.profile(cfg["country"], date.today().year)
+    how = tax.basis(p)
+    if how["order"] == "average":
+        closed, held = average_trades(lambda t: tax.old_until(p, cfg, t), how["fees"])
+    else:
+        closed, held = calculate_closed_trades().get("closed_trades", []), None
+    return closed, dividends(), cfg, held
 
 
 @app.get("/api/tax/yearly")
@@ -1419,20 +1427,21 @@ def get_tax_yearly():
         if t.get("taxes"):
             y = str(parse_date(t.get("date", "")).year)
             paid[y] = paid.get(y, 0.0) + float(t["taxes"])
-    closed, dividends, cfg = _tax_basis()
+    closed, dividends, cfg, _ = _tax_basis()
     return {"years": tax.yearly(closed, cfg, paid, dividends), **_tax_rules_now(cfg)}
 
 
 def _tax_rules_now(cfg):
     p = tax.profile(cfg["country"], date.today().year)
-    return {"rate_percent": tax.percent(tax.rate(p, cfg)), "missing": p["missing"]}
+    return {"rate_percent": tax.rate_percent(p, cfg), "missing": p["missing"], "basis": tax.basis(p), "country": cfg["country"],
+            "checked": tax_settings.origin(p)["checked"], "unknown_country": tax_settings.unknown_country()}
 
 
 @app.get("/api/tax/summary")
 def get_tax_summary():
     """This year's tax and allowance, with the losses of earlier years."""
-    closed, dividends, cfg = _tax_basis()
-    return tax.summary(closed, cfg, date.today().year, dividends)
+    closed, dividends, cfg, _ = _tax_basis()
+    return {**_tax_rules_now(cfg), **tax.summary(closed, cfg, date.today().year, dividends)}
 
 
 class TaxSimulateRequest(BaseModel):
@@ -1459,13 +1468,18 @@ def simulate_tax(req: TaxSimulateRequest):
     buy_price = float(pos.get("buy_price") or 0.0)
     current_price = float(req.price) if req.price is not None and req.price > 0 else float(pos.get("current_price") or buy_price)
 
-    from trade_history import open_lots
-    booked = open_lots([pos], with_cost=True)[0]
-    by_lots = bool(booked["lots"]) and booked["unknown"] < 1e-4
-    lots = [(lot["date"], lot["shares"], lot["cost"]) for lot in booked["lots"]] if by_lots else [("", shares_held, buy_price)]
+    from trade_history import average_lots, open_lots
+    closed, dividends, cfg, held = _tax_basis()
+    if held is None:
+        booked = open_lots([pos], with_cost=True)[0]
+        lots = [(lot["date"], lot["shares"], lot["cost"]) for lot in booked["lots"]] if booked["unknown"] < 1e-4 else []
+    else:
+        lots = average_lots(held, pos)
+    by_lots = bool(lots)
     if by_lots:
         lots[-1] = (lots[-1][0], shares_held, lots[-1][2])      # the rounded shares may miss a trace of the holding
-    closed, dividends, cfg = _tax_basis()
+    else:
+        lots = [("", shares_held, buy_price)]
     result = tax.sale(closed, cfg, date.today().isoformat(), {"isin": req.isin, "name": pos.get("name"), "broker": pos.get("broker")},
                       lots, shares_to_sell, current_price, dividends)
     return {
@@ -1476,6 +1490,7 @@ def simulate_tax(req: TaxSimulateRequest):
         "sell_price": current_price,
         "buy_price": round(result["cost_basis"] / shares_to_sell, 4) if by_lots and shares_to_sell else buy_price,
         "by_lots": by_lots,
+        **_tax_rules_now(cfg),
         **result,
     }
 
@@ -1495,6 +1510,27 @@ def update_tax_settings(body: dict[str, Any]):
     except ValueError:
         raise HTTPException(status_code=400, detail=t("err.tax_setting"))
     return {"sparerpauschbetrag": tax_settings.load()["allowance"], **tax_settings.view()}
+
+
+@app.post("/api/tax/profiles/check")
+def check_tax_profiles():
+    """Looks for newer tax profiles, only when the user asks. Nothing is taken over yet."""
+    try:
+        return tax_profiles.check()
+    except tax_profiles.Refused as e:
+        raise HTTPException(status_code=502, detail=t(f"tax.refused_{e}"))
+    except OSError:
+        raise HTTPException(status_code=502, detail=t("tax.profiles_unreachable"))
+
+
+@app.post("/api/tax/profiles/apply")
+def apply_tax_profiles(body: dict[str, Any]):
+    """Takes over the profiles the last check showed, named by their checksum."""
+    try:
+        tax_profiles.apply(body.get("files"))
+    except tax_profiles.Refused:
+        raise HTTPException(status_code=409, detail=t("tax.profiles_again"))
+    return tax_settings.view()
 
 
 # ---------------------------------------------------------------- Sim-Depot (paper trading by the AI)
