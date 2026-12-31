@@ -1,5 +1,5 @@
 // PDF import on the phone: text extraction with pdf.js + the same parsing as backend/pdf_parser.py,
-// with the same patterns. tests/statements.json holds both to the same results.
+// with the same patterns. tests/pdf_statements.json holds both to the same results.
 import RULES from './pdfRules.json' with { type: 'json' };
 
 
@@ -213,8 +213,19 @@ export function parseBrokerDocument(raw, filename = '', chosen = null, plugins =
 
 const dayOf = (d) => ((d || '').includes('.') ? d.trim().split('.').reverse().join('-') : (d || '').slice(0, 10));
 
+/** [type, shares] as earlier versions read this statement. What they stored has these, right or wrong. */
+export function earlierReading(raw) {
+  const text = clean(raw), low = text.toLowerCase(), rules = RULES.earlier;
+  const number = (s) => Number(s.includes('.') && s.includes(',') ? s.replace(/\./g, '').replace(',', '.') : s.replace(',', '.'));
+  const read = (kind) => rules[kind].map((p) => number(text.match(regex(p, 'i'))?.[1] || '0')).find((v) => v > 0) || 0;
+  const both = text.match(regex(rules.in_one, 'i'));
+  const type = rules.dividend.some((w) => low.includes(w)) ? 'DIVIDEND' : rules.sale.some((w) => low.includes(w)) ? 'SELL' : 'BUY';
+  const shares = (both && number(both[1])) || read('shares'), price = (both && number(both[2])) || read('price');
+  return [type, shares ? rounded(shares, 5) : price ? rounded(read('total') / price, 4) : 0];
+}
+
 /** The stored booking this statement belongs to, or null for a new one; the rules are explained at stored_row in backend/pdf_parser.py. */
-export function storedRow(all, tx) {
+export function storedRow(all, tx, earlier = null) {
   const start = `${tx.broker}-${tx.isin}-`, file = tx.source_file;
   const noName = `${tx.broker} PDF-Abrechnung`;  // i18n-ok: how it is stored
   const made = (r) => !!r.order_no?.startsWith(start) && /^[0-9]{8}-[0-9]+(?:-[A-Z]+)?$/.test(r.order_no.slice(start.length));
@@ -222,14 +233,15 @@ export function storedRow(all, tx) {
   const ofPlugin = (r) => (r.source_file || '').startsWith(`${tx.broker} `) && !made(r)
     && !(r.order_no?.startsWith(`${tx.broker}-`) && [file, noName].includes(r.source_file));
   const same = (r) => {
-    if (r.order_no === tx.order_no) return !made(tx) || r.type === tx.type || r.source_file === file;
+    if (r.order_no === tx.order_no) return !made(tx) || r.type === tx.type || (r.source_file === file && (!earlier || r.type === earlier[0]));
     return r.type === tx.type && Math.abs(r.shares - tx.shares) < 1e-6 && sameDay(r) && (!r.order_no || (made(r) && made(tx)));
   };
   const rows = all.filter((r) => r.broker === tx.broker && r.isin === tx.isin);
   const rank = (r) => (r.order_no !== tx.order_no ? 2 : 0) + (r.source_file !== file ? 1 : 0);
   let found = rows.filter(same).sort((a, b) => rank(a) - rank(b));
   if (!found.length && made(tx) && file !== noName) {
-    found = rows.filter((r) => made(r) && r.source_file === file && sameDay(r));
+    found = rows.filter((r) => made(r) && r.source_file === file && sameDay(r)
+      && (!earlier || (Math.abs(r.shares - earlier[1]) < 1e-4 && (r.type === earlier[0] || Math.abs(r.shares - tx.shares) > 1e-6))));
     if (found.length > 1) refuse('pdf.several');
   }
   if (found.length && ofPlugin(found[0])) refuse('pdf.known');

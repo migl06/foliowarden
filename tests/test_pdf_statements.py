@@ -40,10 +40,14 @@ class Reading(unittest.TestCase):
             with self.subTest(case["what"]):
                 if "refused" in case:
                     with self.assertRaises(pdf_parser.StatementError) as e:
-                        pdf_parser.stored_row(case["rows"], case["tx"])
+                        pdf_parser.stored_row(case["rows"], case["tx"], case.get("earlier"))
                     self.assertEqual(e.exception.key, case["refused"])
                 else:
-                    self.assertEqual((pdf_parser.stored_row(case["rows"], case["tx"]) or {}).get("id"), case["row"])
+                    self.assertEqual((pdf_parser.stored_row(case["rows"], case["tx"], case.get("earlier")) or {}).get("id"), case["row"])
+
+    def test_how_earlier_versions_read(self):
+        for case in CASES["earlier"]:
+            self.assertEqual(pdf_parser.earlier_reading(case["text"]), tuple(case["want"]), case["what"])
 
     @unittest.skipUnless(shutil.which("node"), "node missing")
     def test_phone(self):
@@ -69,6 +73,12 @@ class Storing(support.TempDb):
             self.read(TEXT)
             self.read(TEXT.replace("Kauf", "Verkauf"), "b.pdf")
         self.assertEqual(sorted(r["type"] for r in database.get_transactions()), ["BUY", "SELL"])
+
+    def test_different_statements_with_the_same_file_name(self):
+        for _ in range(2):
+            for text in (TEXT, TEXT.replace("1.234,5", "5").replace("12.345,00", "50,00"), TEXT.replace("Kauf", "Verkauf")):
+                self.assertTrue(self.read(text)["success"])
+        self.assertEqual(sorted((r["type"], r["shares"]) for r in database.get_transactions()), [("BUY", 5.0), ("BUY", 1234.5), ("SELL", 1234.5)])
 
     def test_a_booking_of_a_plugin_stays(self):
         database.add_transaction({"broker": "Musterbroker", "isin": ISIN, "name": "x", "type": "BUY", "shares": 1234.5, "price": 9, "total_amount": 9,

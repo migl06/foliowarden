@@ -788,6 +788,174 @@
     "source_file": "Musterbroker a.pdf"
    },
    "row": 1
+  },
+  {
+   "what": "another statement with the same file name on one day",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "BUY",
+     "shares": 10,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-10000",
+     "source_file": "Abrechnung.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-5000",
+    "source_file": "Abrechnung.pdf"
+   },
+   "earlier": [
+    "BUY",
+    5
+   ],
+   "row": null
+  },
+  {
+   "what": "bought and sold as many, both files named the same",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "BUY",
+     "shares": 10,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-10000",
+     "source_file": "Abrechnung.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "SELL",
+    "shares": 10,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-10000",
+    "source_file": "Abrechnung.pdf"
+   },
+   "earlier": [
+    "SELL",
+    10
+   ],
+   "row": null
+  },
+  {
+   "what": "old reading among statements with the same file name",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "BUY",
+     "shares": 10,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-10000",
+     "source_file": "Abrechnung.pdf",
+     "id": 1
+    },
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "BUY",
+     "shares": 1.234,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-1234",
+     "source_file": "Abrechnung.pdf",
+     "id": 2
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 1234.5,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-1234500",
+    "source_file": "Abrechnung.pdf"
+   },
+   "earlier": [
+    "BUY",
+    1.234
+   ],
+   "row": 2
+  },
+  {
+   "what": "the kind was read wrongly",
+   "rows": [
+    {
+     "broker": "Musterbroker",
+     "isin": "XX0000000001",
+     "type": "SELL",
+     "shares": 10,
+     "date": "05.03.2026",
+     "order_no": "Musterbroker-XX0000000001-05032026-10000",
+     "source_file": "Abrechnung.pdf",
+     "id": 1
+    }
+   ],
+   "tx": {
+    "broker": "Musterbroker",
+    "isin": "XX0000000001",
+    "type": "BUY",
+    "shares": 10,
+    "date": "05.03.2026",
+    "order_no": "Musterbroker-XX0000000001-05032026-10000",
+    "source_file": "Abrechnung.pdf"
+   },
+   "earlier": [
+    "SELL",
+    10
+   ],
+   "row": 1
+  }
+ ],
+ "earlier": [
+  {
+   "what": "cut off at the point",
+   "text": "Wertpapierabrechnung Kauf\nISIN XX0000000001\nStück 1.234,5\nKurs 10,00",
+   "want": [
+    "BUY",
+    1.234
+   ]
+  },
+  {
+   "what": "small print names a sale",
+   "text": "Wertpapierabrechnung Kauf\nISIN XX0000000001\nStück 10\nKurs 10,00\nBeim Verkauf fallen Steuern an",
+   "want": [
+    "SELL",
+    10
+   ]
+  },
+  {
+   "what": "shares from amount and price",
+   "text": "Wertpapierkauf\nISIN XX0000000001\nKurs 100,00 EUR\nKurswert 1.000,00 EUR",
+   "want": [
+    "BUY",
+    0.01
+   ]
+  },
+  {
+   "what": "both in one line",
+   "text": "Sparplan\nISIN XX0000000001\nAusgeführt: 1,23456 Stk. zu 100,00 EUR",
+   "want": [
+    "BUY",
+    1.23456
+   ]
+  },
+  {
+   "what": "nothing to read",
+   "text": "",
+   "want": [
+    "BUY",
+    0
+   ]
   }
  ]
 }

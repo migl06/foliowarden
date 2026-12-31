@@ -129,5 +129,31 @@
   "order": [
     "(?:Abrechnungs?-Nr\\.|Abrechnung\\s+Nr\\.|Auftragsnummer|Auftrags-Nr\\.|Geschäfts-Nr\\.|Order-Nr\\.|Referenz-Nr\\.)\\s*:?\\s*([A-Za-z0-9\\-/._]+)",
     "(?:Auftragsnummer|Abrechnung)\\s+([A-Za-z0-9\\-/]+)"
-  ]
+  ],
+  "earlier": {
+    "_about": "How versions before these rules read a statement. Only to recognise the booking they stored, see earlier_reading in backend/pdf_parser.py.",
+    "dividend": [
+      "ertragsgutschrift",
+      "dividendengutschrift",
+      "ausschüttung",
+      "dividende"
+    ],
+    "sale": [
+      "verkauf",
+      "sale"
+    ],
+    "in_one": "Ausgeführt:\\s*([0-9]+(?:,[0-9]+)?)\\s*Stk\\.?\\s*zu\\s*([0-9]+(?:,[0-9]+)?)",
+    "shares": [
+      "(?:Nominale\\s*/\\s*Stück|Nominale\\s*Stück|Nominale|Stück|STK|Stk\\.)\\s*:?\\s*([0-9]+(?:[.,][0-9]+)?)",
+      "([0-9]+(?:[.,][0-9]+)?)\\s*(?:Stück|STK|Stk\\.)"
+    ],
+    "price": [
+      "(?:Ausführungskurs|Kurs|Ausführungspreis)\\s*:?\\s*(?:EUR|USD)?\\s*([0-9]+(?:[.,][0-9]+)?)",
+      "zu\\s*(?:EUR|USD)?\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(?:je|pro|Stk|EUR|USD)"
+    ],
+    "total": [
+      "(?:Zu Ihren Lasten|Ausmachender Betrag|Abrechnungsbetrag|Zu Ihren Gunsten|Endbetrag|Nettobetrag|Kurswert)\\s*:?\\s*(?:EUR|USD)?\\s*([0-9]+(?:[.,][0-9]+)?)",
+      "(?:EUR|USD)\\s*([0-9]+(?:[.,][0-9]+)?)\\s*(?:zu Ihren Lasten|zu Ihren Gunsten|Lastschrift)"
+    ]
+  }
 }

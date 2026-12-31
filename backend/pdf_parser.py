@@ -284,10 +284,23 @@ def parse_broker_document(text, filename="", broker=None):
     }]
 
 
-def stored_row(rows, tx):
+def earlier_reading(text):
+    """(type, shares) as earlier versions read this statement. What they stored has these, right or wrong."""
+    text, rules = _clean(text), RULES["earlier"]
+    number = lambda s: float(s.replace(".", "").replace(",", ".") if "." in s and "," in s else s.replace(",", "."))
+    first = lambda kind: next((v for v in (number(m[1]) for m in (_regex(p).search(text) for p in rules[kind]) if m) if v > 0), 0.0)
+    low, both = text.lower(), _regex(rules["in_one"]).search(text)
+    tx_type = "DIVIDEND" if any(w in low for w in rules["dividend"]) else "SELL" if any(w in low for w in rules["sale"]) else "BUY"
+    shares, price = (number(both[1]), number(both[2])) if both else (0.0, 0.0)
+    shares, price = shares or first("shares"), price or first("price")
+    return tx_type, round(shares or (first("total") / price if price else 0.0), 4 if not shares else 5)
+
+
+def stored_row(rows, tx, earlier=None):
     """
     The stored booking this statement belongs to, or None for a new one. The made-up order number holds the number of shares,
-    which earlier versions could read wrongly: then the only booking of the same file, stock, broker and day is meant.
+    which earlier versions could read wrongly: then the only booking of the same file, stock, broker and day is meant. With
+    `earlier` (earlier_reading) only one that says what they read, as banks give different statements the same file name.
     Raises StatementError if a plugin fetched the booking or several could be meant.
     """
     made_up = re.compile(re.escape(f"{tx['broker']}-{tx['isin']}-") + r"[0-9]{8}-[0-9]+(?:-[A-Z]+)?")
@@ -302,13 +315,14 @@ def stored_row(rows, tx):
     def same(r):
         alike = r["type"] == tx["type"] and abs(r["shares"] - tx["shares"]) < 1e-6 and _tx_date_key(r["date"]) == _tx_date_key(tx["date"])
         if r["order_no"] == tx["order_no"]:     # bought and sold as many on one day: the same made-up number twice
-            return not made(tx) or r["type"] == tx["type"] or r["source_file"] == file
+            return not made(tx) or r["type"] == tx["type"] or (r["source_file"] == file and (not earlier or r["type"] == earlier[0]))
         return alike and (not r["order_no"] or (made(r) and made(tx)))
 
     rows = [r for r in rows if r["broker"] == tx["broker"] and r["isin"] == tx["isin"]]
     found = sorted((r for r in rows if same(r)), key=lambda r: (r["order_no"] != tx["order_no"], r["source_file"] != file))
     if not found and made(tx) and file != no_name:
-        found = [r for r in rows if made(r) and r["source_file"] == file and _tx_date_key(r["date"]) == _tx_date_key(tx["date"])]
+        found = [r for r in rows if made(r) and r["source_file"] == file and _tx_date_key(r["date"]) == _tx_date_key(tx["date"])
+                 and (not earlier or (abs(r["shares"] - earlier[1]) < 1e-4 and (r["type"] == earlier[0] or abs(r["shares"] - tx["shares"]) > 1e-6)))]
         if len(found) > 1:
             raise StatementError("pdf.several")
     if found and of_plugin(found[0]):
@@ -316,13 +330,13 @@ def stored_row(rows, tx):
     return found[0] if found else None
 
 
-def _store(tx):
+def _store(tx, earlier):
     conn = get_connection()
     try:
         rows = [dict(r) for r in conn.execute("SELECT * FROM transactions WHERE broker = ? AND isin = ? ORDER BY id", (tx["broker"], tx["isin"]))]
     finally:
         conn.close()
-    row = stored_row(rows, tx)
+    row = stored_row(rows, tx, earlier)
     if row:
         correct_transaction(row["id"], tx)
         return
@@ -342,7 +356,7 @@ def import_pdf_document(pdf_source, filename="", broker=None):
         transactions = parse_broker_document(text, filename=filename, broker=broker)
         with _storing:
             for tx in transactions:
-                _store(tx)
+                _store(tx, earlier_reading(text))
     except StatementError as e:
         return {"success": False, "filename": shown, "message": t(e.key, name=shown), "transactions": []}
 

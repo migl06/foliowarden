@@ -1,16 +1,16 @@
 // PDF import on the phone and background scheduling. Fetching from a broker: plugins.js.
 import { Native, isNative } from './net';
 import * as db from './db';
-import { extractText, parseBrokerDocument, storedRow } from './pdf';
+import { earlierReading, extractText, parseBrokerDocument, storedRow } from './pdf';
 import { t } from '../i18n';
 
 /* ---------------------------------------------------------------- PDF import */
 
 /** Corrects the booking an earlier reading of this statement stored, or adds a new one. */
-async function store(booking) {
+async function store(booking, earlier) {
   let corrected = false;
   await db.kvUpdate('transactions', [], async (list) => {
-    const row = storedRow(list, booking);      // throws if the statement is refused
+    const row = storedRow(list, booking, earlier);      // throws if the statement is refused
     corrected = !!row;
     await db.kvUpdate('local_depot_at', 0, () => Date.now());   // the automatic sync must not overwrite this with older data of the PC
     if (row) Object.assign(row, booking);
@@ -28,9 +28,9 @@ export async function importPdfFiles(form) {
   for (const f of files) {
     if (!f.name.toLowerCase().endsWith('.pdf')) { results.push({ filename: f.name, success: false, message: t('pdf.only') }); continue; }
     try {
-      const txs = parseBrokerDocument(await extractText(await f.arrayBuffer()), f.name, chosen, plugins);
+      const text = await extractText(await f.arrayBuffer()), txs = parseBrokerDocument(text, f.name, chosen, plugins);
       for (const booking of txs) {
-        await store(booking);
+        await store(booking, earlierReading(text));
         // a real statement replaces the start lot
         await db.kvUpdate('transactions', [], (l) => l.filter((x) => !(x.broker === booking.broker && x.order_no === `${booking.broker}-${booking.isin}` && x.isin === booking.isin)));
       }

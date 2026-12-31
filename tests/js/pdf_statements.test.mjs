@@ -23,7 +23,7 @@ registerHooks({
   load: (url, context, next) => (url.startsWith('stub:') ? { format: 'module', source: stubs[url.slice(5)], shortCircuit: true }
     : next(url, /\/frontend\/.*\.js$/.test(url) ? { ...context, format: 'module' } : context)),
 });
-const { germanNumber, parseBrokerDocument, storedRow } = await import('../../frontend/src/local/pdf.js');
+const { earlierReading, germanNumber, parseBrokerDocument, storedRow } = await import('../../frontend/src/local/pdf.js');
 const { importPdfFiles } = await import('../../frontend/src/local/sync.js');
 const CASES = JSON.parse(readFileSync(new URL('../pdf_statements.json', import.meta.url), 'utf8'));
 beforeEach(() => { globalThis.store = {}; });
@@ -41,10 +41,14 @@ test('statements', () => {
 });
 
 test('which stored booking is meant', () => {
-  for (const { what, rows, tx, row, refused } of CASES.stored) {
-    if (refused) assert.throws(() => storedRow(rows, tx), { key: refused }, what);
-    else assert.equal(storedRow(rows, tx)?.id ?? null, row, what);
+  for (const { what, rows, tx, earlier, row, refused } of CASES.stored) {
+    if (refused) assert.throws(() => storedRow(rows, tx, earlier), { key: refused }, what);
+    else assert.equal(storedRow(rows, tx, earlier)?.id ?? null, row, what);
   }
+});
+
+test('how earlier versions read', () => {
+  for (const { what, text, want } of CASES.earlier) assert.deepEqual(earlierReading(text), want, what);
 });
 
 const ISIN = 'XX0000000001';
@@ -69,6 +73,13 @@ test('reading again corrects the old booking', async () => {
 test('bought and sold as many on one day', async () => {
   for (let i = 0; i < 2; i++) { await read(TEXT); await read(TEXT.replace('Kauf', 'Verkauf'), 'b.pdf'); }
   assert.deepEqual(globalThis.store.transactions.map((r) => r.type), ['BUY', 'SELL']);
+});
+
+test('different statements with the same file name', async () => {
+  for (let i = 0; i < 2; i++) {
+    for (const text of [TEXT, TEXT.replace('1.234,5', '5').replace('12.345,00', '50,00'), TEXT.replace('Kauf', 'Verkauf')]) await read(text);
+  }
+  assert.deepEqual(globalThis.store.transactions.map((r) => [r.type, r.shares]), [['BUY', 1234.5], ['BUY', 5], ['SELL', 1234.5]]);
 });
 
 test('refused with the reason and nothing stored', async () => {
