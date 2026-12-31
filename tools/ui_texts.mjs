@@ -285,5 +285,5 @@ if (resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
   if (cmd === 'list') for (const f of texts(readFileSync(file, 'utf8'))) console.log(`${f.n}${f.neutral ? ' =' : ''} [${f.line}${f.module ? ' M' : ''}] ${f.text}`);
   else if (cmd === 'apply') apply(resolve(file), spec);
   else if (cmd === 'format') for (const l of readdirSync(join(SRC, 'locales')).filter((f) => f.endsWith('.json'))) { const p = join(SRC, 'locales', l); writeFileSync(p, dump(JSON.parse(readFileSync(p, 'utf8')))); }
-  else console.log(JSON.stringify(Object.fromEntries(sources().map((f) => [relative(SRC, f), texts(readFileSync(f, 'utf8')).filter((x) => !x.neutral).length]).filter(([, n]) => n)), null, 1));
+  else console.log(JSON.stringify(Object.fromEntries(sources().map((f) => [relative(SRC, f).replaceAll('\\', '/'), texts(readFileSync(f, 'utf8')).filter((x) => !x.neutral).length]).filter(([, n]) => n)), null, 1));
 }

@@ -72,3 +72,14 @@ class TempDb(unittest.TestCase):
                 return simulation._load(conn)
             finally:
                 conn.close()
+
+
+def writable(function, path, _):
+    """For shutil.rmtree: makes a read-only file, as git leaves them, removable on Windows."""
+    os.chmod(path, 0o700)
+    function(path)
+
+
+def listed(folder):
+    """What lies in a folder, without the file Windows locks it through (system.guarded)."""
+    return sorted(n for n in os.listdir(folder) if n != "foliowarden.lock")

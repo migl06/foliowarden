@@ -11,7 +11,7 @@ import ki_dashboard as ki
 import ki_sql
 from ai_provider import AskError
 from i18n import t
-from tests import ROOT
+from tests import needs_linux, ROOT
 from tests.support import TempDb
 
 HISTORY = [{"date": "2026-01-02", "broker": "Beispielbank", "profit": 5.0, "twr": 1.0},
@@ -54,6 +54,7 @@ print(json.dumps([out, peak(resource.RUSAGE_SELF) - before]))
 
 
 class Memory(TempDb):
+    @needs_linux("measures with the resource module")
     def test_greedy_queries_stay_small(self):
         done = subprocess.run([sys.executable, "-W", "ignore", "-c", MEASURE], input=json.dumps(GREEDY), capture_output=True, text=True, cwd=ROOT, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)

@@ -8,9 +8,12 @@ import tempfile
 import unittest
 from unittest import mock
 
-import i18n
-import install
-from tests import ROOT
+from tests import ROOT, linux_module
+
+linux_module("install.py sets up the Linux services")
+
+import i18n  # noqa: E402
+import install  # noqa: E402
 from tests import test_install           # the module, not the class: its tests would run twice
 
 GERMAN = re.compile(r"[äöüÄÖÜß]|\b(?:und|nicht|nichts|ist|sind|wird|Hinweis|FEHLT|Probelauf|unverändert)\b")

@@ -53,6 +53,8 @@ def kinds(line, message=False):
     return [kind for _, kind, _ in check.scan(line, private(), message)]
 
 
+from tests.support import writable
+
 class GeneralPatterns(unittest.TestCase):
     def test_each_kind_is_found(self):
         for text, kind in ((MAIL, "E-Mail-Adresse"), (IBAN, "IBAN"), (IBAN.replace(" ", "") + " EUR", "IBAN"), (PHONE, "Telefonnummer"),
@@ -115,7 +117,7 @@ class PrivateWords(unittest.TestCase):
 class InARepo(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="privacy-")
-        self.addCleanup(shutil.rmtree, self.tmp)
+        self.addCleanup(shutil.rmtree, self.tmp, onexc=writable)
         self.repo = os.path.join(self.tmp, "repo")
         self.words = os.path.join(self.tmp, "words.txt")
         with open(self.words, "w", encoding="utf-8") as f:

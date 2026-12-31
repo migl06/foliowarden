@@ -221,8 +221,10 @@ def restore(name):
                 log.exception("Restored backup not usable")
                 _take_back(saved, good, e)
         finally:
-            forget()
-            _remove(new)
+            try:
+                forget()
+            finally:
+                _remove(new)
     return {"file": name, "saved": os.path.basename(saved), **_numbers(found["facts"])}
 
 

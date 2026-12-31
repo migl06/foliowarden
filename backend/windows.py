@@ -3,7 +3,7 @@
     install | uninstall [--dry-run|--yes]    set up for this user without administrator rights, and take exactly that back
     open (the default), start, stop, restart, status
     check, backup, encryption, password, address, window      as foliowarden.sh does them
-    encrypt | decrypt                        existing data cannot be converted on Windows yet
+    encrypt | decrypt                        stops the app, converts the existing data (encrypt_data.py), starts it again
 
 The server runs without a window as a process of its own (`serve`) and writes server.log into the data folder. It holds the lock on
 server.lock there as long as it lives: that is how the other commands know it. `stop` writes the random word of that very process
@@ -263,6 +263,25 @@ def stop(quiet=False):
         say("run.stopped")
         notify(t("run.stopped"))
     return 0
+
+
+def convert(action):
+    """encrypt or decrypt: nothing of the app may have the data open meanwhile. The server's lock is held, so none starts."""
+    was_running = running() is not None
+    if was_running and stop(quiet=True):
+        return 1
+    paths.ensure_dir(paths.data_dir())
+    lock = hold()
+    if not lock:
+        return fail(t("win.stop_failed", log=log_path()))
+    try:
+        with lock:
+            lock.truncate(0)
+            code = script("encrypt_data.py", action)
+    finally:
+        if was_running and not start():
+            fail(t("run.no_start", log=log_path()))
+    return code
 
 
 def open_app():
@@ -562,8 +581,7 @@ def main(argv=None):
     if command == "backup":
         return script("safety.py", "backup")
     if command in ("encrypt", "decrypt"):
-        say("win.no_convert")
-        return 1
+        return convert(command)
     if command == "encryption":
         return script("encrypt_data.py", *rest)
     if command == "password":

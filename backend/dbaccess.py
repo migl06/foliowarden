@@ -371,7 +371,12 @@ def convert(source, target, key):
 
 def compare(a, b):
     """{table: rows} if both databases hold exactly the same, whatever their kind. Otherwise Error names the difference."""
-    one, two = connect(a), connect(b)
+    one = connect(a)
+    try:
+        two = connect(b)
+    except BaseException:
+        one.close()      # Windows does not delete a file that is still open
+        raise
     try:
         for conn in (one, two):
             conn.text_factory = lambda raw: ("text", raw)       # text and bytes must not pass for each other

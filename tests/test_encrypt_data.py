@@ -18,7 +18,6 @@ import database
 import datakey
 import dbaccess
 import encrypt_data
-import install
 import key_page
 import mcp_access
 import move_data
@@ -26,7 +25,8 @@ import paths
 import safety
 import sealed
 import simulation
-from tests import ROOT, assert_private, needs_linux
+import system
+from tests import ON_WINDOWS, ROOT, assert_private, needs_linux
 from tests.support import TempDb
 from tests.test_datakey import FAKE, WithKeyring, plain
 
@@ -108,7 +108,7 @@ class Existing(TempDb, WithKeyring):
 
     def others(self):
         """{file: (is it encrypted, content)}"""
-        return {os.path.relpath(f.path, self._dir): (sealed.is_sealed(f.path), sealed.read(*f)) for f in sealed.files(self.db)}
+        return {os.path.relpath(f.path, self._dir).replace(os.sep, "/"): (sealed.is_sealed(f.path), sealed.read(*f)) for f in sealed.files(self.db)}
 
     def keys(self):
         if not os.path.exists(self.ring.path):
@@ -173,7 +173,8 @@ class Encrypting(Existing):
 
     def test_refused_while_somebody_uses_the_data(self):
         before = move_data.inventory(self._dir)
-        for target, value in ((move_data.server_answers, 8642), (move_data.users_of, ["1 (x)"]), (self.units, ["foliowarden-simwatch.timer"])):
+        uses = [] if ON_WINDOWS else [(move_data.users_of, ["1 (x)"])]      # there it is the open files, see below
+        for target, value in ((move_data.server_answers, 8642), *uses, (self.units, ["foliowarden-simwatch.timer"])):
             with self.subTest(value=value):
                 old, target.return_value = target.return_value, value
                 with self.assertRaises(encrypt_data.Stop):
@@ -195,6 +196,7 @@ class Encrypting(Existing):
         before[self.db] = self.content()
         self.assert_usable(before)
 
+    @needs_linux("Windows closes the locks before the last look")
     def test_a_writer_waits_for_the_swap(self):
         seen = []
         def idle(db):
@@ -209,6 +211,44 @@ class Encrypting(Existing):
         with mock.patch.object(encrypt_data, "require_idle", idle):
             self.change()
         self.assertEqual(seen, ["database is locked"])
+
+    def test_where_open_files_block_the_locks_go_before_the_swap(self):
+        before = {p: self.content(p) for p in self.main_files()}
+        looked = []
+
+        def in_use(path):
+            if path == self.db and os.path.isdir(paths.conversion_dir(self.db)):
+                conn = dbaccess.connect(path, timeout=0, isolation_level=None)
+                try:
+                    conn.execute("BEGIN EXCLUSIVE")      # fails if a lock of the swap were still held
+                    conn.execute("ROLLBACK")
+                finally:
+                    conn.close()
+                looked.append(path)
+            return False
+        with mock.patch.object(system, "OPEN_FILES_BLOCK", True), mock.patch.object(system, "in_use", in_use):
+            self.change()
+        self.assertEqual((looked, self.kinds()), ([self.db], {False}))
+        self.assert_usable({**before, safety.copy_path(): self.content(safety.copy_path())})
+
+    def test_where_open_files_block_one_in_use_stops_everything(self):
+        inventory = move_data.inventory(self._dir)
+        with mock.patch.object(system, "OPEN_FILES_BLOCK", True), mock.patch.object(system, "in_use", lambda p: p == self.db), \
+                self.assertRaisesRegex(encrypt_data.Stop, "depot.db"):
+            self.change()
+        self.assertEqual((move_data.inventory(self._dir), self.keys()), (inventory, {}))
+
+    @unittest.skipUnless(ON_WINDOWS, "the check for open files of Windows itself")
+    def test_an_open_database_is_noticed_on_windows(self):
+        self.assertFalse(system.in_use(self.db))
+        conn = dbaccess.connect(self.db)
+        try:
+            conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
+            self.assertTrue(system.in_use(self.db))
+            with self.assertRaises(encrypt_data.Stop):
+                self.change()
+        finally:
+            conn.close()
 
     def test_wrong_code(self):
         before = {p: self.content(p) for p in self.main_files()}
@@ -399,6 +439,7 @@ class Interrupted(Existing):
     def test_encrypting_disk_error(self):
         self.everywhere(True, self.raising(True, OSError("disk")))
 
+    @needs_linux("os.fork ends the process in the middle")
     def test_encrypting_power_failure(self):
         self.everywhere(True, lambda n: self.run_until(True, n))
 
@@ -406,6 +447,7 @@ class Interrupted(Existing):
         self.change()
         self.everywhere(False, self.raising(False, Abort()))
 
+    @needs_linux("os.fork ends the process in the middle")
     def test_decrypting_power_failure(self):
         self.change()
         self.everywhere(False, lambda n: self.run_until(False, n))
@@ -528,7 +570,7 @@ class Interface(Existing):
     def test_card(self):
         now = self.client.get("/api/encryption/state").json()
         self.assertEqual((now["kind"], now["recovery"], now["can_delete"]), ("plain", False, False))
-        self.assertTrue(now["commands"]["encrypt"].endswith("foliowarden.sh encrypt"))
+        self.assertRegex(now["commands"]["encrypt"], r"foliowarden\.ps1' encrypt$" if ON_WINDOWS else r"foliowarden\.sh encrypt$")
         self.assertEqual(self.client.post("/api/encryption/delete-plain", json={"files": now["copies"] and [now["copies"][0]["file"]]}).status_code, 409)
         self.change()
         now = self.client.get("/api/encryption/state").json()
@@ -557,10 +599,12 @@ class Interface(Existing):
         self.assertEqual((next(iter(data)), data["encrypted"], len(data["positions"])), ("notice", False, 2))
         self.assertIn("nicht verschlüsselt", data["notice"])
 
+    @needs_linux("install.py sets up the Linux services")
     def test_install_only_gives_a_hint(self):
         for encrypted in (False, True):
             if encrypted:
                 self.change()
+            import install
             out = io.StringIO()
             args = mock.Mock(dry_run=True, yes=False)
             elsewhere = {k: os.path.join(self._dir, "x") for k in ("XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR")}

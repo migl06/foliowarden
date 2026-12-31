@@ -37,6 +37,8 @@ def part(name, content=b"", field="files"):
     return b'--x\r\nContent-Disposition: form-data; name="%s"; filename="%s"\r\n\r\n%s' % (field.encode(), name.encode(), content)
 
 
+from tests.support import listed
+
 class Uploads:
     """The same for a plain and an encrypted data folder."""
 
@@ -87,14 +89,14 @@ class Uploads:
         cut = "ä" * 108
         self.assertEqual(kept, {f"{stem}{n}{end}": c for stem, end in (("Käufe ß", ".PDF"), ("aus", ".pdf"), ("weg", ".pdf"), ("", ".pdf"), ("a [1]+", ".pdf"), (cut, ".pdf"))
                                 for n, c in (("", b"1"), (" (2)", b"2"))})
-        self.assertEqual(len(os.listdir(paths.pdf_dir())), len(kept), "no temporary files")
+        self.assertEqual(len(listed(paths.pdf_dir())), len(kept), "no temporary files")
 
     def test_many_at_once(self):
         contents = [b"%d" % (i % 6) for i in range(24)]
         with ThreadPoolExecutor(12) as pool:
             list(pool.map(lambda c: sealed.keep(paths.pdf_dir(), "a.pdf", c, sealed.DOCUMENT), contents))
         self.assertEqual(sorted(self.kept().values()), sorted(set(contents)))
-        self.assertEqual(len(os.listdir(paths.pdf_dir())), 6)
+        self.assertEqual(len(listed(paths.pdf_dir())), 6)
 
     def test_what_cannot_be_read_stays(self):
         res = self.upload(("kaputt.pdf", b"no pdf"), ("leer.pdf", b""))
@@ -187,7 +189,7 @@ class Sealed(Uploads, Encrypted):
         self.forget()
         with mock.patch.object(main, "import_pdf_document") as read:
             res = asyncio.run(main.upload_pdf_transactions(request(iter([part("a.pdf", b"Testfirma") + b"\r\n--x--\r\n"]))))
-        self.assertEqual((res["results"][0]["success"], os.listdir(paths.pdf_dir()), read.called), (False, [], False))
+        self.assertEqual((res["results"][0]["success"], listed(paths.pdf_dir()), read.called), (False, [], False))
 
 
 class Postbox(support.TempDb):
