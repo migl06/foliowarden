@@ -8,7 +8,7 @@
 - Typed numbers are read as the region writes them: 1.500 is 1500 in Germany and 1.5 in the USA. The field shows how it read the number
   before it is saved, and refuses what contradicts itself (1.5.0)
 - Exchange hours and rounds say that they are German time where the device is in another time zone
-- Comparisons: inflation of 31 countries, not only of Germany
+- Comparisons: inflation of 31 countries, not only of Germany, and with the months after December 2025, where the series used so far ends
 - **Another currency than the euro** (Settings → Currency): depot, chart, gains, dividends, watchlists, research, notifications and the
   phone's widgets show it, each amount at the European Central Bank's rate of its day. The simulation, real-money orders and what an AI
   gets stay in euro and say so

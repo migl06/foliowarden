@@ -86,10 +86,10 @@ async function hpiSeries(geo) {
   });
 }
 
-/** Consumer prices Germany (HICP, monthly index): inflation between the months of `from` and `to`. */
+/** Consumer prices of a country (HICP, monthly index, 2025 = 100; the series with 2015 = 100 ended in December 2025): inflation between the months of `from` and `to`. */
 async function hicpReturn(geo, from, to) {
-  const pts = await cached(`cmp:hicp:${geo}`, 24 * 3600e3, async () => {
-    const d = await getJson(`https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_midx?format=JSON&lang=en&geo=${geo}&coicop=CP00&unit=I15&sinceTimePeriod=2015-01`);
+  const pts = await cached(`cmp:hicp25:${geo}`, 24 * 3600e3, async () => {
+    const d = await getJson(`https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?format=JSON&lang=en&geo=${geo}&coicop18=TOTAL&unit=I25&sinceTimePeriod=2015-01`);
     const idx = d.dimension?.time?.category?.index || {};
     const out = Object.entries(idx).map(([m, i]) => ({ month: m, close: d.value?.[i] })).filter((p) => p.close > 0).sort((p, q) => p.month.localeCompare(q.month));
     if (!out.length) throw new Error('no data');
