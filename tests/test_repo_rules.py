@@ -153,7 +153,7 @@ class Files(unittest.TestCase):
         self.assertIn("blank_issues_enabled: false", read(".github/ISSUE_TEMPLATE/config.yml"))
 
     def test_the_required_check_waits_for_every_job_and_nothing_publishes(self):
-        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, ".github", "workflows"))), ["android-emulator.yml", "ci.yml", "install.yml", "pages.yml", "release.yml", "windows.yml"])
+        self.assertEqual(sorted(os.listdir(os.path.join(ROOT, ".github", "workflows"))), ["android-emulator.yml", "ci.yml", "install.yml", "pages.yml", "release.yml", "windows-installer.yml", "windows.yml"])
         # the project page goes online only when somebody starts it by hand
         self.assertIn("\non:\n  workflow_dispatch:\n\npermissions:\n", read(".github/workflows/pages.yml"))
         text = read(".github/workflows/ci.yml")
@@ -209,6 +209,30 @@ class Files(unittest.TestCase):
             self.assertIn("uses: %s\n" % action, others)
         self.assertEqual(text.count("persist-credentials: false"), text.count("uses: actions/checkout@"))
         self.assertEqual(text.count("timeout-minutes:"), text.count("runs-on: windows-latest"))
+
+    def test_the_installer_workflow_reads_only_and_publishes_nothing(self):
+        text = read(".github/workflows/windows-installer.yml")
+        triggers = text.split("\non:\n")[1].split("\npermissions:\n")[0]
+        self.assertEqual(re.findall(r"^  (\w+):", triggers, re.M), ["workflow_dispatch", "pull_request"])
+        for path in ("tools/windows_installer.py", "tools/windows_installer.iss", "tools/windows-requirements.txt",
+                     ".github/workflows/windows-installer.yml"):
+            self.assertEqual(triggers.count('"%s"' % path), 1, path)
+        self.assertIn("\npermissions:\n  contents: read\n", text)
+        self.assertEqual(text.count("permissions:"), 1)
+        for word in ("secrets.", "github.token", "GH_TOKEN", "gh release", "environment:", "continue-on-error"):
+            self.assertNotIn(word, text)
+        others = read(".github/workflows/ci.yml") + read(".github/workflows/release.yml")
+        actions = re.findall(r"uses: (\S+)", text)
+        for action in actions:
+            self.assertIn("uses: %s\n" % action, others)
+        self.assertEqual(text.count("persist-credentials: false"), text.count("uses: actions/checkout@"))
+        self.assertEqual(text.count("timeout-minutes:"), text.count("runs-on: windows-latest"))
+        # the installer is kept only after the trial: its step is the last one and has no condition
+        self.assertTrue(actions[-1].startswith("actions/upload-artifact@"))
+        self.assertIn("name: FolioWarden-windows-beta-untested", text.split("uses: actions/upload-artifact@")[-1])
+        self.assertNotIn("if: always()", text.split("uses: actions/upload-artifact@")[-1])
+        # no release takes it along
+        self.assertNotIn("windows", read(".github/workflows/release.yml"))
 
     def test_dependabot_leaves_held_back_packages_alone(self):
         self.assertIn("\nenum-tools==0.12.", read("requirements.txt"))

@@ -141,6 +141,8 @@ class Commands(Folder):
             steps = setup_common.setup_steps(self.dir)
         self.assertIn(os.path.join(self.dir, ".venv", "Scripts", "python.exe"), steps[1][1])
         self.assertEqual([s[1][-1] for s in steps if s[1][0] == "npm"], ["ci", "build"])
+        own = self.file("python", "python.exe")      # what the installer brings comes first
+        self.assertEqual(self.win.venv_python(self.dir), own)
 
 
 class SetUp(Folder):
@@ -229,6 +231,15 @@ class SetUp(Folder):
             self.assertEqual(self.run_command("uninstall", "--yes")[0], 1)
         self.assertEqual(self.run_command("uninstall", "--yes")[0], 0)
         self.assertTrue(os.path.exists(link))
+
+    def test_what_the_installer_brought_is_left_to_the_installer(self):
+        self.file("Pro jekt ü", "python", "python.exe")
+        before = self.everything()
+        for command in ("install", "uninstall"):
+            code, said = self.run_command(command, "--yes")
+            self.assertEqual(code, 1)
+            self.assertIn("Installer", said)
+        self.assertEqual(self.everything(), before)
 
     def test_a_list_that_names_other_folders_removes_none(self):
         other = os.path.dirname(self.file("other", "keep"))
@@ -419,6 +430,18 @@ class Restart(Folder):
             results = [True] * good + [False]
             with mock.patch.object(windows, "_passes", side_effect=results), contextlib.redirect_stdout(io.StringIO()):
                 self.assertFalse(windows.preflight())
+
+    def test_without_the_folder_of_the_tests_the_other_checks_still_count(self):
+        with tempfile.TemporaryDirectory() as root, mock.patch.object(windows, "ROOT", root), \
+                contextlib.redirect_stdout(io.StringIO()):
+            with mock.patch.object(windows, "_passes", return_value=True) as passes:
+                self.assertTrue(windows.preflight())
+            self.assertNotIn("tests", " ".join(a for c in passes.call_args_list for a in c.args[0]))
+            for good in range(3):
+                with mock.patch.object(windows, "_passes", side_effect=[True] * good + [False]):
+                    self.assertFalse(windows.preflight())
+            with mock.patch.object(windows, "script", return_value=1), mock.patch.object(windows, "running", return_value=None):
+                self.assertEqual(windows.check(), 1)      # damaged data
 
     def test_the_import_check_never_sees_the_users_data(self):
         with mock.patch.dict(os.environ, {"DEPOTLIVE_DB": "/invented/depot.db"}), \

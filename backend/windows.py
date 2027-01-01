@@ -9,6 +9,9 @@ The server runs without a window as a process of its own (`serve`) and writes se
 server.lock there while it serves: that is how the other commands know it. `stop` writes the random word of that very process
 into server.stop, so it never ends anything else, whoever has the port. Its threads may go on for a while after that; `stop` also
 waits for the lock on server.alive, which only the end of the process gives up.
+
+The Windows installer (tools/windows_installer.py) brings the same files with a Python in python\\ and without the tests. There it
+does what install and uninstall do here.
 """
 import argparse
 import contextlib
@@ -98,6 +101,14 @@ def python():
     """The Python of the app's environment, before the first install the one that runs this."""
     py = system.venv_python(ROOT)
     return py if os.path.exists(py) else sys.executable
+
+
+def from_installer():
+    return os.path.isfile(os.path.join(ROOT, "python", "python.exe"))
+
+
+def has_tests():
+    return os.path.isdir(os.path.join(ROOT, "tests"))
 
 
 def script(name, *args, **more):
@@ -245,6 +256,8 @@ def start():
             print(t("win.port_busy", port=port()), file=sys.stderr)
             return False
         paths.ensure_dir(paths.data_dir())
+        if from_installer():
+            setup_common.keep_views_local()      # as install does
         # python.exe without a window rather than pythonw.exe: programs it starts then share the hidden window instead of opening one
         proc = system.start_detached([system.venv_python(ROOT), os.path.join(BACKEND, "windows.py"), "serve"], cwd=BACKEND,
                                      env={**os.environ, "DEPOTLIVE_AUTO_EXIT": "1", "PYTHONUTF8": "1"},
@@ -335,7 +348,8 @@ def _passes(args, cwd=ROOT, env=None, out=subprocess.DEVNULL, err=subprocess.DEV
 def preflight():
     """Everything that must be fine before new code runs, as in foliowarden.sh: it compiles, a running simulation has its rules, it
     imports, the offline tests pass."""
-    if not _passes(["-m", "compileall", "-q", os.path.join(ROOT, "backend"), os.path.join(ROOT, "tests")], err=None):
+    code = [os.path.join(ROOT, name) for name in ("backend", *(["tests"] if has_tests() else []))]
+    if not _passes(["-m", "compileall", "-q", *code], err=None):
         say("run.syntax")
         return False
     if not _passes([os.path.join(BACKEND, "safety.py"), "profile"], out=None, err=None):
@@ -347,7 +361,7 @@ def preflight():
         if not _passes(["-c", "import main"], cwd=BACKEND, env=env):
             say("run.no_import")
             return False
-    if not _passes(["-m", "unittest", "discover", "-s", "tests", "-t", "."]):
+    if has_tests() and not _passes(["-m", "unittest", "discover", "-s", "tests", "-t", "."]):
         say("run.tests_fail")
         return False
     return True
@@ -373,15 +387,18 @@ def restart():
 
 
 def check():
-    tests = subprocess.run([python(), "-W", "ignore", "-m", "unittest", "discover", "-s", "tests", "-t", "."], cwd=ROOT,
-                           stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
-    print("\n".join(tests.stdout.splitlines()[-4:]), flush=True)
+    failed = 0
+    if has_tests():
+        tests = subprocess.run([python(), "-W", "ignore", "-m", "unittest", "discover", "-s", "tests", "-t", "."], cwd=ROOT,
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace")
+        print("\n".join(tests.stdout.splitlines()[-4:]), flush=True)
+        failed = tests.returncode
     data = script("safety.py", "check")
     state = running()
     if state is not None and answers(port_of(state)):
-        return 0 if smoke(port_of(state)) and not tests.returncode and not data else 1
+        return 0 if smoke(port_of(state)) and not failed and not data else 1
     say("run.no_server")
-    return 1 if tests.returncode or data else 0
+    return 1 if failed or data else 0
 
 
 # ---------------------------------------------------------------- set up and take back
@@ -578,6 +595,9 @@ def main(argv=None):
     command, rest = (argv[0].lower(), argv[1:]) if argv else ("open", [])
     adopt_environment()
     if command in ("install", "uninstall"):
+        if from_installer():
+            say("win.from_installer")
+            return 1
         parser = argparse.ArgumentParser(prog=f"foliowarden.ps1 {command}", description=t("install.about"))
         setup_common.add_flags(parser)
         return (install if command == "install" else uninstall)(parser.parse_args(rest))

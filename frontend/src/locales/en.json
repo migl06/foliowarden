@@ -3613,6 +3613,7 @@
   "win.shortcut_failed": "The entry in the Start menu could not be written: {path}",
   "win.done": "Done. {app} is in the Start menu, the address is {url}",
   "win.in_venv": "Run this with powershell -ExecutionPolicy Bypass -File foliowarden.ps1 uninstall: a Python inside .venv cannot remove it.",
+  "win.from_installer": "This copy comes from the Windows installer. To repair or update it, run the installer again. To remove it: Windows Settings → Apps → Installed apps.",
   "win.data_inside": "Your data lies inside a folder that would be removed: {folder}. Nothing changed.",
   "win.remove_failed": "Not everything could be removed: {error}. Close {app} and run it again.",
   "backups.title": "Backups",

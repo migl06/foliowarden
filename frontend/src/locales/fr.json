@@ -3613,6 +3613,7 @@
   "win.shortcut_failed": "Impossible d’écrire l’entrée du menu Démarrer : {path}",
   "win.done": "Terminé. {app} est dans le menu Démarrer, l’adresse est {url}",
   "win.in_venv": "Lancez-le avec powershell -ExecutionPolicy Bypass -File foliowarden.ps1 uninstall : un Python de .venv ne peut pas supprimer ce dossier.",
+  "win.from_installer": "Cette copie vient de l’installateur Windows. Pour la réparer ou la mettre à jour, relancez l’installateur. Pour la supprimer : Paramètres de Windows → Applications → Applications installées.",
   "win.data_inside": "Vos données se trouvent dans un dossier qui serait supprimé : {folder}. Rien n’a été modifié.",
   "win.remove_failed": "Tout n’a pas pu être supprimé : {error}. Fermez {app} et relancez la commande.",
   "backups.title": "Sauvegardes",

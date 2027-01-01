@@ -545,7 +545,9 @@ else:
         return subprocess.Popen(runnable(cmd), creationflags=_NEW_GROUP | _NO_WINDOW, **more)
 
     def venv_python(root):
-        return os.path.join(root, ".venv", "Scripts", "python.exe")
+        """The installer (tools/windows_installer.py) brings a Python of its own instead of an environment."""
+        own = os.path.join(root, "python", "python.exe")
+        return own if os.path.isfile(own) else os.path.join(root, ".venv", "Scripts", "python.exe")
 
     def program(name):
         """As on Linux; shutil.which finds name.exe and name.cmd, in ~/.local/bin Claude Code's own installer puts claude.exe."""

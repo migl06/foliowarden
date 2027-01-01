@@ -21,6 +21,21 @@ restart, decrypt, encrypt and uninstall. Start it by hand; it also runs when `ba
 `foliowarden.ps1` change. It is not part of `all checks passed`.
 Tests that cannot work without Linux skip themselves there (`needs_linux` in `tests/__init__.py`).
 
+### The Windows installer
+
+The workflow "windows installer (beta)" builds it with `tools/windows_installer.py` and Inno Setup (`tools/windows_installer.iss`),
+installs, updates and uninstalls it, and keeps it as an artifact. It publishes nothing. It runs when somebody starts it by hand, and
+for pull requests that change the installer. The content can be put together on Linux too:
+
+```bash
+cd frontend && npm ci && npm run build && cd ..
+python3 tools/windows_installer.py payload <new folder>
+```
+
+After a change of `requirements.txt` run `python3 tools/windows_installer.py lock`; `tests/test_windows_installer.py` says so. Packages
+only Windows needs are in `requirements.txt` with `sys_platform == "win32"`: pip on Linux does not name them, `lock` does.
+Python and Inno Setup have their version and checksum in the script.
+
 ### To try on a real Windows 11
 
 GitHub's Windows has nobody looking at its screen, no phone and no reboot. This list is for a person. Use a PC without a depot of
@@ -55,6 +70,10 @@ of the app. The texts below are the English ones.
 7. **Uninstall:** `powershell -ExecutionPolicy Bypass -File foliowarden.ps1 uninstall`. Expected: "Removed.", no entry in the Start
    menu, and `dir $env:LOCALAPPDATA\foliowarden` still shows `depot.db` and `datakey.json`. Install again: the booking and the
    paired phone are still there.
+8. **[Installer](usage.md#windows-installer-beta-untested)**, best on a PC without Python and Node: note what SmartScreen and the virus
+   scanner say. Expected: "Beta, untested" in the file name, the dialog, the Start menu and the list of installed apps; steps 1, 2 and
+   6 as above. Run the same installer again while the app is open: it ends the app, and afterwards the data is still there. Then
+   uninstall it in Windows Settings → Apps: the data stays.
 
 ### Tests in an emulator
 
@@ -203,7 +222,7 @@ foliowarden/
 │   └── public/          # PWA manifest and app icons
 ├── example_profile/     # neutral instructions for the AI agent of a new profile
 ├── android/             # Android app; DataKey.java holds the key of the phone data, frontend/src/local/vault.js uses it; AppLock.java is the optional password
-├── tools/               # search for private data (privacy_check.py), guard against AI attribution (ai_notes.py)
+├── tools/               # search for private data (privacy_check.py), guard against AI attribution (ai_notes.py), windows_installer.py
 ├── .githooks/           # the same search before every commit
 ├── third_party/bleach/  # small stand-in for a discontinued package that fints imports
 ├── tests/               # offline tests (unittest)

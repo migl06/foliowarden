@@ -6,13 +6,16 @@
 #   encrypt, decrypt, encryption, password, address, window
 
 $command = if ($args.Count) { [string]$args[0] } else { 'open' }
+$own = Join-Path $PSScriptRoot 'python\python.exe'      # only the installer brings it
 $venv = Join-Path $PSScriptRoot '.venv\Scripts\python.exe'
 $env:PYTHONUTF8 = '1'
 
 $python = $null
 $prefix = @()
+if (Test-Path -LiteralPath $own) {
+    $python = $own
 # install and uninstall make and remove .venv, so they need a Python from outside it
-if ($command -notin @('install', 'uninstall') -and (Test-Path -LiteralPath $venv)) {
+} elseif ($command -notin @('install', 'uninstall') -and (Test-Path -LiteralPath $venv)) {
     $python = $venv
 } else {
     foreach ($candidate in @(@('py', '-3'), @('python'), @('python3'))) {

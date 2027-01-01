@@ -55,6 +55,35 @@ powershell -ExecutionPolicy Bypass -File foliowarden.ps1 uninstall   # takes the
 * Programs for the AI features are found as `.exe` or `.cmd`. A `.cmd` that npm did not write is only started if its arguments are
   harmless to `cmd.exe`, which is usually not the case: install the program as `.exe`.
 
+### Windows installer (beta, untested)
+
+**Nobody has tried this installer on a real PC yet.** GitHub builds it and installs, updates and uninstalls it on a Windows of its own,
+that is all. For Windows 10 (1809 or newer) and 11 with an x64 processor; Python, Node and administrator rights are not needed.
+
+1. **Download:** sign in to GitHub, open the
+   [workflow "windows installer (beta)"](https://github.com/migl06/foliowarden/actions/workflows/windows-installer.yml), choose the
+   newest run with a green tick and, at the bottom under "Artifacts", `FolioWarden-windows-beta-untested`. GitHub keeps it for 30
+   days. It is in no release.
+2. **Check:** unpack the ZIP file, open PowerShell in that folder and compare the two lines. The checksum shows that the file arrived
+   whole, not who made it.
+
+   ```powershell
+   (Get-FileHash *.exe).Hash.ToLower()
+   Get-Content SHA256SUMS
+   ```
+
+3. **Install:** open the `.exe`. It is not signed, so Windows SmartScreen says "Windows protected your PC": **More info → Run anyway**,
+   but only for a file you downloaded from there yourself. If Smart App Control blocks it, there is no such button; leave that
+   protection on and wait for a signed version.
+4. Open **FolioWarden (Beta, untested)** from the Start menu and write down the recovery code.
+
+* **Update:** run the newer installer. It ends the running app, replaces the program and keeps the data. Never go back to an older one.
+* **Uninstall:** Windows Settings → Apps → Installed apps. The data in `%LOCALAPPDATA%\foliowarden` and its key in the Credential
+  Manager stay.
+* The program is in `%LOCALAPPDATA%\Programs\FolioWarden`; the commands above work there, except `install` and `uninstall`.
+* Broker plugins that open a browser need one more download: tick it in the installer, also later by running it again.
+* An installation made with `foliowarden.ps1` uses the same data. Uninstall that one first, or you have two entries in the Start menu.
+
 ## Switching between depots
 
 You choose the depot at the top left. Each one opens at the top of its dashboard on the first visit; when you come back, you are on the tab and at the place you left. This lasts until you reload the app.
