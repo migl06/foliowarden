@@ -125,6 +125,9 @@ On the first start after this change the earlier settings were noted (`notify_be
 
 German, English, French and Spanish (the last two machine translated), following the browser or set under **Settings → Language**. To add a language or change texts: [translating.md](translating.md).
 
+**Region**, right below, sets how numbers, amounts, dates and times are written and read when you type: as the device has it, or a country. It changes
+neither the currency nor the tax country nor any text. Each device has its own.
+
 ## Currency
 
 **Settings → Currency** sets the currency amounts are shown in, on the PC and the phone alike. It starts with the euro. What is stored stays in euro, so you can change it at any time.

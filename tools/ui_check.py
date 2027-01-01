@@ -666,7 +666,7 @@ def free_port():
         return s.getsockname()[1]
 
 
-def run_job(job, patterns, shots, ccy=None):
+def run_job(job, patterns, shots, ccy=None, region=""):
     """One tour in one language and size with its own server and browser. Returns (findings, notes, views looked at)."""
     global PORT, URL
     from playwright.sync_api import sync_playwright
@@ -690,7 +690,7 @@ def run_job(job, patterns, shots, ccy=None):
         store = f"\nimport fx, market_store\nmarket_store.get('ecb', {ccy!r}, fx.TTL, lambda: ({rates!r}, True))\n" if ccy else ""
         server = start(tmp, extra={"DEPOTLIVE_PLUGIN_SOURCE": shop}, seed=SEED + store)
         try:
-            post("/api/language", {"choice": lang})
+            post("/api/language", {"choice": lang, "region": region})
             if ccy:
                 post("/api/currency", {"currency": ccy})
             with sync_playwright() as p:
@@ -720,7 +720,7 @@ def run_job(job, patterns, shots, ccy=None):
                     phone = Phone(page, words, wanted, tour == "local", notes)
                     phone.settle(500)
                     if tour == "local":
-                        phone.api("/api/language", {"choice": lang})
+                        phone.api("/api/language", {"choice": lang, "region": region})
                         if ccy:
                             phone.api("/api/currency", {"currency": ccy})
                         phone.reload()
@@ -818,6 +818,7 @@ def main(argv=None):
     ap.add_argument("--phone", action="store_true", help="only the phone sizes")
     ap.add_argument("--lang", type=lambda s: s.split(","), default=langs, help="only these languages, e.g. de or de,fr")
     ap.add_argument("--currency", help="amounts in this currency, e.g. CHF")
+    ap.add_argument("--region", default="", help="numbers and dates as in this country, e.g. CH; without it as the language writes them")
     ap.add_argument("--view", action="append", help="only these views (name, beginning of it, or a pattern); may be repeated")
     ap.add_argument("--jobs", type=int, default=4, help="browsers at the same time, at most 4")
     args = ap.parse_args(argv)
@@ -833,7 +834,7 @@ def main(argv=None):
     began = time.time()
     results, notes, seen = [], [], 0
     with ProcessPoolExecutor(max(1, min(args.jobs, 4)), mp_context=multiprocessing.get_context("spawn")) as pool:
-        running = {pool.submit(run_job, job, args.view, shots, args.currency): job for job in jobs}
+        running = {pool.submit(run_job, job, args.view, shots, args.currency, args.region): job for job in jobs}
         for done in as_completed(running):
             job = running[done]
             try:

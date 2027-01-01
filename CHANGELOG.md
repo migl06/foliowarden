@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **Region, apart from the language** (Settings → Language): how numbers, amounts, dates and times are written, as the device has it or
+  chosen: Germany, Austria, Switzerland, United Kingdom, USA, Ireland, India, Canada, Australia, France, Belgium, Spain, Mexico. Only the
+  form changes, never the currency, the tax country or a text; each device has its own. Who already uses the app sees no change
+- Typed numbers are read as the region writes them: 1.500 is 1500 in Germany and 1.5 in the USA. The field shows how it read the number
+  before it is saved, and refuses what contradicts itself (1.5.0)
+- Exchange hours and rounds say that they are German time where the device is in another time zone
+- Comparisons: inflation of 31 countries, not only of Germany
 - **Another currency than the euro** (Settings → Currency): depot, chart, gains, dividends, watchlists, research, notifications and the
   phone's widgets show it, each amount at the European Central Bank's rate of its day. The simulation, real-money orders and what an AI
   gets stay in euro and say so

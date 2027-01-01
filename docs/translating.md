@@ -10,15 +10,51 @@ has its own choice, it is not synced. Whoever used the app before it had languag
 ## Adding a language
 
 1. Copy `frontend/src/locales/en.json` to e.g. `it.json` and translate the values only. Keys, `{placeholders}` and `<b>…</b>` stay.
-2. Adjust `_meta` at the top: name, `locale` (`it-IT`) and how numbers, date, percent and euro are written, as the browser writes
-   them (protected spaces as normal ones). The test compares both. `money` has the other currencies: those with a sign of their own,
-   and `other` for all the rest, with the code `{c}`. Interface, server and widget all write amounts from these patterns.
+2. Adjust `_meta` at the top: name and `locale` (`it-IT`), the form numbers and dates have without a region. Add that tag to `TAGS` in
+   `tools/regions.mjs` and run it (see "Regions").
 3. Enter the language in both places in `frontend/src/locales/index.js`. It then appears in the choice by itself.
 4. Plurals: texts with `{"one": …, "other": …}` follow `{n}`. If the language needs further forms (`few`, `many`), add them. The
    interface knows the rules; for the server add them to `_plural` in `backend/i18n.py`.
 5. Android, optional: `android/app/src/main/res/values-it/strings.xml` after the pattern of `values-de`. These are only the texts before
    the first start, after that the app sends the widget its own.
 6. Check: `.venv/bin/python -W ignore -m unittest tests.test_i18n` and `cd frontend && npm run build`, then all views in the browser (below).
+
+## Regions
+
+Language, region, currency and tax country are four separate choices. The region ("Settings → Language → Region", `setRegion`, `GET/POST
+/api/language`) only changes how numbers, amounts, dates and times are written. It belongs to the device like the language. Values:
+a country, `auto` (the country of the device, for new installations) or empty: the form the language always had, for everyone who used
+the app before there was a choice.
+
+- **The forms** are in `frontend/src/regions.json`, one entry per tag. `node tools/regions.mjs` makes them from CLDR through `Intl`; never
+  edit them by hand. A new region is one more tag there. `i18n.js`, `backend/i18n.py` and `Forms.java` (widgets) all write from them, and
+  `tests/test_regions.py` compares the three.
+- A country without the language (English + Germany) writes as its first tag does (`de-DE`). Names of months and days stay in the language.
+- Only Switzerland differs from CLDR 48 on purpose: the group is `’` (U+2019), as older versions and Swiss typesetting have it.
+- Large amounts are shortened in the words of the region (`12.3L` in India); the widgets keep thousand and million.
+- The server writes ordinary spaces, the interface protected ones.
+- **Typed numbers**: `NumberInput` for the field, `numberOf(text)` or `readNumber(text)` to read it, `typedNumber(n)` to put a number into it.
+  Never `Number(text.replace(',', '.'))`. PDF statements and broker pages keep their own rules: there the document counts.
+- Times: `date(v, 'time')`, as a value `{ date: '14:05', f: 'time' }`. A German time of exchanges or rounds: `germanTime(key, '14:05')`.
+- Nothing may read a formatted text again. What is stored or compared (`05.11.2026`, "Kauf", countries) is not formatted by region.
+- German texts of the frozen simulation stay as they were written, whatever the region.
+
+What else is made for Germany:
+
+| What | Where | Stays, because / changed |
+|---|---|---|
+| Home exchange and prices from Tradegate | `market_data.py`, `local/market.js`, `tradingCalendar.js`, widgets | stays: the source of prices in euro while US exchanges are closed; another one is a feature of its own |
+| Exchange hours in `Europe/Berlin` | `market_calendar.py`, `trading_calendar.py`, `local/simDay.js`, `WidgetDepot.java` | stays: it is the time of the exchange. Changed: rounds say "(German time)" on a device with another time |
+| Chart times of the server | `market_data.py`, `history.py` | stays: the time of the PC, which is the device in nearly every case |
+| TradingView chart | `StockProChart.jsx` | stays: the chart shows its time zone itself and lets one change it |
+| Holidays | `trading_calendar.py`, `local/tradingCalendar.js` | stays: German, US and Swiss exchanges; they decide about the day change, not the country of the user |
+| Comparisons DAX, German house prices | `comparisons.json` | stays: presets that can be removed; any index can be added by search |
+| German inflation | `comparisons.json`, `Comparisons.jsx` | changed: 31 countries from the same Eurostat series. That series ends in December 2025 |
+| Interest and government bonds | `local/compare.js` | stays: rates of the euro area, there is no second source yet |
+| German patterns in statements, `tt.mm.jjjj` | `pdf_parser.py`, `pdfRules.json`, plugins | stays: the document counts, not the region |
+| Dates, types and countries in the database | `database.py`, sync | stays: identifiers, translated only when shown |
+| Examples in texts | `locales/*.json` | stays: German companies and ISINs are only examples. Changed: the example price in the stock chart |
+| Tax | `docs/tax-profiles.md` | has its own choice of country |
 
 ## Texts in the code
 
@@ -33,7 +69,7 @@ language setting. The shell scripts ask with `say <key> [name=value …]`; what 
 | with values | `t('targets.of_ten', { n: 7 })`, in the text `{n} of 10` |
 | with bold or a link in the sentence | `<Rich k="x.y" vars={{ … }} link={(s) => <a …>{s}</a>} />`, in the text `<b>…</b>` or `<link>…</link>` |
 | text that is stored or shown only later | `msg('x.y', { … })`, `tx(…)` when showing |
-| euro, number, percent, date | `eur`, `signedEur`, `num`, `pct`, `share` from `utils.js`; `date(value, 'short')`, `fmtDate(value, options)`, `locale()` from `i18n.js` |
+| euro, number, percent, date | `eur`, `signedEur`, `num`, `pct`, `share` from `utils.js`; `date(value, 'short')` for figures, `fmtDate(value, options)` with names of months, `locale()` from `i18n.js` |
 | amount in the chosen currency, already converted | `money(value, ccy)`, `signedMoney`, `compactMoney` from `utils.js`; without `ccy` it is euro |
 | German name that is an identifier | `term('sector', name)`, also `country`, `region` |
 | stored default name the user may change | `preset('key', name)` |
