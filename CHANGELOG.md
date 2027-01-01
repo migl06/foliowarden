@@ -5,6 +5,10 @@
 - **Another currency than the euro** (Settings → Currency): depot, chart, gains, dividends, watchlists, research, notifications and the
   phone's widgets show it, each amount at the European Central Bank's rate of its day. The simulation, real-money orders and what an AI
   gets stay in euro and say so
+- PDF statements and broker plugins in another currency: the booking is converted at the bank's exchange rate if the statement names it,
+  otherwise at the European Central Bank's rate of the day. The original amount is kept and shown. What is not clear is refused as before
+- Price alarms, price targets and the goal are typed in the chosen currency and keep it: an alarm at 200 USD stays at 200 USD. Those
+  you already have stay in euro
 - **Tax is calculated in the currency of the tax rules**, whatever currency is shown: allowance and brackets in pounds no longer count as
   euros. Each amount is converted at the European Central Bank's rate of its day; a sale without a rate is named and left out. Own rules
   name their currency, and for older ones outside the euro area the app asks you to check it. Switzerland is calculated in francs
@@ -47,7 +51,7 @@
 - "Today" of the real depot in a widget is the same as in the app, also for shares bought today and on days without trading
 - Phone layout: buttons large enough for a finger, no text under 11 px, fewer overlapping or cut off texts; the PC looks as before
 - PDF statements: amounts from 1,000 up are read correctly, taxes are added up, and purchase, sale or dividend comes from the title.
-  Without a clear kind, a date or an amount in euros a statement is refused with the reason. Reading the same file again corrects a
+  Without a clear kind, a date or a clear amount a statement is refused with the reason. Reading the same file again corrects a
   booking that was stored wrongly; another statement with the same file name is a booking of its own. Tax the bank paid back counts
   as negative tax
 - Gains, tax, costs and history now use every booking, not only the newest ones. The list of bookings says how many there are

@@ -136,7 +136,10 @@ German, English, French and Spanish (the last two machine translated), following
 - **A rate is missing:** if there is none for the day of a booking (before 1999, or a currency that was not quoted then), the whole depot stays in euro and says why. No sum ever mixes two currencies.
 - **Comparisons:** funds, gold and Bitcoin are converted day by day. Indices are points, and interest, inflation and government bonds are those of the euro area; neither is converted, and the latter say so.
 - **Tax** is calculated in the currency of your tax rules, whatever you choose here, and the tax pages say so. [How it converts](tax-profiles.md#the-currency).
-- **Always in euro:** the simulation and its comparison with your depot, real-money orders, and everything an AI gets or answers. What you type is in euro too: price targets of the watchlist, limits of alarms, the target of the goal card.
+- **Always in euro:** the simulation and its comparison with your depot, real-money orders, and everything an AI gets or answers.
+- **What you type** is in the chosen currency, which stands beside the field: price targets of the watchlist, limits of alarms, the target of the goal card. Each keeps the currency it was typed in. An alarm at 200 USD stays at 200 USD and is checked in dollars, whatever is shown later. Older entries are in euro. Without a rate of its currency an alarm is not checked that time, and again later.
+- **Statements and brokers in another currency:** the booking is stored in euro, with the amount, currency and rate of the broker beside it. If the statement names an exchange rate or the euro amount, the bank's counts; otherwise the European Central Bank's rate of the day. If you look at the depot in that very currency, you see the amounts as the broker wrote them. A statement that is not clear is refused with the reason: a "$" without a country, two currencies without a rate, no rate for the day.
+- **Why percentages differ:** 100 € invested at 1.00 USD and worth 100 € at 1.10 USD are 0 % in euro and +10 % in dollars. Both are right: the second includes that the euro rose.
 - **Widgets on the phone** show the currency too. They fetch prices themselves and use the rate the app sent last; if that is older than a week, they show its date.
 
 ## Small surprises
