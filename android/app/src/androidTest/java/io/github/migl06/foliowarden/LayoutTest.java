@@ -37,6 +37,10 @@ import java.util.concurrent.atomic.AtomicReference;
 @RunWith(AndroidJUnit4.class)
 public class LayoutTest {
     private static final String BAR = "document.querySelectorAll('body > div nav.fixed button')";
+    /** What still changes on a page. An animation without an end counts as rest. */
+    private static final String STATE = "(() => { const m = document.querySelector('main'); return m.innerText.trim().length + ' letters, ' + m.querySelectorAll('.animate-spin').length + ' loading, '"
+            + " + document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect.getComputedTiming().endTime)).length + ' moving, ' + document.documentElement.scrollHeight + ' high'; })()";
+
     @Before public void fresh() throws Exception { Phone.fresh(); }
 
     @Test
@@ -135,9 +139,14 @@ public class LayoutTest {
 
     /** One page: a picture, the header below the status bar, the bottom bar above the navigation bar, no overlapping texts. */
     private static void look(ActivityScenario<MainActivity> app, WebView web, String name, List<String> found) throws Exception {
-        Phone.untilJs(web, "document.querySelector('main').innerText.trim().length > 0 && !document.querySelector('main .animate-spin')");
         Phone.js(web, "scrollTo(0, 0)");
-        Phone.async(web, "await document.fonts.ready; await new Promise((r) => setTimeout(r, 600));");
+        Phone.drawn(web);
+        String[] before = {""};
+        Phone.until("the page " + name + " is at rest", () -> Phone.js(web, STATE), now -> {
+            boolean same = now.equals(before[0]);
+            before[0] = now;
+            return same && !now.startsWith("\"0 letters") && now.contains(", 0 loading, 0 moving,");
+        });
         Insets bars = insets(app, WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
         Rect window = window(app, web);
         double top = number(web, "Math.min(...[...document.querySelectorAll('header button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().top))");

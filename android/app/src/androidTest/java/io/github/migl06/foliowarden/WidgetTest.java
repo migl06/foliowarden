@@ -147,12 +147,13 @@ public class WidgetTest {
         showsTheDepot();
         for (int round = 0; round < 5; round++) {
             java.util.concurrent.atomic.AtomicBoolean stop = new java.util.concurrent.atomic.AtomicBoolean();
+            java.util.concurrent.atomic.AtomicInteger drawn = new java.util.concurrent.atomic.AtomicInteger();
             Thread[] others = new Thread[3];
             for (int i = 0; i < others.length; i++) {
-                others[i] = new Thread(() -> { while (!stop.get()) DepotWidget.renderAll(ctx); });
+                others[i] = new Thread(() -> { while (!stop.get()) { DepotWidget.renderAll(ctx); drawn.incrementAndGet(); } });
                 others[i].start();
             }
-            Thread.sleep(200);
+            Phone.until("the others are drawing", drawn::get, n -> n >= 5);
             AppLock.of(ctx).turnOn(PASSWORD);
             stop.set(true);
             DepotWidget.renderAll(ctx);

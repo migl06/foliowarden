@@ -7,11 +7,13 @@ import static org.junit.Assert.fail;
 import android.app.ActivityManager;
 import android.app.ApplicationExitInfo;
 import android.content.Context;
+import android.net.ConnectivityManager;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 import android.webkit.WebView;
 
@@ -26,6 +28,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Arrays;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.Callable;
@@ -59,6 +62,31 @@ final class Phone {
         assertTrue("These tests change the data of the app: emulator only", Build.HARDWARE.equals("ranchu") || Build.HARDWARE.equals("goldfish"));
         logEarlierEnds();
         watchMainThread();
+        playServicesOff();
+        networkOff();
+    }
+
+    /**
+     * The pages wait for prices, of the invented depot too. Without a network that fails at once, otherwise it takes as long as foreign
+     * servers do. The servers of the tests run on the phone itself.
+     */
+    private static void networkOff() throws Exception {
+        ConnectivityManager net = ctx().getSystemService(ConnectivityManager.class);
+        if (Settings.Global.getInt(ctx().getContentResolver(), Settings.Global.AIRPLANE_MODE_ON, 0) == 0) shell("cmd connectivity airplane-mode enable");
+        until("the network is off", () -> String.valueOf(net.getActiveNetwork()), "null"::equals);
+    }
+
+    /**
+     * On a new emulator the Play services restart themselves while they set themselves up. Every WebView, also one with an empty page,
+     * is connected to their provider of fonts for some seconds, and Android ends a process together with a provider it is connected to
+     * ("depends on provider ... in dying proc"). The app itself does not use them.
+     */
+    private static void playServicesOff() throws Exception {
+        String name = "com.google.android.gms";
+        if (!Arrays.asList(shell("pm list packages -e " + name).split("\\s+")).contains("package:" + name)) return;
+        String answer = shell("pm disable-user --user 0 " + name);
+        assertTrue("The Play services stay on: " + answer, answer.contains("disabled-user"));
+        until("the Play services have ended", () -> shell("pidof " + name + " " + name + ".persistent").trim(), String::isEmpty);
     }
 
     /** "Test instrumentation process crashed" does not say why. The log of the next test does. */
@@ -141,6 +169,11 @@ final class Phone {
         js(web, "window.testAnswer = null; (async () => {" + body + "})().then((v) => { window.testAnswer = String(v); }, (e) => { window.testAnswer = 'failed: ' + e; }); 0");
         untilJs(web, "typeof window.testAnswer === 'string'");
         return new JSONArray("[" + js(web, "window.testAnswer") + "]").getString(0);
+    }
+
+    /** Waits until the page has drawn what it contains now. */
+    static void drawn(WebView web) throws Exception {
+        async(web, "await document.fonts.ready; await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));");
     }
 
     /** The activities of the app that are in front. */

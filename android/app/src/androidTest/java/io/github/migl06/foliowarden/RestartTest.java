@@ -117,7 +117,21 @@ public class RestartTest {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) ProfileStore.getInstance().getOrCreateProfile("broker-old").getCookieManager().setCookie(OLD, "login=old");
             return null;
         });
-        Thread.sleep(3000);      // WebView writes its storage in the background
+        Phone.until("WebView has written the storage of the page", () -> written(new File(ctx.getDataDir(), "app_webview")), files -> files > 0);
+    }
+
+    /** In how many files WebView has the old broker's localStorage; it writes them some time after the page. */
+    private static int written(File folder) {
+        int found = 0;
+        File[] in = folder.listFiles();
+        if (in != null) for (File f : in) {
+            if (f.isDirectory()) { found += written(f); continue; }
+            if (!f.getPath().contains("/Local Storage/")) continue;
+            try {
+                if (new String(DataKey.read(f), StandardCharsets.ISO_8859_1).contains("https://old.example")) found++;
+            } catch (java.io.IOException e) { /* WebView has just replaced it */ }
+        }
+        return found;
     }
 
     @Test

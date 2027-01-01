@@ -85,6 +85,10 @@ logcat files under `app/build/outputs/androidTest-results/`: the next test notes
 (`ended earlier`), and a main thread that does not answer for 2 seconds is listed with what it is doing. After 5 seconds Android ends the
 test.
 
+The tests switch off two things in the emulator. The Google Play services restart themselves while they are new, and Android then also
+ends every app that is fetching a font from them, which each WebView does when it starts. Without a network, no page waits for prices
+from foreign servers.
+
 **Do not use `connectedDebugAndroidTest` while your phone is connected.** Gradle installs the app on every connected device and
 removes it afterwards, with all its data. The tests refuse to run on a real phone, but that does not stop Gradle from removing the app.
 

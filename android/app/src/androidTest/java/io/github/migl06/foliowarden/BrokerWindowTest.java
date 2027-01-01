@@ -125,11 +125,25 @@ public class BrokerWindowTest {
         return ask("a price", done -> HiddenWeb.get(ctx, "https://localhost:" + servers.port() + "/quote?of=Invented", 20_000, (status, body, error) -> done.done(status + body, error)))[0];
     }
 
+    /**
+     * With its page on the screen: only from there a user opens the window. On a slow emulator the main thread waits for seconds until the
+     * first picture of the page is drawn; if a window opens over it meanwhile, Android takes the app for one that hangs, and ends it.
+     */
+    private static ActivityScenario<MainActivity> launch() throws Exception {
+        ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class);
+        try {
+            Phone.untilJs(Phone.page(app), Phone.OPEN);
+            Phone.drawn(Phone.page(app));
+        } catch (Exception | AssertionError e) { app.close(); throw e; }
+        return app;
+    }
+
+    /* ---------------------------------------------------------------- the tests */
+
     @Test
     public void keepsToItsHostsAndForgetsThePageButNotTheApp() throws Exception {
-        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+        try (ActivityScenario<MainActivity> app = launch()) {
             WebView own = Phone.page(app);
-            Phone.untilJs(own, Phone.OPEN);
             assertEquals("200", Phone.async(own, "localStorage.setItem('test.kept', 'yes'); return (await fetch('/api/watchlists', { method: 'POST', body: '{\"name\":\"Invented and kept\"}' })).status;"));
 
             openHome(app);
@@ -165,7 +179,7 @@ public class BrokerWindowTest {
     /** Where page_guard.js does not reach: a worker of the server's own, an SVG document, hints to connect. Only the proxy is in the way. */
     @Test
     public void nothingReachesAServerThatIsNotNamed() throws Exception {
-        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+        try (ActivityScenario<MainActivity> app = launch()) {
             openHome(app);
             js("new Worker('/worker.js'); 0");
             untilSeen("static.example /redirected-worker", "broker.example /socket-worker", "broker.example /opened-worker");
@@ -186,9 +200,8 @@ public class BrokerWindowTest {
     @Test
     public void pricesGoOnWithTheWindowOpenClosedAndKilled() throws Exception {
         String price = "200{\"price\":12.5}";
-        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+        try (ActivityScenario<MainActivity> app = launch()) {
             WebView own = Phone.page(app);
-            Phone.untilJs(own, Phone.OPEN);
             Phone.js(own, "localStorage.setItem('test.kept', 'yes')");
             openHome(app);
             assertEquals(price, price());
@@ -220,7 +233,7 @@ public class BrokerWindowTest {
     /** A Binder message ends at about 1 MB. */
     @Test
     public void carriesLongScriptsAndAnswers() throws Exception {
-        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+        try (ActivityScenario<MainActivity> app = launch()) {
             openHome(app);
             String x = String.join("", Collections.nCopies(3_000_000, "x"));
             assertEquals("3000000", js("'" + x + "'.length"));
@@ -238,7 +251,7 @@ public class BrokerWindowTest {
 
     @Test
     public void doesNotOpenAForeignFirstPageOrWithoutItsGuard() throws Exception {
-        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+        try (ActivityScenario<MainActivity> app = launch()) {
             for (String url : new String[]{"https://foreign.example/", "http://broker.example/", "file:///data/local/tmp/x", ""}) {
                 assertEquals(url, "host", open(app, url));
                 assertEquals(CLOSED, state());
@@ -254,7 +267,7 @@ public class BrokerWindowTest {
 
     @Test
     public void staysOpenInTheBackgroundButNotWhenTheAppWasLocked() throws Exception {
-        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+        try (ActivityScenario<MainActivity> app = launch()) {
             AppLock lock = AppLock.of(ctx);
             lock.turnOn("invented password");
             openHome(app);
@@ -271,12 +284,21 @@ public class BrokerWindowTest {
     private void leaveAndReturn(Runnable meanwhile) throws Exception {
         ui().performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
         Phone.until("the window is in the background", () -> shows(CANCEL), now -> !now.equals(SHOWN));
-        Thread.sleep(1500);
+        Phone.until("Android has stopped the window", BrokerWindowTest::stage, "STOPPED"::equals);
         meanwhile.run();
         ctx.getSystemService(ActivityManager.class).getAppTasks().get(0).moveToFront();
     }
 
     private static UiAutomation ui() { return InstrumentationRegistry.getInstrumentation().getUiAutomation(); }
+
+    /** Of the window, as Android lists it: RESUMED, STOPPED, ... */
+    private static String stage() throws Exception {
+        for (String one : Phone.shell("dumpsys activity activities").split("\\* Hist ")) {
+            if (!one.split("\n")[0].contains("BrokerActivity")) continue;
+            for (String word : one.split("\\s+")) if (word.startsWith("state=")) return word.substring(6);
+        }
+        return "no window";
+    }
 
     /** Of the window, as Android lists them. */
     private static String flags() throws Exception {
@@ -305,9 +327,8 @@ public class BrokerWindowTest {
     /** From Android 15 on the window reaches below the bars. */
     @Test
     public void itsButtonsAreNotBelowTheStatusBarAndWork() throws Exception {
-        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+        try (ActivityScenario<MainActivity> app = launch()) {
             WebView own = Phone.page(app);
-            Phone.untilJs(own, Phone.OPEN);
             Phone.js(own, "window.events = []; for (const e of ['brokerCapture', 'brokerClosed']) Capacitor.Plugins.DepotNative.addListener(e, () => events.push(e)); 0");
             int bar = Phone.onMain(() -> ViewCompat.getRootWindowInsets(own).getInsets(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout()).top);
             assertTrue(bar > 0);
