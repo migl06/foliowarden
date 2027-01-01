@@ -202,7 +202,8 @@ public class BrokerWindowTest {
 
     /**
      * dns-prefetch looks a name up without the proxy, and no script is in time to stop it. BrokerTestVpn sees every lookup of this app.
-     * A page of the app itself shows before and after that it does: the same link there is looked up.
+     * A page of the app itself shows before and after that it does: the same link there is looked up. WebRTC goes past the proxy as well.
+     * Such a VPN allows no way around it, the strictest kind.
      */
     @Test
     public void looksUpNoNameOfThePage() throws Exception {
@@ -219,11 +220,11 @@ public class BrokerWindowTest {
             assertNull(ask("load names", done -> BrokerLink.load(HOME + "names", done))[1]);
             untilJs("document.title === 'Names' && document.readyState === 'complete' && document.querySelectorAll('link').length === 2");
             untilSeen("broker.example /names-frame");
-            ctx.getContentResolver().call(Uri.parse("content://" + ctx.getPackageName() + ".brokertest"), "send", "192.0.2.1", null);
+            assertEquals("the page tried WebRTC in vain", "true", js("window.noWebRtc === true"));
             Thread.sleep(3000);
             lookedUp(own, "after");
-            BrokerTestNet.send("192.0.2.2");
-            Phone.until("the VPN has seen the packet of the app", () -> BrokerTestVpn.seen, seen -> seen.contains("udp 192.0.2.2"));
+            Phone.js(own, BrokerServers.webRtc("192.0.2.2") + " 0");
+            Phone.until("the VPN has seen WebRTC of the app's page", () -> BrokerTestVpn.seen, seen -> seen.contains("udp 192.0.2.2"));
             TreeSet<String> names = new TreeSet<>(BrokerTestVpn.seen);
             names.removeIf(one -> !one.endsWith(".example") && !one.equals("udp 192.0.2.1"));
             assertEquals("[dns after.looked-up.example, dns before.looked-up.example]", names.toString());

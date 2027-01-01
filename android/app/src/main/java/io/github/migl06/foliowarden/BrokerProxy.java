@@ -26,8 +26,8 @@ import java.util.regex.Pattern;
 /**
  * The only way out of the broker's window (the PC's side: Proxy in backend/plugin_net.py). It passes encrypted connections on
  * untouched, and only to port 443 of the hosts PageHosts allows. Other apps of the phone can reach its port too, but without the
- * password of this one run it does nothing for them. It runs in the process of the app, because the window's has no network
- * (BrokerActivity.cutOff), and ends with the window (BrokerLink).
+ * password of this one run it does nothing for them. It runs in the process of the app, because the window's looks up no
+ * names (BrokerActivity.guard), and ends with the window (BrokerLink).
  */
 final class BrokerProxy {
     interface Dialer { Socket dial(String host) throws IOException; }

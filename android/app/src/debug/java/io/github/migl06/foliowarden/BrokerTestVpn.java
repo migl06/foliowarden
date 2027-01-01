@@ -26,9 +26,8 @@ public class BrokerTestVpn extends VpnService {
     @Override public int onStartCommand(Intent i, int flags, int id) {
         over = false;
         try {
-            // allowBypass: a VPN without it forbids the window what BrokerActivity.cutOff() does
             ParcelFileDescriptor tun = new Builder().addAddress("10.111.222.1", 32).addRoute("0.0.0.0", 0).addDnsServer("192.0.2.53")
-                    .addAllowedApplication(getPackageName()).allowBypass().establish();
+                    .addAllowedApplication(getPackageName()).establish();
             if (tun == null) throw new IllegalStateException("not allowed to be a VPN");
             new Thread(() -> read(tun), "test-vpn").start();
         } catch (android.content.pm.PackageManager.NameNotFoundException e) {

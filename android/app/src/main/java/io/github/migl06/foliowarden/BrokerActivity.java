@@ -6,8 +6,6 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.graphics.Color;
-import android.net.ConnectivityManager;
-import android.net.Network;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -15,10 +13,11 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
-import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
 import android.os.RemoteException;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -49,9 +48,6 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
-import java.net.InetAddress;
-import java.net.InetSocketAddress;
-import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -68,7 +64,6 @@ import java.util.List;
  */
 public class BrokerActivity extends Activity {
     private static final long PROXY_MS = 15_000;
-    private static final int NOWHERE = 51;
     private static final int URL_LENGTH = 4096;      // the app only looks at the host
     private static BrokerActivity current;
     private WebView web;
@@ -160,7 +155,11 @@ public class BrokerActivity extends Activity {
         switch (what) {
             case BrokerLink.SHOW:
                 root.setVisibility(View.VISIBLE);
-                if (port == 0 && !isFinishing()) cutOff(b);
+                if (port != 0 || isFinishing()) break;
+                port = b.getInt("port");
+                password = b.getString("password");
+                realm = b.getString("realm");
+                guard();
                 break;
             case BrokerLink.CLOSE: finish(); break;
             case BrokerLink.STATUS: status.setText(b.getString("text")); break;
@@ -291,37 +290,13 @@ public class BrokerActivity extends Activity {
     }
 
     /**
-     * Binds this process to the network Android keeps to drop packets (netd: DUMMY_NET_ID, the same in Android 8 to 16). It has no DNS
-     * server and no route, so a name the page looks up past the proxy (dns-prefetch) never leaves the phone; 127.0.0.1 stays in
-     * reach. Android refuses it while a VPN that allows no way around it is on. Then, or if the proxy is not in reach any more, the
-     * window works as without it: docs/plugins.md.
+     * Before the first page: no lookups of names, a WebView folder of its own and the proxy. Without them the window does not open.
+     * A page can have names looked up past the proxy (dns-prefetch). Android's libc reads ANDROID_DNS_MODE for every lookup: with
+     * "local" it does not ask the system, and a process has no DNS server of its own. docs/plugins.md
      */
-    private void cutOff(Bundle way) {
-        port = way.getInt("port");
-        password = way.getString("password");
-        realm = way.getString("realm");
-        PipeText.IO.execute(() -> {
-            ConnectivityManager net = getSystemService(ConnectivityManager.class);
-            Parcel p = Parcel.obtain();
-            try {
-                p.writeInt(NOWHERE);
-                p.setDataPosition(0);
-                Network nowhere = Network.CREATOR.createFromParcel(p);      // Network.fromNetworkHandle only came with Android 9
-                if (!nowhere.toString().equals(String.valueOf(NOWHERE)) || !net.bindProcessToNetwork(nowhere)) throw new IOException("refused");
-                try (Socket s = new Socket()) { s.connect(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port), 5_000); }
-            } catch (IOException | RuntimeException e) {
-                android.util.Log.w("BrokerActivity", "names can still be looked up", e);
-                net.bindProcessToNetwork(null);
-            } finally {
-                p.recycle();
-            }
-            runOnUiThread(() -> { if (!isFinishing()) guard(); });
-        });
-    }
-
-    /** Before the first page: a WebView folder of its own and the proxy. Without both the window does not open. */
     private void guard() {
         try {
+            Os.setenv("ANDROID_DNS_MODE", "local", true);
             BrokerData.separate(this);
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) { fail("no_guard"); return; }
             // without the implicit rules also what runs on this phone (localhost) is asked for at the proxy, which refuses it
@@ -329,7 +304,7 @@ public class BrokerActivity extends Activity {
             Handler main = new Handler(Looper.getMainLooper());
             ProxyController.getInstance().setProxyOverride(only, main::post, this::openPage);
             main.postDelayed(() -> { if (web == null && !isFinishing()) fail("no_guard"); }, PROXY_MS);
-        } catch (RuntimeException e) {
+        } catch (ErrnoException | RuntimeException e) {
             android.util.Log.w("BrokerActivity", "no guard", e);
             fail("no_guard");
         }
