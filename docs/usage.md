@@ -51,8 +51,7 @@ powershell -ExecutionPolicy Bypass -File foliowarden.ps1 uninstall   # takes the
 * The server runs without a window and ends with the last tab. It writes `server.log` (at most about 2 MB with the one before) into
   the data folder `%LOCALAPPDATA%\foliowarden`.
 * The app opens in a window of Edge or Chrome, otherwise in the default browser.
-* Not there yet: timed rounds of the simulation (you start each round yourself, and nothing is checked every 15 minutes), and
-  encrypting or decrypting existing data (`encrypt` and `decrypt` change nothing).
+* Not there yet: timed rounds of the simulation (you start each round yourself, and nothing is checked every 15 minutes).
 * Programs for the AI features are found as `.exe` or `.cmd`. A `.cmd` that npm did not write is only started if its arguments are
   harmless to `cmd.exe`, which is usually not the case: install the program as `.exe`.
 
