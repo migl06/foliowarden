@@ -1,4 +1,5 @@
-"""Adapters to a real bank / broker for the live book. None is shipped: write one when you know which broker you use.
+"""Adapters to a real bank / broker for the live book. Shipped is `saxo`, for Saxo's simulation only and not tested there yet.
+For another broker write your own.
 
 A file `backend/broker_adapters/<name>.py` defines a class and exports it as `ADAPTER`, and says in `TESTED` how it was tested:
 

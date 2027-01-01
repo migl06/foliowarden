@@ -186,6 +186,11 @@ def broker_orders_path(db):
     return _beside(db, "broker_orders.db")
 
 
+def saxo_token_path(db):
+    """Access to Saxo's simulation for one day. Only the user writes this file, never the app, see broker_adapters/saxo.py."""
+    return _beside(db, "saxo_token")
+
+
 def mcp_access_path(db):
     """Which AIs may ask for what, and the log of their questions, see mcp_access.py."""
     return _beside(db, "mcp_access.db")
