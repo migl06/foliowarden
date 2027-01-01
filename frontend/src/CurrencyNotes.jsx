@@ -3,6 +3,7 @@ import { CalendarOff } from 'lucide-react';
 import { useData } from './cache';
 import { EURO, SWITCH, currencyName } from './currency';
 import { t } from './i18n';
+import { money } from './utils';
 
 /** The currency the user chose. What an answer is really in says the answer itself (`currency`, nothing for euro). */
 export function useChosenCurrency() {
@@ -14,6 +15,16 @@ export function useChosenCurrency() {
 export function useRate(ccy) {
   const { data } = useData(ccy ? '/api/currency/rate' : '');
   return !ccy ? 1 : data?.currency === ccy ? data.rate ?? undefined : undefined;
+}
+
+/** What a broker wrote in another currency than the one shown: "US$1,100.00 at 1.1000". */
+export function Written({ tx, ccy = EURO }) {
+  if (!tx.orig_currency || tx.orig_currency === ccy) return null;
+  return (
+    <div data-written className="text-[11px] font-normal text-slate-500" title={t(tx.orig_source === 'bank' ? 'currency.written_bank' : 'currency.written_ecb')}>
+      {t('currency.written', { amount: money(tx.orig_amount, tx.orig_currency), rate: { n: tx.orig_rate, d: 4 } })}
+    </div>
+  );
 }
 
 /** For what is always in euro (the simulation, AI cards): says so while another currency is chosen. */

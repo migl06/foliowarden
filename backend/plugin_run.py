@@ -17,10 +17,13 @@ from urllib.parse import urljoin
 
 import logging
 
+import currency
+import fx
 import paths
 import plugins
 import sealed
 from database import (add_transaction, get_positions, get_setting, get_transactions, log_sync, replace_positions, set_setting)
+from converted import from_broker, rounded
 from i18n import msg, t
 from plugin_net import BROWSER_ARGS, Proxy, allowed
 from plugins import PluginError
@@ -300,17 +303,33 @@ def _date(value):
     return value
 
 
+def _unit(row, broker):
+    """(currency, parts of one) a holding or booking is in. Without `currency` it is euro; an unknown one is never taken for euro."""
+    code = row.get("currency")
+    found = (currency.EURO, 1) if code in (None, "") else currency.unit(code)
+    if not found:
+        raise PluginError(t("plug.currency", name=broker, currency=str(code)[:20]))
+    return found
+
+
 def checked(manifest, result):
-    """(positions, transactions) with known fields only. One wrong value refuses the whole result: half a depot is worse than none."""
+    """(positions, transactions) with known fields only, pence already as pounds. One wrong value refuses the whole result: half a depot
+    is worse than none."""
     broker = manifest["name"]
+
+    def whole(row, source, names):
+        """The amounts in whole units of their currency; only what is not in euro names it."""
+        code, parts = _unit(source, broker)
+        return row if code == currency.EURO else {**row, **{k: row[k] / parts for k in names}, "currency": code}
+
     try:
-        positions = [{"isin": p["isin"] if p.get("isin") else None, "wkn": str(p.get("wkn") or "")[:10], "name": str(p["name"]).strip()[:200],
-                      "shares": _num(p["shares"]), "price": _num(p.get("price")), "buy_price": _num(p.get("buy_price"))}
+        positions = [whole({"isin": p["isin"] if p.get("isin") else None, "wkn": str(p.get("wkn") or "")[:10], "name": str(p["name"]).strip()[:200],
+                      "shares": _num(p["shares"]), "price": _num(p.get("price")), "buy_price": _num(p.get("buy_price"))}, p, ("price", "buy_price"))
                      for p in (result.get("positions") or [])[:5000]]
-        booked = [{"broker": broker, "isin": str(x["isin"]), "name": str(x["name"])[:200], "type": x["type"], "shares": _num(x["shares"]),
+        booked = [whole({"broker": broker, "isin": str(x["isin"]), "name": str(x["name"])[:200], "type": x["type"], "shares": _num(x["shares"]),
                    "price": _num(x.get("price")), "total_amount": _num(x.get("total_amount")), "fees": _num(x.get("fees"), -1e12),
                    "taxes": _num(x.get("taxes"), -1e12), "date": _date(x["date"]), "order_no": str(x["order_no"])[:80] if x.get("order_no") else None,
-                   "source_file": f"{broker} {str(x.get('source') or 'Plugin')[:60]}"} for x in (result.get("transactions") or [])[:20000]]
+                   "source_file": f"{broker} {str(x.get('source') or 'Plugin')[:60]}"}, x, ("price", "total_amount", "fees", "taxes")) for x in (result.get("transactions") or [])[:20000]]
         if any(p["isin"] and not ISIN.fullmatch(p["isin"]) or not p["name"] for p in positions):
             raise ValueError("isin")
         if any(not ISIN.fullmatch(x["isin"]) or x["type"] not in ("BUY", "SELL", "DIVIDEND") for x in booked):
@@ -320,9 +339,54 @@ def checked(manifest, result):
     return [p for p in positions if p["shares"] > 0], [x for x in booked if x["shares"] > 0]
 
 
+def _in_euro(broker, positions, booked):
+    """Both in euro as they are stored, with the amounts of the broker beside them: a booking at the rate of its day, a holding at the
+    newest. Without a rate nothing is stored."""
+    def rate_on(ccy, day=None):
+        table = tables.get(ccy) or tables.setdefault(ccy, fx.fresh(ccy))
+        found = table.near(day or datetime.now().strftime("%Y-%m-%d"))
+        if not found:
+            raise PluginError(t("plug.no_rate", name=broker, currency=ccy, day=day or datetime.now().strftime("%d.%m.%Y")))
+        return found[0]
+
+    tables, bookings, holdings = {}, [], []
+    for x in booked:
+        ccy = x.pop("currency", None)
+        bookings.append(from_broker(x, ccy, rate_on(ccy, x["date"]), "ecb") if ccy else x)
+    for p in positions:
+        ccy = p.pop("currency", None)
+        if not ccy:
+            holdings.append({**p, "own": None})
+            continue
+        now = rate_on(ccy)
+        holdings.append({**p, "price": rounded(p["price"] / now, 6), "buy_price": p["buy_price"] / now, "own": (ccy, p["buy_price"])})
+    return holdings, bookings
+
+
+def _cost_rate(before, ccy, shares, price, now):
+    """Units per euro for the purchase price of a holding. No purchase day is known, so what is held keeps the rate of the day it was
+    first seen, or its cost would change with every fetch; only what was added counts at today's."""
+    if not before or before.get("orig_currency") != ccy or not (before.get("orig_rate") or 0) > 0 or not (before.get("orig_buy_price") or 0) > 0:
+        return now
+    had, cost = before["shares"] * before["orig_buy_price"], shares * price
+    return before["orig_rate"] if cost <= had * 1.000001 else cost / (had / before["orig_rate"] + (cost - had) / now)
+
+
 def _find_isin(name, known):
     up = name.upper().strip()
     return next((isin for other, isin in known if other and (other in up or up in other)), None)
+
+
+def _as_told(m, before):
+    """The purchase price in the currency of the broker, if all parts of the holding are in the same one."""
+    if not m["priced"]:       # then the stored price stays, and what goes with it
+        return {k: before[k] for k in ("orig_currency", "orig_buy_price", "orig_rate") if k in before}
+    kinds = {own and own[0] for own, _ in m["told"]}
+    if len(kinds) != 1 or None in kinds or not m["cost"]:
+        return {}
+    ccy, cost = kinds.pop(), sum(own[1] * shares for own, shares in m["told"])
+    price = rounded(cost / m["shares"], 6)
+    return {"orig_currency": ccy, "orig_buy_price": price, "orig_rate": rounded(_cost_rate(before, ccy, m["shares"], price, cost / m["cost"]), 9)}
 
 
 def save(manifest, result):
@@ -333,9 +397,10 @@ def save(manifest, result):
     positions, booked = checked(manifest, result)
     if not positions:                    # an empty answer never clears the depot
         raise PluginError(t("plug.empty", name=broker))
+    own = {p["isin"]: p for p in get_positions(broker=broker, originals=True)}
+    positions, booked = _in_euro(broker, positions, booked)
     for x in booked:
         add_transaction(x)
-    own = {p["isin"]: p for p in get_positions(broker=broker)}
     known = [((x.get("name") or "").upper().strip(), x["isin"]) for x in get_transactions(limit=None) + get_positions()
              if ISIN.fullmatch(x.get("isin") or "")]
     merged = {}
@@ -343,30 +408,36 @@ def save(manifest, result):
         alias = next((v for k, v in KNOWN_SYMBOLS.items() if k in p["name"].upper()), None)
         isin = p["isin"] or (alias or {}).get("isin") or _find_isin(p["name"], known) or \
             f"{manifest['monogram']}_{re.sub(r'[^A-Z0-9]+', '_', (p['wkn'] or p['name']).upper())}"
-        m = merged.setdefault(isin, {**p, "isin": isin, "symbol": (alias or {}).get("symbol"), "shares": 0.0, "cost": 0.0, "priced": True})
+        m = merged.setdefault(isin, {**p, "isin": isin, "symbol": (alias or {}).get("symbol"), "shares": 0.0, "cost": 0.0, "priced": True, "told": []})
         m["shares"] = round(m["shares"] + p["shares"], 6)
         m["cost"] += p["buy_price"] * p["shares"]
+        m["told"].append((p["own"], p["shares"]))
         m["priced"] = m["priced"] and p["buy_price"] > 0
         m["price"] = p["price"] or m["price"]
     rows = []
     for m in merged.values():
         prev = own.get(m["isin"]) or {}
-        buy = m["cost"] / m["shares"] if m["priced"] else prev.get("buy_price") or m["price"]
+        told = _as_told(m, prev)
+        buy = prev.get("buy_price") or m["price"] if not m["priced"] else told["orig_buy_price"] / told["orig_rate"] if told else m["cost"] / m["shares"]
         lot_shares, lot_avg = open_lot_cost_basis(m["isin"], broker=broker)
         if booked and lot_avg > 0 and abs(lot_shares - m["shares"]) < 0.001:
-            buy = lot_avg                # exact from the bookings, what the portal shows is rounded
+            buy, told = lot_avg, {}      # exact from the bookings, what the portal shows is rounded
         symbol = m["symbol"] or prev.get("symbol")
         if not symbol:
             symbol = (fetch_live_quote(m["isin"] if ISIN.fullmatch(m["isin"]) else m["name"]) or {}).get("symbol") or m["name"]
         rows.append({"isin": m["isin"], "symbol": symbol, "wkn": m["wkn"], "name": prev.get("name") or m["name"], "shares": m["shares"],
-                     "buy_price": round(buy, 4), "current_price": m["price"] or None, "day_change_percent": None, "day_change_amount": None,
-                     "currency": "EUR"})
+                     "buy_price": round(buy, 6 if told else 4), "current_price": m["price"] or None, "day_change_percent": None, "day_change_amount": None,
+                     "currency": "EUR", **told})
     replace_positions(broker, rows)      # all or nothing
     if "transactions" not in manifest.get("provides", []):
         for r in rows:                   # the broker tells no purchases: one start lot per holding, replaced by a real statement later
-            add_transaction({"broker": broker, "isin": r["isin"], "name": r["name"], "type": "BUY", "shares": r["shares"], "price": r["buy_price"],
-                             "total_amount": round(r["shares"] * r["buy_price"], 2), "fees": 0.0, "taxes": 0.0, "order_no": f"{broker}-{r['isin']}",
-                             "date": datetime.now().strftime("%Y-%m-%d"), "source_file": f"{broker} Direkt-Depot"})  # i18n-ok: how it is stored
+            lot = {"broker": broker, "isin": r["isin"], "name": r["name"], "type": "BUY", "shares": r["shares"], "price": r["buy_price"],
+                   "total_amount": round(r["shares"] * r["buy_price"], 2), "fees": 0.0, "taxes": 0.0, "order_no": f"{broker}-{r['isin']}",
+                   "date": datetime.now().strftime("%Y-%m-%d"), "source_file": f"{broker} Direkt-Depot"}  # i18n-ok: how it is stored
+            if r.get("orig_currency"):
+                price = r["orig_buy_price"]
+                lot = from_broker({**lot, "price": price, "total_amount": rounded(r["shares"] * price, 2)}, r["orig_currency"], r["orig_rate"], "ecb")
+            add_transaction(lot)
     update_all_positions_quotes(force=True)
     remember_sync(broker)
     message = msg("plug.done", n=len(rows), name=broker)

@@ -67,7 +67,10 @@ class Converted(support.TempDb):
         p = mock.patch.object(history, "known_splits", lambda position: [tuple(s) for s in c.get("splits", [])])
         p.start()
         self.addCleanup(p.stop)
-        return [{"broker": "B", "symbol": p["isin"], "name": p["isin"], "currency": "EUR", "next_earnings_date": "2099-01-01", **p} for p in c.get("positions", [])]
+        positions = [{"broker": "B", "symbol": p["isin"], "name": p["isin"], "currency": "EUR", "next_earnings_date": "2099-01-01", **p} for p in c.get("positions", [])]
+        for told in (p for p in positions if "orig_rate" in p):
+            database.save_position({"wkn": "", "day_change_percent": None, "day_change_amount": None, **told})
+        return positions
 
     def test_depots(self):
         for c in self.cases["depots"]:

@@ -8,11 +8,13 @@ takes one. Only main.py passes a table on: the simulation, real orders and every
 All views of the depot use depot(): if one booking has no rate, they all stay in euro, so no sum ever mixes two currencies.
 Positions without a known purchase day count from the day the app first saw them and carry `cost_day_missing`."""
 import json
+import math
 from datetime import date, timedelta
 
 import currency
 import fx
-from database import get_setting, get_transactions
+from database import get_setting, get_transactions, originals
+from i18n import t as text
 
 BOOKED = ("price", "total_amount", "fees", "taxes")
 # what the research pages show in euro, all of today
@@ -70,26 +72,79 @@ def marked(answer, table):
 
 
 def bookings(txs, table, without=None):
-    """Each amount at the rate of its booking day; `fx` is that rate. `without` stands for the rate of a day that has none."""
+    """Each amount at the rate of its booking day; `fx` is that rate. `without` stands for the rate of a day that has none.
+    What the broker wrote in this very currency is shown as it was written, not converted there and back."""
     if table is None:
         return txs
-    out = []
+    out, own = [], {r["id"]: r for r in originals("transactions", table.ccy)}
     for t in txs:
+        if o := own.get(t.get("id")):
+            out.append({**t, "price": o["orig_price"] or 0.0, "total_amount": o["orig_amount"] or 0.0, "fees": o["orig_fees"] or 0.0,
+                        "taxes": o["orig_taxes"] or 0.0, "currency": table.ccy, "fx": o["orig_rate"]})
+            continue
         rate = (table.on(t["date"]) or (without,))[0]
         out.append({**t, **{k: float(t[k]) * rate for k in BOOKED if t.get(k)}, "currency": table.ccy, "fx": rate})
     return out
 
 
-def _cost(p, txs, table):
-    """(rate of the purchase price, is the day of every purchase known): the rates of what is still held, weighted with the money paid."""
+def from_broker(tx, ccy, rate, source):
+    """A booking in another currency as it is stored: in euro at `rate` (units per euro), with the amounts of the broker beside it.
+    source: "bank" if the rate is from the statement, "ecb" for the one of the European Central Bank."""
+    return {**tx, "price": rounded(tx["price"] / rate, 6), **{k: rounded(tx[k] / rate, 2) for k in ("total_amount", "fees", "taxes")},
+            "orig_currency": ccy, "orig_amount": tx["total_amount"], "orig_price": tx["price"], "orig_fees": tx["fees"],
+            "orig_taxes": tx["taxes"], "orig_rate": rate, "orig_source": source}
+
+
+def rounded(value, digits):
+    return math.floor(value * 10 ** digits + 0.5) / 10 ** digits       # like the phone, round() differs at .5
+
+
+def typed(amount, ccy=None):
+    """What the user typed as it is stored: (euros, None), or for another currency (euros of today, [amount, currency, these euros]).
+    The euros are what older apps and an AI read, as_typed() gives the amount back. ValueError with a text for the user."""
+    try:
+        amount = float(amount)
+    except (TypeError, ValueError):
+        amount = math.nan
+    if not math.isfinite(amount):
+        raise ValueError(text("rule.value_ui"))
+    if ccy in (None, "", currency.EURO):
+        return amount, None
+    if not isinstance(ccy, str) or ccy not in currency.CURRENCIES:
+        raise ValueError(text("err.currency"))
+    now = fx.rates(ccy).latest()
+    if not now:
+        raise ValueError(text("currency.no_rate_of", currency=ccy))
+    euros = rounded(amount / now[0], 6)
+    return euros, [amount, ccy, euros]
+
+
+def as_typed(euros, kept):
+    """(amount, currency) of a stored limit or target. If its euros were changed since, by an older app or an AI, they count."""
+    if isinstance(kept, list) and len(kept) == 3 and isinstance(kept[1], str) and kept[1] in currency.CURRENCIES and kept[2] == euros \
+            and isinstance(kept[0], (int, float)) and not isinstance(kept[0], bool):
+        return kept[0], kept[1]
+    return euros, currency.EURO
+
+
+def price_in(ccy, euros, raw=None, raw_currency=None):
+    """A price of now in the currency of a limit: the one the stock is quoted at if it is the same currency. None without a rate."""
+    if euros is None or ccy == currency.EURO:
+        return euros
+    return raw if raw and raw_currency == ccy else fx.rates(ccy).now(euros)
+
+
+def _cost(p, txs, table, told):
+    """(rate of the purchase price, is the day of every purchase known): the rates of what is still held, weighted with the money paid.
+    told: {booking: the rate of its broker}."""
     from history import _comparable, known_splits
     from trade_history import _drop_oldest, chronological, effective_price
-    held, lots, days_known = float(p.get("shares") or 0), [], True
+    held, lots, days_known = float(p.get("shares") or 0), [], True      # lot: day, shares, price, the rate of its broker
     splits = known_splits(p) if txs else []
     for t in sorted(txs, key=chronological):
         t = _comparable(t, splits)
         if t.get("type") == "BUY":
-            lots.append([t["date"], float(t.get("shares") or 0), effective_price(t)])
+            lots.append([t["date"], float(t.get("shares") or 0), effective_price(t), told.get(t.get("id"))])
             days_known = days_known and t.get("order_no") != f"{t.get('broker')}-{t.get('isin')}"      # a start lot (plugin_run.save)
         elif t.get("type") == "SELL":
             _drop_oldest(lots, float(t.get("shares") or 0))
@@ -97,9 +152,9 @@ def _cost(p, txs, table):
     _drop_oldest(lots, known - held)      # sold, but the sale was never booked
     if held - known > 0.001 * held:
         seen = min((fx.iso(t["date"]) for t in txs), default=None) or (_baseline().get(p.get("isin")) or {}).get("date") or date.today()
-        lots.append([seen, held - known, float(p.get("buy_price") or 0)])
+        lots.append([seen, held - known, float(p.get("buy_price") or 0), None])
         days_known = False
-    rated = [(shares, shares * price, table.on(day)[0]) for day, shares, price in lots]
+    rated = [(shares, shares * price, rate or table.on(day)[0]) for day, shares, price, rate in lots]
     for weight in (1, 0):      # the money; for what cost nothing the shares
         total = sum(r[weight] for r in rated)
         if total > 0:
@@ -108,19 +163,23 @@ def _cost(p, txs, table):
 
 
 def holdings(positions, table):
-    """The purchase price at the rates of the purchases, the price at the newest one, yesterday's price at yesterday's."""
+    """The purchase price at the rates of the purchases, the price at the newest one, yesterday's price at yesterday's. A purchase
+    price the broker told in this very currency stays what it is, whatever the day."""
     if table is None:
         return positions
-    own = {}
+    own, told = {}, {r["id"]: r["orig_rate"] for r in originals("transactions", table.ccy)}
+    costs = {(r["broker"], r["isin"]): r["orig_buy_price"] for r in originals("positions", table.ccy)}
     for t in get_transactions(limit=None):
         own.setdefault((t.get("broker"), t.get("isin")), []).append(t)
     now, before = table.latest()[0], (table.on(date.today() - timedelta(days=1)) or table.latest())[0]
     out = []
     for p in positions:
-        rate, days_known = _cost(p, own.get((p.get("broker"), p.get("isin")), []), table)
+        rate, days_known = _cost(p, own.get((p.get("broker"), p.get("isin")), []), table, told)
         price, change = p.get("current_price"), p.get("day_change_amount")
         q = {**p, "buy_price": float(p.get("buy_price") or 0) * rate, "currency": table.ccy}
-        if not days_known:
+        if costs.get((p.get("broker"), p.get("isin"))):
+            q["buy_price"] = costs[p["broker"], p["isin"]]
+        elif not days_known:
             q["cost_day_missing"] = True
         if price:
             q["current_price"] = float(price) * now

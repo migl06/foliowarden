@@ -57,6 +57,11 @@ class Rates:
             return None
         return rate, found
 
+    def near(self, day):
+        """on(), but None if the last rate is more than some holidays older than the day: for what is stored for good."""
+        found, day = self.on(day), iso(day)
+        return found if found and (date.fromisoformat(day) - date.fromisoformat(found[1])).days <= GAP else None
+
     def latest(self):
         """(rate, its day), None without any. Euro has no day."""
         if self.ccy == EURO:
@@ -117,6 +122,12 @@ def _renewed(ccy):
     if not new:
         raise ValueError("no rates")      # i18n-ok: for the log
     return [list(r) for r in sorted({**dict(old), **dict(new)}.items())], True
+
+
+def fresh(ccy):
+    """rates() for what is stored for good: waits for the rates of today if those at hand are of an earlier day."""
+    with market_store.shown(today=True):
+        return rates(ccy)
 
 
 def rates(ccy):

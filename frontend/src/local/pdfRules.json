@@ -2,7 +2,7 @@
   "_about": "How a German statement is read. backend/pdf_parser.py and frontend/src/local/pdf.js share these patterns, so only syntax that Python and JavaScript have in common. <name> stands for an entry of parts.",
   "parts": {
     "letter": "[A-Za-zÀ-ÖØ-öø-ÿ]",
-    "cur": "((?:EUR|USD|GBP|GBX|CHF|JPY|CAD|AUD|NZD|SEK|NOK|DKK|ISK|PLN|CZK|HUF|RON|HKD|SGD|CNY|CNH|KRW|TWD|INR|ZAR|TRY|ILS|MXN|BRL)(?!<letter>)|[€$£¥])",
+    "cur": "((?:EUR|USD|GBP|GBX|CHF|JPY|CAD|AUD|NZD|SEK|NOK|DKK|ISK|PLN|CZK|HUF|RON|HKD|SGD|CNY|CNH|KRW|TWD|INR|ZAR|TRY|ILS|MXN|BRL)(?!<letter>)|(?<!<letter>)(?:IDR|MYR|PHP|THB|ZAC|ILA|BGN|HRK|RUB)(?!<letter>)|[€$£¥])",
     "num": "(?<![0-9.,])([0-9]+(?:[.,][0-9]+)*)(?![0-9]|[.,][0-9])",
     "amount": "\\s*:?\\s*(?:in\\s+)?[(]?<cur>?[)]?\\s*:?\\s*[-–+]?\\s*<num>(?!\\s*%)(?:[-–+]?[ ]?<cur>|\\s*<cur>(?!\\s*[-–+]?[0-9]))?",
     "share_unit": "(?:Stück|STK|Stk\\.?)(?!<letter>)"
@@ -126,6 +126,8 @@
     "[0-9],[0-9]+[-–+]?\\s?<cur>"
   ],
   "exchange_rate": "(?:Devisen-?|Umrechnungs|Wechsel)kurs[^0-9]{0,30}(?!1,0+(?![0-9]))[0-9]+[.,][0-9]",
+  "rate_lines": "(?:Devisen-?|Umrechnungs|Wechsel)kurs([^0-9\\n]*[0-9][^\\n]*|[^0-9\\n]{0,15}\\n[^\\n]*)",
+  "one_is": "(?<![0-9.,])1(?:,0+)?\\s*(<cur>)\\s*(?:=|entspricht)",
   "order": [
     "(?:Abrechnungs?-Nr\\.|Abrechnung\\s+Nr\\.|Auftragsnummer|Auftrags-Nr\\.|Geschäfts-Nr\\.|Order-Nr\\.|Referenz-Nr\\.)\\s*:?\\s*([A-Za-z0-9\\-/._]+)",
     "(?:Auftragsnummer|Abrechnung)\\s+([A-Za-z0-9\\-/]+)"

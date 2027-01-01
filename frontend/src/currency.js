@@ -7,6 +7,20 @@ export const EURO = 'EUR';
 export const SWITCH = { ready: DATA.ready };
 export const known = (code) => typeof code === 'string' && Object.hasOwn(DATA.currencies, code);
 
+/** [currency, how many of these make one of it] of a code as a broker writes it (GBX: pence); null for one without rates of the ECB. */
+export const unit = (code) => (typeof code !== 'string' ? null : Object.hasOwn(DATA.minor, code) ? DATA.minor[code] : code === EURO || known(code) ? [code, 1] : null);
+
+/** [amount, currency] of a limit or target: as it was typed, or the stored euros. `typed` is [amount, currency, the euros stored with it];
+ * if the euros were changed since, by an older app or an AI, they count (written by typed() in local/converted.js). */
+export function asTyped(euros, typed) {
+  const ok = Array.isArray(typed) && Number.isFinite(typed[0]) && known(typed[1]) && Number(euros) === typed[2];
+  return ok ? [typed[0], typed[1]] : [euros, EURO];
+}
+
+/** What a broker wrote where it was not in euro, kept beside the euros of a booking or a position; missing otherwise. orig_rate: units
+ * per euro, orig_source: bank or ecb. */
+export const ORIG = ['orig_currency', 'orig_amount', 'orig_price', 'orig_fees', 'orig_taxes', 'orig_rate', 'orig_source', 'orig_buy_price'];
+
 export function currencyName(code) {
   try { return new Intl.DisplayNames([locale()], { type: 'currency' }).of(code); } catch { return code; }
 }

@@ -4,15 +4,18 @@ import base64
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import unittest
+from datetime import date, timedelta
 from unittest import mock
 
 import requests
 import urllib3
 
 import database
+import fx
 import history
 import i18n
 import paths
@@ -234,6 +237,55 @@ class Result(Base):
             with self.assertRaises(plugins.PluginError, msg=result):
                 plugin_run.save(ENTRY, result)
         self.assertEqual((database.get_positions(), database.get_transactions()), before)
+
+    def rates(self, **rows):
+        p = mock.patch.object(fx, "fresh", lambda ccy: fx.Rates(ccy, rows.get(ccy, [])))
+        p.start()
+        self.addCleanup(p.stop)
+
+    def hold(self, shares, buy_price, ccy="USD"):
+        plugin_run.save({**ENTRY, "provides": ["positions"]}, {"positions": [{"isin": A, "name": "X", "shares": shares, "price": 120, "buy_price": buy_price, "currency": ccy}]})
+        (p,), (lot,) = database.get_positions(originals=True), database.get_transactions(originals=True)
+        return [p["buy_price"], p.get("orig_currency"), p.get("orig_buy_price"), p.get("orig_rate"), lot["total_amount"], lot.get("orig_amount"), lot.get("orig_source"), p["currency"]]
+
+    def test_a_holding_in_another_currency_keeps_the_rate_it_was_first_seen_at(self):
+        today = date.today().isoformat()
+        self.rates(USD=[[today, 1.25]])
+        first = [80, "USD", 100, 1.25, 800, 1000, "ecb", "EUR"]
+        self.assertEqual(self.hold(10, 100), first)
+        self.assertEqual(database.get_positions()[0]["current_price"], 96)
+        self.rates(USD=[[today, 1.0]])
+        self.assertEqual(self.hold(10, 100), first)
+        self.assertEqual(self.hold(5, 100), [80, "USD", 100, 1.25, 400, 500, "ecb", "EUR"])
+        self.assertEqual(self.hold(10, 100), [90, "USD", 100, 1.111111111, 900, 1000, "ecb", "EUR"])      # 5 for 400, 5 for 500 euros
+        self.assertEqual(self.hold(10, 0)[:4], [90, "USD", 100, 1.111111111])      # the broker tells no price: the known one stays
+        self.assertEqual(self.hold(10, 100, "EUR"), [100, None, None, None, 1000, None, None, "EUR"])
+
+    def test_pence_bookings_at_the_rate_of_their_day_and_two_currencies(self):
+        self.rates(GBP=[["2026-03-02", 0.8], [date.today().isoformat(), 0.5]])
+        sale = {**self.BUY, "type": "SELL", "price": 250, "total_amount": 990, "fees": 20, "taxes": -10, "date": "03.03.2026", "currency": "GBX"}
+        plugin_run.save(ENTRY, {"positions": [{"isin": A, "name": "X", "shares": 1, "price": 250, "buy_price": 100, "currency": "GBp"},
+                                              {"isin": A, "name": "X", "shares": 1, "price": 5, "buy_price": 4}], "transactions": [sale]})
+        p, = database.get_positions(originals=True)
+        x = next(t for t in database.get_transactions(originals=True) if t["order_no"] == "7")
+        self.assertEqual((p["shares"], p["buy_price"], p.get("orig_currency")), (2, 3, None))
+        self.assertEqual([x[k] for k in ("price", "total_amount", "fees", "taxes", "orig_currency", "orig_amount", "orig_rate")],
+                         [3.125, 12.38, 0.25, -0.12, "GBP", 9.9, 0.8])
+        self.assertFalse([k for t in database.get_transactions() for k in t if k.startswith("orig_")])      # what an AI reads stays in euro
+
+    def test_an_unknown_currency_or_a_missing_rate_stores_nothing(self):
+        self.rates(USD=[[(date.today() - timedelta(days=30)).isoformat(), 1.25]])
+        good = {"isin": A, "name": "X", "shares": 1, "price": 9}
+        for code in ("XXX", "usd", "TWD", "$", 5, ["USD"]):
+            with self.subTest(code), self.assertRaisesRegex(plugins.PluginError, re.escape(str(code)[:20])):
+                plugin_run.save(ENTRY, {"positions": [good, {**good, "currency": code}]})
+        for result in ({"positions": [{**good, "currency": "USD"}]}, {"positions": [{**good, "currency": "SEK"}]},
+                       {"positions": [good], "transactions": [{**self.BUY, "date": "01.02.1990", "currency": "USD"}]}):
+            with self.assertRaisesRegex(plugins.PluginError, "USD|SEK"):
+                plugin_run.save(ENTRY, result)
+        self.assertEqual((database.get_positions(), database.get_transactions()), ([], []))
+        plugin_run.save(ENTRY, {"positions": [{**good, "currency": None}, {**good, "currency": ""}]})
+        self.assertEqual(database.get_positions()[0]["current_price"], 9)
 
     def test_start_lots_without_bookings_until_a_statement_comes(self):
         only = {**ENTRY, "provides": ["positions"]}

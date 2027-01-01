@@ -5,7 +5,7 @@ import {
   History, Flame, Activity
 } from 'lucide-react';
 import { currencySign, date, getLang, percent, t, term } from './i18n';
-import { CostDay } from './CurrencyNotes';
+import { CostDay, Written } from './CurrencyNotes';
 import { marketText } from './market_texts';
 import { Rich } from './lang';
 import { useData } from './cache';
@@ -474,7 +474,7 @@ export function TradesView({ ctx }) {
         <>
         <p className="text-xs text-slate-500">{t(tab === 'tx' ? 'views.tx_count' : 'views.closed_count', { n: tab === 'tx' ? txs.length : trades.length })}</p>
         <TradeList key={tab} items={tab === 'tx'
-          ? txs.map((tx) => ({ name: tx.name, sub: `${tx.type === 'BUY' ? t('column.buy') : tx.type === 'SELL' ? t('column.sell') : tx.type} · ${tradeDate(tx.date)}`, value: money(Math.abs(tx.total_amount), ctx.currency), right: `${num(tx.shares, tx.shares % 1 ? 3 : 0)} × ${money(tx.price, ctx.currency)}` }))
+          ? txs.map((tx) => ({ name: tx.name, sub: `${tx.type === 'BUY' ? t('column.buy') : tx.type === 'SELL' ? t('column.sell') : tx.type} · ${tradeDate(tx.date)}`, value: money(Math.abs(tx.total_amount), ctx.currency), right: <>{`${num(tx.shares, tx.shares % 1 ? 3 : 0)} × ${money(tx.price, ctx.currency)}`}<Written tx={tx} ccy={ctx.currency} /></> }))
           : trades.map((tx) => ({ name: tx.name, sub: `${t('views.sold_on', { day: tradeDate(tx.sell_date) })} · ${t('chart.days', { n: tx.holding_days ?? 0 })}`, value: signedMoney(tx.realized_profit, ctx.currency), cls: tone(tx.realized_profit), right: pct(tx.realized_profit_percent) }))} />
         </>
       ) : (
@@ -596,7 +596,7 @@ export function TradesView({ ctx }) {
                     </td>
                     <td className="tabular-nums">{num(tx.shares, tx.shares % 1 ? 3 : 0)}</td><td className="tabular-nums">{money(tx.price, ctx.currency)}</td>
                     <td className="tabular-nums text-slate-400">{tx.fees ? money(tx.fees, ctx.currency) : '–'}</td><td className="tabular-nums text-slate-400">{tx.taxes ? money(tx.taxes, ctx.currency) : '–'}</td>
-                    <td className="tabular-nums font-medium pr-2">{money(tx.total_amount, ctx.currency)}</td>
+                    <td className="tabular-nums font-medium pr-2">{money(tx.total_amount, ctx.currency)}<Written tx={tx} ccy={ctx.currency} /></td>
                   </tr>
                 ))}
                 {!txs.length && <tr><td colSpan={7} className="py-10 text-center text-slate-500">{t('views.no_tx')}</td></tr>}

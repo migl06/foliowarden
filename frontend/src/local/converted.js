@@ -13,6 +13,7 @@ import { chronological, comparable, effectivePrice } from './trades';
 import { current } from './currency';
 import { iso, rates } from './fx';
 import { EURO, known } from '../currency.js';
+import { t as text } from '../i18n';
 
 export const BOOKED = ['price', 'total_amount', 'fees', 'taxes'];
 // what the research pages show in euro, all of today
@@ -60,13 +61,44 @@ export const depot = async (view = null) => ((await current()) === EURO || (awai
 /** An answer names its currency. In euro it is exactly what it was before there was a choice. */
 export const marked = (answer, fx) => (fx ? { ...answer, currency: fx.ccy } : answer);
 
-/** Each amount at the rate of its booking day; `fx` is that rate. `without` stands for the rate of a day that has none. */
+const told = (row, fx) => row.orig_currency === fx.ccy && row.orig_rate > 0;
+
+/** Each amount at the rate of its booking day; `fx` is that rate. `without` stands for the rate of a day that has none.
+ * What the broker wrote in this very currency is shown as it was written, not converted there and back. */
 export function bookings(txs, fx, without = null) {
   if (!fx) return txs;
   return txs.map((t) => {
+    if (told(t, fx)) return { ...t, price: t.orig_price || 0, total_amount: t.orig_amount || 0, fees: t.orig_fees || 0, taxes: t.orig_taxes || 0, currency: fx.ccy, fx: t.orig_rate };
     const { rate } = fx.on(t.date) || (without === null ? null : { rate: without });
     return { ...t, ...Object.fromEntries(BOOKED.filter((k) => t[k]).map((k) => [k, Number(t[k]) * rate])), currency: fx.ccy, fx: rate };
   });
+}
+
+export const rounded = (value, digits) => Math.floor(value * 10 ** digits + 0.5) / 10 ** digits;
+
+/** A booking in another currency as it is stored: in euro at `rate` (units per euro), with the amounts of the broker beside it.
+ * source: 'bank' if the rate is from the statement, 'ecb' for the one of the European Central Bank. */
+export const fromBroker = (tx, ccy, rate, source) => ({ ...tx, price: rounded(tx.price / rate, 6), total_amount: rounded(tx.total_amount / rate, 2),
+  fees: rounded(tx.fees / rate, 2), taxes: rounded(tx.taxes / rate, 2), orig_currency: ccy, orig_amount: tx.total_amount, orig_price: tx.price,
+  orig_fees: tx.fees, orig_taxes: tx.taxes, orig_rate: rate, orig_source: source });
+
+/** What the user typed as it is stored: [euros, null], or for another currency [euros of today, [amount, currency, these euros]].
+ * The euros are what older apps read, asTyped() of currency.js gives the amount back. */
+export async function typed(amount, ccy = null) {
+  const value = amount === '' || amount == null ? NaN : Number(amount);
+  if (!Number.isFinite(value)) throw new Error(text('rule.value_ui'));
+  if (!ccy || ccy === EURO) return [value, null];
+  if (!known(ccy)) throw new Error(text('err.currency'));
+  const now = (await rates(ccy)).latest();
+  if (!now) throw new Error(text('currency.no_rate_of', { currency: ccy }));
+  const euros = rounded(value / now.rate, 6);
+  return [euros, [value, ccy, euros]];
+}
+
+/** A price of now in the currency of a limit: the one the stock is quoted at if it is the same currency. null without a rate. */
+export async function priceIn(ccy, euros, raw = null, rawCurrency = null) {
+  if (euros == null || ccy === EURO) return euros ?? null;
+  return raw && rawCurrency === ccy ? raw : (await rates(ccy)).now(euros);
 }
 
 function dropOldest(lots, shares) {
@@ -85,7 +117,7 @@ function costRate(p, txs, splits, seen, fx) {
   for (const raw of [...txs].sort(chronological)) {
     const t = comparable(raw, splits);
     if (t.type === 'BUY') {
-      lots.push({ day: t.date, shares: Number(t.shares) || 0, price: effectivePrice(t) });
+      lots.push({ day: t.date, shares: Number(t.shares) || 0, price: effectivePrice(t), rate: told(t, fx) ? t.orig_rate : null });
       if (t.order_no === `${t.broker}-${t.isin}`) daysKnown = false; // a start lot (plugins.js)
     } else if (t.type === 'SELL') dropOldest(lots, Number(t.shares) || 0);
   }
@@ -98,12 +130,13 @@ function costRate(p, txs, splits, seen, fx) {
   }
   for (const weight of [(l) => l.shares * l.price, (l) => l.shares]) { // the money; for what cost nothing the shares
     const total = lots.reduce((s, l) => s + weight(l), 0);
-    if (total > 0) return { rate: lots.reduce((s, l) => s + weight(l) * fx.on(l.day).rate, 0) / total, daysKnown };
+    if (total > 0) return { rate: lots.reduce((s, l) => s + weight(l) * (l.rate || fx.on(l.day).rate), 0) / total, daysKnown };
   }
   return { rate: fx.latest().rate, daysKnown };
 }
 
-/** The purchase price at the rates of the purchases, the price at the newest one, yesterday's price at yesterday's. */
+/** The purchase price at the rates of the purchases, the price at the newest one, yesterday's price at yesterday's. A purchase price the
+ * broker told in this very currency stays what it is, whatever the day. */
 export async function holdings(positions, fx, view = null) {
   if (!fx) return positions;
   const own = new Map(), key = (x) => `${x.broker}|${x.isin}`;
@@ -113,8 +146,8 @@ export async function holdings(positions, fx, view = null) {
   const now = fx.latest().rate, was = before(fx).rate;
   return positions.map((p) => {
     const { rate, daysKnown } = costRate(p, own.get(key(p)) || [], splits?.[p.isin] || [], first[p.isin]?.date, fx);
-    const price = Number(p.current_price) || 0, change = p.day_change_amount;
-    return { ...p, buy_price: (Number(p.buy_price) || 0) * rate, currency: fx.ccy, ...(daysKnown ? {} : { cost_day_missing: true }),
+    const price = Number(p.current_price) || 0, change = p.day_change_amount, paid = told(p, fx) ? p.orig_buy_price : null;
+    return { ...p, buy_price: paid || (Number(p.buy_price) || 0) * rate, currency: fx.ccy, ...(daysKnown || paid ? {} : { cost_day_missing: true }),
       ...(price ? { current_price: price * now } : {}),
       ...(price && change != null ? { day_change_amount: price * now - (price - Number(change)) * was, day_change_percent: dayPercent(p.day_change_percent, fx) } : {}) };
   });

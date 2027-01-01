@@ -198,7 +198,7 @@ export async function savePosition(pos) {
     if (i >= 0) {
       const old = list[i];
       list[i] = {
-        ...old, ...pos, id: old.id,
+        ...Object.fromEntries(Object.entries(old).filter(([k]) => !k.startsWith('orig_'))), ...pos, id: old.id,
         current_price: pos.current_price ?? old.current_price,
         day_change_percent: pos.day_change_percent ?? old.day_change_percent,
         day_change_amount: pos.day_change_amount ?? old.day_change_amount,
@@ -247,7 +247,8 @@ export async function addTransaction(tx) {
       if (ex && !(tx.price > 0)) return list;
     }
     if (ex) {
-      Object.assign(ex, { name: tx.name, shares: tx.shares, price: tx.price, total_amount: tx.total_amount, fees: tx.fees, taxes: tx.taxes,
+      for (const k of Object.keys(ex)) if (k.startsWith('orig_')) delete ex[k]; // amounts in another currency, see ORIG in converted.js
+      Object.assign(ex, Object.fromEntries(Object.entries(tx).filter(([k]) => k.startsWith('orig_'))), { name: tx.name, shares: tx.shares, price: tx.price, total_amount: tx.total_amount, fees: tx.fees, taxes: tx.taxes,
         order_no: tx.order_no ?? ex.order_no, date: tx.date, source_file: tx.source_file });
       return list;
     }

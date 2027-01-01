@@ -9,6 +9,7 @@ from unittest import mock
 from tests import ROOT, support
 
 import database
+import fx
 import i18n
 import pdf_parser
 
@@ -33,6 +34,19 @@ class Reading(unittest.TestCase):
                     self.assertIn(case["refused"], i18n.LOCALES["en"])
                 else:
                     got, = pdf_parser.parse_broker_document(case["text"], "a.pdf")
+                    self.assertEqual({k: got[k] for k in case["want"]}, case["want"])
+
+    def test_statements_in_another_currency(self):
+        for case in CASES["other_currency"]:
+            with self.subTest(case["what"]), mock.patch.object(fx, "fresh", lambda ccy: fx.Rates(ccy, case["rates"])):
+                if "refused" in case:
+                    with self.assertRaises(pdf_parser.StatementError) as e:
+                        pdf_parser._read(case["text"], "a.pdf", None)
+                    self.assertEqual((e.exception.key, e.exception.needs), (case["refused"], None))
+                    self.assertEqual(e.exception.values, case.get("values", e.exception.values))
+                    self.assertNotIn("{", i18n.t(e.exception.key, name="a.pdf", **e.exception.values))
+                else:
+                    got, = pdf_parser._read(case["text"], "a.pdf", None)
                     self.assertEqual({k: got[k] for k in case["want"]}, case["want"])
 
     def test_which_stored_booking_is_meant(self):
@@ -67,6 +81,26 @@ class Storing(support.TempDb):
             self.assertTrue(self.read(TEXT)["success"])
             row, = database.get_transactions()
             self.assertEqual((row["type"], row["shares"], row["total_amount"]), ("BUY", 1234.5, 12345.0))
+
+    def test_the_same_statement_in_dollars_twice(self):
+        text = TEXT.replace("12.345,00", "12.345,00 USD")
+        with mock.patch.object(fx, "fresh", lambda ccy: fx.Rates(ccy, [["2026-03-04", 1.25]])):
+            for name in ("a.pdf", "a.pdf", "copy.pdf"):
+                self.assertTrue(self.read(text, name)["success"])
+                row, = database.get_transactions(originals=True)
+                self.assertEqual([row[k] for k in ("total_amount", "orig_amount", "orig_currency", "orig_rate", "orig_source")], [9876, 12345, "USD", 1.25, "ecb"])
+            self.assertTrue(self.read(text.replace("Kurs 10,00", "Devisenkurs EUR/USD 1,2500\nGegenwert 9.900,00 EUR"))["success"])      # corrected
+            row, = database.get_transactions(originals=True)
+            self.assertEqual((row["total_amount"], row["orig_source"]), (9900, "bank"))
+            self.assertTrue(self.read(TEXT)["success"])      # now in euro: nothing of the dollars stays
+        row, = database.get_transactions(originals=True)
+        self.assertEqual((row["total_amount"], [k for k in row if k.startswith("orig_")]), (12345, []))
+
+    def test_without_a_rate_nothing_is_stored(self):
+        with mock.patch.object(fx, "fresh", lambda ccy: fx.Rates(ccy, [])):
+            res = self.read(TEXT.replace("12.345,00", "12.345,00 USD"))
+        self.assertEqual((res["success"], res["message"]), (False, i18n.t("pdf.no_rate", name="a.pdf", currency="USD", day="05.03.2026")))
+        self.assertEqual(database.get_transactions(), [])
 
     def test_bought_and_sold_as_many_on_one_day(self):
         for _ in range(2):

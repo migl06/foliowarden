@@ -37,6 +37,8 @@ export function table(ccy, rows) {
     const [found, rate] = rows[lo - 1];
     return lo < rows.length && days(found, rows[lo][0]) > GAP && days(found, day) > GAP ? null : { rate, day: found };
   };
+  /** on(), but null if the last rate is more than some holidays older than the day: for what is stored for good. */
+  const near = (when) => { const found = on(when); return found && days(found.day, iso(when)) <= GAP ? found : null; };
   /** {rate, day}, null without any. Euro has no day. */
   const latest = () => (ccy === EURO ? { rate: 1, day: null } : rows.length ? { rate: rows.at(-1)[1], day: rows.at(-1)[0] } : null);
   /** Does every day from this one on have a rate? */
@@ -48,7 +50,7 @@ export function table(ccy, rows) {
     return known.every((d, i) => !i || days(known[i - 1], d) <= GAP);
   };
   const times = (amount, found) => (amount == null ? null : ccy === EURO ? amount : found ? amount * found.rate : null);
-  return { ccy, rows, on, latest, covers, convert: (amount, day) => times(amount, ccy === EURO ? null : on(day)), now: (amount) => times(amount, latest()) };
+  return { ccy, rows, on, near, latest, covers, convert: (amount, day) => times(amount, ccy === EURO ? null : on(day)), now: (amount) => times(amount, latest()) };
 }
 
 /** The rows of an answer of the ECB; what is no rate is left out, an unreadable answer has none. */

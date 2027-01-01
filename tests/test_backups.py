@@ -117,6 +117,21 @@ class PutBack(Server):
         self.assertTrue(self.content(self.saved()[-1]) == self.now)
         self.assert_free()
 
+    def test_a_backup_from_before_the_amounts_of_the_broker(self):
+        path = os.path.join(safety.backup_dir(), self.old)
+        with contextlib.closing(dbaccess.connect(path)) as conn:
+            for table, name, _ in database._ADDED_COLUMNS:
+                if name.startswith("orig_"):
+                    conn.execute(f"ALTER TABLE {table} DROP COLUMN {name}")
+            conn.commit()
+        self.post("/restore", file=self.old)
+        now = self.content()
+        self.assertEqual((now["positions"], now["transactions"]), (self.then["positions"], self.then["transactions"]))
+        row = {**database.get_transactions()[0], "order_no": "neu", "orig_currency": "USD", "orig_rate": 1.25, "orig_amount": 5.0}
+        database.add_transaction(row)
+        self.assertEqual([r["orig_amount"] for r in database.originals("transactions", "USD")], [5.0])
+        self.assertTrue(self.page.get("/api/transactions").json())
+
     def stopped_at(self, n, error):
         """Stops at the n-th opening of a database. Returns whether it came that far."""
         left, opened = [n], dbaccess.connect

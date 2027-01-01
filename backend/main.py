@@ -526,7 +526,7 @@ def positions_read_only(position_id: Optional[int] = None):
 
 @app.get("/api/transactions")
 def list_transactions(broker: Optional[str] = None, all: bool = False):
-    return converted.bookings(get_transactions(broker=broker, limit=None if all else 500), converted.depot())
+    return converted.bookings(get_transactions(broker=broker, limit=None if all else 500, originals=True), converted.depot())
 
 @app.post("/api/transactions/upload-pdf")
 async def upload_pdf_transactions(request: Request):
@@ -1050,10 +1050,10 @@ def backup_download():
 
 def backup_export():
     """All depot data in the phone app's backup format."""
-    from database import get_connection
+    from database import get_connection, row_of
     conn = get_connection()
-    positions = [dict(r) for r in conn.execute("SELECT * FROM positions").fetchall()]
-    transactions = [dict(r) for r in conn.execute("SELECT * FROM transactions").fetchall()]
+    positions = [row_of(r, originals=True) for r in conn.execute("SELECT * FROM positions").fetchall()]
+    transactions = [row_of(r, originals=True) for r in conn.execute("SELECT * FROM transactions").fetchall()]
     logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
     skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules", notifications.BACKUP_KEY,
             "language", "language_seen",   # every device has its own language

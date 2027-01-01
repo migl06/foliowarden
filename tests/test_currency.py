@@ -184,7 +184,7 @@ EURO_TEXTS = {
     "a placeholder named eur": ["div.amount", "div.about", "strategy.summary_size", "depots.each"],
     AI: ["ai.amounts_yes", "ai.amounts_no", "kid.mixed_units"],
     STORED: ["widget.goal_target", "watchlist.target_placeholder", "alarm.hint_price"],
-    "about the euro": ["tax.rates_used", "tax.own_unsaid", "currency.rate", "currency.no_rate", "currency.stays", "currency.here_euro", "currency.missing", "pdf.no_euro", "holding.note"],
+    "about the euro": ["tax.rates_used", "tax.own_unsaid", "currency.rate", "currency.no_rate", "currency.stays", "currency.here_euro", "currency.missing", "holding.note"],
     SIMULATION: ["sim.ask_capital", "sim.rule_fee", "profile_field.start_capital_eur", "profile_field.min_order_eur", "profile_field.fee_eur"],
 }
 

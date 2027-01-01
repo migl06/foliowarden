@@ -1,11 +1,12 @@
 // PDF import on the phone: text extraction with pdf.js + the same parsing as backend/pdf_parser.py,
 // with the same patterns. tests/pdf_statements.json holds both to the same results.
 import RULES from './pdfRules.json' with { type: 'json' };
+import { fromBroker, rounded } from './converted';
+import { EURO, known, unit } from '../currency.js';
 
-
-/** Why a statement is refused: key of the text for the user. */
+/** Why a statement is refused: key of the text for the user and its values. `needs`: it can be read with the rates of this currency. */
 export class StatementError extends Error {
-  constructor(key) { super(key); this.key = key; }
+  constructor(key, needs = null, values = {}) { super(key); Object.assign(this, { key, needs, values }); }
 }
 
 const regex = (pattern, flags = 'gi') => {
@@ -13,7 +14,7 @@ const regex = (pattern, flags = 'gi') => {
   return new RegExp(pattern, flags);
 };
 const has = (text, pattern) => regex(pattern, 'i').test(text);
-const refuse = (key) => { throw new StatementError(key); };
+const refuse = (...why) => { throw new StatementError(...why); };
 
 /** 1.234,56 and 1.234 are thousands, 0.123 and 12.5 decimals. null: not a number written the German way. */
 export function germanNumber(text) {
@@ -51,8 +52,6 @@ export async function extractText(arrayBuffer) {
 const OTHERS = { 'trade republic': 'Trade Republic', scalable: 'Scalable Capital', comdirect: 'comdirect', consorsbank: 'Consorsbank', flatex: 'Flatex' };  // i18n-ok: names
 const brokerOf = (low, plugins) => plugins.find((m) => (m.statements || []).some((word) => low.includes(word)))?.name
   || Object.entries(OTHERS).find(([word]) => low.includes(word))?.[1] || 'Depot';  // i18n-ok: stored as the broker
-
-const rounded = (value, digits) => Math.floor(value * 10 ** digits + 0.5) / 10 ** digits;
 
 const clean = (text) => (text || '').normalize('NFC').replace(/[\u00ad\ufeff\u200b]/g, '').replace(/\r\n?/g, '\n').replace(/[^\S\n]/g, ' ')
   .replace(/ {3,}/g, '  ').replace(/ *\n[ \n]*/g, '\n').trim();
@@ -100,16 +99,25 @@ function dateOf(text) {
   return refuse('pdf.no_date');
 }
 
-/** [value or null if unreadable, true: euro, false: another currency, null: not said] of every match. */
-function amounts(text, pattern) {
+const isEuro = (s) => ['EUR', '€'].includes(s.toUpperCase());
+
+/** [value or null if unreadable, its currency as written or null, where the number ends] of every match. */
+function written(text, pattern) {
   const out = [];
   for (const m of text.matchAll(regex(pattern))) {
     const [, before, number, ...after] = m;
-    if (has(number, RULES.numbers.date)) continue;
-    const currency = before || after.find(Boolean);
-    let value = germanNumber(number), euro = currency ? ['EUR', '€'].includes(currency.toUpperCase()) : null;
+    if (!has(number, RULES.numbers.date)) out.push([germanNumber(number), before || after.find(Boolean) || null, m.index + m[0].lastIndexOf(number) + number.length]);
+  }
+  return out;
+}
+
+/** [value or null if unreadable, true: euro, false: another currency, null: not said] of every match. */
+function amounts(text, pattern) {
+  const out = [];
+  for (const [read, ccy, end] of written(text, pattern)) {
+    let value = read, euro = ccy ? isEuro(ccy) : null;
     if (euro === false) {      // "USD 110,00 EUR 100,00"
-      const also = text.slice(m.index + m[0].lastIndexOf(number) + number.length).split('\n')[0].match(regex(RULES.euro, 'i'));
+      const also = text.slice(end).split('\n')[0].match(regex(RULES.euro, 'i'));
       if (also) { value = germanNumber(also[1] || also[2]); euro = true; }
     }
     out.push([value, euro]);
@@ -127,17 +135,12 @@ function first(found, onlyEuro) {
 }
 
 const isForeign = (text, found) => found.some(([, euro]) => euro === false) || has(text, RULES.exchange_rate)
-  || RULES.foreign.some((p) => [...text.matchAll(regex(p))].some((m) => !['EUR', '€'].includes(m[1].toUpperCase())));
+  || RULES.foreign.some((p) => [...text.matchAll(regex(p))].some((m) => !isEuro(m[1])));
 
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 
-/** The taxes added up; the ways to count are explained at _taxes_of in backend/pdf_parser.py. */
-function taxesOf(text, foreign, explains) {
-  const of = (pattern) => {
-    const found = amounts(text, pattern);
-    first(found, foreign);
-    return usable(found, foreign).filter(Boolean);
-  };
+/** The taxes added up, of(pattern): the amounts of one; the ways to count are explained at _taxes_of in backend/pdf_parser.py. */
+function taxesOf(of, explains) {
   const [capital, ...others] = RULES.taxes.parts.map(of), flat = of(RULES.taxes.flat), whole = of(RULES.taxes.sum);
   const ways = [(v) => sum([...new Set(v)]), (v) => sum(v.slice(0, 1)), sum]
     .map((count) => (count(capital) || count(flat)) + sum(others.map(count)) || count(whole));
@@ -167,9 +170,122 @@ function orderNoOf(text) {
   return null;
 }
 
+/** [shares, price, total]: what is missing follows from the rest. A purchase costs fees and taxes on top, everything else is paid out without them. */
+function workedOut(type, shares, price, total, marketValue, fees, taxes) {
+  const costs = type === 'BUY' ? fees + taxes : -fees - taxes;
+  if (!total && !marketValue) total = Math.max(shares * price + costs, 0);
+  const value = marketValue || (total > costs ? total - costs : total);
+  total ||= marketValue;
+  if (!price && shares) price = value / shares;
+  else if (!shares && price && type !== 'DIVIDEND') shares = rounded(value / price, 4);
+  if (total <= 0 || (type !== 'DIVIDEND' && rounded(shares, 5) <= 0)) refuse('pdf.no_amount');
+  return [shares, price, total];
+}
+
+/* ---------------------------------------------------------------- statements in another currency */
+// The rules are explained at the functions of the same names in backend/pdf_parser.py.
+
+const SIGNS = { '€': EURO, '£': 'GBP' };      // $ and ¥ belong to several countries
+/** [currency, how many of these make one of it] as written in a statement, null: it does not say which. */
+const unitOf = (s) => unit(s) || unit(s.toUpperCase()) || (SIGNS[s] ? [SIGNS[s], 1] : /^[a-z]+$/i.test(s) ? [s.toUpperCase(), 1] : null);
+
+const foreignCodes = (text) => new Set(RULES.foreign.flatMap((p) => [...text.matchAll(regex(p))].map((m) => unitOf(m[1])?.[0])).filter((c) => c && c !== EURO));
+
+/** [currencies named, the number as written, "1 EUR = …"?] of every exchange rate. */
+function rateLines(text) {
+  const out = [];
+  for (const [, line] of text.matchAll(regex(RULES.rate_lines))) {
+    const one = line.match(regex(RULES.one_is, 'i')), rest = one ? line.slice(one.index + one[0].length) : line;
+    const number = [...rest.matchAll(regex('<num>'))].map((n) => n[1]).find((n) => !has(n, RULES.numbers.date));
+    if (number) out.push([[...line.matchAll(regex('<cur>'))].map((c) => unitOf(c[1])?.[0]).filter(Boolean), number, !!one]);
+  }
+  return out;
+}
+
+/** Units per euro of the exchange rate on the statement, null without one. Refused where it stays open which way round it is meant. */
+function bankRate(lines, code, ecb) {
+  const distance = (rate) => Math.abs(Math.log(rate / ecb)), found = [];
+  for (const [codes, number, one] of lines) {
+    if (codes.some((c) => c !== code && c !== EURO)) continue;      // between two other currencies
+    const value = germanNumber(number);
+    if (!value) refuse('pdf.rate');
+    if (value === 1 && !codes.length) continue;      // "Devisenkurs 1,0000" stands on statements without an exchange
+    const perEuro = codes[0] === EURO;
+    const read = has(number, RULES.numbers.thousands) ? [value, Number(number)] : [value];
+    const ways = one || (perEuro && !ecb) ? read.map((v) => (one && !perEuro ? 1 / v : v)) : read.flatMap((v) => [v, 1 / v]);
+    if (!ecb) {
+      if ((one || perEuro) && read.length === 1) found.push(ways[0]);
+      continue;
+    }
+    const rate = ways.reduce((a, b) => (distance(b) < distance(a) ? b : a));
+    const both = !one && distance(1 / rate) < 0.03;      // near 1 both ways look right
+    if (distance(rate) > (one || codes.includes(EURO) ? 0.15 : 0.05) || (both && !(perEuro && read.includes(rate)))) refuse('pdf.rate');
+    found.push(rate);
+  }
+  if (found.length && Math.max(...found) / Math.min(...found) > 1.001) refuse('pdf.rate');
+  return found[0] ?? null;
+}
+
+/** A statement whose final amount is not in euro. The rate of the bank counts, or what it says the amount is in euro; without either the
+ * one of the ECB for that day. Two currencies without a rate are not clear. */
+function inAnotherCurrency(text, tx, shares, table) {
+  const all = (key) => RULES[key].flatMap((p) => written(text, p));
+  const totals = all('total'), finals = totals.length ? totals : all('market_value');
+  const units = finals.map(([, s]) => (s ? unitOf(s) : null)), code = units[0]?.[0];
+  if (!code || units.some((u) => u?.[0] !== code) || code === EURO) refuse('pdf.no_euro');
+  const others = foreignCodes(text), lines = rateLines(text);
+  others.delete(code);
+  if (others.size && !lines.length) refuse('pdf.no_euro');
+  const noRate = () => refuse('pdf.no_rate', null, { currency: code, day: tx.date });
+  if (!known(code)) noRate();
+  if (!table) refuse('pdf.no_euro', code);
+
+  const meant = (s) => (s ? unitOf(s) : others.size ? null : [code, 1]);
+  /** The first amount that says it is in this currency, or says nothing where there is no other. */
+  const firstOf = (key) => {
+    for (const [value, s] of all(key)) {
+      const u = meant(s);
+      if (u?.[0] !== code) continue;
+      if (value === null) refuse('pdf.number');
+      if (value) return value / u[1];
+    }
+    return 0;
+  };
+  let price = firstOf('price'), total = firstOf('total');
+  const marketValue = firstOf('market_value');
+  [shares, price] = inScale(text, shares, price, marketValue || total);
+  const paid = total || marketValue;
+  if (!paid) refuse('pdf.no_amount');
+  const ecb = table.near(tx.date)?.rate ?? null;
+  let rate = bankRate(lines, code, ecb);
+  const near = rate || ecb;
+  if (!near) noRate();
+  // an amount in euro that is the one paid
+  const euros = [...new Set([...text.matchAll(regex(RULES.euro))].map((m) => germanNumber(m[1] || m[2])))]
+    .filter((e) => e && Math.abs(Math.log(paid / e / near)) < (rate ? 0.005 + 0.005 / e : 0.05));
+  if (euros.length > 1) refuse('pdf.rate');
+  const source = rate || euros.length ? 'bank' : 'ecb';
+  rate ||= euros.length ? paid / euros[0] : ecb;
+
+  const bare = RULES.rates.reduce((s, p) => s.replace(regex(p), ''), text);
+  const costs = (pattern) => written(bare, pattern).map(([value, s]) => {
+    const u = meant(s);
+    if (value === null) refuse('pdf.number');
+    if (value && ![code, EURO].includes(u?.[0])) refuse('pdf.no_euro');
+    return !value ? 0 : u[0] === EURO ? value * rate : value / u[1];
+  }).filter(Boolean);
+  const fees = costs(RULES.fees[0])[0] || 0;
+  const gross = marketValue || shares * price, sign = tx.type === 'BUY' ? 1 : -1;
+  const taxes = taxesOf(costs, (x) => gross && total && Math.abs(gross + sign * (fees + x) - total) < 0.02 * Math.max(rate, 1));
+  [shares, price, total] = workedOut(tx.type, shares, price, total, marketValue, fees, taxes);
+  const out = fromBroker({ ...tx, shares, price: rounded(price, 4), total_amount: rounded(total, 2), fees: rounded(fees, 2), taxes: rounded(taxes, 2) }, code, rounded(rate, 9), source);
+  return euros.length ? { ...out, total_amount: euros[0] } : out;
+}
+
 /** Throws a StatementError with the reason when something needed is missing or not clear: nothing is guessed.
-    chosen: whose statement it is. Without it the words in the manifests of the installed plugins decide. */
-export function parseBrokerDocument(raw, filename = '', chosen = null, plugins = []) {
+    chosen: whose statement it is. Without it the words in the manifests of the installed plugins decide.
+    table: the rates (fx.js) of the currency a refusal asked for, see readStatement(). */
+export function parseBrokerDocument(raw, filename = '', chosen = null, plugins = [], table = null) {
   const text = clean(raw);
   const broker = chosen || brokerOf(text.toLowerCase(), plugins);
   const isinM = text.match(regex(RULES.isin, ''));
@@ -187,28 +303,33 @@ export function parseBrokerDocument(raw, filename = '', chosen = null, plugins =
     const numbers = [...text.matchAll(regex(pattern))].map((m) => m[1]).filter((n) => !has(n, RULES.numbers.date));
     shares ||= first(numbers.map((n) => [germanNumber(n), null]), false);
   }
+  const stored = (count, more) => {
+    const number = orderNoOf(text) || `${isin}-${date.replace(/\./g, '')}-${Math.trunc(count * 1000)}`;
+    return [{ broker, isin, name, type, ...more, shares: rounded(count, 5), order_no: `${broker}-${number}`, date, source_file: filename || `${broker} PDF-Abrechnung` }];  // i18n-ok: how it is stored
+  };
+  if (foreign && !total && !marketValue) {
+    const more = inAnotherCurrency(text, { type, date }, shares, table);
+    return stored(more.shares, more);
+  }
   [shares, price] = inScale(text, shares, price, marketValue || total);
 
   const bare = RULES.rates.reduce((s, p) => s.replace(regex(p), ''), text);
   const fees = first(amounts(bare, RULES.fees[0]), foreign);
   const gross = marketValue || shares * price, sign = type === 'BUY' ? 1 : -1;
-  const taxes = taxesOf(bare, foreign, (x) => gross && total && Math.abs(gross + sign * (fees + x) - total) < 0.02);
+  const ofTax = (pattern) => { const list = amounts(bare, pattern); first(list, foreign); return usable(list, foreign).filter(Boolean); };
+  const taxes = taxesOf(ofTax, (x) => gross && total && Math.abs(gross + sign * (fees + x) - total) < 0.02);
+  [shares, price, total] = workedOut(type, shares, price, total, marketValue, fees, taxes);
+  return stored(shares, { price: rounded(price, 4), total_amount: rounded(total, 2), fees: rounded(fees, 2), taxes: rounded(taxes, 2) });
+}
 
-  // What is missing follows from the rest: a purchase costs fees and taxes on top, everything else is paid out without them
-  const costs = type === 'BUY' ? fees + taxes : -fees - taxes;
-  if (!total && !marketValue) {
-    if (foreign) refuse('pdf.no_euro');
-    total = Math.max(shares * price + costs, 0);
+/** parseBrokerDocument() with the rates of the ECB where the statement needs them. rates: see fx.js. */
+export async function readStatement(rates, ...args) {
+  try {
+    return parseBrokerDocument(...args);
+  } catch (e) {
+    if (!e?.needs) throw e;
+    return parseBrokerDocument(...args, await rates(e.needs));
   }
-  const value = marketValue || (total > costs ? total - costs : total);
-  total ||= marketValue;
-  if (!price && shares) price = value / shares;
-  else if (!shares && price && type !== 'DIVIDEND') shares = rounded(value / price, 4);
-  if (total <= 0 || (type !== 'DIVIDEND' && rounded(shares, 5) <= 0)) refuse('pdf.no_amount');
-
-  const number = orderNoOf(text) || `${isin}-${date.replace(/\./g, '')}-${Math.trunc(shares * 1000)}`;
-  return [{ broker, isin, name, type, shares: rounded(shares, 5), price: rounded(price, 4), total_amount: rounded(total, 2), fees: rounded(fees, 2),
-    taxes: rounded(taxes, 2), order_no: `${broker}-${number}`, date, source_file: filename || `${broker} PDF-Abrechnung` }];
 }
 
 const dayOf = (d) => ((d || '').includes('.') ? d.trim().split('.').reverse().join('-') : (d || '').slice(0, 10));

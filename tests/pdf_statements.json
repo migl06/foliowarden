@@ -957,5 +957,584 @@
     0
    ]
   }
- ]
+ ],
+  "other_currency": [
+    {
+      "what": "dollars, the rate of the ECB of the day before, as there is none of the day",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00 USD\nProvision 5,00 USD\nEndbetrag 1.105,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "want": {
+        "type": "BUY",
+        "shares": 10,
+        "price": 88,
+        "total_amount": 884,
+        "fees": 4,
+        "taxes": 0,
+        "orig_currency": "USD",
+        "orig_amount": 1105,
+        "orig_price": 110,
+        "orig_fees": 5,
+        "orig_taxes": 0,
+        "orig_rate": 1.25,
+        "orig_source": "ecb"
+      }
+    },
+    {
+      "what": "amounts without a currency are in the only one there is",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00\nProvision 5,00\nEndbetrag 1.105,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "want": {
+        "price": 88,
+        "total_amount": 884,
+        "fees": 4,
+        "orig_currency": "USD",
+        "orig_amount": 1105,
+        "orig_price": 110,
+        "orig_fees": 5,
+        "orig_taxes": 0,
+        "orig_rate": 1.25,
+        "orig_source": "ecb"
+      }
+    },
+    {
+      "what": "the rate of the bank counts, not the one of the ECB",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 120,00 USD\nDevisenkurs EUR/USD 1,2000\nEndbetrag 1.200,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "want": {
+        "price": 100,
+        "total_amount": 1000,
+        "orig_currency": "USD",
+        "orig_amount": 1200,
+        "orig_price": 120,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 1.2,
+        "orig_source": "bank"
+      }
+    },
+    {
+      "what": "the rate of the bank the other way round, in a line of its own",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nDevisenkurs USD/EUR\n0,8000\nEndbetrag 1.200,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "want": {
+        "price": 96,
+        "total_amount": 960,
+        "orig_currency": "USD",
+        "orig_amount": 1200,
+        "orig_price": 120,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 1.25,
+        "orig_source": "bank"
+      }
+    },
+    {
+      "what": "one euro is so many dollars, with a day",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nUmrechnungskurs vom 05.03.2026: 1 EUR = 1,2000 USD\nEndbetrag 1.200,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "want": {
+        "total_amount": 1000,
+        "orig_currency": "USD",
+        "orig_amount": 1200,
+        "orig_price": 120,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 1.2,
+        "orig_source": "bank"
+      }
+    },
+    {
+      "what": "so many euros are one franc, near one: this way is clear",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nDevisenkurs 1 CHF = 1,0200 EUR\nEndbetrag 1.000,00 CHF",
+      "rates": [
+        [
+          "2026-03-05",
+          0.99
+        ]
+      ],
+      "want": {
+        "total_amount": 1020,
+        "orig_currency": "CHF",
+        "orig_amount": 1000,
+        "orig_price": 100,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 0.980392157,
+        "orig_source": "bank"
+      }
+    },
+    {
+      "what": "the bank says what it is in euro",
+      "text": "Wertpapierabrechnung Verkauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 120,00 USD\nEndbetrag 1.200,00 USD\nGegenwert 990,10 EUR",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "want": {
+        "type": "SELL",
+        "price": 99.01,
+        "total_amount": 990.1,
+        "orig_currency": "USD",
+        "orig_amount": 1200,
+        "orig_price": 120,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 1.211998788,
+        "orig_source": "bank"
+      }
+    },
+    {
+      "what": "the bank says both, the amount in euro is the one it booked",
+      "text": "Wertpapierabrechnung Verkauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 1\nDevisenkurs EUR/USD 1,2000\nEndbetrag 10,00 USD\nGegenwert 8,34 EUR",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "want": {
+        "total_amount": 8.34,
+        "orig_currency": "USD",
+        "orig_amount": 10,
+        "orig_price": 10,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 1.2,
+        "orig_source": "bank"
+      }
+    },
+    {
+      "what": "a balance in euro is not the amount",
+      "text": "Wertpapierabrechnung Verkauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 1.200,00 USD\nSaldo 5.000,00 EUR",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "want": {
+        "total_amount": 960,
+        "orig_currency": "USD",
+        "orig_amount": 1200,
+        "orig_price": 120,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 1.25,
+        "orig_source": "ecb"
+      }
+    },
+    {
+      "what": "the tax is in euro",
+      "text": "Wertpapierabrechnung Verkauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00 USD\nKapitalertragsteuer 10,00 EUR\nEndbetrag 1.087,50 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "want": {
+        "price": 88,
+        "total_amount": 870,
+        "taxes": 10,
+        "orig_currency": "USD",
+        "orig_amount": 1087.5,
+        "orig_price": 110,
+        "orig_fees": 0,
+        "orig_taxes": 12.5,
+        "orig_rate": 1.25,
+        "orig_source": "ecb"
+      }
+    },
+    {
+      "what": "pence",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 100\nKurs 250,00 GBp\nEndbetrag 250,00 GBP",
+      "rates": [
+        [
+          "2026-03-05",
+          0.8
+        ]
+      ],
+      "want": {
+        "price": 3.125,
+        "total_amount": 312.5,
+        "orig_currency": "GBP",
+        "orig_amount": 250,
+        "orig_price": 2.5,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 0.8,
+        "orig_source": "ecb"
+      }
+    },
+    {
+      "what": "everything in pence, written GBX",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 100\nKurs 250,00 GBX\nProvision 500 GBX\nEndbetrag 25.500,00 GBX",
+      "rates": [
+        [
+          "2026-03-05",
+          0.8
+        ]
+      ],
+      "want": {
+        "price": 3.125,
+        "total_amount": 318.75,
+        "fees": 6.25,
+        "orig_currency": "GBP",
+        "orig_amount": 255,
+        "orig_price": 2.5,
+        "orig_fees": 5,
+        "orig_taxes": 0,
+        "orig_rate": 0.8,
+        "orig_source": "ecb"
+      }
+    },
+    {
+      "what": "the sign of the pound",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 100\nEndbetrag £ 250,00",
+      "rates": [
+        [
+          "2026-03-05",
+          0.8
+        ]
+      ],
+      "want": {
+        "total_amount": 312.5,
+        "orig_currency": "GBP",
+        "orig_amount": 250,
+        "orig_price": 2.5,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 0.8,
+        "orig_source": "ecb"
+      }
+    },
+    {
+      "what": "yen, rate with a comma",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 100\nKurs 1.234 JPY\nProvision 500 JPY\nDevisenkurs EUR/JPY 162,50\nEndbetrag 123.900 JPY",
+      "rates": [
+        [
+          "2026-03-05",
+          160
+        ]
+      ],
+      "want": {
+        "price": 7.593846,
+        "total_amount": 762.46,
+        "fees": 3.08,
+        "orig_currency": "JPY",
+        "orig_amount": 123900,
+        "orig_price": 1234,
+        "orig_fees": 500,
+        "orig_taxes": 0,
+        "orig_rate": 162.5,
+        "orig_source": "bank"
+      }
+    },
+    {
+      "what": "a dividend in francs without a price",
+      "text": "Dividendengutschrift\nBeispiel AG\nISIN XX0000000001\nZahltag 05.03.2026\nNominale 10 Stück\nNettobetrag 9,00 CHF",
+      "rates": [
+        [
+          "2026-03-05",
+          0.9
+        ]
+      ],
+      "want": {
+        "type": "DIVIDEND",
+        "shares": 10,
+        "price": 1,
+        "total_amount": 10,
+        "orig_currency": "CHF",
+        "orig_amount": 9,
+        "orig_price": 0.9,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 0.9,
+        "orig_source": "ecb"
+      }
+    },
+    {
+      "what": "price in dollars, settled in francs, with the rate between them",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00 USD\nDevisenkurs USD/CHF 0,8000\nEndbetrag 900,00 CHF",
+      "rates": [
+        [
+          "2026-03-05",
+          0.9
+        ]
+      ],
+      "want": {
+        "price": 100,
+        "total_amount": 1000,
+        "orig_currency": "CHF",
+        "orig_amount": 900,
+        "orig_price": 90,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 0.9,
+        "orig_source": "ecb"
+      }
+    },
+    {
+      "what": "price in dollars, settled in francs, without a rate",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00 USD\nEndbetrag 900,00 CHF",
+      "rates": [
+        [
+          "2026-03-05",
+          0.9
+        ]
+      ],
+      "refused": "pdf.no_euro"
+    },
+    {
+      "what": "two final amounts in two currencies",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 1.100,00 USD\nAbrechnungsbetrag 900,00 CHF",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_euro"
+    },
+    {
+      "what": "a dollar sign does not say of which country",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag $ 1.100,00",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_euro"
+    },
+    {
+      "what": "a yen sign may be yuan",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 1.100,00 ¥",
+      "rates": [
+        [
+          "2026-03-05",
+          160
+        ]
+      ],
+      "refused": "pdf.no_euro"
+    },
+    {
+      "what": "the final amount does not say its currency",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00 USD\nEndbetrag 1.100,00",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_euro"
+    },
+    {
+      "what": "fees without a currency beside two",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nKurs 110,00 USD\nDevisenkurs USD/CHF 0,8000\nProvision 5,00\nEndbetrag 905,00 CHF",
+      "rates": [
+        [
+          "2026-03-05",
+          0.9
+        ]
+      ],
+      "refused": "pdf.no_euro"
+    },
+    {
+      "what": "a currency the ECB has no rates of",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 1.100,00 TWD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_rate",
+      "values": {
+        "currency": "TWD",
+        "day": "05.03.2026"
+      }
+    },
+    {
+      "what": "a former currency is not euro",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 1.100,00 BGN",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_rate",
+      "values": {
+        "currency": "BGN",
+        "day": "05.03.2026"
+      }
+    },
+    {
+      "what": "no rate at all",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 1.100,00 USD",
+      "rates": [],
+      "refused": "pdf.no_rate",
+      "values": {
+        "currency": "USD",
+        "day": "05.03.2026"
+      }
+    },
+    {
+      "what": "only rates of later days",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 1.100,00 USD",
+      "rates": [
+        [
+          "2026-03-06",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_rate"
+    },
+    {
+      "what": "the last rate is too old, for example offline",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 1.100,00 USD",
+      "rates": [
+        [
+          "2026-02-20",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_rate"
+    },
+    {
+      "what": "no rate of the ECB, but the one of the bank says which way",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nDevisenkurs EUR/USD 1,2000\nEndbetrag 1.200,00 USD",
+      "rates": [],
+      "want": {
+        "total_amount": 1000,
+        "orig_currency": "USD",
+        "orig_amount": 1200,
+        "orig_price": 120,
+        "orig_fees": 0,
+        "orig_taxes": 0,
+        "orig_rate": 1.2,
+        "orig_source": "bank"
+      }
+    },
+    {
+      "what": "no rate of the ECB, and the one of the bank does not say which way",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nDevisenkurs 1,2000\nEndbetrag 1.200,00 USD",
+      "rates": [],
+      "refused": "pdf.no_rate"
+    },
+    {
+      "what": "near one it is open which way the rate of the bank is meant",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nDevisenkurs 0,9900\nEndbetrag 1.200,00 CHF",
+      "rates": [
+        [
+          "2026-03-05",
+          0.99
+        ]
+      ],
+      "refused": "pdf.rate"
+    },
+    {
+      "what": "a rate that cannot be right",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nDevisenkurs 3,2000\nEndbetrag 1.200,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.rate"
+    },
+    {
+      "what": "two rates",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nDevisenkurs 1,2000\nDevisenkurs 1,2500\nEndbetrag 1.200,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.rate"
+    },
+    {
+      "what": "no day",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\n\nStück 10\nEndbetrag 1.100,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_date"
+    },
+    {
+      "what": "zero",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 0,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_amount"
+    },
+    {
+      "what": "no number of shares",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nEndbetrag 1.100,00 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.no_amount"
+    },
+    {
+      "what": "a number that cannot be read",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nStück 10\nEndbetrag 1.23.4 USD",
+      "rates": [
+        [
+          "2026-03-04",
+          1.25
+        ]
+      ],
+      "refused": "pdf.number"
+    },
+    {
+      "what": "a word that ends like a currency is none",
+      "text": "Wertpapierabrechnung Kauf\nBeispiel AG\nISIN XX0000000001\nSchlusstag 05.03.2026\nManila 12,50\nStück 2\nKurs 10,00\nEndbetrag 20,00",
+      "rates": [],
+      "want": {
+        "price": 10,
+        "total_amount": 20
+      }
+    }
+  ]
 }

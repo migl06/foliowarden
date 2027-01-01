@@ -57,6 +57,28 @@
      "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-15"}],
      "positions_want": [{"buy_price": 20000, "total_cost": 400000, "total_value": 360000, "cost_day_missing": null}]},
 
+    {"what": "booked in the chosen currency: the amounts of the broker, not there and back, at the rate of the bank",
+     "ccy": "AUD", "rates": [["@-15", 160], ["@-8", 130], ["@0", 100]],
+     "positions": [{"isin": "XX1", "shares": 4, "buy_price": 10, "current_price": 20}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 5, "price": 10, "total_amount": 53.09, "fees": 3.09, "date": "@-15",
+        "orig_currency": "AUD", "orig_price": 1620, "orig_amount": 8600, "orig_fees": 500, "orig_taxes": 0, "orig_rate": 162, "orig_source": "bank"},
+       {"isin": "XX1", "type": "SELL", "shares": 1, "price": 20, "date": "@0"}],
+     "positions_want": [{"buy_price": 1620, "current_price": 2000, "cost_day_missing": null}],
+     "costs_want": {"fees_total": 500},
+     "closed_want": [{"shares": 1, "proceeds": 2000, "cost_basis": 1720, "realized_profit": 280}]},
+
+    {"what": "booked in another currency than the chosen one: the euros at the rate of the day",
+     "ccy": "CAD", "rates": [["@-15", 0.8], ["@-8", 0.7], ["@0", 0.9]],
+     "positions": [{"isin": "XX1", "shares": 5, "buy_price": 10, "current_price": 20}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 5, "price": 10, "total_amount": 50, "fees": 5, "date": "@-15",
+        "orig_currency": "JPY", "orig_price": 1620, "orig_amount": 8100, "orig_fees": 810, "orig_taxes": 0, "orig_rate": 162, "orig_source": "bank"}],
+     "positions_want": [{"buy_price": 8, "current_price": 18}], "costs_want": {"fees_total": 4}},
+
+    {"what": "a holding whose cost the broker tells in the chosen currency needs no purchase day",
+     "ccy": "NZD", "rates": [["@-8", 1.5], ["@0", 1.2]],
+     "positions": [{"isin": "XX1", "shares": 5, "buy_price": 80, "current_price": 100, "orig_currency": "NZD", "orig_buy_price": 100, "orig_rate": 1.25}],
+     "transactions": [], "positions_want": [{"buy_price": 100, "current_price": 120, "cost_day_missing": null}]},
+
     {"what": "holdings alone: the day the app first saw them, and it says so",
      "ccy": "NOK", "rates": [["@-15", 0.9], ["@-8", 0.96], ["@0", 0.8]], "first_seen": {"XX1": {"date": "@-8", "shares": 10, "price": 104}},
      "positions": [{"isin": "XX1", "shares": 10, "buy_price": 100, "current_price": 110}],

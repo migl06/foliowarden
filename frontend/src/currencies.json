@@ -1,5 +1,6 @@
 {
   "ready": true,
+  "minor": {"GBX": ["GBP", 100], "GBp": ["GBP", 100], "ZAc": ["ZAR", 100], "ZAC": ["ZAR", 100], "ILA": ["ILS", 100]},
   "currencies": {
     "USD": {"regions": ["US", "PR", "EC", "SV", "PA"]},
     "JPY": {"regions": ["JP"], "digits": 0},

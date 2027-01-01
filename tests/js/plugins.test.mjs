@@ -10,14 +10,18 @@ const stubs = {
     export const kvGet = async (k, d = null) => get(k, d);
     export const kvSet = async (k, v) => { m.set(k, structuredClone(v)); };
     export const kvUpdate = async (k, d, fn) => { const v = await fn(get(k, d)); m.set(k, v); return v; };
+    export const getSettings = null;
     export const getSetting = async (k, d) => get('s.' + k, d); export const setSetting = async (k, v) => { m.set('s.' + k, v); };
     export const getPositions = async () => get('positions', []); export const getTransactions = async () => get('transactions', []);
     export const savePosition = async (p) => kvUpdate('positions', [], (l) => [...l, p]);
     export const addTransaction = async (t) => kvUpdate('transactions', [], (l) => [...l.filter((x) => x.order_no !== t.order_no), t]);
     export const logSync = async () => {};`,
-  './net': `export const isNative = true; export const httpGet = async (url) => globalThis.net(url);
+  './net': `export const isNative = true; export const getJson = async () => { throw new Error('offline'); }; export const httpGet = async (url) => globalThis.net(url);
     export const realFetch = async (url) => globalThis.picture(url);
     export const Native = new Proxy({}, { get: (_, name) => async (args) => globalThis.native(name, args) });`,
+  './fx': `import { iso as day, table } from '${new URL('../../frontend/src/local/fx.js', import.meta.url)}'; export const iso = day;
+    export const rates = async (ccy) => table(ccy, globalThis.rows[ccy] || []);`,
+  './yahoo': 'export const miss = null, missed = null, renew = null;',
   './market': 'export const resolveSymbol = async (s) => s; export const updateAllQuotes = async () => []; export const searchStocks = async () => [];',
   './lock': 'export const fetching = async (busy) => { (globalThis.held ??= []).push(busy); };',
   './portfolio': 'export const openLotCostBasis = async () => [0, 0];',
@@ -25,9 +29,9 @@ const stubs = {
   '../i18n': 'export const t = (k) => k; export const msg = (k, v) => ({ k, v }); export const tx = (m) => m.k;',
 };
 registerHooks({
-  resolve: (spec, context, next) => (spec in stubs ? { url: `stub:${spec}`, shortCircuit: true } : next(spec, context)),
+  resolve: (spec, context, next) => (spec in stubs ? { url: `stub:${spec}`, shortCircuit: true } : next(spec.startsWith('.') && !/\.\w+$/.test(spec) ? `${spec}.js` : spec, context)),
   load: (url, context, next) => (url.startsWith('stub:') ? { format: 'module', source: stubs[url.slice(5)], shortCircuit: true }
-    : next(url, url.includes('/frontend/') ? { ...context, format: 'module' } : context)),
+    : next(url, /\/frontend\/.*\.js$/.test(url) ? { ...context, format: 'module' } : context)),
 });
 globalThis.store = new Map();
 const PL = await import('../../frontend/src/local/plugins.js');
@@ -151,6 +155,44 @@ test('the result replaces the positions of this broker only', async () => {
   await PL.save(ENTRY, { positions: [{ isin: A, name: 'X', shares: 1, price: 9, buy_price: 10 }, { isin: A, name: 'X', shares: 3, price: 9, buy_price: 20 }, { name: 'Neue AG', shares: 1, price: 5 }] });
   assert.deepEqual(store.get('positions').map((p) => [p.broker, p.isin, p.shares, p.buy_price]), [['Andere', A, undefined, undefined], ['Musterbroker', A, 4, 17.5], ['Musterbroker', 'MB_NEUE_AG', 1, 5]]);
   assert.equal(store.get('transactions')[0].order_no, `Musterbroker-${A}`);
+});
+const day = (n) => new Date(Date.now() - new Date().getTimezoneOffset() * 60e3 + n * 864e5).toISOString().slice(0, 10);
+const rates = (ccy, rows) => { globalThis.rows = { [ccy]: rows }; };
+test('a holding in another currency keeps the rate it was first seen at', async () => {
+  rates('USD', [[day(0), 1.25]]);
+  const hold = async (shares, buy_price, currency = 'USD') => {
+    await PL.save(ENTRY, { positions: [{ isin: A, name: 'X', shares, price: 120, buy_price, currency }] });
+    const [p] = store.get('positions'), [lot] = store.get('transactions');
+    return [p.buy_price, p.orig_currency, p.orig_buy_price, p.orig_rate, lot.total_amount, lot.orig_amount, lot.orig_source, p.currency];
+  };
+  assert.deepEqual(await hold(10, 100), [80, 'USD', 100, 1.25, 800, 1000, 'ecb', 'EUR']);
+  assert.equal(store.get('positions')[0].current_price, 96);
+  rates('USD', [[day(0), 1]]);
+  assert.deepEqual(await hold(10, 100), [80, 'USD', 100, 1.25, 800, 1000, 'ecb', 'EUR']);
+  assert.deepEqual(await hold(5, 100), [80, 'USD', 100, 1.25, 400, 500, 'ecb', 'EUR']);
+  assert.deepEqual(await hold(10, 100), [90, 'USD', 100, 1.111111111, 900, 1000, 'ecb', 'EUR']);      // 5 for 400, 5 for 500 euros
+  assert.deepEqual((await hold(10, 0)).slice(0, 4), [90, 'USD', 100, 1.111111111]);      // the broker tells no price: the known one stays
+  assert.deepEqual(await hold(10, 100, 'EUR'), [100, undefined, undefined, undefined, 1000, undefined, undefined, 'EUR']);
+});
+test('pence, bookings at the rate of their day, and holdings in two currencies', async () => {
+  rates('GBP', [['2026-03-02', 0.8], [day(0), 0.5]]);
+  const sale = { isin: A, name: 'X', type: 'SELL', shares: 4, price: 250, total_amount: 990, fees: 20, taxes: -10, date: '03.03.2026', order_no: '7', currency: 'GBX' };
+  await PL.save(ENTRY, { positions: [{ isin: A, name: 'X', shares: 1, price: 250, buy_price: 100, currency: 'GBp' }, { isin: A, name: 'X', shares: 1, price: 5, buy_price: 4 }], transactions: [sale] });
+  const [p] = store.get('positions'), x = store.get('transactions').find((b) => b.order_no === '7');
+  assert.deepEqual([p.shares, p.buy_price, p.orig_currency], [2, 3, undefined]);
+  assert.deepEqual([x.price, x.total_amount, x.fees, x.taxes, x.orig_currency, x.orig_amount, x.orig_rate, x.currency], [3.125, 12.38, 0.25, -0.12, 'GBP', 9.9, 0.8, undefined]);
+});
+test('an unknown currency or a missing rate stores nothing', async () => {
+  const good = { isin: A, name: 'X', shares: 1, price: 9 }, old = { ...good, type: 'BUY', date: '01.02.1990', currency: 'USD' };
+  rates('USD', [[day(-30), 1.25]]);
+  const size = store.size;
+  for (const currency of ['XXX', 'usd', 'TWD', '$', 5, ['USD']]) await assert.rejects(PL.save(ENTRY, { positions: [good, { ...good, currency }] }), /plug\.currency/, String(currency));
+  await assert.rejects(PL.save(ENTRY, { positions: [{ ...good, currency: 'USD' }] }), /plug\.no_rate/);      // the newest is a month old
+  await assert.rejects(PL.save(ENTRY, { positions: [good], transactions: [old] }), /plug\.no_rate/);
+  await assert.rejects(PL.save(ENTRY, { positions: [{ ...good, currency: 'SEK' }] }), /plug\.no_rate/);
+  assert.equal(store.size, size);
+  await PL.save(ENTRY, { positions: [{ ...good, currency: null }, { ...good, currency: '' }] });
+  assert.equal(store.get('positions')[0].current_price, 9);
 });
 test('nothing and nonsense change nothing', async () => {
   const good = { isin: A, name: 'X', shares: 1, price: 9 };

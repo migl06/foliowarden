@@ -6,24 +6,26 @@ import { readFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
 
 const stubs = {
-  './net': 'export const isNative = false; export const Native = {};',
+  './net': `export const isNative = false; export const Native = {}; export const httpGet = null, getText = null, realFetch = null;
+    export const getJson = async (url) => globalThis.ecb(url);`,
   './db': `const get = (k, d) => globalThis.store[k] ?? d;
     export const kvGet = async (k, d) => get(k, d); export const kvSet = async (k, v) => { globalThis.store[k] = v; };
     export const kvUpdate = async (k, d, fn) => { globalThis.store[k] = await fn(structuredClone(get(k, d))); };
+    export const getSetting = async (k, d) => d, getSettings = async () => ({}), setSetting = null, getTransactions = async () => get('transactions', []);
     export const addTransaction = async (x) => { globalThis.store.transactions = [...get('transactions', []), { ...x, id: 99 }]; };`,
-  '../i18n': 'export const t = (k) => k;',
+  '../i18n': 'export const t = (k, v) => { globalThis.said = v; return k; };',
   'pdfjs-dist': `export const GlobalWorkerOptions = {};
     export const getDocument = ({ data }) => ({ promise: Promise.resolve({ numPages: 1, getPage: async () => ({ getTextContent: async () => (
       { items: new TextDecoder().decode(data).split('\\n').map((str) => ({ str, hasEOL: true })) }) }) }) });`,
   'pdfjs-dist/build/pdf.worker.min.mjs?url': 'export default "";',
-  './pdf': null,
 };
 registerHooks({
-  resolve: (spec, context, next) => (stubs[spec] ? { url: `stub:${spec}`, shortCircuit: true } : next(spec === './pdf' ? './pdf.js' : spec, context)),
+  resolve: (spec, context, next) => (stubs[spec] ? { url: `stub:${spec}`, shortCircuit: true } : next(spec.startsWith('.') && !/\.\w+$/.test(spec) ? `${spec}.js` : spec, context)),
   load: (url, context, next) => (url.startsWith('stub:') ? { format: 'module', source: stubs[url.slice(5)], shortCircuit: true }
     : next(url, /\/frontend\/.*\.js$/.test(url) ? { ...context, format: 'module' } : context)),
 });
-const { earlierReading, germanNumber, parseBrokerDocument, storedRow } = await import('../../frontend/src/local/pdf.js');
+const { earlierReading, germanNumber, parseBrokerDocument, readStatement, storedRow } = await import('../../frontend/src/local/pdf.js');
+const { table } = await import('../../frontend/src/local/fx.js');
 const { importPdfFiles } = await import('../../frontend/src/local/sync.js');
 const CASES = JSON.parse(readFileSync(new URL('../pdf_statements.json', import.meta.url), 'utf8'));
 beforeEach(() => { globalThis.store = {}; });
@@ -37,6 +39,17 @@ test('statements', () => {
     if (refused) { assert.throws(() => parseBrokerDocument(text, 'a.pdf'), { key: refused }, what); continue; }
     const [got] = parseBrokerDocument(text, 'a.pdf');
     assert.deepEqual(Object.fromEntries(Object.keys(want).map((k) => [k, got[k]])), want, what);
+  }
+});
+
+test('statements in another currency', async () => {
+  for (const { what, text, rates, want, refused, values } of CASES.other_currency) {
+    const reading = readStatement(async (ccy) => table(ccy, rates), text, 'a.pdf', null, []);
+    if (refused) await assert.rejects(reading, (e) => e.key === refused && !e.needs && (!values || JSON.stringify(e.values) === JSON.stringify(values)), what);
+    else {
+      const [got] = await reading;
+      assert.deepEqual(Object.fromEntries(Object.keys(want).map((k) => [k, got[k]])), want, what);
+    }
   }
 });
 
@@ -68,6 +81,21 @@ test('reading again corrects the old booking', async () => {
     const rows = globalThis.store.transactions;
     assert.deepEqual(rows.map((r) => [r.id, r.created_at, r.type, r.shares, r.total_amount]), [[7, 'x', 'BUY', 1234.5, 12345]]);
   }
+});
+
+test('the same statement in dollars twice, then in euro', async () => {
+  let asked = 0;
+  globalThis.ecb = async () => { asked += 1; return { dataSets: [{ series: { 0: { observations: { 0: [1.25] } } } }], structure: { dimensions: { observation: [{ values: [{ id: '2026-03-04' }] }] } } }; };
+  const keys = ['total_amount', 'orig_amount', 'orig_currency', 'orig_rate', 'orig_source'];
+  for (let i = 0; i < 2; i++) {
+    assert.equal((await read(TEXT.replace('12.345,00', '12.345,00 USD'))).imported_count, 1);
+    assert.deepEqual(globalThis.store.transactions.map((r) => keys.map((k) => r[k])), [[9876, 12345, 'USD', 1.25, 'ecb']]);
+  }
+  assert.equal(asked, 1);
+  await read(TEXT);
+  assert.deepEqual(globalThis.store.transactions.map((r) => keys.map((k) => r[k])), [[12345, undefined, undefined, undefined, undefined]]);
+  const res = await read(TEXT.replace('05.03.2026', '05.05.2026').replace('12.345,00', '12.345,00 USD'), 'b.pdf');      // the last rate is two months old
+  assert.deepEqual([res.results[0].message, globalThis.store.transactions.length], ['pdf.no_rate', 1]);
 });
 
 test('bought and sold as many on one day', async () => {
