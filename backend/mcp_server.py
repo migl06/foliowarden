@@ -533,7 +533,7 @@ def what_if(sell: list[dict] | None = None, buy: list[dict] | None = None, fee_p
             continue
         frac = min(max(float(s.get("fraction", 1) or 1), 0), 1)
         shares = p["shares"] * frac
-        tax, gain = tax_settings.sale_estimate(shares, p["buy_price"], p["current_price"] or 0)
+        tax, gain = tax_settings.sale_estimate(shares, p["buy_price"], p["current_price"] or 0, p)
         proceeds = shares * (p["current_price"] or 0)
         unknown = {"note": "tax not included: an exchange rate is missing"} if tax is None else {}
         tax = tax or 0.0

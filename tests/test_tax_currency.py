@@ -18,6 +18,7 @@ import database
 import fx
 import main
 import mcp_data
+import mcp_server
 import tax_own
 import tax_profiles
 import tax_settings
@@ -89,6 +90,15 @@ class TaxCurrency(support.TempDb):
                 shown.append(self.answers())
                 self.check(shown[-1])
                 self.assertEqual(shown[-1], shown[0])
+
+    def test_simulated_trades_of_the_ai_have_the_tax_of_the_hints(self):
+        self.rules()
+        self.book(CASES["transactions"])
+        known = {p["isin"] for p in CASES["positions"]}
+        with mock.patch.object(mcp_server, "fundamentals_for", lambda symbol: {}), mock.patch.object(mcp_server, "_resolve", lambda symbol: symbol):
+            sold = mcp_server.what_if(sell=[{"symbol": isin} for isin in sorted(known)])["orders"]
+        self.assertEqual({s["symbol"]: [None if "note" in s else s["tax_eur"], s["gain_eur"]] for s in sold}, CASES["hints"]["want"])
+        self.assertTrue(any(s["tax_eur"] for s in sold))
 
     def test_an_average_price_with_a_missing_rate(self):
         self.rules(sale_order="average")
