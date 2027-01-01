@@ -21,8 +21,10 @@ PATHS = ["/api/portfolio", "/api/portfolio?broker=Sample%20Broker", "/api/portfo
          "/api/stock-analysis/AAA?period=1y", "/api/market/hot-stocks", "/api/analysts/radar", "/api/swing-trades", "/api/currency/rate"]
 CLOCK = {"updated", "time", "updated_at", "added_at", "created_at", "generated_at", "next_run", "id", "refreshing"}      # the moment of the run
 INSIDE = r"""
-import json, socket, sys
+import asyncio, json, socket, sys
 root, home, paths, clock = sys.argv[1], sys.argv[2], json.loads(sys.argv[3]), set(json.loads(sys.argv[4]))
+runner = asyncio.Runner()
+runner.get_loop()     # Windows connects the loop to itself while making it, so before the network goes away
 def no(*a, **k): raise OSError("no network in this test")
 socket.socket.connect = socket.getaddrinfo = no
 import curl_cffi.requests
@@ -30,7 +32,7 @@ curl_cffi.requests.Session.request = no
 sys.path[:0] = [root + "/backend"]
 import demo
 assert demo.main(["--home", home]) == 0
-import asyncio, main, market_data, yfinance
+import main, market_data, yfinance
 import database
 main.advisor.init_alerts_table()
 row = {"symbol": "NRTH.DEMO", "name": "Northlight Energy (Demo)", "weight": 20.0, "value": 3500.5, "fund": False, "features": {"uptrend": True},
@@ -55,7 +57,7 @@ async def get(path):
     await main.app(scope, receive, send)
     body = b"".join(m.get("body", b"") for m in sent)
     return [sent[0]["status"], plain(json.loads(body))]
-print("\n" + json.dumps({p: asyncio.run(get(p)) for p in paths}, ensure_ascii=False))
+print("\n" + json.dumps({p: runner.run(get(p)) for p in paths}, ensure_ascii=False))
 """
 
 
