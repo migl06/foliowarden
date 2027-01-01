@@ -46,6 +46,18 @@ class PcSide(unittest.TestCase):
         self.assertIn("handy", [w["id"] for w in news["data"]["watchlists"]["lists"]])
         self.assertTrue(main._phone_sync({"have": news["stamp"], "watchlists": theirs}).get("unchanged"))
 
+    def test_amounts_of_a_broker_in_dollars_go_to_the_phone_but_not_to_an_ai(self):
+        told = {"orig_currency": "USD", "orig_amount": 125.0, "orig_price": 25.0, "orig_fees": 0.0, "orig_taxes": 0.0, "orig_rate": 1.25, "orig_source": "bank"}
+        row = {"broker": "Dollarbank", "isin": "XX0000000025", "name": "D", "type": "BUY", "shares": 5, "price": 20, "total_amount": 100, "date": "2026-03-02",
+               "order_no": "D1", "source_file": None}
+        database.add_transaction({**row, **told})
+        stamp = main._phone_sync({})["stamp"]
+        database.add_transaction({**row, "order_no": "D2", "shares": 6})
+        news = main._phone_sync({"have": stamp})["data"]["transactions"]
+        sent = {t["order_no"]: {k: v for k, v in t.items() if k.startswith("orig_")} for t in news if t["broker"] == "Dollarbank"}
+        self.assertEqual(sent, {"D1": told, "D2": {}})
+        self.assertFalse([t for t in database.get_transactions() if any(k.startswith("orig_") for k in t)])
+
 
 class PhoneSide(unittest.TestCase):
     @unittest.skipUnless(shutil.which("node"), "node not installed")

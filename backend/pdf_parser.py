@@ -9,9 +9,12 @@ import unicodedata
 from datetime import datetime
 import pypdf
 
+import currency
+import fx
 import paths
 import plugins
 import sealed
+from converted import from_broker, rounded as _rounded
 from i18n import t
 from database import _tx_date_key, add_transaction, correct_transaction, get_connection
 
@@ -24,11 +27,11 @@ with open(RULES_FILE, encoding="utf-8") as _f:
 
 
 class StatementError(ValueError):
-    """Why a statement is refused: key of the text for the user."""
+    """Why a statement is refused: key of the text for the user and its values. `needs`: it can be read with the rates of this currency."""
 
-    def __init__(self, key):
+    def __init__(self, key, needs=None, **values):
         super().__init__(key)
-        self.key = key
+        self.key, self.needs, self.values = key, needs, values
 
 
 def _regex(pattern, flags=re.IGNORECASE):
@@ -86,10 +89,6 @@ def _broker_of(text_lower):
     return next((name for word, name in OTHERS.items() if word in text_lower), "Depot")  # i18n-ok: stored as the broker
 
 
-def _rounded(value, digits):
-    return math.floor(value * 10 ** digits + 0.5) / 10 ** digits       # like the phone, round() differs at .5
-
-
 def _clean(text):
     text = re.sub(r"[\u00ad\ufeff\u200b]", "", unicodedata.normalize("NFC", text or ""))
     text = re.sub(r"[^\S\n]", " ", re.sub(r"\r\n?", "\n", text))
@@ -145,17 +144,21 @@ def _date_of(text):
     raise StatementError("pdf.no_date")
 
 
+def _written(text, pattern):
+    """(value or None if unreadable, its currency as written or None, where the number ends) of every match."""
+    for m in _regex(pattern).finditer(text):
+        before, number, *after = m.groups()
+        if not re.search(RULES["numbers"]["date"], number):
+            yield parse_german_number(number), before or next((c for c in after if c), None), m.end(2)
+
+
 def _amounts(text, pattern):
     """[(value or None if unreadable, True: euro, False: another currency, None: not said)] of every match."""
     out = []
-    for m in _regex(pattern).finditer(text):
-        before, number, *after = m.groups()
-        if re.search(RULES["numbers"]["date"], number):
-            continue
-        value, currency = parse_german_number(number), before or next((c for c in after if c), None)
-        euro = None if not currency else currency.upper() in ("EUR", "€")
+    for value, ccy, end in _written(text, pattern):
+        euro = None if not ccy else ccy.upper() in ("EUR", "€")
         if euro is False:       # "USD 110,00 EUR 100,00"
-            also = _regex(RULES["euro"]).search(text[m.end(2):].split("\n")[0])
+            also = _regex(RULES["euro"]).search(text[end:].split("\n")[0])
             if also:
                 value, euro = parse_german_number(also[1] or also[2]), True
         out.append((value, euro))
@@ -177,15 +180,16 @@ def _is_foreign(text, found):
     return any(m[1].upper() not in ("EUR", "€") for p in RULES["foreign"] for m in _regex(p).finditer(text))
 
 
-def _taxes_of(text, foreign, explains):
-    """Capital gains tax, solidarity surcharge and church tax added up; the same tax with the same amount counts once. If another way
+def _usable(text, pattern, foreign):
+    found = _amounts(text, pattern)
+    _first(found, foreign)
+    return [value for value, euro in found if value and (euro or (euro is None and not foreign))]
+
+
+def _taxes_of(of, explains):
+    """of(pattern): the amounts of a tax. Capital gains tax, solidarity surcharge and church tax added up; the same tax with the same amount counts once. If another way
     to count explains the final amount (explains), that one is right: only the first of each, as a sum of the year may follow, or
     each one, as two owners pay the same. Below zero: the bank paid tax back."""
-    def of(pattern):
-        found = _amounts(text, pattern)
-        _first(found, foreign)
-        return [value for value, euro in found if value and (euro or (euro is None and not foreign))]
-
     rules = RULES["taxes"]
     (capital, *others), flat, whole = [of(p) for p in rules["parts"]], of(rules["flat"]), of(rules["sum"])
     ways = [(count(capital) or count(flat)) + sum(map(count, others)) or count(whole)
@@ -219,11 +223,159 @@ def _order_no_of(text):
     return None
 
 
-def parse_broker_document(text, filename="", broker=None):
+def _worked_out(tx_type, shares, price, total, market_value, fees, taxes):
+    """(shares, price, total): what is missing follows from the rest. A purchase costs fees and taxes on top, everything else is paid
+    out without them."""
+    costs = fees + taxes if tx_type == "BUY" else -fees - taxes
+    if not total and not market_value:
+        total = max(shares * price + costs, 0.0)
+    value = market_value or (total - costs if total > costs else total)
+    total = total or market_value
+    if not price and shares:
+        price = value / shares
+    elif not shares and price and tx_type != "DIVIDEND":
+        shares = _rounded(value / price, 4)
+    if total <= 0 or (tx_type != "DIVIDEND" and _rounded(shares, 5) <= 0):
+        raise StatementError("pdf.no_amount")
+    return shares, price, total
+
+
+# ---------------------------------------------------------------- statements in another currency
+
+_SIGNS = {"€": "EUR", "£": "GBP"}      # $ and ¥ belong to several countries
+
+
+def _unit(written):
+    """(currency, how many of these make one of it) as written in a statement: pence count as pounds. None: it does not say which."""
+    return currency.unit(written) or currency.unit(written.upper()) or ((_SIGNS[written], 1) if written in _SIGNS else
+                                                                        (written.upper(), 1) if written.isalpha() else None)
+
+
+def _foreign_codes(text):
+    """The currencies, without the euro, of the amounts."""
+    units = [_unit(m[1]) for p in RULES["foreign"] for m in _regex(p).finditer(text)]
+    return {u[0] for u in units if u} - {currency.EURO}
+
+
+def _rate_lines(text):
+    """[(currencies named, the number as written, "1 EUR = …"?)] of every exchange rate."""
+    out = []
+    for m in _regex(RULES["rate_lines"]).finditer(text):
+        line, one = m[1], _regex(RULES["one_is"]).search(m[1])
+        number = next((n[1] for n in _regex("<num>").finditer(line[one.end():] if one else line)
+                       if not re.search(RULES["numbers"]["date"], n[1])), None)
+        if number:
+            out.append(([u[0] for u in (_unit(c[1]) for c in _regex("<cur>").finditer(line)) if u], number, bool(one)))
+    return out
+
+
+def _bank_rate(lines, code, ecb):
+    """Units per euro of the exchange rate on the statement, None without one. Banks write it both ways round, so the one of the ECB
+    says which way is meant; where that stays open, the statement is refused."""
+    distance, found = (lambda rate: abs(math.log(rate / ecb))), []
+    for codes, number, one in lines:
+        if set(codes) - {code, currency.EURO}:
+            continue            # between two other currencies
+        value = parse_german_number(number)
+        if not value:
+            raise StatementError("pdf.rate")
+        if value == 1 and not codes:
+            continue            # "Devisenkurs 1,0000" stands on statements without an exchange
+        per_euro = bool(codes) and codes[0] == currency.EURO
+        read = [value, float(number)] if re.search(RULES["numbers"]["thousands"], number) else [value]
+        ways = [1 / v if one and not per_euro else v for v in read] if one or (per_euro and not ecb) else [w for v in read for w in (v, 1 / v)]
+        if not ecb:
+            if not (one or per_euro) or len(read) > 1:
+                continue
+            found.append(ways[0])
+            continue
+        rate = min(ways, key=distance)
+        both = not one and distance(1 / rate) < 0.03          # near 1 both ways look right
+        if distance(rate) > (0.15 if one or currency.EURO in codes else 0.05) or (both and not (per_euro and rate in read)):
+            raise StatementError("pdf.rate")
+        found.append(rate)
+    if found and max(found) / min(found) > 1.001:
+        raise StatementError("pdf.rate")
+    return found[0] if found else None
+
+
+def _in_another_currency(text, tx, shares, table):
+    """A statement whose final amount is not in euro: read in its currency, then converted. The rate of the bank counts, or what it
+    says the amount is in euro; without either the one of the ECB for that day. Two currencies without a rate are not clear."""
+    finals = [x for p in RULES["total"] for x in _written(text, p)] or [x for p in RULES["market_value"] for x in _written(text, p)]
+    units = [_unit(written) if written else None for _, written, _ in finals]
+    if not finals or None in units or len({u[0] for u in units}) > 1 or units[0][0] == currency.EURO:
+        raise StatementError("pdf.no_euro")
+    code = units[0][0]
+    others, lines = _foreign_codes(text) - {code}, _rate_lines(text)
+    if others and not lines:
+        raise StatementError("pdf.no_euro")
+    missing = {"currency": code, "day": tx["date"]}
+    if code not in currency.CURRENCIES:
+        raise StatementError("pdf.no_rate", **missing)
+    if table is None:
+        raise StatementError("pdf.no_euro", needs=code)
+
+    def first(patterns):
+        """The first amount that says it is in this currency, or says nothing where there is no other."""
+        for pattern in patterns:
+            for value, written, _ in _written(text, pattern):
+                unit = _unit(written) if written else None if others else (code, 1)
+                if unit and unit[0] == code:
+                    if value is None:
+                        raise StatementError("pdf.number")
+                    if value:
+                        return value / unit[1]
+        return 0.0
+
+    price, total, market_value = first(RULES["price"]), first(RULES["total"]), first(RULES["market_value"])
+    shares, price = _in_scale(text, shares, price, market_value or total)
+    paid = total or market_value
+    if not paid:
+        raise StatementError("pdf.no_amount")
+    ecb = (table.near(tx["date"]) or (None,))[0]
+    rate = _bank_rate(lines, code, ecb)
+    euros, near = {parse_german_number(m[1] or m[2]) for m in _regex(RULES["euro"]).finditer(text)}, rate or ecb
+    if near:            # an amount in euro that is the one paid
+        euros = {e for e in euros if e and abs(math.log(paid / e / near)) < (0.005 + 0.005 / e if rate else 0.05)}
+        if len(euros) > 1:
+            raise StatementError("pdf.rate")
+        source = "bank" if rate or euros else "ecb"
+        rate = rate or (paid / next(iter(euros)) if euros else ecb)
+    if not rate:
+        raise StatementError("pdf.no_rate", **missing)
+
+    bare = text
+    for pattern in RULES["rates"]:
+        bare = _regex(pattern).sub("", bare)
+
+    def costs(pattern):
+        out = []
+        for value, written, _ in _written(bare, pattern):
+            unit = _unit(written) if written else None if others else (code, 1)
+            if value is None:
+                raise StatementError("pdf.number")
+            if value and (not unit or unit[0] not in (code, currency.EURO)):
+                raise StatementError("pdf.no_euro")
+            if value:
+                out.append(value * rate if unit[0] == currency.EURO else value / unit[1])
+        return out
+
+    fees = next(iter(costs(RULES["fees"][0])), 0.0)
+    gross, sign = market_value or shares * price, 1 if tx["type"] == "BUY" else -1
+    taxes = _taxes_of(costs, lambda x: gross and total and abs(gross + sign * (fees + x) - total) < 0.02 * max(rate, 1))
+    shares, price, total = _worked_out(tx["type"], shares, price, total, market_value, fees, taxes)
+    out = from_broker({**tx, "shares": shares, "price": _rounded(price, 4), "total_amount": _rounded(total, 2), "fees": _rounded(fees, 2),
+                       "taxes": _rounded(taxes, 2)}, code, _rounded(rate, 9), source)
+    return {**out, "total_amount": next(iter(euros))} if euros else out
+
+
+def parse_broker_document(text, filename="", broker=None, table=None):
     """
     Parses German broker trade confirmations, ETF savings plans, and dividend PDFs. Raises StatementError with the reason
     when something needed is missing or not clear: nothing is guessed.
     broker: whose statement it is. Without it the words of the installed plugins decide ("statements" in their manifest).
+    table: the rates (fx.py) of the currency a refusal asked for, see _read().
     """
     text = _clean(text)
     broker = broker or _broker_of(text.lower())
@@ -243,6 +395,15 @@ def parse_broker_document(text, filename="", broker=None):
         numbers = [m[1] for m in _regex(pattern).finditer(text) if not re.search(RULES["numbers"]["date"], m[1])]
         shares = shares or _first([(parse_german_number(n), None) for n in numbers], False)
 
+    def stored(shares, more):
+        number = _order_no_of(text) or f"{isin}-{date_str.replace('.', '')}-{int(shares * 1000)}"
+        return [{"broker": broker, "isin": isin, "name": name, "type": tx_type, "shares": _rounded(shares, 5), **more,
+                 "order_no": f"{broker}-{number}", "date": date_str,
+                 "source_file": os.path.basename(filename) if filename else f"{broker} PDF-Abrechnung"}]  # i18n-ok: how it is stored
+
+    if foreign and not total and not market_value:
+        more = _in_another_currency(text, {"type": tx_type, "date": date_str}, shares, table)
+        return stored(more.pop("shares"), more)
     shares, price = _in_scale(text, shares, price, market_value or total)
 
     bare = text
@@ -250,38 +411,20 @@ def parse_broker_document(text, filename="", broker=None):
         bare = _regex(pattern).sub("", bare)
     fees = _first(_amounts(bare, RULES["fees"][0]), foreign)
     gross, sign = market_value or shares * price, 1 if tx_type == "BUY" else -1
-    taxes = _taxes_of(bare, foreign, lambda x: gross and total and abs(gross + sign * (fees + x) - total) < 0.02)
+    taxes = _taxes_of(lambda p: _usable(bare, p, foreign), lambda x: gross and total and abs(gross + sign * (fees + x) - total) < 0.02)
 
-    # What is missing follows from the rest: a purchase costs fees and taxes on top, everything else is paid out without them
-    costs = fees + taxes if tx_type == "BUY" else -fees - taxes
-    if not total and not market_value:
-        if foreign:
-            raise StatementError("pdf.no_euro")
-        total = max(shares * price + costs, 0.0)
-    value = market_value or (total - costs if total > costs else total)
-    total = total or market_value
-    if not price and shares:
-        price = value / shares
-    elif not shares and price and tx_type != "DIVIDEND":
-        shares = _rounded(value / price, 4)
-    if total <= 0 or (tx_type != "DIVIDEND" and _rounded(shares, 5) <= 0):
-        raise StatementError("pdf.no_amount")
+    shares, price, total = _worked_out(tx_type, shares, price, total, market_value, fees, taxes)
+    return stored(shares, {"price": _rounded(price, 4), "total_amount": _rounded(total, 2), "fees": _rounded(fees, 2), "taxes": _rounded(taxes, 2)})
 
-    number = _order_no_of(text) or f"{isin}-{date_str.replace('.', '')}-{int(shares * 1000)}"
-    return [{
-        "broker": broker,
-        "isin": isin,
-        "name": name,
-        "type": tx_type,
-        "shares": _rounded(shares, 5),
-        "price": _rounded(price, 4),
-        "total_amount": _rounded(total, 2),
-        "fees": _rounded(fees, 2),
-        "taxes": _rounded(taxes, 2),
-        "order_no": f"{broker}-{number}",
-        "date": date_str,
-        "source_file": os.path.basename(filename) if filename else f"{broker} PDF-Abrechnung"
-    }]
+
+def _read(text, filename, broker):
+    """parse_broker_document() with the rates of the ECB where the statement needs them."""
+    try:
+        return parse_broker_document(text, filename=filename, broker=broker)
+    except StatementError as e:
+        if not e.needs:
+            raise
+        return parse_broker_document(text, filename=filename, broker=broker, table=fx.fresh(e.needs))
 
 
 def earlier_reading(text):
@@ -353,12 +496,12 @@ def import_pdf_document(pdf_source, filename="", broker=None):
     shown = os.path.basename(filename or "") or "PDF"
     text = extract_text_from_pdf(pdf_source)
     try:
-        transactions = parse_broker_document(text, filename=filename, broker=broker)
+        transactions = _read(text, filename, broker)
         with _storing:
             for tx in transactions:
                 _store(tx, earlier_reading(text))
     except StatementError as e:
-        return {"success": False, "filename": shown, "message": t(e.key, name=shown), "transactions": []}
+        return {"success": False, "filename": shown, "message": t(e.key, name=shown, **e.values), "transactions": []}
 
     for tx in transactions:
         # If a real PDF transaction is imported for this ISIN, clean up synthetic FinTS startbestand

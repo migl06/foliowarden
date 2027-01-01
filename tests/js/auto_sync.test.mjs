@@ -92,6 +92,31 @@ test('the currency goes along, the newer choice wins, an older PC changes nothin
   assert.equal(JSON.parse(get('settings').currency_config).currency, 'JPY');
 });
 
+test('amounts of a broker in dollars come along; a PC that does not know them takes none away', async () => {
+  const told = { orig_currency: 'USD', orig_amount: 125, orig_price: 25, orig_fees: 0, orig_taxes: 0, orig_rate: 1.25, orig_source: 'bank' };
+  const tx = (extra) => ({ id: 1, broker: 'Beispielbank', isin: 'XX0000000001', type: 'BUY', shares: 5, price: 20, total_amount: 100, date: '02.03.2026', order_no: 'A1', ...extra });
+  const old = (extra) => full(5, 'b', { transactions: [tx({ date: '2026-03-02', ...extra })] });
+  answer(full(5, 'a', { transactions: [tx(told)] }));
+  await BK.autoSync('open');
+  for (const sync of [() => BK.autoSync('open'), () => BK.syncWithPc()]) {
+    answer(old());
+    await sync();
+    assert.deepEqual(get('transactions'), [tx({ date: '2026-03-02', ...told })]);
+  }
+  for (const changed of [{ total_amount: 90 }, { shares: 4 }, { type: 'SELL' }, { order_no: 'A2' }]) {      // corrected there: the dollars no longer fit
+    answer(old(changed));
+    await BK.syncWithPc();
+    assert.equal(get('transactions')[0].orig_currency, undefined, JSON.stringify(changed));
+    answer(full(5, 'a', { transactions: [tx(told)] }));
+    await BK.syncWithPc();
+  }
+  const file = structuredClone(await BK.exportData());
+  await BK.importData(data(5, { transactions: [tx()] }));      // a file by hand: what it says, also one of before
+  assert.deepEqual(get('transactions'), [tx()]);
+  await BK.importData(file);
+  assert.deepEqual(get('transactions'), [tx(told)]);
+});
+
 test('coming back to the app tries at most every 5 minutes', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
   const seen = answer({ ok: true, unchanged: true, stamp: 'a' });

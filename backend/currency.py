@@ -18,7 +18,17 @@ with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
           encoding="utf-8") as _f:
     _DATA = json.load(_f)
 CURRENCIES = _DATA["currencies"]      # without the euro
+MINOR = _DATA["minor"]                # pence and the like: {how it is written: [currency, how many make one]}
 READY = _DATA["ready"]
+
+
+def unit(code):
+    """(currency, how many of these make one of it) of a code as a broker writes it; None for one without rates of the ECB."""
+    if not isinstance(code, str):
+        return None
+    if code in MINOR:
+        return tuple(MINOR[code])
+    return (code, 1) if code == EURO or code in CURRENCIES else None
 
 
 def _stored():

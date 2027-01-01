@@ -8,6 +8,7 @@ import * as S from './surprise';
 import * as M from './depotMarks';
 import * as C from './comparisons';
 import * as CU from './currency';
+import { ORIG } from '../currency.js';
 import * as KI from './kiValues';
 import { APP, t, msg, tx } from '../i18n';
 
@@ -109,6 +110,18 @@ function keepPhonePrices(theirs, mine, since) {
   });
 }
 
+/** A PC with an older version sends its bookings without what the broker wrote in another currency: where it is the same booking with the
+ * same euros, the phone keeps it. */
+function keepOriginals(theirs, mine) {
+  const known = mine.filter((t) => t.orig_currency);
+  if (!known.length) return theirs;
+  return theirs.map((t) => {
+    const m = t.orig_currency ? null : known.find((x) => x.broker === t.broker && x.isin === t.isin && x.type === t.type && (x.order_no || '') === (t.order_no || '')
+      && txDateKey(x.date) === txDateKey(t.date) && Math.abs(x.shares - t.shares) < 1e-4 && Math.abs(x.total_amount - t.total_amount) < 0.005);
+    return m ? { ...t, ...Object.fromEntries(ORIG.filter((k) => m[k] != null).map((k) => [k, m[k]])) } : t;
+  });
+}
+
 const importedText = (data) => t('backup.imported', { positions: (data.positions || []).length, transactions: (data.transactions || []).length });
 
 /** `pc` only when syncing: { reply, started, before, state }, see exchange(). */
@@ -150,6 +163,7 @@ async function replacement(data, auto, pc) {
     for (const k of PREV_KEYS) prev[k] = await kvGet(k, null);
     values[PREV_KEY] = { saved_at: new Date().toISOString(), data: prev };
   }
+  if (pc && data.transactions) data = { ...data, transactions: keepOriginals(data.transactions, have.transactions) };
   if ((auto || pc) && data.positions) data = { ...data, positions: keepPhonePrices(data.positions, have.positions, auto ? Date.now() - PHONE_PRICE_MS : pc.started) };
   const seq = { ...((keepDepot ? await kvGet('seq', {}) : data.seq) || {}) };
   for (const k of KEYS) {

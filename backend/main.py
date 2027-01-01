@@ -526,7 +526,7 @@ def positions_read_only(position_id: Optional[int] = None):
 
 @app.get("/api/transactions")
 def list_transactions(broker: Optional[str] = None, all: bool = False):
-    return converted.bookings(get_transactions(broker=broker, limit=None if all else 500), converted.depot())
+    return converted.bookings(get_transactions(broker=broker, limit=None if all else 500, originals=True), converted.depot())
 
 @app.post("/api/transactions/upload-pdf")
 async def upload_pdf_transactions(request: Request):
@@ -907,9 +907,15 @@ def currency_set(body: dict[str, Any]):
 
 
 @app.get("/api/currency/rate")
-def currency_rate():
+def currency_rate(of: Optional[str] = None):
     """The newest rate of the chosen currency and its day, and `missing` if the depot stays in euro all the same (converted.py);
-    for euro nobody is asked."""
+    for euro nobody is asked. of: another currency, for a target typed in it."""
+    if of is not None:
+        if of not in currency.CURRENCIES:
+            raise HTTPException(status_code=400, detail=t("err.currency"))
+        rate, day = fx.rates(of).latest() or (None, None)
+        return {"currency": of, "rate": rate, "day": day}
+
     def newest(code):
         rate, day = fx.rates(code).latest() or (None, None)
         gap = converted.missing()
@@ -1050,10 +1056,10 @@ def backup_download():
 
 def backup_export():
     """All depot data in the phone app's backup format."""
-    from database import get_connection
+    from database import get_connection, row_of
     conn = get_connection()
-    positions = [dict(r) for r in conn.execute("SELECT * FROM positions").fetchall()]
-    transactions = [dict(r) for r in conn.execute("SELECT * FROM transactions").fetchall()]
+    positions = [row_of(r, originals=True) for r in conn.execute("SELECT * FROM positions").fetchall()]
+    transactions = [row_of(r, originals=True) for r in conn.execute("SELECT * FROM transactions").fetchall()]
     logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
     skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules", notifications.BACKUP_KEY,
             "language", "language_seen",   # every device has its own language
@@ -1102,6 +1108,7 @@ class WatchItemIn(BaseModel):
     name: Optional[str] = None
     note: Optional[str] = None
     target_price: Optional[float] = None
+    currency: Optional[str] = None
 
 
 @app.get("/api/watchlists")
@@ -1133,8 +1140,11 @@ def watchlists_add(wl_id: str, body: WatchItemIn):
     from market_data import fetch_live_quote, resolve_query_to_symbol
     sym = resolve_query_to_symbol(body.symbol) or body.symbol
     q = fetch_live_quote(sym) or {}
-    return watchlists.add_item(wl_id, sym, name=body.name, note=body.note, target_price=body.target_price,
-                               added_price=q.get("price"), added_by="app")
+    try:
+        return watchlists.add_item(wl_id, sym, name=body.name, note=body.note, target_price=body.target_price,
+                                   added_price=q.get("price"), added_by="app", currency=body.currency)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.delete("/api/watchlists/{wl_id}/items/{symbol}")

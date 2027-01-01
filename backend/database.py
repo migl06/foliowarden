@@ -49,6 +49,9 @@ _POSITIONS_TABLE = """
         currency TEXT DEFAULT 'EUR',
         updated_at TEXT,
         next_earnings_date TEXT,
+        orig_currency TEXT,
+        orig_buy_price REAL,
+        orig_rate REAL,
         UNIQUE(broker, isin)
     )
 """
@@ -83,7 +86,13 @@ def _allow_isin_per_broker(conn):
 
 
 _ADDED_COLUMNS = (("transactions", "taxes", "REAL DEFAULT 0.0"), ("transactions", "order_no", "TEXT"),
-                  ("positions", "next_earnings_date", "TEXT"))
+                  ("positions", "next_earnings_date", "TEXT"),
+                  # what the broker wrote where it was not in euro, empty otherwise; orig_rate: units per euro, orig_source: bank or ecb
+                  ("transactions", "orig_currency", "TEXT"), ("transactions", "orig_amount", "REAL"), ("transactions", "orig_price", "REAL"),
+                  ("transactions", "orig_fees", "REAL"), ("transactions", "orig_taxes", "REAL"), ("transactions", "orig_rate", "REAL"),
+                  ("transactions", "orig_source", "TEXT"), ("positions", "orig_currency", "TEXT"), ("positions", "orig_buy_price", "REAL"),
+                  ("positions", "orig_rate", "REAL"))
+_ORIG = tuple(name for table, name, _ in _ADDED_COLUMNS if table == "transactions" and name.startswith("orig_"))
 
 
 def _missing_columns(conn):
@@ -160,7 +169,22 @@ def init_db():
     conn.commit()
     conn.close()
 
-def get_positions(broker=None):
+def row_of(r, originals=False):
+    """Without the amounts as the broker wrote them (orig_*): everything that calculates in euro, and every AI, sees what it always did.
+    With `originals` those that are there."""
+    return {k: r[k] for k in r.keys() if not k.startswith("orig_") or (originals and r[k] is not None)}
+
+
+def originals(table, ccy):
+    """The rows a broker wrote in this currency."""
+    conn = get_connection()
+    try:
+        return [dict(r) for r in conn.execute(f"SELECT * FROM {table} WHERE orig_currency = ? AND orig_rate > 0", (ccy,))]
+    finally:
+        conn.close()
+
+
+def get_positions(broker=None, originals=False):
     conn = get_connection()
     cursor = conn.cursor()
     if broker:
@@ -169,7 +193,7 @@ def get_positions(broker=None):
         cursor.execute("SELECT * FROM positions ORDER BY name ASC")
     rows = cursor.fetchall()
     conn.close()
-    return [dict(r) for r in rows]
+    return [row_of(r, originals) for r in rows]
 
 def get_position_by_id(position_id):
     conn = get_connection()
@@ -177,7 +201,7 @@ def get_position_by_id(position_id):
     cursor.execute("SELECT * FROM positions WHERE id = ?", (position_id,))
     row = cursor.fetchone()
     conn.close()
-    return dict(row) if row else None
+    return row_of(row) if row else None
 
 def get_position_by_isin(isin):
     conn = get_connection()
@@ -185,11 +209,13 @@ def get_position_by_isin(isin):
     cursor.execute("SELECT * FROM positions WHERE isin = ?", (isin,))
     row = cursor.fetchone()
     conn.close()
-    return dict(row) if row else None
+    return row_of(row) if row else None
 
 _UPSERT_POSITION = """
-    INSERT INTO positions (broker, symbol, isin, wkn, name, shares, buy_price, current_price, day_change_percent, day_change_amount, currency, updated_at, next_earnings_date)
-    VALUES (:broker, :symbol, :isin, :wkn, :name, :shares, :buy_price, :current_price, :day_change_percent, :day_change_amount, :currency, :updated_at, :next_earnings_date)
+    INSERT INTO positions (broker, symbol, isin, wkn, name, shares, buy_price, current_price, day_change_percent, day_change_amount, currency, updated_at, next_earnings_date,
+                           orig_currency, orig_buy_price, orig_rate)
+    VALUES (:broker, :symbol, :isin, :wkn, :name, :shares, :buy_price, :current_price, :day_change_percent, :day_change_amount, :currency, :updated_at, :next_earnings_date,
+            :orig_currency, :orig_buy_price, :orig_rate)
     ON CONFLICT(broker, isin) DO UPDATE SET
         symbol = excluded.symbol,
         wkn = excluded.wkn,
@@ -201,14 +227,18 @@ _UPSERT_POSITION = """
         day_change_amount = COALESCE(excluded.day_change_amount, positions.day_change_amount),
         currency = excluded.currency,
         updated_at = excluded.updated_at,
-        next_earnings_date = COALESCE(excluded.next_earnings_date, positions.next_earnings_date)
+        next_earnings_date = COALESCE(excluded.next_earnings_date, positions.next_earnings_date),
+        orig_currency = excluded.orig_currency,
+        orig_buy_price = excluded.orig_buy_price,
+        orig_rate = excluded.orig_rate
 """
+_EMPTY = {"next_earnings_date": None, "orig_currency": None, "orig_buy_price": None, "orig_rate": None}
 
 
 def save_position(pos_data):
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute(_UPSERT_POSITION, {"next_earnings_date": None, **pos_data, "updated_at": datetime.now().isoformat()})
+    cursor.execute(_UPSERT_POSITION, {**_EMPTY, **pos_data, "updated_at": datetime.now().isoformat()})
     conn.commit()
     conn.close()
 
@@ -229,7 +259,7 @@ def replace_positions(broker, positions):
         previous = {r["isin"]: dict(r) for r in conn.execute("SELECT * FROM positions WHERE broker = ?", (broker,))}
         conn.execute("DELETE FROM positions WHERE broker = ?", (broker,))
         for pos in positions:
-            row = {"next_earnings_date": None, "wkn": "", "day_change_percent": None, "day_change_amount": None,
+            row = {**_EMPTY, "wkn": "", "day_change_percent": None, "day_change_amount": None,
                    "currency": "EUR", "current_price": None, **pos, "broker": broker, "updated_at": now}
             old = previous.get(row["isin"])
             if old:  # keep what the sync does not deliver (earnings date, last quote) like the upsert did
@@ -303,8 +333,11 @@ def _tx_date_key(date_str):
         pass
     return (date_str or "")[:10]
 
+_SET_ORIG = ", ".join(f"{c} = :{c}" for c in _ORIG)
+
+
 def add_transaction(tx):
-    tx = {"taxes": 0.0, "order_no": None, "fees": 0.0, **tx}
+    tx = {"taxes": 0.0, "order_no": None, "fees": 0.0, **dict.fromkeys(_ORIG), **tx}
     conn = get_connection()
     cursor = conn.cursor()
     existing = None
@@ -325,19 +358,19 @@ def add_transaction(tx):
             return
     if existing:
         # Portal data is authoritative: refresh the stored row
-        cursor.execute("""
+        cursor.execute(f"""
         UPDATE transactions SET name = :name, shares = :shares, price = :price, total_amount = :total_amount,
             fees = :fees, taxes = :taxes, order_no = COALESCE(:order_no, order_no),
-            date = :date, source_file = :source_file
+            date = :date, source_file = :source_file, {_SET_ORIG}
         WHERE id = :id
         """, {**tx, "id": existing["id"]})
         conn.commit()
         conn.close()
         return
     now = datetime.now().isoformat()
-    cursor.execute("""
-    INSERT INTO transactions (broker, isin, name, type, shares, price, total_amount, fees, taxes, order_no, date, source_file, created_at)
-    VALUES (:broker, :isin, :name, :type, :shares, :price, :total_amount, :fees, :taxes, :order_no, :date, :source_file, :created_at)
+    cursor.execute(f"""
+    INSERT INTO transactions (broker, isin, name, type, shares, price, total_amount, fees, taxes, order_no, date, source_file, created_at, {", ".join(_ORIG)})
+    VALUES (:broker, :isin, :name, :type, :shares, :price, :total_amount, :fees, :taxes, :order_no, :date, :source_file, :created_at, {", ".join(f":{c}" for c in _ORIG)})
     """, {**tx, "created_at": now})
     conn.commit()
     conn.close()
@@ -346,24 +379,24 @@ def correct_transaction(row_id, tx):
     """Replaces what a stored booking says, its type included."""
     conn = get_connection()
     try:
-        conn.execute("""
+        conn.execute(f"""
         UPDATE transactions SET name = :name, type = :type, shares = :shares, price = :price, total_amount = :total_amount,
-            fees = :fees, taxes = :taxes, order_no = :order_no, date = :date, source_file = :source_file
+            fees = :fees, taxes = :taxes, order_no = :order_no, date = :date, source_file = :source_file, {_SET_ORIG}
         WHERE id = :id
-        """, {**tx, "id": row_id})
+        """, {**dict.fromkeys(_ORIG), **tx, "id": row_id})
         conn.commit()
     finally:
         conn.close()
 
-def get_transactions(broker=None, limit=500):
-    """Newest first. `limit=None` gives every booking, which anything that calculates needs."""
+def get_transactions(broker=None, limit=500, originals=False):
+    """Newest first. `limit=None` gives every booking, which anything that calculates needs. originals: see row_of()."""
     conn = get_connection()
     cursor = conn.cursor()
     if broker:
         cursor.execute("SELECT * FROM transactions WHERE broker = ?", (broker,))
     else:
         cursor.execute("SELECT * FROM transactions")
-    rows = [dict(r) for r in cursor.fetchall()]
+    rows = [row_of(r, originals) for r in cursor.fetchall()]
     conn.close()
     rows.sort(key=lambda r: (_tx_date_key(r["date"]), r["id"]), reverse=True)
     return rows[:limit]

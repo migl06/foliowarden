@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Plus, Trash2, Pencil, Check, X, Loader2, Search, Bot, Star, Lock, Unlock, Bell } from 'lucide-react';
 import AlarmsPanel from './Alarms';
+import { TypedIn, useTypedCurrency } from './CurrencyNotes';
 import { money, pct, tone, num } from './utils';
 import { EarningsBadge } from './Earnings';
 import { useLiveRefresh } from './live';
@@ -94,10 +95,12 @@ import { confirmDialog } from './dialog';
 function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
   const [edit, setEdit] = useState(false);
   const [note, setNote] = useState(it.note || '');
-  const targetEur = it.target_price_eur ?? (it.currency ? null : it.target_price); // typed and stored in euro
-  const [target, setTarget] = useState(targetEur ?? '');
+  const euros = it.target_price_eur ?? (it.currency ? null : it.target_price);
+  const typed = it.target_typed || (euros ? { amount: euros, currency: 'EUR' } : null); // as it was typed, before there was a choice in euro
+  const [target, setTarget] = useState(typed?.amount ?? '');
+  const chosen = useTypedCurrency(), [picked, setPicked] = useState(typed?.currency || null), ccy = picked || chosen;
   const save = async () => {
-    if (!await attempt(() => api(`/api/watchlists/${encodeURIComponent(listId)}/items`, 'POST', { symbol: it.symbol, note, target_price: target === '' ? 0 : Number(String(target).replace(',', '.')) }))) return;
+    if (!await attempt(() => api(`/api/watchlists/${encodeURIComponent(listId)}/items`, 'POST', { symbol: it.symbol, note, target_price: target === '' ? 0 : Number(String(target).replace(',', '.')), currency: ccy }))) return;
     setEdit(false); onChanged();
   };
   const del = async () => { await attempt(() => api(`/api/watchlists/${encodeURIComponent(listId)}/items/${encodeURIComponent(it.symbol)}`, 'DELETE')); onChanged(); };
@@ -123,10 +126,10 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-slate-400">
         {it.since_added_percent != null && <span>{t('watchlist.since_added')}{' '}<b className={tone(it.since_added_percent)}>{pct(it.since_added_percent)}</b></span>}
-        {it.target_price ? <span>{t('watchlist.target', { target_price: money(it.target_price, it.currency) })} <b className={tone(it.to_target_percent)}>({pct(it.to_target_percent)})</b></span> : null}
+        {it.target_price ? <span>{t('watchlist.target', { target_price: it.target_typed ? money(it.target_typed.amount, it.target_typed.currency) : money(it.target_price, it.currency) })} <b className={tone(it.to_target_percent)}>({pct(it.to_target_percent)})</b></span> : null}
         {it.raw_currency && it.raw_currency !== (it.currency || 'EUR') && it.raw_price != null && <span>{num(it.raw_price)} {it.raw_currency}</span>}
         <span className="ml-auto flex gap-1">
-          <button onClick={() => onAlarm({ symbol: it.symbol, name: it.name, metric: 'price', op: 'above', value: targetEur || '' })} className="p-1 rounded hover:bg-slate-800" title={t('watchlist.alarm')}><Bell size={13} /></button>
+          <button onClick={() => onAlarm({ symbol: it.symbol, name: it.name, metric: 'price', op: 'above', value: typed?.amount || '', ...(typed ? { currency: typed.currency } : {}) })} className="p-1 rounded hover:bg-slate-800" title={t('watchlist.alarm')}><Bell size={13} /></button>
           <button onClick={() => setEdit((v) => !v)} className="p-1 rounded hover:bg-slate-800" title={t('watchlist.note_title')}><Pencil size={13} /></button>
           <button onClick={del} className="p-1 rounded hover:bg-slate-800 hover:text-rose-300" title={t('common.remove')}><Trash2 size={13} /></button>
         </span>
@@ -137,9 +140,10 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
           <textarea value={note} onChange={(e) => setNote(e.target.value)} rows={2} placeholder={t('watchlist.note_placeholder')}
             className="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none" />
           <div className="flex gap-2">
+            <TypedIn value={ccy} was={typed?.currency} onChange={setPicked} className="order-1" />
             <input value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" placeholder={t('watchlist.target_placeholder')}
-              className="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none" />
-            <button onClick={save} className="px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">{t('common.save')}</button>
+              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none" />
+            <button onClick={save} className="order-2 px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">{t('common.save')}</button>
           </div>
         </div>
       )}

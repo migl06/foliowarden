@@ -38,7 +38,7 @@ def stamp():
         settings = dict(_rows(conn, "SELECT key, value FROM settings"))
         tables = {r[0] for r in _rows(conn, "SELECT name FROM sqlite_master WHERE type = 'table'")}
         state = {
-            "positions": _rows(conn, "SELECT broker, isin, symbol, wkn, name, shares, buy_price, currency FROM positions"
+            "positions": _rows(conn, "SELECT broker, isin, symbol, wkn, name, shares, buy_price, currency, orig_currency, orig_buy_price FROM positions"
                                      " ORDER BY broker, isin"),
             "transactions": _rows(conn, "SELECT * FROM transactions ORDER BY id"),
             "alerts": _rows(conn, "SELECT id, active FROM alerts ORDER BY id") if "alerts" in tables else [],

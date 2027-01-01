@@ -1,0 +1,32 @@
+{
+  "about": "Limits and targets typed in another currency, worked out by hand with invented rates (units per euro, all of today). tests/test_typed.py and tests/js/typed.test.mjs run them.",
+  "rates": {"USD": 1.25, "CHF": 0.9, "JPY": 160},
+  "rules": [
+    {"what": "above: 161 euros are 201.25 dollars", "rule": {"metric": "price", "op": "above", "value": 200, "currency": "USD"}, "quote": {"price": 161}, "value": 160, "limit": [200, "USD"], "now": 201.25},
+    {"what": "not above: 160 euros are just 200 dollars", "rule": {"metric": "price", "op": "above", "value": 200, "currency": "USD"}, "quote": {"price": 160}, "value": 160, "limit": [200, "USD"], "now": null},
+    {"what": "quoted in dollars: its own price counts, and fires", "rule": {"metric": "price", "op": "above", "value": 200, "currency": "USD"}, "quote": {"price": 150, "raw_price": 201, "raw_currency": "USD"}, "value": 160, "limit": [200, "USD"], "now": 201},
+    {"what": "quoted in dollars: its own price counts, and does not fire", "rule": {"metric": "price", "op": "above", "value": 200, "currency": "USD"}, "quote": {"price": 170, "raw_price": 199, "raw_currency": "USD"}, "value": 160, "limit": [200, "USD"], "now": null},
+    {"what": "quoted in another currency than the limit", "rule": {"metric": "price", "op": "below", "value": 180, "currency": "CHF"}, "quote": {"price": 190, "raw_price": 237.5, "raw_currency": "USD"}, "value": 200, "limit": [180, "CHF"], "now": 171},
+    {"what": "yen", "rule": {"metric": "price", "op": "below", "value": 1600, "currency": "JPY"}, "quote": {"price": 9}, "value": 10, "limit": [1600, "JPY"], "now": 1440},
+    {"what": "zero", "rule": {"metric": "price", "op": "above", "value": 0, "currency": "USD"}, "quote": {"price": 1}, "value": 0, "limit": [0, "USD"], "now": 1.25},
+    {"what": "euro", "rule": {"metric": "price", "op": "above", "value": 200, "currency": "EUR"}, "quote": {"price": 201, "raw_price": 1, "raw_currency": "USD"}, "value": 200, "limit": [200, "EUR"], "now": 201},
+    {"what": "no currency is euro", "rule": {"metric": "price", "op": "above", "value": 200}, "quote": {"price": 199}, "value": 200, "limit": [200, "EUR"], "now": null},
+    {"what": "percent have no currency", "rule": {"metric": "day_change_pct", "op": "below", "value": -5, "currency": "USD"}, "quote": {"price": 1, "day_change_percent": -6}, "value": -5, "limit": [-5, "EUR"], "now": -6},
+    {"what": "no price", "rule": {"metric": "price", "op": "below", "value": 200, "currency": "USD"}, "quote": {"price": null}, "value": 160, "limit": [200, "USD"], "now": null}
+  ],
+  "refused": [
+    {"value": 200, "currency": "XXX"},
+    {"value": 200, "currency": "usd"},
+    {"value": 200, "currency": "SEK"},
+    {"value": "abc", "currency": "USD"},
+    {"value": "1e999", "currency": "USD"}
+  ],
+  "targets": [
+    {"what": "shown in euro", "target": [200, "USD"], "quote": {"price": 150}, "shown": null, "target_price": 160, "to_target_percent": 6.67, "typed": {"amount": 200, "currency": "USD"}},
+    {"what": "shown in its own currency", "target": [200, "USD"], "quote": {"price": 150}, "shown": "USD", "target_price": 200, "to_target_percent": 6.67, "typed": {"amount": 200, "currency": "USD"}},
+    {"what": "shown in a third one", "target": [200, "USD"], "quote": {"price": 150}, "shown": "CHF", "target_price": 144, "to_target_percent": 6.67, "typed": {"amount": 200, "currency": "USD"}},
+    {"what": "quoted in the currency of the target", "target": [200, "USD"], "quote": {"price": 150, "raw_price": 160, "raw_currency": "USD"}, "shown": null, "target_price": 160, "to_target_percent": 25, "typed": {"amount": 200, "currency": "USD"}},
+    {"what": "typed in euro", "target": [200, null], "quote": {"price": 150}, "shown": "CHF", "target_price": 180, "to_target_percent": 33.33, "typed": null},
+    {"what": "no price", "target": [200, "USD"], "quote": {"price": null}, "shown": null, "target_price": 160, "to_target_percent": null, "typed": {"amount": 200, "currency": "USD"}}
+  ]
+}

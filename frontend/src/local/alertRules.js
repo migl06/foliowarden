@@ -1,11 +1,13 @@
 // Own alert rules (port of backend/alert_rules.py - keep both in sync).
-// kv 'alert_rules' = { rules: [{ id, symbol, name, metric, op, value, days, message, repeat, enabled, created_by, created_at, updated_at, fired_at }], removed: { id: ts } }
+// kv 'alert_rules' = { rules: [{ id, symbol, name, metric, op, value, days, message, repeat, enabled, created_by, created_at, updated_at, fired_at, typed }], removed: { id: ts } }
+// The limit of a price is in euro. Typed in another currency it has `typed` beside it (typed() in converted.js) and is checked in that one.
 import { kvGet, kvUpdate, getPositions } from './db';
 import * as Y from './yahoo';
 import { liveQuote } from './market';
 import { features } from './quant';
 import { nowIso, mergeRemoved, pruneRemoved } from './watchlists';
-import { amount, newest } from './converted';
+import { amount, newest, priceIn, typed } from './converted';
+import { EURO, asTyped } from '../currency.js';
 import { t, msg, tx } from '../i18n';
 
 /** metric -> unit; the names are metric.<name> in the language files */
@@ -30,15 +32,22 @@ function validate(r) {
   if (Number.isNaN(Number(r.value)) || r.value === '' || r.value == null) throw new Error(t('rule.value_ui'));
 }
 
-export async function upsert(rule, createdBy = 'app') {
+/** [amount, currency] of the limit as the user typed it. */
+export const limit = (r) => (r.metric === 'price' ? asTyped(r.value, r.typed) : [r.value, EURO]);
+
+/** currency: the one a price is typed in, without it euro. */
+export async function upsert({ currency = null, typed: _, ...rule }, createdBy = 'app') {
   let out;
+  const metric = rule.metric ?? (await load()).rules.find((r) => r.id === rule.id)?.metric;
+  const [euros, kept] = rule.value == null || Number.isNaN(Number(rule.value)) || rule.value === '' ? [] : await typed(rule.value, metric === 'price' ? currency : null);
   await update((d) => {
     const ts = nowIso();
     const cur = rule.id ? d.rules.find((r) => r.id === rule.id) : null;
     const merged = { ...(cur || {}), ...Object.fromEntries(Object.entries(rule).filter(([, v]) => v != null)) };
     merged.symbol = (merged.symbol || '').trim();
     validate(merged);
-    merged.value = Number(merged.value);
+    merged.value = euros ?? Number(merged.value);
+    if (euros !== undefined) { delete merged.typed; if (kept) merged.typed = kept; }
     if (merged.days != null && merged.days !== '') merged.days = Number(merged.days); else delete merged.days;
     merged.repeat ??= 'once';
     merged.enabled ??= true;
@@ -80,15 +89,16 @@ export function merge(a, b) {
   return { rules: [...rules.values()].filter((r) => (removed[r.id] || '') < (r.updated_at || '~')), removed: pruneRemoved(removed) };
 }
 
-/** The condition as values of a msg(): "{who}: {what} above {limit}". The limit of a price is stored in euro; with `fx` the text names
- *  it in the chosen currency (converted.js). */
+/** The condition as values of a msg(): "{who}: {what} above {limit}". A limit typed in another currency is named in that one. Typed in
+ *  euro, the text names it in the chosen currency if there is an `fx` (converted.js). */
 export function spoken(r, fx = null) {
   const unit = METRICS[r.metric] ?? '';
-  const d = Math.min((String(r.value).split('.')[1] || '').length, 4);
+  const [value, ccy] = limit(r), d = Math.min((String(value).split('.')[1] || '').length, 4);
   return {
     who: r.symbol.toUpperCase() === 'DEPOT' ? msg('rule.depot') : (r.name || r.symbol),
     what: r.metric === 'change_pct' ? msg('metric.change_pct_days', { n: Number(r.days) }) : r.metric in METRICS ? msg(`metric.${r.metric}`) : r.metric,
-    limit: fx && unit === '€' ? amount(r.value, fx, Math.max(2, d)) : unit === '%' ? { pct: r.value, d } : unit ? msg('rule.with_unit', { x: { n: r.value, d }, unit }) : { n: r.value, d },
+    limit: ccy !== EURO ? { n: value, c: ccy, d: Math.max(2, d) } : fx && unit === '€' ? amount(value, fx, Math.max(2, d))
+      : unit === '%' ? { pct: value, d } : unit ? msg('rule.with_unit', { x: { n: value, d }, unit }) : { n: value, d },
   };
 }
 
@@ -103,7 +113,7 @@ async function metricsFor(symbol) {
     return { price: Math.round(total * 100) / 100, day_change_pct: prev ? (day / prev) * 100 : 0 };
   }
   const q = await liveQuote(symbol);
-  const out = { price: q?.price ?? null, day_change_pct: q?.day_change_percent ?? null };
+  const out = { price: q?.price ?? null, day_change_pct: q?.day_change_percent ?? null, _quoted: [q?.raw_price, q?.raw_currency] };
   const h = await Y.history(q?.symbol || symbol).catch(() => null);
   const rows = h?.rows || [];
   if (rows.length > 60) {
@@ -129,7 +139,9 @@ async function metricsFor(symbol) {
   return out;
 }
 
-const valueOf = (r, m) => {
+/** The metric now, a price in the currency of the limit. null: not known, also without a rate of that currency. */
+const valueOf = async (r, m) => {
+  if (r.metric === 'price') return priceIn(limit(r)[1], m.price, ...(m._quoted || []));
   if (r.metric !== 'change_pct') return m[r.metric] ?? null;
   const d = Number(r.days) || 1;
   if (!m._closes || m._closes.length <= d) return null;
@@ -152,9 +164,9 @@ export async function evaluate(notify) {
   for (const r of due) {
     try {
       if (!cache.has(r.symbol)) cache.set(r.symbol, await metricsFor(r.symbol));
-      const v = valueOf(r, cache.get(r.symbol));
+      const v = await valueOf(r, cache.get(r.symbol)), [value] = limit(r);
       if (v == null) continue;
-      if ((r.op === 'above' && v > r.value) || (r.op === 'below' && v < r.value)) fired.push([r, v]);
+      if ((r.op === 'above' && v > value) || (r.op === 'below' && v < value)) fired.push([r, v]);
     } catch { /* offline: try next time */ }
   }
   if (!fired.length) return [];
@@ -171,7 +183,8 @@ export async function evaluate(notify) {
   const out = [], fx = await newest();
   for (const [r, v] of fired) {
     const title = msg(`rule.fired_${r.op}`, spoken(r, fx));
-    const own = r.message?.trim(), value = fx && r.metric === 'price' ? amount(v, fx) : { n: Math.round(v * 100) / 100, d: 2 };
+    const own = r.message?.trim(), at = { n: Math.round(v * 100) / 100, d: 2 }, ccy = limit(r)[1];
+    const value = ccy !== EURO ? { ...at, c: ccy } : fx && r.metric === 'price' ? amount(v, fx) : at;
     const message = own ? msg('rule.own_text', { text: own, value }) : msg('rule.value', { value });
     const evidence = msg(r.created_by === 'ki' ? 'rule.by_ai' : 'rule.by_user');
     const alert = { title: tx(title), message: tx(message), evidence: tx(evidence), data: { rule_id: r.id, i18n: { title, message, evidence } } };

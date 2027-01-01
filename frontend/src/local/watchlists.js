@@ -1,10 +1,13 @@
 // Watchlists (port of backend/watchlists.py - keep both in sync).
-// kv 'watchlists' = { lists: [{ id, name, private, created_at, updated_at, items: [{ symbol, name, note, target_price, added_at, updated_at, added_price, added_by }] }],
+// kv 'watchlists' = { lists: [{ id, name, private, created_at, updated_at, items: [{ symbol, name, note, target_price, target_typed, added_at, updated_at, added_price, added_by }] }],
 //                     removed: { 'list:<id>': ts, 'item:<id>|<SYMBOL>': ts } }
+// A target is in euro. Typed in another currency it has target_typed beside it (typed() in converted.js), and that one counts.
 // Two-way sync with the PC: merge() = union, newer edit wins, explicit deletions (tombstones) win.
 import { kvGet, kvUpdate } from './db';
 import { liveQuote, resolveSymbol } from './market';
-import { dayPercent } from './converted';
+import { dayPercent, priceIn, typed } from './converted';
+import { rates } from './fx';
+import { EURO, asTyped } from '../currency.js';
 import { t } from '../i18n';
 
 const DEFAULT_NAME = 'Meine Watchlist';
@@ -66,7 +69,8 @@ export async function remove(ref) {
   return { success: ok };
 }
 
-export async function addItem(ref, { symbol, name, note, target_price }) {
+export async function addItem(ref, { symbol, name, note, target_price, currency = null }) {
+  const [target, kept] = target_price ? await typed(target_price, currency) : [null, null];
   const sym = (await resolveSymbol(symbol)) || symbol;
   const q = await liveQuote(sym).catch(() => null);
   let out;
@@ -77,7 +81,11 @@ export async function addItem(ref, { symbol, name, note, target_price }) {
     if (!it) { it = { symbol: sym, added_at: ts, added_price: q?.price ?? null, added_by: 'app' }; wl.items.push(it); }
     if (name || q?.name) it.name = name || it.name || q.name;
     if (note != null) it.note = note;
-    if (target_price !== undefined) it.target_price = target_price ? Number(target_price) : null;
+    if (target_price !== undefined) {
+      it.target_price = target;
+      delete it.target_typed;
+      if (kept) it.target_typed = kept;
+    }
     it.updated_at = ts;
     delete d.removed[`item:${wl.id}|${sym.toUpperCase()}`];
     out = wl;
@@ -106,24 +114,35 @@ function inCurrency(row, fx) {
     target_price_eur: row.target_price ?? null, currency: fx.ccy, ...(raw ? {} : { day_change_percent: dayPercent(row.day_change_percent, fx) }) };
 }
 
+/** A target in another currency counts in that one: the row with what it is now in the currency of the row, without a rate what was stored,
+ * and the distance in percent, null without a price or rate. A target in euro: the row as it is. */
+async function typedTarget({ target_typed: kept, ...row }, fx, quote) {
+  const [amount, ccy] = asTyped(row.target_price_eur ?? row.target_price, kept);
+  if (ccy === EURO) return [row];
+  const now = fx?.ccy === ccy ? fx : await rates(ccy), rate = now.latest()?.rate;
+  const price = await priceIn(ccy, quote.price ?? null, quote.raw_price, quote.raw_currency);
+  return [{ ...row, target_typed: { amount, currency: ccy }, ...(rate ? { target_price: now === fx ? amount : fx ? fx.now(amount / rate) : amount / rate } : {}) },
+    price ? Math.round((amount / price - 1) * 10000) / 100 : null];
+}
+
 /** fx: see converted.js. */
 export async function withQuotes(fx = null) {
   const data = await load();
   const syms = [...new Set(data.lists.flatMap((w) => w.items.map((i) => i.symbol)))];
   const quotes = Object.fromEntries(await Promise.all(syms.map(async (s) => [s, await liveQuote(s).catch(() => null)])));
-  const lists = data.lists.map((wl) => ({
+  const lists = await Promise.all(data.lists.map(async (wl) => ({
     ...wl,
-    items: wl.items.map((stored) => {
+    items: await Promise.all(wl.items.map(async (stored) => {
       const q = quotes[stored.symbol] || {};
       const row = { ...stored, price: q.price ?? null, day_change_percent: q.day_change_percent ?? null, raw_price: q.raw_price, raw_currency: q.raw_currency };
-      const it = fx ? inCurrency(row, fx) : row, px = it.price;
+      const [it, distance] = await typedTarget(fx ? inCurrency(row, fx) : row, fx, q), px = it.price;
       return {
         ...it,
         since_added_percent: px && it.added_price ? Math.round((px / it.added_price - 1) * 10000) / 100 : null,
-        to_target_percent: px && it.target_price ? Math.round((it.target_price / px - 1) * 10000) / 100 : null,
+        to_target_percent: distance !== undefined ? distance : px && it.target_price ? Math.round((it.target_price / px - 1) * 10000) / 100 : null,
       };
-    }),
-  }));
+    })),
+  })));
   return { lists, updated: Date.now() / 1000 };
 }
 

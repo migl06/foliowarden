@@ -5,7 +5,10 @@ import { Native, isNative, httpGet, realFetch } from './net';
 import { resolveSymbol, updateAllQuotes, searchStocks } from './market';
 import { fetching as holdLock } from './lock';
 import { openLotCostBasis } from './portfolio';
+import { fromBroker, rounded } from './converted';
+import * as FX from './fx';
 import { sha256 } from './checksum.js';
+import { EURO, unit } from '../currency.js';
 import source from '../plugins/source.json';
 import { t, msg, tx } from '../i18n';
 
@@ -217,30 +220,73 @@ const day = (v) => {
   return v;
 };
 
-/** Known fields only. One wrong value refuses the whole result: half a depot is worse than none. */
+/** Known fields only, pence already as pounds. One wrong value refuses the whole result: half a depot is worse than none. */
 export function checked(manifest, result) {
   const broker = manifest.name;
+  /** The amounts in whole units of their currency; only what is not in euro names it. An unknown currency is never taken for euro. */
+  const whole = (row, { currency }, names) => {
+    const found = currency == null || currency === '' ? [EURO, 1] : unit(currency);
+    if (!found) throw Object.assign(new Error(t('plug.currency', { name: broker, currency: String(currency).slice(0, 20) })), { told: true });
+    return found[0] === EURO ? row : { ...row, ...Object.fromEntries(names.map((k) => [k, row[k] / found[1]])), currency: found[0] };
+  };
   try {
     const positions = (result.positions || []).slice(0, 5000).map((p) => {
       const name = String(p.name ?? '').trim().slice(0, 200);
       if (!name || (p.isin && !ISIN.test(p.isin))) throw new Error('position');
-      return { isin: p.isin || null, wkn: String(p.wkn || '').slice(0, 10), name, shares: num(p.shares), price: num(p.price), buy_price: num(p.buy_price) };
+      return whole({ isin: p.isin || null, wkn: String(p.wkn || '').slice(0, 10), name, shares: num(p.shares), price: num(p.price), buy_price: num(p.buy_price) }, p, ['price', 'buy_price']);
     });
     const booked = (result.transactions || []).slice(0, 20000).map((x) => {
       if (!ISIN.test(x.isin) || !['BUY', 'SELL', 'DIVIDEND'].includes(x.type)) throw new Error('booking');
-      return { broker, isin: x.isin, name: String(x.name ?? '').slice(0, 200), type: x.type, shares: num(x.shares), price: num(x.price), total_amount: num(x.total_amount),
-        fees: num(x.fees, -1e12), taxes: num(x.taxes, -1e12), date: day(x.date), order_no: x.order_no ? String(x.order_no).slice(0, 80) : null, source_file: `${broker} ${String(x.source || 'Plugin').slice(0, 60)}` };  // i18n-ok: how it is stored
+      return whole({ broker, isin: x.isin, name: String(x.name ?? '').slice(0, 200), type: x.type, shares: num(x.shares), price: num(x.price), total_amount: num(x.total_amount),
+        fees: num(x.fees, -1e12), taxes: num(x.taxes, -1e12), date: day(x.date), order_no: x.order_no ? String(x.order_no).slice(0, 80) : null, source_file: `${broker} ${String(x.source || 'Plugin').slice(0, 60)}` }, x, ['price', 'total_amount', 'fees', 'taxes']);  // i18n-ok: how it is stored
     });
     return { positions: positions.filter((p) => p.shares > 0), booked: booked.filter((x) => x.shares > 0) };
-  } catch { throw new Error(t('plug.bad_result', { name: broker })); }
+  } catch (e) { throw e.told ? e : new Error(t('plug.bad_result', { name: broker })); }
+}
+
+/** Both in euro as they are stored, with the amounts of the broker beside them: a booking at the rate of its day, a holding at the newest.
+ * Without a rate nothing is stored. */
+async function inEuro(broker, positions, booked) {
+  const tables = new Map(), today = new Date(Date.now() - new Date().getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+  const rateOn = async (ccy, when = today) => {
+    if (!tables.has(ccy)) tables.set(ccy, await FX.rates(ccy));
+    const found = tables.get(ccy).near(when);
+    if (!found) throw new Error(t('plug.no_rate', { name: broker, currency: ccy, day: when === today ? today.split('-').reverse().join('.') : when }));
+    return found.rate;
+  };
+  const bookings = [], holdings = [];
+  for (const { currency, ...x } of booked) bookings.push(currency ? fromBroker(x, currency, await rateOn(currency, x.date), 'ecb') : x);
+  for (const { currency, ...p } of positions) {
+    const now = currency ? await rateOn(currency) : 1;
+    holdings.push(currency ? { ...p, price: rounded(p.price / now, 6), buy_price: p.buy_price / now, own: [currency, p.buy_price] } : { ...p, own: null });
+  }
+  return [holdings, bookings];
+}
+
+/** Units per euro for the purchase price of a holding. No purchase day is known, so what is held keeps the rate of the day it was first
+ * seen, or its cost would change with every fetch; only what was added counts at today's. */
+function costRate(before, ccy, shares, price, now) {
+  if (before?.orig_currency !== ccy || !(before.orig_rate > 0) || !(before.orig_buy_price > 0)) return now;
+  const had = before.shares * before.orig_buy_price, cost = shares * price;
+  return cost <= had * 1.000001 ? before.orig_rate : cost / (had / before.orig_rate + (cost - had) / now);
+}
+
+/** The purchase price in the currency of the broker, if all parts of the holding are in the same one. */
+function asTold(m, before) {
+  if (!m.priced) return before?.orig_currency ? { orig_currency: before.orig_currency, orig_buy_price: before.orig_buy_price, orig_rate: before.orig_rate } : null; // the stored price stays
+  const kinds = new Set(m.told.map(([own]) => own?.[0]));
+  if (kinds.size !== 1 || kinds.has(undefined) || !m.cost) return null;
+  const [ccy] = kinds, cost = m.told.reduce((s, [own, shares]) => s + own[1] * shares, 0), price = rounded(cost / m.shares, 6);
+  return { orig_currency: ccy, orig_buy_price: price, orig_rate: rounded(costRate(before, ccy, m.shares, price, cost / m.cost), 9) };
 }
 
 const round = (v, d) => Math.round(v * 10 ** d) / 10 ** d;
 
 export async function save(manifest, result) {
   const broker = manifest.name;
-  const { positions, booked } = checked(manifest, result);
-  if (!positions.length) throw new Error(t('plug.empty', { name: broker }));       // an empty answer never clears the depot
+  const read = checked(manifest, result);
+  if (!read.positions.length) throw new Error(t('plug.empty', { name: broker }));       // an empty answer never clears the depot
+  const [positions, booked] = await inEuro(broker, read.positions, read.booked);
   await db.kvUpdate('local_depot_at', 0, () => Date.now());      // the automatic sync must not overwrite this with older data of the PC
   for (const x of booked) await db.addTransaction(x);
   const before = await db.getPositions();
@@ -250,28 +296,34 @@ export async function save(manifest, result) {
   const merged = {};
   for (const p of positions) {
     const isin = p.isin || byName(p.name) || `${manifest.monogram}_${(p.wkn || p.name).toUpperCase().replace(/[^A-Z0-9]+/g, '_')}`;
-    const m = (merged[isin] ??= { ...p, isin, shares: 0, cost: 0, priced: true });
+    const m = (merged[isin] ??= { ...p, isin, shares: 0, cost: 0, priced: true, told: [] });
     m.shares = round(m.shares + p.shares, 6);
     m.cost += p.buy_price * p.shares;
+    m.told.push([p.own, p.shares]);
     m.priced &&= p.buy_price > 0;
     m.price = p.price || m.price;
   }
   const rows = [];
   for (const m of Object.values(merged)) {
     const prev = own[m.isin];
-    let buy = m.priced ? m.cost / m.shares : prev?.buy_price || m.price;
+    let told = asTold(m, prev);
+    let buy = !m.priced ? prev?.buy_price || m.price : told ? told.orig_buy_price / told.orig_rate : m.cost / m.shares;
     const [lotShares, lotAvg] = await openLotCostBasis(m.isin, broker);
-    if (booked.length && lotAvg > 0 && Math.abs(lotShares - m.shares) < 0.001) buy = lotAvg;    // exact from the bookings, what the portal shows is rounded
+    if (booked.length && lotAvg > 0 && Math.abs(lotShares - m.shares) < 0.001) [buy, told] = [lotAvg, null];    // exact from the bookings, what the portal shows is rounded
     const symbol = prev?.symbol || (ISIN.test(m.isin) ? await resolveSymbol(m.isin) : (await searchStocks(m.name, 3).catch(() => []))[0]?.symbol) || m.name;
-    rows.push({ broker, isin: m.isin, symbol, wkn: m.wkn, name: prev?.name || m.name, shares: m.shares, buy_price: round(buy, 4), current_price: m.price || null,
-      day_change_percent: null, day_change_amount: null, currency: 'EUR' });
+    rows.push({ broker, isin: m.isin, symbol, wkn: m.wkn, name: prev?.name || m.name, shares: m.shares, buy_price: round(buy, told ? 6 : 4), current_price: m.price || null,
+      day_change_percent: null, day_change_amount: null, currency: 'EUR', ...told });
   }
   await db.kvUpdate('positions', [], (list) => list.filter((p) => p.broker !== broker));
   for (const p of rows) await db.savePosition(p);
   if (!(manifest.provides || []).includes('transactions')) {
     // the broker tells no purchases: one start lot per holding, replaced by a real statement later
-    for (const r of rows) await db.addTransaction({ broker, isin: r.isin, name: r.name, type: 'BUY', shares: r.shares, price: r.buy_price, total_amount: round(r.shares * r.buy_price, 2),
-      order_no: `${broker}-${r.isin}`, date: new Date().toISOString().slice(0, 10), source_file: `${broker} Direkt-Depot` });  // i18n-ok: how it is stored
+    for (const r of rows) {
+      const lot = { broker, isin: r.isin, name: r.name, type: 'BUY', shares: r.shares, price: r.buy_price, total_amount: round(r.shares * r.buy_price, 2),
+        fees: 0, taxes: 0, order_no: `${broker}-${r.isin}`, date: new Date().toISOString().slice(0, 10), source_file: `${broker} Direkt-Depot` };  // i18n-ok: how it is stored
+      await db.addTransaction(!r.orig_currency ? lot
+        : fromBroker({ ...lot, price: r.orig_buy_price, total_amount: rounded(r.shares * r.orig_buy_price, 2) }, r.orig_currency, r.orig_rate, 'ecb'));
+    }
   }
   await updateAllQuotes().catch(() => {});
   const now = new Date().toLocaleString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }).replace(',', ''); // i18n-ok: how it is stored, on the PC too

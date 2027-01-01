@@ -138,6 +138,25 @@ definePlugin({
 });
 ```
 
+### Another currency
+
+`currency` is optional, in each position and each booking, and holds for all amounts of that entry. Without it they are in euro.
+
+```js
+positions: [{ isin: 'XX0000000001', name: 'Example', shares: 2, price: 1250, buy_price: 1000, currency: 'GBX' }],
+```
+
+It is the ISO code (`USD`, `CHF`, …) of a currency the European Central Bank publishes rates for. `GBX` or `GBp` (pence), `ZAC` or
+`ZAc` (South African cents) and `ILA` (Israeli agorot) are hundredths; the app divides them. Give the amounts as the broker shows
+them and convert nothing yourself.
+
+The app stores euros and keeps the original amounts beside them: a booking at the rate of its day, a price at the newest one, a
+purchase price at the rates of the bookings. Without bookings it takes the rate of the day the app first saw the position, and keeps
+it. An unknown currency or a missing rate refuses the whole result with a clear message. It never counts as euro, and the depot stays
+as it was.
+
+An app from before this field ignores it and would read the amounts as euros. Such a plugin needs the newer app.
+
 `isin` may be missing in a position; the app then finds it by the name in the bookings. `type` is `BUY`, `SELL` or `DIVIDEND`.
 One invalid value refuses the whole result, and an empty list never clears the depot.
 
