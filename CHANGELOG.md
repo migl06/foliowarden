@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Phone layout:** the dividend shares in Structure are a list instead of a table cut off at the side, and short texts of the app that
+  ended in "…" are shown in full
 - **Stock splits:** on the day of a split the 1D, 1W and 1M charts no longer mix old and new prices. The daily prices of that share are
   renewed at once, on the phone and on the PC
 - **Smaller Android app:** the download shrinks from about 19 MB to 9 MB. Unused code is removed (R8) and the native libraries are

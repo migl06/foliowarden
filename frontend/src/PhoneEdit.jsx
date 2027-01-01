@@ -51,7 +51,7 @@ export default function PhoneEdit({ sections, ctx, fresh, naming, canStep, onSte
                 <div className="flex items-center gap-1 py-1 pl-1 pr-1.5">
                   <button type="button" data-up disabled={!canStep(c.id, -1)} onClick={() => onStep(c.id, -1)} title={t('dash.forward')} aria-label={`${t('dash.forward')}: ${name}`} className={btn}><ChevronUp size={17} /></button>
                   <button type="button" data-down disabled={!canStep(c.id, 1)} onClick={() => onStep(c.id, 1)} title={t('dash.back')} aria-label={`${t('dash.back')}: ${name}`} className={btn}><ChevronDown size={17} /></button>
-                  <span className="min-w-0 flex-1 truncate pl-1 text-sm">{name}</span>
+                  <span className="min-w-0 flex-1 break-words pl-1 text-sm leading-snug">{name}</span>
                   <CardTools name={name} gear={gear} open={open === c.id} onGear={() => setOpen(open === c.id ? null : c.id)} onRemove={() => onRemove(c.id)} />
                 </div>
                 {gear && open === c.id && <div className="px-2"><WidgetOptions card={c} ctx={ctx} onUpdate={(part) => onUpdate(c.id, part)} /></div>}

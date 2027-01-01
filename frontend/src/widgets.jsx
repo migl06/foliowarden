@@ -1284,7 +1284,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
                     {showBest && ret === best && <span className="text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white font-medium">{t('depots.leading')}</span>}
                   </div>
                   <div className={`text-2xl font-bold tabular-nums mt-1 ${tone(ret)}`}>{ret != null ? pct(ret) : '–'}</div>
-                  <div className="text-[11px] text-slate-400 truncate mt-0.5">{i.r ? i.sub : t('depots.period_too_little')}</div>
+                  <div className="text-[11px] text-slate-400 truncate max-sm:whitespace-normal mt-0.5">{i.r ? i.sub : t('depots.period_too_little')}</div>
                 </div>
 
                 {normEnd != null && (
