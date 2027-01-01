@@ -32,7 +32,9 @@ ADDS_CODE = ("vite", "rolldown")                       # build tools that put sm
 PYTHON_LICENSES = {"iroh": "MIT OR Apache-2.0", "jaraco.classes": "MIT", "peewee": "MIT", "sqlcipher3": "Zlib",
                    "text-unidecode": "Artistic License OR GPL-2.0-or-later"}
 # never installed on Linux, where this runs: version, license, author and the file in license_texts copied from the wheel
-OTHER_SYSTEMS = {"pywin32-ctypes": ("0.2.3", "BSD-3-Clause", "Enthought Inc.", "pywin32-ctypes.txt")}
+OTHER_SYSTEMS = {"pywin32": ("312", "PSF-2.0", "Mark Hammond (et al)", "pywin32.txt"),
+                 "pywin32-ctypes": ("0.2.3", "BSD-3-Clause", "Enthought Inc.", "pywin32-ctypes.txt"),
+                 "tzdata": ("2026.6", "Apache-2.0", "Python Software Foundation", "tzdata.txt")}
 MAVEN_DEFAULTS = {"androidx.": ("Apache-2.0", "The Android Open Source Project"),
                   "com.google.guava": ("Apache-2.0", "The Guava Authors"),
                   "org.jetbrains": ("Apache-2.0", "JetBrains s.r.o. and contributors"),
