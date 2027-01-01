@@ -28,6 +28,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Collections;
+import java.util.List;
 
 /** Written in one process, read in the next: the orchestrator starts a new one for every test. The order of the names counts. */
 @RunWith(AndroidJUnit4.class)
@@ -42,7 +43,7 @@ public class RestartTest {
 
     private final Context ctx = Phone.ctx();
 
-    @Before public void fresh() { Phone.fresh(); }
+    @Before public void fresh() throws Exception { Phone.fresh(); }
 
     private SharedPreferences notes() { return ctx.getSharedPreferences("restart_test", Context.MODE_PRIVATE); }
 
@@ -125,8 +126,8 @@ public class RestartTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             WebView web = Phone.page(app);
             Phone.untilJs(web, Phone.OPEN);
-            Phone.until("the shared storage is cleaned", () -> !ctx.getSharedPreferences("broker_data", 0).getBoolean("pending", true));
-            Phone.until("the folder is gone", () -> BrokerData.folders(ctx.getDataDir(), ctx.getCacheDir()).isEmpty());
+            Phone.until("the shared storage is cleaned", () -> ctx.getSharedPreferences("broker_data", 0).getAll(), left -> Boolean.FALSE.equals(left.get("pending")));
+            Phone.until("the folder is gone", () -> BrokerData.folders(ctx.getDataDir(), ctx.getCacheDir()), List::isEmpty);
             assertEquals("null", old("localStorage.getItem('login')"));
             Phone.onMain(() -> {
                 assertNull(CookieManager.getInstance().getCookie(OLD));

@@ -8,11 +8,8 @@ import android.appwidget.AppWidgetManager;
 import android.content.ComponentName;
 import android.content.Context;
 import android.os.Bundle;
-import android.os.ParcelFileDescriptor;
 
-import androidx.test.platform.app.InstrumentationRegistry;
 
-import java.io.InputStream;
 
 /** A home screen of the tests' own. */
 final class HomeScreen {
@@ -20,9 +17,7 @@ final class HomeScreen {
     AppWidgetHost host;
 
     HomeScreen() throws Exception {
-        ParcelFileDescriptor done = InstrumentationRegistry.getInstrumentation().getUiAutomation()
-                .executeShellCommand("appwidget grantbind --package " + ctx.getPackageName() + " --user 0");
-        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(done)) { while (in.read() >= 0) { /* until it has ended */ } }
+        Phone.shell("appwidget grantbind --package " + ctx.getPackageName() + " --user 0");
         Phone.onMain(() -> {
             new AppWidgetHost(ctx, 1).deleteHost();
             host = new AppWidgetHost(ctx, 1);

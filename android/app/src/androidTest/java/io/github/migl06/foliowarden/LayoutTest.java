@@ -28,6 +28,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,8 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @RunWith(AndroidJUnit4.class)
 public class LayoutTest {
     private static final String BAR = "document.querySelectorAll('body > div nav.fixed button')";
-
-    @Before public void fresh() { Phone.fresh(); }
+    @Before public void fresh() throws Exception { Phone.fresh(); }
 
     @Test
     public void nothingLiesUnderTheBarsOrOverlaps() throws Exception {
@@ -107,13 +107,13 @@ public class LayoutTest {
         app.onActivity(a -> web.requestFocus());
         Phone.js(web, "const f = document.querySelector('main input'); f.scrollIntoView({block: 'end'}); f.focus(); 0");
         app.onActivity(a -> a.getSystemService(InputMethodManager.class).showSoftInput(web, InputMethodManager.SHOW_IMPLICIT));
-        Phone.until("keyboard", () -> insets(app, WindowInsetsCompat.Type.ime()).bottom > 0);
+        Phone.until("the keyboard is open", () -> insets(app, WindowInsetsCompat.Type.ime()).bottom, height -> height > 0);
         // the page scrolls the field into view once it has its new height
-        Phone.until("field above the keyboard", () -> {
+        Phone.until("the field is above the keyboard (bottom of the field, top of the keyboard)", () -> {
             Rect window = window(app, web);
             double bottom = number(web, "document.activeElement.getBoundingClientRect().bottom") * density(web);
-            return window.top + bottom <= window.bottom - insets(app, WindowInsetsCompat.Type.ime()).bottom + 1;
-        });
+            return Arrays.asList(window.top + bottom, (double) window.bottom - insets(app, WindowInsetsCompat.Type.ime()).bottom);
+        }, at -> at.get(0) <= at.get(1) + 1);
     }
 
     /** The app with the invented depot of backend/demo.py brought in. */

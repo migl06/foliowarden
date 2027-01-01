@@ -23,7 +23,7 @@ import computer.iroh.SecretKey;
 
 @RunWith(AndroidJUnit4.class)
 public class AppStartTest {
-    @Before public void fresh() { Phone.fresh(); }
+    @Before public void fresh() throws Exception { Phone.fresh(); }
 
     @Test
     public void theAppStartsAndShowsItsInterface() throws Exception {

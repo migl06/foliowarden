@@ -91,7 +91,7 @@ public class WidgetTest {
     private void shows(String total, String column) throws Exception {
         for (Map.Entry<WidgetDraw.Kind, AppWidgetHostView> w : widgets.entrySet()) {
             boolean narrow = w.getKey() == WidgetDraw.Kind.COLUMN;
-            Phone.until(w.getKey() + " shows " + total, () -> text(w.getValue(), R.id.w_total).equals(narrow ? column : total));
+            Phone.until(w.getKey() + " shows " + total, () -> text(w.getValue(), R.id.w_total), (narrow ? column : total)::equals);
         }
     }
 

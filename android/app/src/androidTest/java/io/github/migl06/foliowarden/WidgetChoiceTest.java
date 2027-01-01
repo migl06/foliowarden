@@ -98,7 +98,7 @@ public class WidgetChoiceTest {
         return s.toString();
     }
 
-    private static void untilShows(View w, String text) throws Exception { Phone.until("shows " + text, () -> shown(w).contains(text)); }
+    private static void untilShows(View w, String text) throws Exception { Phone.until("the widget shows " + text, () -> shown(w), s -> s.contains(text)); }
 
     /** The rows of a list, which is only filled once it is laid out. */
     private static String rows(AppWidgetHostView w) throws Exception {
@@ -126,7 +126,7 @@ public class WidgetChoiceTest {
         choose(a, WidgetDraw.Kind.SMALL, "regel", V);      // changed later
         untilShows(a, "€7,000.00");
         choose(a, WidgetDraw.Kind.SMALL, "real", D);
-        Phone.until("only today", () -> !shown(a).contains("€2,000.00") && shown(a).contains("0.00%"));
+        Phone.until("the widget shows only today", () -> shown(a), s -> !s.contains("€2,000.00") && s.contains("0.00%"));
 
         // ended or never synced: a sentence instead of old numbers
         DepotWidget.save(ctx, depots(real(), copy("ki", "AI agent", 5000)));
@@ -150,7 +150,7 @@ public class WidgetChoiceTest {
         choose(w, WidgetDraw.Kind.MINI, "ki", V | T);
         assertEquals("ki", WidgetChoice.of(ctx, WidgetDraw.Kind.MINI, id).depot);
         Phone.onMain(() -> { home.host.deleteAppWidgetId(id); return null; });
-        Phone.until("forgotten", () -> WidgetChoice.of(ctx, WidgetDraw.Kind.MINI, id).depot == null);
+        Phone.until("the choice is forgotten", () -> String.valueOf(WidgetChoice.of(ctx, WidgetDraw.Kind.MINI, id).depot), "null"::equals);
 
         for (int i = 1; i <= 2; i++) {
             WidgetChoice c = new WidgetChoice(V);
@@ -189,7 +189,7 @@ public class WidgetChoiceTest {
 
     /** Asked for earlier, it takes the library 45 seconds. */
     private static Instrumentation.ActivityResult result(ActivityScenario<?> s) throws Exception {
-        Phone.until("closed", () -> s.getState() == Lifecycle.State.DESTROYED);
+        Phone.until("the screen is closed", s::getState, Lifecycle.State.DESTROYED::equals);
         return s.getResult();
     }
 
@@ -294,7 +294,7 @@ public class WidgetChoiceTest {
             Bundle allowed = Build.VERSION.SDK_INT < 34 ? null : ActivityOptions.makeBasic().setPendingIntentBackgroundActivityStartMode(ActivityOptions.MODE_BACKGROUND_ACTIVITY_START_ALLOWED).toBundle();
             app.onActivity(a -> home.host.startAppWidgetConfigureActivityForResult(a, w.getAppWidgetId(), 0, 5, allowed));
             Activity a = in.waitForMonitorWithTimeout(opened, Phone.WAIT_MS);
-            assertNotNull("did not open", a);
+            assertNotNull("Android did not open the settings of the widget, on the screen: " + Phone.onScreen(), a);
             assertEquals(w.getAppWidgetId(), a.getIntent().getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0));
             Phone.onMain(() -> { a.finish(); return null; });
             // the way from the settings of the app, for home screens that offer nothing after adding
@@ -303,7 +303,7 @@ public class WidgetChoiceTest {
             Phone.untilJs(page, "!!(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.DepotNative)");
             Phone.js(page, "window.Capacitor.Plugins.DepotNative.widgetSettings(); 0");
             Activity b = in.waitForMonitorWithTimeout(list, Phone.WAIT_MS);
-            assertNotNull("the app does not open it", b);
+            assertNotNull("the app did not open the settings of the widgets, on the screen: " + Phone.onScreen(), b);
             assertFalse(b.getIntent().hasExtra(AppWidgetManager.EXTRA_APPWIDGET_ID));
             Phone.onMain(() -> { b.finish(); return null; });
         }
@@ -323,11 +323,11 @@ public class WidgetChoiceTest {
         untilShows(w, "Positions");
         assertTrue(rows(w), rows(w).contains("Upward") && rows(w).contains("+80.00%"));
         turn(w, R.id.w_next);
-        Phone.until("gainers", () -> rows(w).contains("GAINERS"));
+        Phone.until("the widget lists gainers", () -> rows(w), s -> s.contains("GAINERS"));
         String movers = rows(w);
         assertTrue(movers, movers.indexOf("Upward") < movers.indexOf("LOSERS") && movers.indexOf("LOSERS") < movers.indexOf("Downward"));
         turn(w, R.id.w_next);
-        Phone.until("all depots", () -> rows(w).contains("AI agent"));
+        Phone.until("the widget lists all depots", () -> rows(w), s -> s.contains("AI agent"));
         for (String s : new String[]{"Real money", "€2,000.00", "0.00%", "+100.00%", "Real", "AI agent", "€5,000.00", "-0.40%", "+12.50%", "Simulation"}) assertTrue(s + " in " + rows(w), rows(w).contains(s));
         assertTrue(shown(other), shown(other).contains("€2,000.00"));
 
@@ -335,12 +335,12 @@ public class WidgetChoiceTest {
         DepotWidget.renderAll(ctx);
         untilShows(w, "Locked");
         ctx.sendBroadcast(new Intent(ctx, DepotWidgetPages.class).setAction("io.github.migl06.foliowarden.WIDGET_TURN").putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, w.getAppWidgetId()).putExtra("step", -1));
-        Phone.until("turned", () -> WidgetChoice.of(ctx, WidgetDraw.Kind.PAGES, w.getAppWidgetId()).view == 2);
+        Phone.until("the widget is back at view 2", () -> WidgetChoice.of(ctx, WidgetDraw.Kind.PAGES, w.getAppWidgetId()).view, view -> view == 2);
         Thread.sleep(1000);
         assertFalse(WidgetTest.all(w), (WidgetTest.all(w) + rows(w)).matches("(?s).*(\\d|Upward|AI agent).*"));
         AppLock.of(ctx).turnOff(PASSWORD);
         DepotWidget.renderAll(ctx);
-        Phone.until("the same view as before", () -> rows(w).contains("GAINERS"));
+        Phone.until("the widget shows the same view as before", () -> rows(w), s -> s.contains("GAINERS"));
     }
 
     @Test
@@ -354,16 +354,16 @@ public class WidgetChoiceTest {
         DepotWidget.save(ctx, depots(real(), quiet));
         untilShows(w, "No changes today");
         DepotWidget.save(ctx, depots(real(), quiet.replaceFirst("\"at\":\\d+", "\"at\":" + (System.currentTimeMillis() - 3 * 86_400_000L))));
-        Phone.until("not known", () -> WidgetTest.text(w, R.id.w_total).equals("–"));
+        Phone.until("the change is not known", () -> WidgetTest.text(w, R.id.w_total), "–"::equals);
     }
 
     @Test
     public void theOverviewListsEveryDepotAlsoOfAnOlderApp() throws Exception {
         AppWidgetHostView w = place(WidgetDraw.Kind.OVERVIEW, 320, 200);
         DepotWidget.save(ctx, depots(copy("ki", "AI agent", 5000), "{\"id\":\"regel\"}", copy("live", "Third", 7000)));
-        Phone.until("two depots", () -> rows(w).contains("AI agent") && rows(w).contains("Third"));
+        Phone.until("the widget lists two depots", () -> rows(w), s -> s.contains("AI agent") && s.contains("Third"));
         DepotWidget.save(ctx, "{" + TEXTS + ",\"time\":\"12:34\",\"holdings\":[{\"name\":\"Invented Corp\",\"shares\":10,\"price\":110,\"prev\":100,\"buy_price\":50}]}");
-        Phone.until("the only one", () -> rows(w).contains("€1,100.00") && !rows(w).contains("Third"));
+        Phone.until("the widget lists the only depot", () -> rows(w), s -> s.contains("€1,100.00") && !s.contains("Third"));
         DepotWidget.save(ctx, depots());
         untilShows(w, "Open the app");
         assertEquals("", rows(w));
@@ -376,7 +376,7 @@ public class WidgetChoiceTest {
         for (int i = 0; i < 1000; i++) hold.append(i == 0 ? "" : ",").append("{\"name\":\"Invented Corporation with a long name ").append(i).append("\",\"shares\":1,\"price\":").append(2000 - i).append(",\"prev\":1,\"buy_price\":1}");
         DepotWidget.save(ctx, depots("{\"id\":\"real\",\"name\":\"Real money\",\"at\":1000,\"holdings\":[" + hold + "]}"));
         AppWidgetHostView w = place(WidgetDraw.Kind.LARGE, 320, 260);
-        Phone.until("a hundred", () -> { String r = rows(w); return r.contains("long name 0\n") && r.contains("long name 99\n") && !r.contains("long name 100\n"); });
+        Phone.until("the widget lists a hundred positions", () -> rows(w), s -> s.contains("long name 0\n") && s.contains("long name 99\n") && !s.contains("long name 100\n"));
         List<android.util.SizeF> sizes = new ArrayList<>();
         for (int i = 0; i < 4; i++) sizes.add(new android.util.SizeF(320 + i, 260));
         Bundle b = new Bundle();

@@ -3,6 +3,7 @@ package io.github.migl06.foliowarden;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -14,7 +15,6 @@ import android.content.Intent;
 import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Bundle;
-import android.os.ParcelFileDescriptor;
 import android.os.Process;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.webkit.WebView;
@@ -30,9 +30,7 @@ import org.junit.Before;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 
-import java.io.ByteArrayOutputStream;
 import java.io.File;
-import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -72,11 +70,11 @@ public class BrokerWindowTest {
     private interface Ask { void with(BrokerLink.Done done); }
 
     /** {value, error} */
-    private static String[] ask(Ask what) throws Exception {
+    private static String[] ask(String name, Ask what) throws Exception {
         BlockingQueue<String[]> got = new ArrayBlockingQueue<>(1);
         what.with((v, error) -> got.offer(new String[]{v, error}));
         String[] a = got.poll(Phone.WAIT_MS, TimeUnit.MILLISECONDS);
-        assertTrue("no answer from the window", a != null);
+        assertNotNull("No answer in " + Phone.WAIT_MS / 1000 + " s to: " + name + ". The window: " + state() + ", its process: " + BrokerData.process(Phone.ctx()), a);
         return a;
     }
 
@@ -84,44 +82,48 @@ public class BrokerWindowTest {
     private static String open(ActivityScenario<MainActivity> app, String url) throws Exception {
         MainActivity[] a = {null};
         app.onActivity(x -> a[0] = x);
-        return ask(done -> BrokerLink.open(a[0], new Intent(a[0], BrokerActivity.class).putExtra("url", url).putExtra("title", "Invented broker")
+        return ask("open " + url, done -> BrokerLink.open(a[0], new Intent(a[0], BrokerActivity.class).putExtra("url", url).putExtra("title", "Invented broker")
                 .putExtra("capture", true).putExtra("read", READ).putExtra("cancel", CANCEL)
                 .putStringArrayListExtra("hosts", new ArrayList<>(Collections.singletonList("broker.example")))
                 .putStringArrayListExtra("resources", new ArrayList<>(Collections.singletonList("static.example"))), done))[1];
     }
 
     private static String js(String expression) throws Exception {
-        String[] a = ask(done -> BrokerLink.eval(expression, done));
-        assertNull(expression, a[1]);
+        String name = expression.substring(0, Math.min(expression.length(), 200));
+        String[] a = ask(name, done -> BrokerLink.eval(expression, done));
+        assertNull(name, a[1]);
         return a[0];
     }
 
-    private static void untilJs(String expression) throws Exception { Phone.until(expression, () -> js(expression).equals("true")); }
+    private static void untilJs(String expression) throws Exception {
+        Phone.until("the window says true to " + expression, () -> js(expression).equals("true") ? "true" : js("document.readyState + ' ' + location.href"), "true"::equals);
+    }
 
     private static void openHome(ActivityScenario<MainActivity> app) throws Exception {
         assertNull(open(app, HOME));
         untilJs("document.readyState === 'complete' && location.href === '" + HOME + "'");
     }
 
-    private static boolean isOpen() throws Exception {
-        BlockingQueue<Boolean> got = new ArrayBlockingQueue<>(1);
-        BrokerLink.state((open, url, loading) -> got.offer(open));
-        return Boolean.TRUE.equals(got.poll(Phone.WAIT_MS, TimeUnit.MILLISECONDS));
+    private static final String CLOSED = "closed";
+
+    private static String state() throws Exception {
+        BlockingQueue<String> got = new ArrayBlockingQueue<>(1);
+        BrokerLink.state((open, url, loading) -> got.offer(open ? "open at " + url + (loading ? ", loading" : "") : CLOSED));
+        String now = got.poll(Phone.WAIT_MS, TimeUnit.MILLISECONDS);
+        return now == null ? "the main thread of the app does not answer" : now;
     }
 
     private List<File> folders() { return BrokerData.folders(ctx.getDataDir(), ctx.getCacheDir()); }
 
     private void untilGone() throws Exception {
-        Phone.until("the window is closed", () -> !isOpen());
-        Phone.until("its process has ended", () -> BrokerData.process(ctx) == 0);
-        Phone.until("what it stored is deleted", () -> folders().isEmpty());
+        Phone.until("the window is closed", BrokerWindowTest::state, CLOSED::equals);
+        Phone.until("the process of the window has ended", () -> BrokerData.process(ctx), pid -> pid == 0);
+        Phone.until("what the window stored is deleted", this::folders, List::isEmpty);
     }
 
     private String price() throws Exception {
-        return ask(done -> HiddenWeb.get(ctx, "https://localhost:" + servers.port() + "/quote?of=Invented", 20_000, (status, body, error) -> done.done(status + body, error)))[0];
+        return ask("a price", done -> HiddenWeb.get(ctx, "https://localhost:" + servers.port() + "/quote?of=Invented", 20_000, (status, body, error) -> done.done(status + body, error)))[0];
     }
-
-    /* ---------------------------------------------------------------- the tests */
 
     @Test
     public void keepsToItsHostsAndForgetsThePageButNotTheApp() throws Exception {
@@ -140,7 +142,7 @@ public class BrokerWindowTest {
 
             js("location.href = 'https://foreign.example/link'");
             js("document.body.insertAdjacentHTML('beforeend', '<form method=post action=\"https://foreign.example/form\"></form>'); document.forms[0].submit()");
-            assertEquals("host", ask(done -> BrokerLink.load("https://foreign.example/load", done))[1]);
+            assertEquals("host", ask("load a foreign page", done -> BrokerLink.load("https://foreign.example/load", done))[1]);
             Thread.sleep(2000);
             assertEquals("\"" + HOME + "\"", js("location.href"));
 
@@ -168,9 +170,9 @@ public class BrokerWindowTest {
             js("new Worker('/worker.js'); 0");
             untilSeen("static.example /redirected-worker", "broker.example /socket-worker", "broker.example /opened-worker");
             servers.seen.clear();
-            assertNull(ask(done -> BrokerLink.load(HOME + "doc.svg", done))[1]);
+            assertNull(ask("load doc.svg", done -> BrokerLink.load(HOME + "doc.svg", done))[1]);
             untilSeen("static.example /redirected-svg", "broker.example /opened-svg", "static.example /redirected-worker", "broker.example /opened-worker");
-            assertNull(ask(done -> BrokerLink.load(HOME + "hints", done))[1]);
+            assertNull(ask("load hints", done -> BrokerLink.load(HOME + "hints", done))[1]);
             untilSeen("tls hint.broker.example");
             Thread.sleep(3000);
             assertEquals(Collections.emptyList(), servers.foreign());
@@ -178,7 +180,7 @@ public class BrokerWindowTest {
     }
 
     private void untilSeen(String... all) throws Exception {
-        for (String one : all) Phone.until(one + " in " + servers.seen, () -> servers.seen.contains(one));
+        for (String one : all) Phone.until("the servers have seen " + one, () -> servers.seen, seen -> seen.contains(one));
     }
 
     @Test
@@ -226,7 +228,7 @@ public class BrokerWindowTest {
             assertEquals("\"ä€😀\"", js("'ä€😀'"));
             assertEquals("null", js("undefined"));
             assertEquals("null", js("throw new Error('x')"));
-            assertEquals("failed", ask(done -> BrokerLink.eval("'x'.repeat(" + (PipeText.MOST + 1) + ")", done))[1]);
+            assertEquals("failed", ask("a text that is too long", done -> BrokerLink.eval("'x'.repeat(" + (PipeText.MOST + 1) + ")", done))[1]);
             assertEquals("the window goes on", "2", js("1 + 1"));
             Bundle b = ctx.getContentResolver().call(Uri.parse("content://" + ctx.getPackageName() + ".brokertest"), "state", null, null);
             assertEquals(BrokerData.process(ctx), b.getInt("pid"));
@@ -239,13 +241,13 @@ public class BrokerWindowTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             for (String url : new String[]{"https://foreign.example/", "http://broker.example/", "file:///data/local/tmp/x", ""}) {
                 assertEquals(url, "host", open(app, url));
-                assertFalse(isOpen());
+                assertEquals(CLOSED, state());
             }
             untilGone();
             DataKey.replace(net, BrokerTestNet.NO_FOLDER.getBytes(StandardCharsets.UTF_8));
             assertEquals("no_guard", open(app, HOME));
             untilGone();
-            assertEquals("closed", ask(done -> BrokerLink.eval("1", done))[1]);
+            assertEquals("closed", ask("a closed window", done -> BrokerLink.eval("1", done))[1]);
             assertEquals(Collections.emptySet(), servers.seen);
         }
     }
@@ -256,10 +258,10 @@ public class BrokerWindowTest {
             AppLock lock = AppLock.of(ctx);
             lock.turnOn("invented password");
             openHome(app);
-            Phone.until("no pictures of the window", () -> secret());
+            Phone.until("the window allows no pictures", BrokerWindowTest::flags, flags -> flags.contains("SECURE"));
             leaveAndReturn(() -> { });
             assertEquals("\"" + HOME + "\"", js("location.href"));
-            Phone.until("the window is shown again", () -> button(CANCEL) != null);
+            Phone.until("the window is shown again", () -> shows(CANCEL), SHOWN::equals);
             leaveAndReturn(lock::lock);
             untilGone();
             lock.turnOff("invented password");
@@ -268,7 +270,7 @@ public class BrokerWindowTest {
 
     private void leaveAndReturn(Runnable meanwhile) throws Exception {
         ui().performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
-        Phone.until("the window is in the background", () -> button(CANCEL) == null);
+        Phone.until("the window is in the background", () -> shows(CANCEL), now -> !now.equals(SHOWN));
         Thread.sleep(1500);
         meanwhile.run();
         ctx.getSystemService(ActivityManager.class).getAppTasks().get(0).moveToFront();
@@ -276,14 +278,21 @@ public class BrokerWindowTest {
 
     private static UiAutomation ui() { return InstrumentationRegistry.getInstrumentation().getUiAutomation(); }
 
-    private static boolean secret() throws Exception {
-        ByteArrayOutputStream all = new ByteArrayOutputStream();
-        try (InputStream in = new ParcelFileDescriptor.AutoCloseInputStream(ui().executeShellCommand("dumpsys window windows"))) {
-            byte[] part = new byte[65536];
-            for (int n; (n = in.read(part)) > 0; ) all.write(part, 0, n);
+    /** Of the window, as Android lists them. */
+    private static String flags() throws Exception {
+        for (String window : Phone.shell("dumpsys window windows").split("Window #")) {
+            if (window.split("\n")[0].contains("BrokerActivity")) for (String line : window.split("\n")) if (line.trim().startsWith("fl=")) return line.trim();
         }
-        for (String window : all.toString("UTF-8").split("Window #")) if (window.split("\n")[0].contains("BrokerActivity")) return window.matches("(?s).*\\bfl=[^\n]*\\bSECURE\\b.*");
-        return false;
+        return "no window";
+    }
+
+    private static final String SHOWN = "the button";
+
+    /** SHOWN, or what is in front instead. */
+    private static String shows(String button) {
+        if (button(button) != null) return SHOWN;
+        AccessibilityNodeInfo root = ui().getRootInActiveWindow();
+        return root == null ? "no window" : "a window of " + root.getPackageName() + " without the button";
     }
 
     private static AccessibilityNodeInfo button(String text) {
@@ -303,7 +312,7 @@ public class BrokerWindowTest {
             int bar = Phone.onMain(() -> ViewCompat.getRootWindowInsets(own).getInsets(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.displayCutout()).top);
             assertTrue(bar > 0);
             openHome(app);
-            Phone.until("the button is laid out", () -> button(CANCEL) != null);
+            Phone.until("the button is laid out", () -> shows(CANCEL), SHOWN::equals);
             Rect at = new Rect();
             button(CANCEL).getBoundsInScreen(at);
             assertTrue(at + " is above " + bar, at.top >= bar && at.height() > 0);
