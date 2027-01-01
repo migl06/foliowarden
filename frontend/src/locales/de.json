@@ -3613,6 +3613,7 @@
   "win.shortcut_failed": "Der Eintrag im Startmenü ließ sich nicht schreiben: {path}",
   "win.done": "Fertig. {app} steht im Startmenü, die Adresse ist {url}",
   "win.in_venv": "Rufe das mit powershell -ExecutionPolicy Bypass -File foliowarden.ps1 uninstall auf: Ein Python aus .venv kann diesen Ordner nicht entfernen.",
+  "win.from_installer": "Diese Kopie kommt vom Windows-Installer. Zum Reparieren oder Aktualisieren starte den Installer noch einmal. Zum Entfernen: Windows-Einstellungen → Apps → Installierte Apps.",
   "win.data_inside": "Deine Daten liegen in einem Ordner, der entfernt würde: {folder}. Nichts geändert.",
   "win.remove_failed": "Nicht alles ließ sich entfernen: {error}. Schließe {app} und rufe es erneut auf.",
   "backups.title": "Sicherungen",
