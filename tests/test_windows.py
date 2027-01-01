@@ -241,6 +241,24 @@ class SetUp(Folder):
         self.shortcut.return_value = False
         self.assertEqual(self.run_command("install", "--yes")[0], 1)
         self.registered.assert_not_called()
+        self.assertEqual(self.run_command("install", "--yes")[0], 1)      # no file and nothing noted must not pass for done
+        self.shortcut.side_effect = self.write_shortcut
+        self.assertEqual(self.run_command("install", "--yes")[0], 0)
+        self.assertTrue(os.path.isfile(windows.shortcut_path()))
+
+    def test_an_old_shortcut_that_cannot_be_replaced_is_tried_again(self):
+        self.assertEqual(self.run_command("install", "--yes")[0], 0)
+        self.patch(setup_common, "setup_steps", return_value=[])
+        self.patch(setup_common, "run_steps", return_value=True)      # nothing left to set up
+        with mock.patch.object(windows, "ICON", "new.ico"):
+            self.shortcut.side_effect, self.shortcut.return_value = None, False      # the old file stays
+            self.assertEqual(self.run_command("install", "--yes")[0], 1)
+            self.shortcut.side_effect = self.write_shortcut
+            self.assertEqual(self.run_command("install", "--yes")[0], 0)
+        with open(windows.shortcut_path(), encoding="utf-8") as f:
+            self.assertEqual(json.load(f)["icon"], "new.ico,0")
+        self.assertEqual(self.run_command("uninstall", "--yes")[0], 0)
+        self.assertFalse(os.path.exists(windows.shortcut_path()))
 
     def test_a_broken_list_does_not_keep_the_app_from_starting(self):
         for text in ("{", "[]", '{"env": "x"}', '{"env": {"DEPOTLIVE_PORT": 5}}'):
@@ -330,6 +348,22 @@ class Server(Folder):
             log = f.read()
         self.assertIn("invented", log)
         self.assertLess(max(map(len, log.splitlines())), 4200)
+
+    def test_stop_waits_until_the_process_is_gone(self):
+        # as a price fetch still running when the server is done
+        self.file("tiny_app.py", text=TINY + "\nimport threading, time\nthreading.Thread(target=time.sleep, args=(4,)).start()\n")
+        self.assertTrue(self.quietly(windows.start))
+        self.assertEqual(self.quietly(windows.stop), 0)
+        self.assertEqual(self.started[0].wait(1), 0)
+        self.assertFalse(windows.ending())
+
+    def test_a_process_that_does_not_end_is_reported(self):
+        os.makedirs(self.data)
+        with open(windows.alive_path(), "a+b") as held, mock.patch.object(windows, "WAIT_S", 0.5):
+            system.lock(held, shared=True)
+            self.assertIsNone(windows.running())
+            self.assertEqual(self.quietly(windows.stop), 1)
+        self.assertEqual(self.quietly(windows.stop), 0)      # the file alone means nothing
 
     def test_another_program_on_the_port_is_left_alone(self):
         with socket.socket() as other:
