@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Smaller Android app:** the download shrinks from about 19 MB to 9 MB. Unused code is removed (R8) and the native libraries are
+  compressed, which Android unpacks when it installs the app: installed, it takes about 3 MB more than before
 - **Region, apart from the language** (Settings → Language): how numbers, amounts, dates and times are written, as the device has it or
   chosen: Germany, Austria, Switzerland, United Kingdom, USA, Ireland, India, Canada, Australia, France, Belgium, Spain, Mexico. Only the
   form changes, never the currency, the tax country or a text; each device has its own. Who already uses the app sees no change

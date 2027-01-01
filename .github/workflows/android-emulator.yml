@@ -5,16 +5,16 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ["android/**", ".github/workflows/android-emulator.yml"]
+    paths: ["android/**", "package-lock.json", ".github/workflows/android-emulator.yml"]
   pull_request:
-    paths: ["android/**", ".github/workflows/android-emulator.yml"]
+    paths: ["android/**", "package-lock.json", ".github/workflows/android-emulator.yml"]
 
 permissions:
   contents: read
 
 jobs:
   emulator:
-    name: emulator ${{ matrix.device }}
+    name: emulator ${{ matrix.device }} ${{ matrix.build }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
@@ -22,6 +22,8 @@ jobs:
       matrix:
         # api34 is expected to have a WebView without profiles, api35 one with them (BrokerData.java); both are in android/app/build.gradle
         device: [api34, api35]
+        # Shrunk is the release as R8 leaves it, with the same rules; the release itself only holds arm64 and cannot run here
+        build: [Debug, Shrunk]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,14 +55,15 @@ jobs:
         working-directory: android
         env:
           DEVICE: ${{ matrix.device }}
+          BUILD: ${{ matrix.build }}
         run: >
-          ./gradlew --no-daemon "${DEVICE}DebugAndroidTest"
+          ./gradlew --no-daemon "${DEVICE}${BUILD}AndroidTest" "-PtestBuildType=${BUILD,}"
           -Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect
           -Pandroid.experimental.testOptions.managedDevices.setupTimeoutMinutes=20
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: report-${{ matrix.device }}
+          name: report-${{ matrix.device }}-${{ matrix.build }}
           path: |
             android/app/build/reports/androidTests/
             android/app/build/outputs/androidTest-results/

@@ -88,10 +88,16 @@ On your computer, after the four commands above (from `android/`, on Linux with 
 
 ```bash
 ./gradlew api34DebugAndroidTest    # or api35DebugAndroidTest
+./gradlew api34ShrunkAndroidTest -PtestBuildType=shrunk    # the same tests against the app as R8 shrinks it
 ```
 
 If Gradle says that a license is missing, accept it once in Android Studio or with `sdkmanager --licenses` (SDK command-line tools).
 Gradle downloads the image of the emulator (some gigabytes), starts it without a window, installs the app there and closes it again.
+The release is shrunk by R8 (`proguard-rules.pro`). The build type `shrunk` uses the same rules, adds x86_64, the debug signature
+and the test certificate, and is never handed out. `proguard-shrunk.pro` keeps what only the tests call: a `NoClassDefFoundError`
+or `NoSuchMethodError` in this run means a line is missing there. Whatever the app itself needs goes into `proguard-rules.pro`.
+GitHub runs both builds, but this check is not a required one: look at it before merging a change of the Android app.
+
 Without a graphics card add `-Pandroid.testoptions.manageddevices.emulator.gpu=swiftshader_indirect`. The report is under
 `app/build/reports/androidTests/`. Two versions of Android with two versions of WebView.
 

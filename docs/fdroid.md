@@ -20,7 +20,9 @@ them needs no uninstalling.
 - The screenshots come from `tools/site_images.py`. They show the web interface at phone size with invented data, not a phone.
 - No Google services plugin and no Google or Firebase library. Google's dependency list is left out of the APK signature
   (`dependenciesInfo`), and so are the desktop libraries that iroh's Java jar carries.
-- The release APK holds the libraries for `arm64-v8a` only. `x86_64` is for the emulator and only in the debug build.
+- The release APK holds the libraries for `arm64-v8a` only. `x86_64` is for the emulator and only in the builds for tests.
+- R8 shrinks the release (part of the Android Gradle plugin, free software); names are not obfuscated. The native libraries in
+  the APK are compressed, so the download is smaller and Android unpacks them when it installs the app.
 
 ## Own repository
 
