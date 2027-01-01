@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { confirmDialog, promptDialog } from './dialog';
+import { confirmDialog, numberDialog } from './dialog';
 import { t } from './i18n';
 
 /* State and actions of a Sim or real-money run, shared by its views */
@@ -24,9 +24,8 @@ export function useSimAction(reload) {
 /** The real-money depot is its own book: it has the same views, but its words say what it is. */
 export const isLive = (sim) => sim?.book === 'live';
 const askCapital = async () => {
-  const v = await promptDialog(t('sim.ask_capital'));
-  const n = Number(String(v ?? '').replace(',', '.'));
-  return Number.isFinite(n) && n > 0 ? n : null;
+  const n = await numberDialog(t('sim.ask_capital'));
+  return n > 0 ? n : null;
 };
 export async function startRun(live, act) {
   if (!live) return act('/api/sim/start', t('sim.start_confirm'));

@@ -7,7 +7,8 @@ import { money } from './utils';
 import { currencies, currencyName, EURO } from './currency';
 import { useChosenCurrency } from './CurrencyNotes';
 import { inEuroArea } from './euroArea';
-import { currencySign, date, getLang, percent, t } from './i18n';
+import { currencySign, date, getLang, percent, readNumber, t, typedNumber } from './i18n';
+import { NumberInput } from './NumberInput';
 import { isNative } from './local/net';
 
 const ROOT = '/api/tax', URL = '/api/tax/settings';
@@ -56,12 +57,13 @@ export function KindSelect({ isin }) {
 
 function NumberField({ value, onSave, id }) {
   const [text, setText] = useState('');
-  useEffect(() => setText(value == null ? '' : String(value)), [value]);
-  const save = () => {
-    const v = parseFloat(text.replace(',', '.'));
-    if (Number.isFinite(v) && v >= 0 && v !== value) onSave(v); else setText(value == null ? '' : String(value));
+  useEffect(() => setText(typedNumber(value)), [value]);
+  const save = (typed) => {
+    const v = readNumber(typed);
+    if (v === null && typed.trim()) return;      // the field says so and keeps what was typed
+    if (v !== null && v >= 0 && v !== value) onSave(v); else setText(typedNumber(value));
   };
-  return <input id={id} inputMode="decimal" value={text} onChange={(e) => setText(e.target.value)} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} className={field} />;
+  return <NumberInput id={id} value={text} onChange={setText} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} className={field} />;
 }
 
 export function TaxSettingsCard() {
