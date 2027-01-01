@@ -416,7 +416,8 @@ def _course(broker=None):
     data = {"points": points}
     _apply_live(points, tail, positions)
     made = {"key": cache_key, "time": now, "data": data, "days": days, "symbols": symbols, "tail": tail, "txs": txs,
-            "close_days": {i: set(closes.get(s, {})) for i, s in symbols.items()}}
+            "close_days": {i: set(closes.get(s, {})) for i, s in symbols.items()},
+            "splits": {s: {d for d, _ in found} for s, found in splits.items()}}
     view = market_store.current()
     if view is None:
         cache.update(made)
@@ -470,6 +471,11 @@ INTRADAY = {"1D": ("1d", "5m"), "1W": ("5d", "15m"), "1M": ("1mo", "60m")}
 _BARS_CACHE = {}   # (symbol, period, interval) -> (time, [(datetime, close_eur)])
 
 
+_BAR_SPLITS = {}    # symbol -> ex dates of the splits named by its intraday bars
+_SPLIT_ASKED = {}   # (symbol, ex date) -> when the daily prices were last renewed for it
+SPLIT_AGAIN = 3600  # Yahoo's daily rows may list a split late
+
+
 def _intraday_bars(sym, period, interval):
     k = (sym, period, interval)
     hit = _BARS_CACHE.get(k)
@@ -483,6 +489,8 @@ def _intraday_bars(sym, period, interval):
         t = yf.Ticker(sym)
         h = t.history(period=period, interval=interval, auto_adjust=False)
         if not h.empty:
+            if "Stock Splits" in h:
+                _BAR_SPLITS.setdefault(sym, set()).update(d.strftime("%Y-%m-%d") for d, v in h["Stock Splits"].items() if float(v) > 0)
             eur = _to_eur(getattr(t.fast_info, "currency", "EUR") or "EUR")
             bars = [(d.to_pydatetime().astimezone().replace(tzinfo=None), eur(d.strftime("%Y-%m-%d"), float(c))) for d, c in zip(h.index, h["Close"])
                     if _finite_price(float(c))]
@@ -492,6 +500,34 @@ def _intraday_bars(sym, period, interval):
     if not (view and view.old):      # the banner reads this too: nothing converted at old rates
         _BARS_CACHE[k] = (time.time(), bars)
     return bars
+
+
+def _renew_for_splits(symbols, known, since):
+    """The bars are in the shares after a split at once. Renews the daily closes of a symbol whose bars name a split that the
+    course (`known`: symbol -> ex dates) does not have, after its first day `since`; True if the course has to be made again. Costs nothing without a split."""
+    again = False
+    for sym in symbols:
+        new = {d for d in _BAR_SPLITS.get(sym, set()) - known.get(sym, set()) if d > since}
+        now = time.time()
+        if all(now - _SPLIT_ASKED.get((sym, d), 0) < SPLIT_AGAIN for d in new):      # also: nothing new
+            continue
+        _SPLIT_ASKED.update({(sym, d): now for d in new})
+        again = True
+        for k in [k for k in list(_BARS_CACHE) if k[0] == sym]:      # also bars asked for just before
+            _BARS_CACHE.pop(k, None)
+
+        def listed(v):
+            return new <= {d for d, _ in v["splits"]}
+
+        stored = market_store.peek("closes", sym)
+        if stored and not listed(stored):
+            start = datetime.strptime(stored["start"], "%Y-%m-%d")
+            if not market_store.renew_now("closes", sym, lambda: _found_closes(sym, start), listed):      # no answer: soon again
+                _SPLIT_ASKED.update({(sym, d): now - SPLIT_AGAIN + market_store.RETRY for d in new})
+    if again:
+        for cache in (_HISTORY_CACHE, *_BROKER_CACHE.values()):
+            cache["key"] = None
+    return again
 
 
 def get_portfolio_intraday(rng, table=None):
@@ -504,6 +540,9 @@ def get_portfolio_intraday(rng, table=None):
     period, interval = INTRADAY[rng]
     isins = sorted({i for d in days.values() for i in d["holdings"]})
     bars = dict(zip(isins, market_store.spread(lambda i: _intraday_bars(symbols.get(i), period, interval) if symbols.get(i) else [], isins)))
+    if _renew_for_splits({symbols[i] for i in isins if symbols.get(i)}, course.get("splits") or {}, min(days, default="")):
+        course = _in_currency(_course(), table)
+        pts, days = course["data"]["points"], course.get("days") or {}
     stamps = sorted({ts for b in bars.values() for ts, _ in b})
     if not stamps:
         return {"points": []}

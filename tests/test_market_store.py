@@ -29,6 +29,7 @@ class Net:
         self.delay, self.down, self.empty = 0.0, False, False
         self.price, self.splits, self.rate = {}, {}, 1.25      # symbol -> close of every day
         self.sector = "Technology"
+        self.bars, self.bar_splits = {}, {}      # symbol -> intraday close; symbol -> ex date its intraday bars name
         self.asked = []
         self.at_once, self.most = {}, 0
         self.lock = threading.Lock()
@@ -60,6 +61,10 @@ class Net:
 
             def history(self, start=None, period=None, interval="1d", auto_adjust=False):
                 net.ask("history" if interval == "1d" else "bars", symbol)
+                if not net.empty and interval != "1d" and symbol in net.bars:
+                    days = pd.bdate_range(end=date.today(), periods=3)
+                    ratio = [2.0 if d.strftime("%Y-%m-%d") == net.bar_splits.get(symbol) else 0.0 for d in days]
+                    return pd.DataFrame({"Close": [net.bars[symbol]] * 3, "Stock Splits": ratio}, index=days)
                 if net.empty or interval != "1d":
                     return pd.DataFrame()
                 days = pd.bdate_range(start or date.today() - timedelta(days=400), date.today())
@@ -103,7 +108,8 @@ class Restart(TempDb):
         """The server ends (nothing under way) and starts again: only the database is left."""
         self.settle()
         market_store.forget()
-        for cache in (history._SYMBOL_CACHE, history._BROKER_CACHE, history._FX_HISTORY, history._BARS_CACHE, analytics.METADATA_CACHE,
+        for cache in (history._SYMBOL_CACHE, history._BROKER_CACHE, history._FX_HISTORY, history._BARS_CACHE, history._BAR_SPLITS,
+                      history._SPLIT_ASKED, analytics.METADATA_CACHE,
                       market_data.FX_CACHE, market_data.FX_FAILED, market_data.EARNINGS_CACHE, market_data._PRIMARY_CACHE):
             cache.clear()
         history._HISTORY_CACHE.clear()
@@ -262,6 +268,84 @@ class Restart(TempDb):
         self.assertEqual(self.value(), 10 * 40 + 40)            # both from before the split
         self.settle()
         self.assertEqual(self.value(), 40 * 10 + 40)            # both from after it
+
+    def split_today(self, listed=True):
+        """AAA splits 2:1 after its closes were stored; `listed`: Yahoo's daily rows know it too."""
+        today = pd.bdate_range(end=date.today(), periods=1)[0].strftime("%Y-%m-%d")
+        self.net.bars, self.net.bar_splits = {"AAA.DE": 5.0, "USB": 10.0}, {"AAA.DE": today}
+        if listed:
+            self.net.price["AAA.DE"], self.net.splits["AAA.DE"] = 5.0, {today: 2.0}
+        history._BARS_CACHE.clear()
+        self.net.asked = []
+
+    def dailies(self):
+        return [s for what, s in self.net.asked if what == "history" and not s.endswith("=X")]
+
+    def test_a_split_renews_the_closes_of_its_share_at_once(self):
+        def shown(r):
+            return main.portfolio_history(r)
+
+        for ask in (shown, history.get_portfolio_intraday):
+            for rng in ("1D", "1W", "1M"):
+                with self.subTest(ask=ask.__name__, rng=rng):
+                    self.net.price, self.net.splits, self.net.bar_splits = {}, {}, {}
+                    self.net.bars = {"AAA.DE": 10.0, "USB": 10.0}
+                    self.restart()
+                    market_store._all()                                 # makes the table
+                    conn = database.get_connection()
+                    conn.execute("DELETE FROM market_store")
+                    conn.commit()
+                    conn.close()
+                    self.restart()
+                    self.fill()
+                    ask(rng)
+                    history._BARS_CACHE.clear()
+                    self.net.asked = []
+                    ask(rng)
+                    self.settle()
+                    if ask is shown:
+                        self.assertEqual(self.dailies(), [])            # no split, nothing more
+                    self.split_today()
+                    self.assertEqual({p["value"] for p in ask(rng)["points"][:-1]}, {140})
+                    self.settle()
+                    # the banner keeps nothing of its own: it loads its course anew, beside the stored series of the pages
+                    self.assertEqual(self.dailies().count("AAA.DE"), 1 if ask is shown else 2)
+                    if ask is shown:
+                        self.assertEqual(self.dailies(), ["AAA.DE"])
+                    history._BARS_CACHE.clear()
+                    self.net.asked = []
+                    ask(rng)
+                    self.assertEqual(self.dailies(), [])
+
+    def test_a_split_missing_in_the_daily_rows_is_not_asked_for_on_every_call(self):
+        self.net.bars = {"AAA.DE": 10.0, "USB": 10.0}
+        self.fill()
+        self.split_today(listed=False)
+        for _ in range(3):
+            history._BARS_CACHE.clear()
+            main.portfolio_history("1W")
+        self.assertEqual(self.dailies(), ["AAA.DE"])
+        with mock.patch.object(history, "SPLIT_AGAIN", -1):             # an hour later
+            main.portfolio_history("1W")
+        self.assertEqual(self.dailies(), ["AAA.DE", "AAA.DE"])
+
+    def test_without_an_answer_after_a_split_the_old_closes_stay(self):
+        self.net.bars = {"AAA.DE": 10.0, "USB": 10.0}
+        self.fill()
+        self.split_today()
+        real = self.net.ask
+
+        def no_dailies(what, symbol):
+            real(what, symbol)
+            if what == "history":
+                raise OSError("no network")
+        with mock.patch.object(self.net, "ask", no_dailies):
+            self.assertTrue(main.portfolio_history("1W")["points"])
+            main.portfolio_history("1W")
+        self.assertEqual(self.dailies(), ["AAA.DE"])
+        with mock.patch.object(market_store, "RETRY", -1):
+            history._SPLIT_ASKED.update({k: 0 for k in history._SPLIT_ASKED})
+            self.assertEqual({p["value"] for p in main.portfolio_history("1W")["points"][:-1]}, {140})
 
     def test_bars_of_today_wait_for_the_closes_of_an_earlier_day(self):
         self.fill()

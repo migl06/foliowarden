@@ -406,13 +406,15 @@ async function fillRecentCloses(sym, closes, eur, view = null, tally = null) {
   do d.setDate(d.getDate() - 1); while (d.getDay() === 0 || d.getDay() === 6);
   const day = localStamp(d.getTime() / 1000).slice(0, 10), key = `recent:${sym}`;
   if (day in closes) return;
-  const stored = await kvGet(key, null);
+  let stored = await kvGet(key, null);
+  if (stored && stored.time <= await Y.splitSeen(sym)) stored = null; // from before a split
   let bars = stored?.bars || {};
   const over = stored && localStamp(stored.time / 1000).slice(0, 10) > day;
   if (!(over && (day in bars || Date.now() - stored.time < 3600e3))) {
     const fetch = async () => {
-      const found = Object.entries(bars).slice(-10);
-      for (const r of (await Y.chart(sym, '5d', '15m')).rows) found.push([localStamp(r.t).slice(0, 10), r.rawClose]); // sorted by time: the last bar of a day wins
+      const { rows } = await Y.chart(sym, '5d', '15m');
+      const found = stored?.time > await Y.splitSeen(sym) ? Object.entries(bars).slice(-10) : []; // this answer may have brought the split
+      for (const r of rows) found.push([localStamp(r.t).slice(0, 10), r.rawClose]); // sorted by time: the last bar of a day wins
       bars = Object.fromEntries(found.sort(([a], [b]) => a.localeCompare(b)));
       await kvSet(key, { time: Date.now(), bars });
     };
@@ -469,7 +471,8 @@ async function course(broker = null, view = null) {
   }
   const known = courses.get(key);
   // other bookings, or one that was dated ahead: the kept course does not have it
-  const same = known?.books === books && known.day <= today && !txs.some((t) => dayKey(t.date) > known.day && dayKey(t.date) <= today);
+  const same = known?.books === books && known.day <= today && !txs.some((t) => dayKey(t.date) > known.day && dayKey(t.date) <= today)
+    && !await splitSince(known);
   if (same && !known.old && known.day === today && Math.abs(Date.now() - known.time) < FRESH) {
     if (broker === null) histCache = known;
     return live(known);
@@ -559,6 +562,9 @@ export async function inCurrency(made, fx, broker = null) {
   return { ...made, data: { points: out }, days };
 }
 
+/** Whether a split has changed daily prices since this course was begun. */
+const splitSince = async (c) => (c.began ?? c.time) <= await Y.splitSeen();
+
 const building = new Map(); // two that wait for current prices share one course
 function build(from, view) {
   const id = `${from.key} ${from.today} ${from.books}`;
@@ -588,7 +594,8 @@ async function compute({ key, books, today, broker, txs, positions }, view) {
     try {
       const sym = await positionSymbol(byIsin[isin] || { isin, symbol: '' }, own);
       symbols[isin] = sym;
-      let h = byIsin[isin] ? null : (await kvGet(`hist:${sym}`))?.data;
+      const kept = byIsin[isin] ? null : await kvGet(`hist:${sym}`);
+      let h = kept?.stale ? null : kept?.data;
       const sold = !!h && longSold(isin, h);
       if (!sold) h = await Y.history(sym, 12, own, tally);
       splits[isin] = h.splits;
@@ -639,7 +646,7 @@ async function compute({ key, books, today, broker, txs, positions }, view) {
   const closeDays = Object.fromEntries(Object.entries(closes).map(([i, c]) => [i, Object.keys(c).filter((d) => d >= since)]));
   // a stock Yahoo never knew says nothing about the network
   const offline = !tally.got && (tally.failed > 0 || Object.values(closes).every((c) => !Object.keys(c).length));
-  const entry = { key, books, day: today, time: Date.now(), old: offline || !!own?.old, data, days, symbols, splits, tail, closeDays };
+  const entry = { key, books, day: today, began, time: Date.now(), old: offline || !!own?.old, data, days, symbols, splits, tail, closeDays };
   if (own) { view.old ||= own.old; view.refreshing ||= own.refreshing; }
   // the banner reads this too, so never what rests on old values
   if (broker === null && !own?.old) histCache = entry;
@@ -733,7 +740,8 @@ export async function portfolioIntraday(rng, view = null, fx = null) {
   // today's bars on closes of an earlier day would be off by a split or by what came after the last visit: the course is renewed first
   const behind = view && (made.old || made.day !== new Date().toISOString().slice(0, 10));
   const { bars: found, stored } = await intradayBars(rng, isins, made, view, behind ? () => course().catch(() => null) : null);
-  if (behind && !stored) made = await course(null, view);
+  // new bars may have shown a split: the holdings and closes have to be in the same shares
+  if (!stored && (behind || await splitSince(made))) made = await course(null, view);
   const { data: { points: pts }, days } = await inCurrency(made, fx);
   const bars = Object.fromEntries(isins.map((i) => [i, found[i] || []]));
   let stamps = [...new Set(Object.values(bars).flatMap((b) => b.map(([t]) => t)))].sort();
