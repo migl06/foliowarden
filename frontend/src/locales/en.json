@@ -1833,6 +1833,10 @@
 
   "safety.order": "Real-money order {side} {symbol} of {time} ({status}) has no proper log entry. Check the depot at the broker, then clear it up.",
   "safety.reconcile": "Comparison with the broker: {text}",
+  "safety.stop_ends": "The stop for {symbol} at {bank} ends on {day} and could not be renewed. Please look at the account there.",
+  "safety.stop_none": "{n} shares of {symbol} at {bank} have no stop.",
+  "safety.stop_wrong": "There is not exactly one working stop at {bank} for {n} shares of {symbol}.",
+  "safety.stop_unchecked": "The stops at the broker could not be checked ({symbol}).",
   "safety.no_file": "The database file is missing.",
   "safety.damaged": "Database damaged (SQLite: {result}). Restore a backup: python backend/safety.py list / restore",
   "safety.file_differs": "The content is not what was noted when the backup was made.",

@@ -1,5 +1,6 @@
-"""Adapters to a real bank / broker for the live book. Shipped is `saxo`, for Saxo's simulation only and not tested there yet.
-For another broker write your own.
+"""Adapters to a real bank / broker for the live book. Shipped are `saxo`, for Saxo's simulation only, and `alpaca` and
+`ibkr`, for a paper account at Alpaca or Interactive Brokers only. None has been tested there yet. For another broker write your own;
+for one with a web interface `Bank` in common.py already holds the way of an order.
 
 A file `backend/broker_adapters/<name>.py` defines a class and exports it as `ADAPTER`, and says in `TESTED` how it was tested:
 
@@ -22,6 +23,12 @@ A file `backend/broker_adapters/<name>.py` defines a class and exports it as `AD
             ...
         def account(self) -> dict:
             # {"cash": float, "positions": {symbol: shares}} as the broker reports it (used to reconcile with the ledger)
+            ...
+        def keep_stops(self, symbols) -> list:
+            # OPTIONAL, for a broker that lets stops expire. Called after every comparison with the account, at most every 30 s, with
+            # the symbols the ledger and the broker both hold. Renew stops in time, never with two working ones; return what
+            # the user must know, in any case before a stop expires: texts, or {"k": key in frontend/src/locales, "v": its values}.
+            # Keep it apart from orders with common.turn().
             ...
 
     ADAPTER = MyBroker
