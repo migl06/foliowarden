@@ -24,7 +24,8 @@ import { current, offered } from './cardChoices';
 import { chartPoints, sliceRange } from './valueChart.js';
 import { useShort } from './short';
 import { Placeholder } from './Placeholder';
-import { EuroNote, useChosenCurrency, useRate } from './CurrencyNotes';
+import { EuroNote, useChosenCurrency, useRate, useRateOf } from './CurrencyNotes';
+import { EURO, asTyped } from './currency';
 import { PositionsGlance, Upcoming, LatestWidget } from './Glance';
 
 /** [value, text key] pairs as options of a card. */
@@ -964,8 +965,9 @@ function StockPnl({ ctx }) {
 }
 
 function Goal({ ctx, opts }) {
-  const rate = useRate(ctx.currency); // the goal is stored in euro
-  const target = (Number(opts.target) || 0) * (rate ?? 0);
+  const [amount, typedIn] = asTyped(opts.target, opts.target_typed), now = useRate(ctx.currency), own = useRateOf(typedIn);
+  const same = typedIn === (ctx.currency || EURO), rate = same ? 1 : now && own && now / own; // from the currency it was typed in
+  const target = (Number(amount) || 0) * (rate ?? 0);
   const v = ctx.summary.total_value;
   const missing = Math.max(0, target - v);
   return (
@@ -1415,7 +1417,7 @@ export const WIDGETS = {
   model_check: { get title() { return t('widget.model'); }, get desc() { return t('widget.model_desc'); }, icon: FlaskConical, span: 2, Comp: ModelCheckWidget, options: [], defaults: {}, realOnly: true },
   strategy: { get title() { return t('widget.strategy'); }, get simTitle() { return t('widget.strategy_sim'); }, get liveTitle() { return t('widget.strategy_live'); }, get desc() { return t('widget.strategy_desc'); }, icon: Compass, span: 2, Comp: StrategyWidget, options: [], defaults: {} },
   goal: { get title() { return t('widget.goal'); }, get desc() { return t('widget.goal_desc'); }, icon: Target, span: 2, Comp: Goal,
-    options: [{ key: 'target', get label() { return t('widget.goal_target'); }, type: 'number' }], defaults: { target: 20000 }, realOnly: true },
+    options: [{ key: 'target', get label() { return t('widget.goal_target'); }, type: 'amount' }], defaults: { target: 20000 }, realOnly: true },
 };
 
 let _id = 0;

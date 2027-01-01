@@ -15,6 +15,8 @@ import { known, preset, t } from './i18n';
 import { foreignDepot } from './dashboards.js';
 import { DepotTag } from './depotKind';
 import { ErrorBoundary } from './ErrorBoundary';
+import { EURO, asTyped } from './currency';
+import { TypedIn, useRateOf, useTypedCurrency } from './CurrencyNotes';
 
 const GAP = 12;
 const colsPer = () => (window.matchMedia('(min-width: 80rem)').matches ? COLS / 4 : COLS / 2); // two quarters fill a narrower window
@@ -174,6 +176,24 @@ function Offer({ option, ctx, opts, onChange }) {
   );
 }
 
+/** An amount, stored in euro; typed in another currency it has <key>_typed beside it (asTyped() in currency.js). */
+function Amount({ option: { key, label }, opts, onChange }) {
+  const [amount, was] = asTyped(opts[key], opts[`${key}_typed`]), now = useTypedCurrency(), [picked, setPicked] = useState(null);
+  const ccy = picked || was, rates = { [now]: useRateOf(now), [was]: useRateOf(was), [EURO]: 1 };
+  const store = (text, code) => {
+    const { [`${key}_typed`]: _, ...rest } = opts, n = Number(text), euros = Math.floor((n / rates[code]) * 1e6 + 0.5) / 1e6;
+    setPicked(code);
+    onChange(code === EURO || text === '' ? { ...rest, [key]: text } : { ...rest, [key]: euros, [`${key}_typed`]: [n, code, euros] });
+  };
+  return (
+    <div className="flex gap-1">
+      <input type="number" aria-label={label} disabled={!rates[ccy]} value={amount} onChange={(e) => store(e.target.value, ccy)}
+        className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100" />
+      <TypedIn value={ccy} was={was} onChange={(code) => store(amount, code)} />
+    </div>
+  );
+}
+
 function OptionsEditor({ def, ctx, opts, onChange }) {
   return (
     <div className="grid sm:grid-cols-2 gap-3">
@@ -186,10 +206,7 @@ function OptionsEditor({ def, ctx, opts, onChange }) {
               {o.options.map((x) => <option key={x.v} value={x.v}>{x.l}</option>)}
             </select>
           )}
-          {o.type === 'number' && (
-            <input type="number" value={opts[o.key]} onChange={(e) => onChange({ ...opts, [o.key]: e.target.value })}
-              className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100" />
-          )}
+          {o.type === 'amount' && <Amount option={o} opts={opts} onChange={onChange} />}
           {o.type === 'toggle' && (
             <button type="button" onClick={() => onChange({ ...opts, [o.key]: !opts[o.key] })}
               className={`rounded-lg px-2 py-1.5 text-sm border text-left ${opts[o.key] ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'bg-slate-800 border-slate-700 text-slate-400'}`}>

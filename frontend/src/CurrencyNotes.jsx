@@ -17,6 +17,29 @@ export function useRate(ccy) {
   return !ccy ? 1 : data?.currency === ccy ? data.rate ?? undefined : undefined;
 }
 
+/** The newest rate of any currency, for an amount typed in it: 1 for euro, undefined while it is not known. */
+export function useRateOf(ccy) {
+  const { data } = useData(ccy && ccy !== EURO ? `/api/currency/rate?of=${ccy}` : '');
+  return !ccy || ccy === EURO ? 1 : data?.currency === ccy ? data.rate ?? undefined : undefined;
+}
+
+/** The currency something new is typed in: the chosen one, euro as long as it has no rate. */
+export function useTypedCurrency() {
+  const ccy = useChosenCurrency();
+  return useRateOf(ccy) ? ccy : EURO;
+}
+
+/** Beside a field for an amount: the currency it is in. An amount typed in another one before stays in it unless it is switched here. */
+export function TypedIn({ value, was, onChange, className = '' }) {
+  const now = useTypedCurrency(), list = [...new Set([was, now, value].filter(Boolean))];
+  const look = `shrink-0 rounded-lg bg-slate-950 border border-slate-700 px-2 text-xs text-slate-300 ${className}`;
+  return list.length < 2 ? <span data-typed-in className={`${look} inline-flex items-center`}>{value}</span> : (
+    <select data-typed-in aria-label={t('currency.typed_in')} value={value} onChange={(e) => onChange(e.target.value)} className={look}>
+      {list.map((c) => <option key={c} value={c}>{c}</option>)}
+    </select>
+  );
+}
+
 /** What a broker wrote in another currency than the one shown: "US$1,100.00 at 1.1000". */
 export function Written({ tx, ccy = EURO }) {
   if (!tx.orig_currency || tx.orig_currency === ccy) return null;

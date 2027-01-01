@@ -907,9 +907,15 @@ def currency_set(body: dict[str, Any]):
 
 
 @app.get("/api/currency/rate")
-def currency_rate():
+def currency_rate(of: Optional[str] = None):
     """The newest rate of the chosen currency and its day, and `missing` if the depot stays in euro all the same (converted.py);
-    for euro nobody is asked."""
+    for euro nobody is asked. of: another currency, for a target typed in it."""
+    if of is not None:
+        if of not in currency.CURRENCIES:
+            raise HTTPException(status_code=400, detail=t("err.currency"))
+        rate, day = fx.rates(of).latest() or (None, None)
+        return {"currency": of, "rate": rate, "day": day}
+
     def newest(code):
         rate, day = fx.rates(code).latest() or (None, None)
         gap = converted.missing()
@@ -1102,6 +1108,7 @@ class WatchItemIn(BaseModel):
     name: Optional[str] = None
     note: Optional[str] = None
     target_price: Optional[float] = None
+    currency: Optional[str] = None
 
 
 @app.get("/api/watchlists")
@@ -1133,8 +1140,11 @@ def watchlists_add(wl_id: str, body: WatchItemIn):
     from market_data import fetch_live_quote, resolve_query_to_symbol
     sym = resolve_query_to_symbol(body.symbol) or body.symbol
     q = fetch_live_quote(sym) or {}
-    return watchlists.add_item(wl_id, sym, name=body.name, note=body.note, target_price=body.target_price,
-                               added_price=q.get("price"), added_by="app")
+    try:
+        return watchlists.add_item(wl_id, sym, name=body.name, note=body.note, target_price=body.target_price,
+                                   added_price=q.get("price"), added_by="app", currency=body.currency)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @app.delete("/api/watchlists/{wl_id}/items/{symbol}")

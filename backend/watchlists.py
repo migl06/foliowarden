@@ -2,11 +2,12 @@
 
 Stored as one JSON blob in settings['watchlists']:
   {"lists": [{"id", "name", "private", "created_at", "updated_at",
-              "items": [{"symbol", "name", "note", "target_price", "added_at", "updated_at", "added_price", "added_by"}]}],
+              "items": [{"symbol", "name", "note", "target_price", "target_typed", "added_at", "updated_at", "added_price", "added_by"}]}],
    "removed": {"list:<id>": ts, "item:<id>|<SYMBOL>": ts}}
 
 Two-way sync between PC and phone: merge() keeps the union of both sides, the newer version of anything
 edited on both, and drops whatever was explicitly deleted on either side after its last change (tombstones).
+A target is in euro. Typed in another currency it has target_typed beside it (converted.typed()), and that one counts.
 Private lists are invisible to the AI (MCP server). Timestamps: UTC 'YYYY-MM-DDTHH:MM:SS.mmmZ' (= JS toISOString).
 """
 import json
@@ -100,8 +101,10 @@ def delete(ref):
     return True
 
 
-def add_item(ref, symbol, name=None, note=None, target_price=None, added_price=None, added_by="app"):
-    """Add or update a stock on a list (the list is created if it doesn't exist)."""
+def add_item(ref, symbol, name=None, note=None, target_price=None, added_price=None, added_by="app", currency=None):
+    """Add or update a stock on a list (the list is created if it doesn't exist). currency: the one the target is typed in, without it euro."""
+    import converted
+    target, kept = (None, None) if target_price in (None, "", 0) else converted.typed(target_price, currency)
     data = load()
     wl = find(data, ref) or _new_list(data, ref)
     sym = symbol.strip().upper()
@@ -115,7 +118,10 @@ def add_item(ref, symbol, name=None, note=None, target_price=None, added_price=N
     if note is not None:
         item["note"] = note
     if target_price is not None:
-        item["target_price"] = float(target_price) if target_price not in ("", 0) else None
+        item["target_price"] = target
+        item.pop("target_typed", None)
+        if kept:
+            item["target_typed"] = kept
     item["updated_at"] = ts
     data["removed"].pop(f"item:{wl['id']}|{sym}", None)
     save(data)
@@ -191,13 +197,33 @@ def with_quotes(data=None, include_private=True, table=None):
                    "earnings_date": ed}
             if table:
                 px = _in_currency(row, table)
+            distance = _typed_target(row, table, q)
             if px and row.get("added_price"):
                 row["since_added_percent"] = round((px / row["added_price"] - 1) * 100, 2)
-            if px and row.get("target_price"):
+            if distance is not None:
+                row["to_target_percent"] = distance
+            elif px and row.get("target_price"):
                 row["to_target_percent"] = round((row["target_price"] / px - 1) * 100, 2)
             items.append(row)
         out.append({**wl, "items": items})
     return {"lists": out, "updated": time.time()}
+
+
+def _typed_target(row, table, quote):
+    """A target in another currency counts in that one: sets what it is now in the currency of the row, without a rate what was stored.
+    Returns the distance in percent, None for a target in euro or without a price or rate."""
+    import converted
+    import fx
+    amount, ccy = converted.as_typed(row.get("target_price_eur", row.get("target_price")), row.get("target_typed"))
+    row.pop("target_typed", None)
+    if ccy == converted.currency.EURO:
+        return None
+    row["target_typed"] = {"amount": amount, "currency": ccy}
+    now = table if table and table.ccy == ccy else fx.rates(ccy)
+    if rate := now.latest():
+        row["target_price"] = amount if now is table else table.now(amount / rate[0]) if table else amount / rate[0]
+    price = converted.price_in(ccy, quote.get("price"), quote.get("raw_price"), quote.get("raw_currency"))
+    return round((amount / price - 1) * 100, 2) if price else None
 
 
 def _in_currency(row, table):

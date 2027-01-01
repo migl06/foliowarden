@@ -169,7 +169,7 @@ class Choice(support.TempDb):
 
 # Where the app may write euro whatever the user chose, and why. How often per file; everything else is written with money() and the
 # currency its answer names.
-SIMULATION, AI, STORED = "the simulation is in euro", "what an AI gets and answers is in euro", "entered and stored in euro"
+SIMULATION, AI, STORED = "the simulation is in euro", "what an AI gets and answers is in euro", "stored in euro"
 FIXED_EURO = {
     "Glance.jsx": (8, SIMULATION), "SimOverview.jsx": (2, SIMULATION), "Simulation.jsx": (58, SIMULATION), "frozen.js": (16, SIMULATION),
     "widgets.jsx": (6, "the comparison of the depots with the simulation is in euro"),
@@ -183,7 +183,6 @@ EURO_TEXTS = {
     "only shown in euro, *_hint_in otherwise": ["cmp.gold_hint", "cmp.silver_hint", "cmp.btc_hint"],
     "a placeholder named eur": ["div.amount", "div.about", "strategy.summary_size", "depots.each"],
     AI: ["ai.amounts_yes", "ai.amounts_no", "kid.mixed_units"],
-    STORED: ["widget.goal_target", "watchlist.target_placeholder", "alarm.hint_price"],
     "about the euro": ["tax.rates_used", "tax.own_unsaid", "currency.rate", "currency.no_rate", "currency.stays", "currency.here_euro", "currency.missing", "holding.note"],
     SIMULATION: ["sim.ask_capital", "sim.rule_fee", "profile_field.start_capital_eur", "profile_field.min_order_eur", "profile_field.fee_eur"],
 }

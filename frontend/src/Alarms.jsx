@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { date, fmtNumber, has, t } from './i18n';
+import { EURO, asTyped } from './currency';
+import { TypedIn, useTypedCurrency } from './CurrencyNotes';
+import { money } from './utils';
 import { attempt, send } from './send';
 import { Rich } from './lang';
 import { load as fetchNow, useData } from './cache';
@@ -11,23 +14,25 @@ const api = (url, method = 'GET', body) => send(url, body, { method });
 const metricName = (k, m) => (has(`metric.${k}`) ? t(`metric.${k}`) : m?.label || k);
 
 export function describeRule(r, metrics) {
-  const unit = metrics?.[r.metric]?.unit || '';
+  const unit = metrics?.[r.metric]?.unit || '', [value, ccy] = r.metric === 'price' ? asTyped(r.value, r.typed) : [r.value, EURO];
   const what = metricName(r.metric, metrics?.[r.metric]);
   return t(r.op === 'above' ? 'alarm.rule_above' : 'alarm.rule_below', {
     who: r.symbol?.toUpperCase() === 'DEPOT' ? t('rule.depot') : (r.name || r.symbol),
     what: r.metric === 'change_pct' ? t('alarm.with_days', { what, days: r.days }) : what,
-    limit: `${fmtNumber(Number(r.value), { maximumFractionDigits: 4 })}${unit ? ` ${unit}` : ''}`,
+    limit: ccy !== EURO ? money(value, ccy) : `${fmtNumber(Number(r.value), { maximumFractionDigits: 4 })}${unit ? ` ${unit}` : ''}`,
   });
 }
 
 export function RuleForm({ initial, metrics, onSaved, onCancel }) {
   const [r, setR] = useState({ symbol: '', metric: 'price', op: 'above', value: '', days: 5, message: '', repeat: 'once', ...initial });
   const [err, setErr] = useState(null);
+  const chosen = useTypedCurrency(), [picked, setPicked] = useState(initial?.currency || null), ccy = picked || chosen;
+  const unit = r.metric === 'price' ? ccy : metrics?.[r.metric]?.unit;
   const set = (k) => (e) => setR((x) => ({ ...x, [k]: e.target.value }));
   const save = async (e) => {
     e.preventDefault();
     try {
-      const body = { ...r, value: String(r.value).replace(',', '.'), days: r.metric === 'change_pct' ? r.days : null, enabled: true };
+      const body = { ...r, value: String(r.value).replace(',', '.'), days: r.metric === 'change_pct' ? r.days : null, currency: r.metric === 'price' ? ccy : null, enabled: true };
       await api('/api/alert-rules', 'POST', body);
       onSaved();
     } catch (x) { setErr(x.message); }
@@ -43,13 +48,16 @@ export function RuleForm({ initial, metrics, onSaved, onCancel }) {
         <select className={input} value={r.op} onChange={set('op')}>
           <option value="above">{t('alarm.above')}</option><option value="below">{t('alarm.below')}</option>
         </select>
-        <input className={input} value={r.value} onChange={set('value')} inputMode="decimal" placeholder={metrics?.[r.metric]?.unit ? t('alarm.value_in', { unit: metrics[r.metric].unit }) : t('alarm.value')} />
+        <div className="flex gap-1 min-w-0">
+          <input className={`${input} flex-1 min-w-0`} value={r.value} onChange={set('value')} inputMode="decimal" placeholder={unit ? t('alarm.value_in', { unit }) : t('alarm.value')} />
+          {r.metric === 'price' && <TypedIn value={ccy} was={initial?.currency} onChange={setPicked} />}
+        </div>
         {r.metric === 'change_pct' && <input className={input} value={r.days} onChange={set('days')} inputMode="numeric" placeholder={t('common.days')} />}
         <select className={input} value={r.repeat} onChange={set('repeat')}>
           <option value="once">{t('alarm.once')}</option><option value="daily">{t('alarm.daily')}</option>
         </select>
       </div>
-      <div className="text-[11px] text-slate-500">{has(`alarm.hint_${r.metric}`) ? t(`alarm.hint_${r.metric}`) : ''}</div>
+      <div className="text-[11px] text-slate-500">{has(`alarm.hint_${r.metric}`) ? t(`alarm.hint_${r.metric}`, { amount: money(200, ccy, 0) }) : ''}</div>
       <input className={`${input} w-full`} value={r.message} onChange={set('message')} placeholder={t('alarm.own_message')} />
       {err && <div className="text-xs text-rose-300">{err}</div>}
       <div className="flex gap-2 justify-end">
@@ -119,7 +127,7 @@ export default function AlarmsPanel({ prefill, onPrefillUsed }) {
               {r.message && <div className="text-xs text-slate-400 mt-0.5">„{r.message}“</div>}
               <div className="text-[11px] text-slate-500 mt-1">
                 {r.repeat === 'daily' ? t('alarm.daily') : t('alarm.single')}
-                {r.fired_at ? ` · ${t(r.last_value != null ? 'alarm.fired_value' : 'alarm.fired', { time: date(r.fired_at, 'full'), value: { n: r.last_value, d: 2 } })}` : ''}
+                {r.fired_at ? ` · ${t(r.last_value != null ? 'alarm.fired_value' : 'alarm.fired', { time: date(r.fired_at, 'full'), value: r.typed && r.metric === 'price' ? money(r.last_value, asTyped(r.value, r.typed)[1]) : { n: r.last_value, d: 2 } })}` : ''}
               </div>
             </div>
             <div className="ml-auto flex gap-1 shrink-0">

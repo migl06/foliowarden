@@ -28,6 +28,7 @@ import * as FX from './fx';
 import * as LK from './lock';
 import { currentDay } from './simDay';
 import * as KI from './kiValues';
+import { known } from '../currency.js';
 import { t, tx } from '../i18n';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
@@ -143,7 +144,13 @@ on('GET', '/api/language', () => L.settings());
 on('POST', '/api/language', ({ b }) => L.save(b));
 on('GET', '/api/currency', () => CU.view());
 on('POST', '/api/currency', async ({ b }) => { try { return await CU.save(b.currency); } catch { return fail(400, t('err.currency')); } });
-on('GET', '/api/currency/rate', shown(async (_, view) => {
+on('GET', '/api/currency/rate', shown(async ({ q }, view) => {
+  const of = q.get('of');      // another currency than the chosen one, for a target typed in it
+  if (of) {
+    if (!known(of)) throw new Error(t('err.currency'));
+    const now = (await FX.rates(of, view)).latest();
+    return { currency: of, rate: now?.rate ?? null, day: now?.day ?? null };
+  }
   const { currency } = await CU.view(), found = (await FX.rates(currency, view)).latest(), gap = await CV.missing(view);
   // missing: why the depot stays in euro all the same (converted.js)
   return { currency, rate: found?.rate ?? null, day: found?.day ?? null, ...(gap ? { missing: gap.day } : {}) };
