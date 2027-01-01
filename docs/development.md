@@ -104,6 +104,7 @@ Without a graphics card add `-Pandroid.testoptions.manageddevices.emulator.gpu=s
 `-Pandroid.testInstrumentationRunnerArguments.class=io.github.migl06.foliowarden.BrokerWindowTest` runs only one class. The https
 servers for the broker's window run in the test itself. The debug build trusts their certificate, for the names `broker.example`,
 `static.example` and `foreign.example` and for the phone itself; Gradle makes it anew, and the release build does not contain it.
+`BrokerTestVpn.java`, also in the debug build only, is a VPN that notes every name the app looks up and answers nothing.
 
 `Test instrumentation process crashed` means that Android ended the process in the middle of the test. Look for `TestPhone` in the
 logcat files under `app/build/outputs/androidTest-results/`: the next test notes there how the processes before it ended

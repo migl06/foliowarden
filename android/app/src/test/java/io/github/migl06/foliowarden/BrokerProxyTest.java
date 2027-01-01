@@ -90,6 +90,7 @@ public class BrokerProxyTest {
         assertTrue(proxy.asks("127.0.0.1", proxy.realm));
         assertFalse("a server of the page", proxy.asks("broker.example", proxy.realm));
         assertFalse(proxy.asks("127.0.0.1", "x"));
+        assertFalse("the window does not know the proxy yet", BrokerProxy.asks("127.0.0.1", null, null));
     }
 
     @Test

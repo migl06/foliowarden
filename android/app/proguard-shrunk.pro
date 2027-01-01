@@ -8,6 +8,10 @@
 -keep class io.github.migl06.foliowarden.BrokerData { *; }
 -keep class io.github.migl06.foliowarden.BrokerLink { *; }
 -keep class io.github.migl06.foliowarden.BrokerLink$* { *; }
+-keep class io.github.migl06.foliowarden.BrokerProxy { *; }
+-keep class io.github.migl06.foliowarden.BrokerProxy$Dialer { *; }
+-keep class io.github.migl06.foliowarden.BrokerTestNet { *; }
+-keep class io.github.migl06.foliowarden.BrokerTestVpn { *; }
 -keep class io.github.migl06.foliowarden.DataKey { *; }
 -keep class io.github.migl06.foliowarden.DepotWidget { *; }
 -keep class io.github.migl06.foliowarden.HiddenWeb { *; }

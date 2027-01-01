@@ -35,6 +35,9 @@
   and every real order refuse an adapter that never passed at the bank's test system. An own adapter without this entry keeps its dry run
 - Adapter for Saxo's simulation (play money only). It has never run against Saxo and stays locked until you have checked it with your own
   simulation account: `tools/saxo_check.py`, see docs/simulation.md
+- **Broker window on the phone:** its process has no network of its own any more, only the app's proxy. Names a page wants looked up in
+  advance (`dns-prefetch`) no longer leave the phone, also while a VPN is on. Against WebRTC there is only a script, as before:
+  docs/plugins.md
 - **Windows installer, beta and untested**: needs no Python and no Node, is not signed and in no release yet. An update keeps the data.
   Where to get it and how to check it: docs/usage.md
 - The stock chart switches between the home currency of the stock and the chosen one

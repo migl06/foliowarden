@@ -47,6 +47,7 @@ public class BrokerLink extends Service {
         final Map<Integer, Done> waiting = new HashMap<>();
         Done opening;
         Messenger to;
+        BrokerProxy proxy;      // only on the thread of CLEANING, and read once it is there
         String url = "";
         boolean loading = true;
         int last;
@@ -67,12 +68,15 @@ public class BrokerLink extends Service {
             if (AppLock.of(app).locked()) { done.done(null, "closed"); return; }
             Window before = now, w = now = new Window();
             w.opening = done;
-            if (before != null) { send(before, CLOSE, null); drop(before, "closed"); }      // a second open() replaces the window, as on the PC
+            if (before != null) { send(before, CLOSE, null); drop(before, "closed"); CLEANING.execute(() -> stop(before)); }      // a second open() replaces the window, as on the PC
+            PageHosts named = new PageHosts(BrokerActivity.list(window, "hosts"), BrokerActivity.list(window, "resources"));
             CLEANING.execute(() -> {
-                boolean clean = BrokerData.wipe(app, END_MS);
+                if (BrokerData.wipe(app, END_MS)) {
+                    try { w.proxy = new BrokerProxy(named); } catch (IOException e) { android.util.Log.w("BrokerLink", "no proxy", e); }
+                }
                 MAIN.post(() -> {
                     if (now != w) return;
-                    if (!clean) { ended(w, "no_guard"); return; }
+                    if (w.proxy == null) { ended(w, "no_guard"); return; }
                     try { from.startActivity(window.putExtra("token", w.token)); } catch (RuntimeException e) { ended(w, "closed"); }
                 });
             });
@@ -165,7 +169,7 @@ public class BrokerLink extends Service {
                 w.to = m.replyTo;
                 try { w.to.getBinder().linkToDeath(() -> MAIN.post(() -> ended(w, "closed")), 0); } catch (RemoteException e) { ended(w, "closed"); return; }
                 // falls through
-            case STARTED: send(w, AppLock.of(app).locked() ? CLOSE : SHOW, null); break;
+            case STARTED: if (AppLock.of(app).locked()) send(w, CLOSE, null); else send(w, SHOW, way(w.proxy)); break;
             case READY: Done d = w.opening; w.opening = null; if (d != null) d.done(null, null); break;
             case FAILED: ended(w, b.getString("error", "closed")); break;
             case STATE: w.url = b.getString("url", ""); w.loading = b.getBoolean("loading"); break;
@@ -187,6 +191,18 @@ public class BrokerLink extends Service {
         }
     }
 
+    /** How the window gets to its proxy. */
+    private static Bundle way(BrokerProxy proxy) {
+        Bundle b = new Bundle();
+        b.putInt("port", proxy.port());
+        b.putString("password", proxy.password);
+        b.putString("realm", proxy.realm);
+        return b;
+    }
+
+    /** On the thread of CLEANING: there the proxy was made before, if at all. */
+    private static void stop(Window w) { if (w.proxy != null) w.proxy.stop(); }
+
     /** Whoever still waits for this window gets an answer. */
     private static void drop(Window w, String error) {
         List<Done> all = new ArrayList<>(w.waiting.values());
@@ -202,6 +218,6 @@ public class BrokerLink extends Service {
         now = null;
         drop(w, error);
         DepotNativePlugin.onBrokerClosed();
-        CLEANING.execute(() -> BrokerData.wipe(app, END_MS));
+        CLEANING.execute(() -> { stop(w); BrokerData.wipe(app, END_MS); });
     }
 }

@@ -61,7 +61,7 @@ counts. Everything else is refused, so a page that needs a CDN which is not list
 | WebSocket, also in a worker | refused | refused |
 | Service worker | switched off | none can be registered; requests of older ones are checked |
 | WebRTC, WebTransport | nothing passes | switched off in the page by a script, **see below** |
-| DNS (a name that carries data) | only named hosts are looked up | the same, **except for `dns-prefetch`** |
+| DNS (a name that carries data) | only named hosts are looked up | the same |
 
 All traffic of the browser runs through a small proxy of the app, which opens connections to the named servers only, and only on
 port 443. On the phone this is [`BrokerProxy.java`](../android/app/src/main/java/io/github/migl06/foliowarden/BrokerProxy.java):
@@ -71,22 +71,44 @@ port 443. On the phone this is [`BrokerProxy.java`](../android/app/src/main/java
 - The proxy looks up the names itself and never connects to an address of the phone, the home network or the mobile operator.
 - It listens on `127.0.0.1`, where other apps of the phone can reach it. Without a random password, new for every window, it does
   nothing for them. The WebView gets this password when the proxy asks for it.
-- It ends with the process, and the process ends with the window. If the process is killed, the app notices and the fetch ends.
+- It runs in the process of the app and ends with the window. If the process of the window is killed, the app notices and the fetch
+  ends.
+- The process of the window itself looks up no names. The app sets `ANDROID_DNS_MODE=local` there (`guard` in
+  [`BrokerActivity.java`](../android/app/src/main/java/io/github/migl06/foliowarden/BrokerActivity.java)). Android's libc reads this
+  for every lookup and then does not ask the system, and the process knows no DNS server of its own. So a name in
+  `<link rel="dns-prefetch">`, which a WebView looks up without the proxy, never leaves the phone, also while a VPN is on.
 - If the WebView is too old for a folder of its own or for a proxy, the window does not open and the app says so.
 - It connects directly. In a network that only lets a proxy of its own through, the broker's page does not load.
 
 A second layer works inside the page: a script ([`page_guard.js`](../android/app/src/main/res/raw/page_guard.js)) gives every
 page and frame a Content Security Policy with the hosts of the manifest, and switches off WebRTC and service workers.
 
-These gaps stay open on the phone:
+This gap stays open on the phone:
 
-- **DNS.** `<link rel="dns-prefetch">` still looks up any name, and a name can carry a little data. A WebView has no switch
-  against it, as the browser on the PC has. Measured in the emulator with a VPN that wrote down every query of the app (Android 14
-  with WebView 113, Android 15 with WebView 124): in the broker's window only `dns-prefetch` asked for a foreign name.
-  `preconnect`, `preload`, `prefetch`, pictures, frames, redirects and WebSockets asked for none. In a
-  WebView of the app without proxy and script all of them did.
 - **WebRTC** does not use the proxy, only the script stops it. A WebView without "document start scripts" does not run the
   script, so there WebRTC stays open. Everything else is stopped by the proxy there too.
+
+The stop for DNS rests on how Android's libc works, not on a promise of Android. The source of Android 8 to 16 has it. It would not
+count for a WebView that asks a DNS server itself instead of Android; WebView 113 and 124 do not.
+
+Binding the process to the network Android keeps to drop packets (netd's number 51) does not work: from Android 14 on only the
+system may use it, and every app is refused.
+
+Why nothing in the page or the WebView stops `dns-prefetch` (Chromium's source of 2027-01-01, and version 124):
+
+- `x-dns-prefetch-control: off`, as a header or as `meta`, does not count for an explicit link. It sets a flag of the document
+  (`Document::ParseDNSPrefetchControlHeader`), but `PreloadHelper::DnsPrefetchIfNeeded` only asks a setting of the whole WebView,
+  which Android offers to no app. A Content Security Policy is not asked either.
+- `page_guard.js` is too late. The lookup starts inside the insertion of the element (`HTMLLinkElement::InsertedInto`), also from
+  the HTML parser, and a `MutationObserver` only hears of it afterwards. A `Link` header has no element at all.
+- The header `Connection-Allowlist` of new versions also stops lookups, but only the server can send it, not a `meta`. The proxy
+  cannot add it, because it passes the encrypted connection on untouched.
+
+Measured before the window stopped looking up names, in the emulator with a VPN that wrote down every query of the app (Android 14 with
+WebView 113, Android 15 with WebView 124): in the broker's window only `dns-prefetch` asked for a foreign name. `preconnect`,
+`preload`, `prefetch`, pictures, frames, redirects and WebSockets asked for none. In a WebView of the app without proxy and
+script all of them did. `looksUpNoNameOfThePage` in `BrokerWindowTest.java` repeats this for `dns-prefetch` from the parser, a
+script, a header and frames, with a VPN that allows no way around it, and expects no query and no packet of WebRTC.
 
 Tested in the emulator with invented servers on the phone itself (`BrokerWindowTest.java`): redirects, WebSockets from a worker and
 from an SVG document, `preconnect`, and prices with the window open, closed and killed. The servers stay out of reach also with the
