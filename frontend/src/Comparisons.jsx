@@ -92,9 +92,9 @@ function Manager({ items, onClose }) {
         <div className="flex items-center mb-3"><h3 className="font-semibold">{t('cmp.title')}</h3><button type="button" title={t('common.close')} className="ml-auto p-1 hover:bg-slate-800 rounded-lg" onClick={onClose}><X size={18} /></button></div>
         <div className="space-y-1.5">
           {items.map((i, n) => (
-            <div key={i.id} className={`flex items-center gap-1.5 ${i.hidden ? 'opacity-50' : ''}`}>
+            <div key={i.id} className={`flex max-md:flex-wrap max-md:justify-end items-center gap-1.5 ${i.hidden ? 'opacity-50' : ''}`}>
               <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: i.color }} />
-              <input key={itemName(i)} aria-label={t('cmp.name_of', { i: itemName(i) })} title={itemHint(i)} defaultValue={itemName(i)} className={`${INPUT} flex-1 min-w-0`}
+              <input key={itemName(i)} aria-label={t('cmp.name_of', { i: itemName(i) })} title={itemHint(i)} defaultValue={itemName(i)} className={`${INPUT} flex-1 min-w-0 max-md:min-w-[80%]`}
                 onBlur={(e) => { const name = e.target.value.trim(); if (name && name !== itemName(i)) change(i.id, { name }); else e.target.value = itemName(i); }}
                 onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
               <button type="button" title={t('common.up')} className={ICON} disabled={n === 0} onClick={() => move(n, n - 1)}><ArrowUp size={14} /></button>

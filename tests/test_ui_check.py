@@ -1,4 +1,6 @@
 """tools/ui_check.py finds the faults of a phone layout, and leaves alone what is meant to look that way."""
+import contextlib
+import io
 import os
 import sys
 import unittest
@@ -56,6 +58,14 @@ class Choice(unittest.TestCase):
         self.assertEqual({j[1] for j in jobs}, {"360", "412", "360@130"})
         self.assertEqual({j[2] for j in jobs}, {"pc", "local"})
         self.assertIn(("de", "wide", "pc"), ui_check.jobs_for(["de"], False))
+        self.assertEqual(ui_check.jobs_for(["de"], True, ["360@130"]), [("de", "360@130", "pc"), ("de", "360@130", "local")])
+        self.assertEqual(ui_check.jobs_for(["de"], False, ["wide"]), [("de", "wide", "pc")])
+
+    def test_an_unknown_size_is_refused(self):
+        for args in (["--size", "999"], ["--size", ""], ["--phone", "--size", "wide"]):
+            with self.assertRaises(SystemExit) as stop, contextlib.redirect_stderr(io.StringIO()):
+                ui_check.main(args)
+            self.assertEqual(stop.exception.code, 2)
 
 
 class Layout(unittest.TestCase):
@@ -124,10 +134,39 @@ class Layout(unittest.TestCase):
         self.assertEqual(self.kinds(box.format("hidden", "text-overflow:ellipsis", "Portfolio overview")), [])
         self.assertEqual(self.look(box.format("hidden", "text-overflow:ellipsis", "1.234.567,89 €")),
                          [("Shortened number", '"1.234.567,89 €"')])
+        # in a flex box there is no "…"
+        self.assertEqual(self.kinds(box.format("hidden", "display:flex;text-overflow:ellipsis", "Portfolio overview")), ["Cut off"])
         self.assertEqual(self.kinds(box.format("auto", "", "Portfolio overview")), [])
         self.assertEqual(self.kinds("<div style='height:0;overflow:hidden'>A folded away card</div>"), [])
         clamp = "<div style='width:80px;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden'>{}</div>"
         self.assertEqual(self.kinds(clamp.format("a long description of a plugin")), [])
+
+    def test_an_amount_in_any_currency_is_not_shortened(self):
+        box = "<div style='width:50px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis'>{}</div>"
+        for text in ("Value 1.234.567 ¥", "Value CHF 1’234’567.89", "Wert 1.234.567,89 kr", "₹12,34,567 in all", "¥1,234,567"):
+            self.assertEqual(self.kinds(box.format(text)), ["Shortened number"], text)
+        for text in ("Blue chips of the DAX 40 index", "Krypto 24 Stunden lang", "No amount at all in here"):
+            self.assertEqual(self.kinds(box.format(text)), [], text)
+
+    def test_text_beside_its_card(self):
+        card = "<div style='margin-left:20px;width:80px;{}'><div>{}</div></div>"
+        frame = "border:1px solid #888;border-radius:8px"
+        self.assertEqual(self.look(card.format(frame, "CHF\u00a014’045.69")), [("Outside its box", '"CHF 14’045.69"')])
+        self.assertEqual(self.kinds(card.format("border-radius:8px;background:#ccc", "CHF\u00a014’045.69")), ["Outside its box"])
+        self.assertEqual(self.look(card.format(frame, "14 CHF")), [])
+        self.assertEqual(self.look(card.format("", "CHF\u00a014’045.69")), [])
+        self.assertEqual(self.look(card.format(frame + ";overflow-x:auto", "CHF\u00a014’045.69")), [])
+
+    def test_a_chart_learns_how_large_the_texts_are(self):
+        with open(os.path.join(ROOT, "frontend", "src", "textScale.js"), encoding="utf-8") as f:
+            code = f.read().split("\n", 1)[1].replace("export ", "")   # without React: only what it is asked for
+        self.page.set_content("<p>Text</p>")
+        self.page.evaluate("(code) => { window.scale = new Function('useSyncExternalStore', code + '; return useTextScale')((listen, now) => { listen(() => {}); return now(); }); scale(); }", code)
+        self.assertEqual(self.page.evaluate("() => scale()"), 1)
+        self.page.evaluate(ui_check.ZOOM, 1.3)
+        self.page.wait_for_function("() => scale() === 1.3")
+        self.page.evaluate(ui_check.UNZOOM)
+        self.page.wait_for_function("() => scale() === 1")
 
     def test_a_box_for_scrolling_down_is_not_pushed_sideways(self):
         box = "<div class='{}' style='width:80px;overflow:auto;white-space:nowrap'>Close the large chart</div>"
@@ -138,6 +177,11 @@ class Layout(unittest.TestCase):
         self.assertEqual(self.kinds("<input style='width:60px' placeholder='Search for a name or a ticker'>"), ["Cut off"])
         self.assertEqual(self.kinds("<input style='width:300px' placeholder='Search'><input type=checkbox>"), [])
         self.assertEqual(self.kinds("<input style='width:60px;text-overflow:ellipsis' placeholder='Search for a name or a ticker'>"), [])
+        # the padding counts once: 84 px are left for the words
+        padded = "<input style='box-sizing:border-box;width:200px;border:1px solid;padding:0 84px 0 30px;text-overflow:ellipsis' value='{}'>"
+        self.assertEqual(self.kinds(padded.format("1.234 €")), [])
+        self.assertEqual(self.kinds(padded.format("1.234.567,89 €")), ["Shortened number"])
+        self.assertEqual(self.kinds("<input style='width:12px;text-overflow:ellipsis' value='World index'>"), ["Cut off"])
         self.assertEqual(self.kinds("<input style='width:60px;text-overflow:ellipsis' value='1.234.567,89 €'>"), ["Shortened number"])
 
     def test_under_the_fixed_bars(self):
@@ -155,6 +199,10 @@ class Layout(unittest.TestCase):
         self.assertEqual(self.look("<p>Read <button>more</button> about it.</p>"), [])
         self.assertEqual(self.kinds("<div>Name <button style='background:#ccc'>Edit</button></div>"), ["Small button"])
         self.assertEqual(self.look(f"<label style='display:block;height:44px'>Name {button.format(20, 20)}</label>"), [])
+        link = "<a href='/x' style='{}'>Sources</a>"
+        self.assertEqual(self.kinds(link.format("display:block;height:20px")), ["Small button"])
+        self.assertEqual(self.look(link.format("display:block;height:44px")), [])
+        self.assertEqual(self.look("<p>See the " + link.format("") + " below.</p>"), [])
         stretched = ("<style>.s::after{content:'';position:absolute;inset:0}</style>"
                      "<div style='position:relative;width:200px;height:80px'><button class=s>open</button></div>")
         self.assertEqual(self.look(stretched), [])

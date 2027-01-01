@@ -101,7 +101,7 @@ export function kpiFigures(ctx, opts) {
 function Kpis({ ctx, opts }) {
   const items = kpiFigures(ctx, opts);
   return (
-    <div className={`grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : `grid-cols-2 md:grid-cols-4 ${items.length > 7 ? 'xl:grid-cols-8' : 'xl:grid-cols-7'}`}`}>
+    <div className={`tiles grid gap-x-6 gap-y-5 ${opts.layout === 'large' ? 'grid-cols-2 lg:grid-cols-3' : `grid-cols-2 md:grid-cols-4 ${items.length > 7 ? 'xl:grid-cols-8' : 'xl:grid-cols-7'}`}`}>
       {items.map((it) => (
         <div key={it.id}>
           <div className="text-xs uppercase tracking-wide text-slate-500">{it.label}</div>
@@ -571,7 +571,7 @@ function MonthlyReturnsWidget({ ctx, opts, onOpts }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="tiles grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="p-3 rounded-xl bg-slate-950/40 border border-slate-800">
           <div className="text-[10px] uppercase tracking-wide text-slate-500 font-semibold">{t('monthly.total_return')}</div>
           <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(totalReturn)}`}>{pct(totalReturn)}</div>
@@ -751,13 +751,13 @@ function Costs({ ctx }) {
           ))}
         </div>
       )}
-      <div className={ctx.currency ? 'flex flex-wrap justify-between gap-4' : 'grid grid-cols-3 gap-4'}>
+      <div className={ctx.currency ? 'flex flex-wrap justify-between gap-4' : 'flex flex-wrap justify-between md:grid md:grid-cols-3 gap-4'}>
         <Stat label={t('costs.taxes')} value={money(taxes, ctx.currency)} />
         <Stat label={t('costs.fees')} value={money(fees, ctx.currency)} />
         <Stat label={t('common.total')} value={money(total, ctx.currency)} />
       </div>
       {Object.keys(byType).length > 0 && (
-        <table className="w-full text-sm">
+        <table className="w-full text-sm max-md:text-xs max-md:[&_:is(td,th)+:is(td,th)]:pl-2">
           <thead><tr className="text-xs text-slate-500 text-right"><th className="text-left font-medium">{t('costs.what_for')}</th><th className="font-medium">{t('common.count')}</th><th className="font-medium">{t('costs.fees')}</th><th className="font-medium">{t('costs.taxes')}</th></tr></thead>
           <tbody>
             {Object.entries(byType).map(([k, v]) => (
@@ -788,9 +788,9 @@ function Costs({ ctx }) {
         <div>
           <div className="text-xs uppercase tracking-wide text-slate-500 mb-1">{t('costs.largest')}</div>
           {data.top.slice(0, 5).map((x, i) => (
-            <div key={i} className="flex justify-between text-xs py-1 border-t border-slate-800/60">
-              <span className="text-slate-300 truncate pr-2">{date(x.date)} · {x.name} <span className="text-slate-500">({typeLabel(String(x.type).toUpperCase())})</span></span>
-              <span className="tabular-nums text-slate-400 shrink-0">{x.taxes > 0 ? t('costs.tax_item', { taxes: money(x.taxes, ctx.currency) }) : ''}{x.taxes > 0 && x.fees > 0 ? ' · ' : ''}{x.fees > 0 ? t('costs.fee_item', { fees: money(x.fees, ctx.currency) }) : ''}</span>
+            <div key={i} className="flex max-md:flex-wrap justify-between text-xs py-1 border-t border-slate-800/60">
+              <span className="text-slate-300 md:truncate pr-2">{date(x.date)} · {x.name} <span className="text-slate-500">({typeLabel(String(x.type).toUpperCase())})</span></span>
+              <span className="tabular-nums text-slate-400 md:shrink-0 max-md:ml-auto max-md:text-right">{x.taxes > 0 ? t('costs.tax_item', { taxes: money(x.taxes, ctx.currency) }) : ''}{x.taxes > 0 && x.fees > 0 ? ' · ' : ''}{x.fees > 0 ? t('costs.fee_item', { fees: money(x.fees, ctx.currency) }) : ''}</span>
             </div>
           ))}
         </div>
@@ -830,7 +830,7 @@ function TradeStats({ ctx }) {
             <div className="space-y-2.5">
               {[[t('common.gain'), win, GAIN, st.avg_win], [t('common.loss'), loss, LOSS, st.avg_loss]].map(([l, v, c, raw], i) => (
                 <div key={l} className="flex items-center gap-3">
-                  <span className="w-14 text-xs text-slate-400">{l}</span>
+                  <span className="w-14 max-md:w-[4.75em] text-xs text-slate-400">{l}</span>
                   <GrowBar pct={(v / big) * 100} color={c} height={10} delay={200 + i * 150} className="flex-1" />
                   <span className="w-24 text-right text-sm tabular-nums" style={{ color: c }}><CountUp value={raw || 0} format={(x) => signedMoney(x, ctx.currency, 0)} /></span>
                 </div>
@@ -850,7 +850,7 @@ function TradeStats({ ctx }) {
           </div>
         </div>
       </div>
-      <div className="grid grid-cols-2 @lg:grid-cols-4 gap-3">
+      <div className="tiles grid grid-cols-2 @lg:grid-cols-4 gap-3">
         {tiles.map(([l, v, sub], i) => (
           <Reveal key={l} delay={i * 90} className="rounded-xl border border-slate-800 bg-slate-950/40 p-3">
             <div className="text-[11px] uppercase tracking-wide text-slate-500">{l}</div>
@@ -920,7 +920,7 @@ function Dividends({ ctx }) {
   const data = (d.monthly_distribution || []).map((m) => ({ label: fmtDate(new Date(2026, m.month - 1, 1), { month: 'short' }), value: m.amount }));
   return (
     <div>
-      <div className="grid grid-cols-2 gap-4 mb-3">
+      <div className="tiles grid grid-cols-2 gap-4 mb-3">
         <Stat label={t('div.per_year')} value={money(d.annual_dividend_income, ctx.currency)} />
         <Stat label={t('common.return')} value={share(d.portfolio_dividend_yield)} />
       </div>
@@ -1289,7 +1289,7 @@ function DepotsCompared({ ctx, opts, onOpts }) {
 
                 {normEnd != null && (
                   <div className="mt-3 pt-2 border-t border-white/5">
-                    <div className="text-[11px] text-slate-400 flex items-center justify-between">
+                    <div className="text-[11px] text-slate-400 flex max-md:flex-wrap items-center justify-between">
                       <span>{t('depots.out_of', { BASE_CAPITAL: eur(BASE_CAPITAL, 0) })}</span>
                       <span className={`font-semibold tabular-nums ${tone(normProfit)}`}>
                         {eur(normEnd, 0)} <span className="font-normal text-[10px]">({signedEur(normProfit, 0)})</span>

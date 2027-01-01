@@ -7,6 +7,11 @@
   }
 }
 
+/* narrow tables: no two cells touch (in a layer, so that a cell with its own padding keeps it) */
+@layer base {
+  @media (max-width: 767px) { td + td, th + th { padding-left: .5rem; } }
+}
+
 /* iOS and Android zoom into a field with smaller text when it is tapped. Zooming by hand stays possible. */
 @media (pointer: coarse), (max-width: 767px) {
   input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea { font-size: max(16px, 1em); }
@@ -114,9 +119,16 @@ html[data-ki-side] main { padding-right: max(1.5rem, calc(var(--ki-side) - max(0
   input:not([type="checkbox"], [type="radio"]) { min-height: 44px; }
   button[aria-label]:not([role="switch"]), button[title], button:has(> svg:only-child) { min-width: 44px; }
   [data-range] { min-width: 40px; }
+  a:is(.flex, .inline-flex) { min-height: 40px; }   /* links of their own */
   /* long hints in narrow fields end with … instead of being cut */
   input { text-overflow: ellipsis; }
   /* the switch looks as before, its area is taller */
   button[role="switch"] { height: 44px; border-block: 10px solid transparent; background-clip: padding-box; }
+  /* two tiles beside each other; one that is wider than its half (a long amount, large text) gets a row of its own */
+  .tiles { display: flex; flex-wrap: wrap; }
+  .tiles > * { flex: 1 1 40%; min-width: min-content; max-width: 100%; }
+  .tiles > .col-span-2 { flex-basis: 100%; }
+  .tiles-3 > * { flex-basis: 28%; }
+  .tiles .truncate { contain: inline-size; }   /* what may end with … asks for no room */
   .text-\[9px\], .text-\[10px\], .text-\[10\.5px\], svg text { font-size: 11px; }
 }

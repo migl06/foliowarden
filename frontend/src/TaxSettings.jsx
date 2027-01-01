@@ -8,6 +8,7 @@ import { currencies, currencyName, EURO } from './currency';
 import { useChosenCurrency } from './CurrencyNotes';
 import { inEuroArea } from './euroArea';
 import { currencySign, date, getLang, percent, readNumber, t, typedNumber } from './i18n';
+import { WrapSelect } from './WrapSelect';
 import { NumberInput } from './NumberInput';
 import { isNative } from './local/net';
 
@@ -47,11 +48,13 @@ export function KindSelect({ isin }) {
   const { data } = useData(URL);
   const paper = data?.papers?.find((p) => p.isin === isin);
   if (!paper) return null;
+  const suggested = paper.by === 'user' ? t('tax.kind_auto') : paper.by === 'unclear' ? t('tax.kind_unclear') : t('tax.kind_suggested', { kind: plainKind(paper.kind, data.kinds.find((k) => k.id === paper.kind)?.after_years) });
+  const own = paper.by === 'user' && data.kinds.find((k) => k.id === paper.kind);
   return (
-    <select aria-label={t('tax.kind_of', { name: paper.name })} value={paper.by === 'user' ? paper.kind : ''} onChange={(e) => saveTax({ kinds: { [isin]: e.target.value || null } })} className={field}>
-      <option value="">{paper.by === 'user' ? t('tax.kind_auto') : paper.by === 'unclear' ? t('tax.kind_unclear') : t('tax.kind_suggested', { kind: plainKind(paper.kind, data.kinds.find((k) => k.id === paper.kind)?.after_years) })}</option>
+    <WrapSelect text={own ? kindName(own) : suggested} aria-label={t('tax.kind_of', { name: paper.name })} value={paper.by === 'user' ? paper.kind : ''} onChange={(e) => saveTax({ kinds: { [isin]: e.target.value || null } })} className={field}>
+      <option value="">{suggested}</option>
       {data.kinds.map((k) => <option key={k.id} value={k.id}>{kindName(k)}</option>)}
-    </select>
+    </WrapSelect>
   );
 }
 
@@ -136,7 +139,7 @@ export function TaxSettingsCard() {
         {d.country && <details className="text-[11px] text-slate-500">
           <summary className="cursor-pointer py-1">{t('tax.sources', { year: d.checked_until })}</summary>
           <ul className="mt-1 space-y-1">
-            {d.sources.map((s) => <li key={s.url + s.title}><a href={s.url} target="_blank" rel="noreferrer" className="underline break-words">{s.title}</a></li>)}
+            {d.sources.map((s) => <li key={s.url + s.title}><a href={s.url} target="_blank" rel="noreferrer" className="underline break-words max-md:flex max-md:items-center max-md:min-h-10">{s.title}</a></li>)}
           </ul>
         </details>}
       </div>

@@ -10,7 +10,7 @@ const TASKS = ['dashboard', 'chat'];
 const taskName = (task) => (task === 'chat' ? t('models.chat') : t('models.dashboard'));
 const chip = (on) => `px-3 py-1.5 rounded-lg text-sm border ${on ? 'bg-sky-500/15 border-sky-500/40 text-sky-200' : 'border-slate-700 text-slate-400 hover:bg-slate-800'}`;
 const primary = 'px-4 py-2 rounded-xl text-sm font-medium bg-sky-500 hover:bg-sky-400 text-slate-950 disabled:opacity-40';
-const select = 'rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5';
+const select = 'max-w-full rounded-lg bg-slate-950 border border-slate-700 px-3 py-1.5';
 const OTHER = 'other';
 const ghost = 'px-3 py-1.5 rounded-xl text-sm border border-slate-700 text-slate-300 hover:bg-slate-800 disabled:opacity-40';
 

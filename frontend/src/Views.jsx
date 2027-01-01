@@ -40,7 +40,7 @@ const StrategyPanel = ({ result, ccy }) => {
   ];
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="tiles grid grid-cols-2 lg:grid-cols-4 gap-4">
         {kpis.map(([l, v]) => (<Card key={l}><div className="text-xs uppercase tracking-wide text-slate-500">{l}</div><div className="text-lg font-semibold mt-1">{v}</div></Card>))}
       </div>
       <Card title={t('views.summary')}>
@@ -77,7 +77,7 @@ const StrategyPanel = ({ result, ccy }) => {
 export const Card = ({ title, action, children, className = '' }) => (
   <section className={`rounded-2xl border border-slate-800 bg-slate-900/60 p-5 ${className}`}>
     {(title || action) && (
-      <header className="flex items-center mb-4">
+      <header className="flex max-md:flex-wrap max-md:gap-x-2 items-center mb-4">
         {title && <h3 className="text-[13px] font-semibold uppercase tracking-wider text-slate-400">{title}</h3>}
         {action && <div className="ml-auto">{action}</div>}
       </header>
@@ -198,7 +198,7 @@ export function PositionsView({ ctx }) {
       <div className="flex flex-wrap gap-2 items-center">
         <div className="flex gap-1 rounded-xl bg-slate-900/70 border border-slate-800 p-1">
           {['ALL', ...brokers].map((b) => (
-            <button key={b} onClick={() => setFilter(b)} className={`px-3 py-1.5 rounded-lg text-sm ${filter === b ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:text-slate-200'}`}>{b === 'ALL' ? t('common.all') : brokerName(b)}</button>
+            <button key={b} onClick={() => setFilter(b)} className={`px-3 py-1.5 max-md:min-w-11 rounded-lg text-sm ${filter === b ? 'bg-sky-500/15 text-sky-200' : 'text-slate-400 hover:text-slate-200'}`}>{b === 'ALL' ? t('common.all') : brokerName(b)}</button>
           ))}
         </div>
         <div className="relative"><Search size={14} className="absolute left-3 top-3 text-slate-500" /><input className={`${inputCls} pl-9`} placeholder={t('views.search')} value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -372,7 +372,7 @@ export function TradesView({ ctx }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 md:gap-4">
+      <div className="tiles grid grid-cols-2 lg:grid-cols-4 gap-2 md:gap-4">
         {topKpis.map(([l, v]) => (
           <Card key={l} className="max-md:!p-3"><div className="text-xs md:uppercase md:tracking-wide text-slate-500">{l}</div><div className="text-lg md:text-2xl font-semibold mt-1 tabular-nums">{v}</div></Card>
         ))}
@@ -1194,7 +1194,7 @@ export function ResearchView({ ctx }) {
                             <div className="h-full bg-slate-700/50" style={{ width: '35%' }} />
                             <div className="h-full bg-sky-500/50" style={{ width: '25%' }} />
                           </div>
-                          <div className="flex justify-between items-center text-[10px] text-slate-500 mt-1.5">
+                          <div className="flex max-md:flex-wrap gap-x-2 justify-between items-center text-[10px] text-slate-500 mt-1.5">
                             <span>S1: {money(s.support, item.currency)}</span>
                             <span className="text-emerald-400 font-medium">{t('views.buy_zone')}</span>
                             <span>R1: {money(s.resistance, item.currency)}</span>
@@ -1202,7 +1202,7 @@ export function ResearchView({ ctx }) {
                         </div>
 
                         {/* 4 Stats Grid */}
-                        <div className="grid grid-cols-2 gap-2 text-xs mb-3">
+                        <div className="tiles grid grid-cols-2 gap-2 text-xs mb-3">
                           <div className="p-2 rounded-lg bg-slate-900/50 border border-emerald-500/25">
                             <div className="text-[10px] text-emerald-400 font-semibold">{t('views.buy_range')}</div>
                             <div className="font-bold text-slate-100 tabular-nums text-xs mt-0.5">
@@ -1234,7 +1234,7 @@ export function ResearchView({ ctx }) {
                         </div>
 
                         {s.model && (
-                          <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-[11px] grid grid-cols-2 gap-1">
+                          <div className="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-[11px] tiles grid grid-cols-2 gap-1">
                             <div><span className="text-slate-500 block">{t('views.avg_trade')}</span><span className={`font-semibold tabular-nums ${s.model.edge_vs_hold_pct > 0 ? 'text-emerald-300' : 'text-rose-300'}`}>{percent(num(s.model.expected_return_pct, 2))}</span></div>
                             <div><span className="text-slate-500 block">{t('views.holding')}</span><span className="font-semibold tabular-nums text-slate-200">{percent(num(s.model.hold_return_pct, 2))}</span></div>
                           </div>
