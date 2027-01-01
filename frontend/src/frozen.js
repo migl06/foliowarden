@@ -1,27 +1,30 @@
 // The simulation of the AI agent is frozen: its log and its status texts stay German, character by character.
 // What the app shows of them is translated here, by pattern. Unknown texts (the agent's own words) stay as they are.
-import { getLang, known, t, twoPlaces } from './i18n.js';
+import { date, getLang, known, plainForms, t, twoPlaces } from './i18n.js';
 
 const n = (v, d) => ({ n: Number(v), d: d ?? (String(v).split('.')[1] || '').length });
 const pct = (v) => ({ pct: Number(v), d: (v.split('.')[1] || '').length, s: v.startsWith('+') });
 const eur = (v) => ({ eur: Number(v) });
 
+const at = (v) => ({ date: v, f: 'time' });
+const day = (v) => (plainForms() ? v : date(`${v}2000`, 'short')); // 05.11.
+
 const WHOLE = [
   [/^manuell gestartet$/, () => t('frozen.manual')],
-  [/^Limit erreicht, neuer Versuch ab (\S+) Uhr$/, (m) => t('frozen.limit_retry', { time: m[1] })],
+  [/^Limit erreicht, neuer Versuch ab (\S+) Uhr$/, (m) => t('frozen.limit_retry', { time: at(m[1]) })],
   [/^Limit erreicht, nach dem Zurücksetzen ist die Handelsphase vorbei – kein neuer Versuch heute$/, () => t('frozen.limit_over')],
-  [/^Fehlgeschlagen, neuer Versuch ab (\S+) Uhr$/, (m) => t('frozen.failed_retry', { time: m[1] })],
+  [/^Fehlgeschlagen, neuer Versuch ab (\S+) Uhr$/, (m) => t('frozen.failed_retry', { time: at(m[1]) })],
   [/^Protokoll ab Eintrag (\d+) verändert – Ergebnisse nicht mehr vertrauenswürdig\.$/, (m) => t('frozen.log_changed', { id: m[1] })],
   [/^(\d+) Einträge, Prüfsummen-Kette intakt\.$/, (m) => t('frozen.log_ok', { n: Number(m[1]) })],
   [/^Vom Nutzer beendet$/, () => t('frozen.ended')],
   [/^(Gewinnsicherung|Stop-Loss) bei (\S+) € ausgelöst am ([\d.]+) um (\S+) Uhr(?:( \(| – Kurslücke, )Kurs (\S+) €\)?)?$/, (m) => {
-    const text = t(m[1] === 'Stop-Loss' ? 'frozen.stop_hit' : 'frozen.profit_hit', { stop: eur(m[2]), day: { date: m[3] }, time: m[4] });
+    const text = t(m[1] === 'Stop-Loss' ? 'frozen.stop_hit' : 'frozen.profit_hit', { stop: eur(m[2]), day: { date: m[3] }, time: at(m[4]) });
     return m[6] ? `${text} (${t(m[5] === ' (' ? 'frozen.price' : 'frozen.price_gap', { price: eur(m[6]) })})` : text;
   }],
   [/^Gewinnsicherung: Hoch (\S+) € am ([\d.]+) um (\S+) Uhr – Stop (\S+) % darunter \(mindestens Einstand\) nachgezogen$/,
-    (m) => t('frozen.trailed', { high: eur(m[1]), day: m[2], time: m[3], below: pct(m[4]) })],
+    (m) => t('frozen.trailed', { high: eur(m[1]), day: day(m[2]), time: at(m[3]), below: pct(m[4]) })],
   [/^\+(\d+) % erreicht \((\S+) € am ([\d.]+) um (\S+) Uhr\) – Stop automatisch auf Einstand$/,
-    (m) => t('frozen.breakeven', { gain: pct(`+${m[1]}`), high: eur(m[2]), day: m[3], time: m[4] })],
+    (m) => t('frozen.breakeven', { gain: pct(`+${m[1]}`), high: eur(m[2]), day: day(m[3]), time: at(m[4]) })],
 ];
 const PARTS = [
   [/Erneute Prüfung in der Zielzone: /g, () => t('frozen.zone_again')],
@@ -62,7 +65,7 @@ const SENTENCES = [
   ['s_under', "Verkaufswert unter {a} €", { a: 'eur' }], // i18n-ok
   ['s_loss', "im Minus – nur Stop-Loss"], // i18n-ok
   ['s_closed', "Börse geschlossen ("], // i18n-ok
-  ['s_hours', ", Mo–Fr {a}–{b} Uhr deutscher Zeit", { a: 'text', b: 'text' }], // i18n-ok
+  ['s_hours', ", Mo–Fr {a}–{b} Uhr deutscher Zeit", { a: 'time', b: 'time' }], // i18n-ok
   ['s_holiday', ", heute Feiertag ({h})", { h: 'word' }], // i18n-ok
   ['p_stop', "Ein Stop kostet {a} % ({x}), ein Gewinner bringt {b} % ({y}).", { a: 'num', x: 'text', b: 'num', y: 'text' }], // i18n-ok
   ['p_eats', "Ein Stop frisst also {a} Gewinner.", { a: 'num' }], // i18n-ok
@@ -80,13 +83,14 @@ const SENTENCES = [
   ['a_dividend', "Dividende {a} {c} je Aktie, Ex-Tag {day}: {n} Stück = {b} € brutto, gutgeschrieben zum Ex-Tag", { a: 'num', c: 'text', day: 'day', n: 'num', b: 'eur' }], // i18n-ok
   ['a_broker_stop', "Stop beim Broker ausgelöst: {n} Stück zu {a} €", { n: 'num', a: 'eur' }], // i18n-ok
 ];
-const HOLE = { num: '([+-]?\\d+(?:[.,]\\d+)?)', thousands: '(\\d+(?:\\.\\d{3})*)', eur: '(\\d+(?:\\.\\d+)?)', day: '([\\d.]+\\d)', text: '(.+?)', word: '(.+?)', note: '( \\([^)]*\\))?', setups: '(.+?)' };
+const HOLE = { num: '([+-]?\\d+(?:[.,]\\d+)?)', thousands: '(\\d+(?:\\.\\d{3})*)', eur: '(\\d+(?:\\.\\d+)?)', day: '([\\d.]+\\d)', text: '(.+?)', word: '(.+?)', time: '(.+?)', note: '( \\([^)]*\\))?', setups: '(.+?)' };
 const FILL = {
   num: (v) => n(v.replace(',', '.')),
   thousands: (v) => ({ eur: Number(v.replaceAll('.', '')), d: 0 }),
   eur: (v) => ({ eur: Number(v), d: (v.split('.')[1] || '').length }),
   day: (v) => ({ date: v }),
   text: (v) => v,
+  time: at,
   note: (v) => v || '',
   word: (v) => known('frozen', v),
   setups: (v) => v.replace(/„([^“]+)“/g, (_, s) => `“${known('setup', known('frozen', s))}”`).replaceAll(' oder ', ` ${t('frozen.or')} `),

@@ -3,10 +3,15 @@ import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, Eye, EyeOff, LineChart, Plus, Trash2, X } from 'lucide-react';
 import { COMPARISONS, drawable, itemHint, itemName, useComparisons } from './comparisonList';
 import { put } from './cache';
+import { countryName } from './currency';
 import { history } from './local/yahoo';
 import DATA from './comparisons.json';
-import { t, percent } from './i18n';
+import { getLang, t, percent, readNumber } from './i18n';
+import { NumberInput } from './NumberInput';
 
+/** Countries of the Eurostat series of consumer prices that the German inflation comes from; Eurostat writes EL for Greece. */
+const HICP = ['AT', 'BE', 'BG', 'CH', 'CY', 'CZ', 'DE', 'DK', 'EE', 'EL', 'ES', 'FI', 'FR', 'HR', 'HU', 'IE', 'IS', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'NO', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK', 'TR'];
+const landOf = (geo) => countryName(geo === 'EL' ? 'GR' : geo);
 const NEW_COLORS = ['#38bdf8', '#a3e635', '#fbbf24', '#c084fc', '#2dd4bf', '#f472b6', '#fb923c', '#818cf8'];
 const INPUT = 'bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100';
 const ICON = 'p-1.5 rounded-lg hover:bg-slate-800 disabled:opacity-30';
@@ -72,12 +77,14 @@ function Manager({ items, onClose }) {
   };
   const addRate = (e) => {
     e.preventDefault();
-    const value = Number(rate.value.replace(',', '.'));
-    if (!rate.value.trim() || !(value >= -5 && value <= 50)) return setError(t('cmp.rate_range'));
+    const value = readNumber(rate.value);
+    if (value === null || !(value >= -5 && value <= 50)) return setError(t('cmp.rate_range'));
     const name = rate.name.trim() || t('cmp.rate_name', { rate: percent(value, String(value).split('.')[1]?.length || 0) });
     add({ id: `rate_${Date.now().toString(36)}`, name, group: 'safe', source: { type: 'rate', rate: value }, hint: t('cmp.rate_hint') });
     setRate({ name: '', value: '' });
   };
+  const addInflation = (geo) => add({ id: `hicp_${geo}`, name: t('cmp.inflation_name', { country: landOf(geo) }), group: 'safe', source: { type: 'hicp', geo }, hint: itemHint(DATA.catalog.find((p) => p.id === 'inflation')) });
+  const inflation = HICP.filter((geo) => !items.some((i) => i.source.type === 'hicp' && i.source.geo === geo)).map((geo) => [geo, landOf(geo)]).sort((a, b) => a[1].localeCompare(b[1], getLang()));
   const presets = DATA.catalog.filter((p) => !items.some((i) => i.id === p.id));
   return createPortal(
     <div className="fixed inset-0 z-50 bg-black/70 flex items-end sm:items-center justify-center p-4 pt-[max(1rem,env(safe-area-inset-top))] pb-[max(1rem,env(safe-area-inset-bottom))]" onClick={onClose}>
@@ -106,9 +113,13 @@ function Manager({ items, onClose }) {
         <Search onPick={addSearched} />
         <form onSubmit={addRate} className="flex flex-wrap gap-2 mt-2">
           <input className={`${INPUT} flex-1 min-w-32`} placeholder={t('cmp.rate_name_eg')} value={rate.name} onChange={(e) => setRate({ ...rate, name: e.target.value })} />
-          <input className={`${INPUT} w-24`} inputMode="decimal" placeholder={t('cmp.rate_pct')} value={rate.value} onChange={(e) => setRate({ ...rate, value: e.target.value })} />
+          <NumberInput box="w-24" className={INPUT} placeholder={t('cmp.rate_pct')} value={rate.value} onChange={(value) => setRate((r) => ({ ...r, value }))} />
           <button type="submit" className="px-3 py-1.5 rounded-lg text-sm border border-slate-700 hover:bg-slate-800">{t('cmp.rate_add')}</button>
         </form>
+        <select aria-label={t('cmp.inflation_add')} value="" onChange={(e) => addInflation(e.target.value)} className={`${INPUT} mt-2`}>
+          <option value="" disabled>{t('cmp.inflation_add')}</option>
+          {inflation.map(([geo, name]) => <option key={geo} value={geo}>{name}</option>)}
+        </select>
         {presets.length > 0 && (
           <div className="flex flex-wrap gap-1.5 mt-3">
             {presets.map((p) => (

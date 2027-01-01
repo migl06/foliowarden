@@ -2,7 +2,8 @@ import { GrowFill } from './anim';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, Calculator, ArrowRight, Settings2, Check, RefreshCw, AlertCircle } from 'lucide-react';
 import { money, tone } from './utils';
-import { currencySign, percent, t } from './i18n';
+import { currencySign, percent, readNumber, t, typedNumber } from './i18n';
+import { NumberInput } from './NumberInput';
 import { useData } from './cache';
 import { Placeholder } from './Placeholder';
 import { KindSelect, saveTax, TaxBasis, TaxCurrency, TaxNotes, offText } from './TaxSettings';
@@ -19,11 +20,22 @@ export function taxSimRequest(p, shares) {
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error('simulate'))))];
 }
 
+/** Keeps what is being typed; a number in the range counts at once. */
+function SharesField({ value, max, onChange, className }) {
+  const [typed, setTyped] = useState(null);
+  const change = (text) => {
+    const n = readNumber(text);
+    setTyped(text);
+    if (n > 0 && n <= max) onChange(n);
+  };
+  return <NumberInput box="w-20 shrink-0" className={className} aria-label={t('common.shares')} value={typed ?? typedNumber(value)} onChange={change} onBlur={(text) => { if (readNumber(text) !== null || !text.trim()) setTyped(null); }} />;
+}
+
 export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
   const { data: taxData, error: taxError } = useData('/api/tax/summary');
   const [editingLimit, setEditingLimit] = useState(false);
-  const [limitInput, setLimitInput] = useState('1000');
-  useEffect(() => { if (taxData) setLimitInput(String(taxData.allowance_total)); }, [taxData]);
+  const [limitInput, setLimitInput] = useState(() => typedNumber(1000));
+  useEffect(() => { if (taxData) setLimitInput(typedNumber(taxData.allowance_total)); }, [taxData]);
 
   // Simulator state
   const [selectedIsin, setSelectedIsin] = useState(() => (positions[0] ? posKey(positions[0]) : ''));
@@ -53,8 +65,8 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
   const simResult = sim.data?.off ? null : sim.data || lastSim.current;
 
   const saveLimit = async () => {
-    const val = parseFloat(limitInput.replace(',', '.'));
-    if (Number.isNaN(val) || val < 0) return;
+    const val = readNumber(limitInput);
+    if (val === null || val < 0) return;
     if (!await saveTax({ allowance: val })) return;
     setEditingLimit(false);
   };
@@ -99,11 +111,11 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
           {hasAllowance && <div className="flex items-center gap-2">
             {editingLimit ? (
               <div className="flex items-center gap-1.5">
-                <input
-                  type="text"
+                <NumberInput
                   value={limitInput}
-                  onChange={(e) => setLimitInput(e.target.value)}
-                  className="w-24 px-2.5 py-1 text-xs rounded-lg bg-slate-800 border border-slate-700 text-white font-mono"
+                  onChange={setLimitInput}
+                  box="w-24"
+                  className="px-2.5 py-1 text-xs rounded-lg bg-slate-800 border border-slate-700 text-white font-mono"
                   placeholder="1000"
                   aria-label={t('tax.allowance_year', { sign: currencySign(d.currency) })}
                 />
@@ -239,14 +251,11 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                     onChange={(e) => setSimShares(Number(e.target.value))}
                     className="flex-1 accent-sky-500"
                   />
-                  <input
-                    type="number"
-                    min="0.001"
-                    max={activePos?.shares || 1}
-                    step="any"
+                  <SharesField
                     value={simShares}
-                    onChange={(e) => setSimShares(Number(e.target.value))}
-                    className="w-20 px-2 py-1.5 text-xs text-right rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
+                    max={activePos?.shares || 1}
+                    onChange={setSimShares}
+                    className="px-2 py-1.5 text-xs text-right rounded-xl bg-slate-800 border border-slate-700 text-white font-mono"
                   />
                 </div>
               </div>

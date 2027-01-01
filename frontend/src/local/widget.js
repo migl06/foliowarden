@@ -9,8 +9,7 @@ import { localDay, sharesBoughtToday } from './trades';
 import { view as depotMarks } from './depotMarks';
 import { currentDay } from './simDay';
 import { DEPOTS, kindOf } from '../depots.js';
-import { LOCALES } from '../locales/index.js';
-import { getLang, locale, moneyFormat, t } from '../i18n';
+import { locale, moneyFormat, t, widgetForms } from '../i18n';
 import * as CV from './converted';
 import { EURO } from '../currency.js';
 
@@ -18,8 +17,8 @@ import { EURO } from '../currency.js';
 const TEXTS = ['updated', 'today', 'total', 'position', 'open_app', 'locked', 'capture', 'cancel', 'sign_in', 'pair_data_missing', 'pc_unreachable',
   'channel_alerts', 'channel_alerts_text', 'channel_info', 'channel_info_text', 'thousand', 'million', 'billion',
   'simulation', 'real', 'depot', 'value', 'positions', 'movers', 'gainers', 'losers', 'all_depots', 'depot_gone', 'no_positions', 'no_movers', 'next_view', 'previous_view', 'widget_depot', 'widget_figures', 'widget_two', 'widget_save', 'widget_locked', 'widget_none', 'widgets'];
-/** money: how amounts of the chosen currency are written; none for euro. */
-const nativeTexts = (ccy) => ({ locale: locale(), money: ccy === EURO ? {} : { [ccy]: moneyFormat(ccy) }, euro: LOCALES[getLang()]._meta.euro, percent: LOCALES[getLang()]._meta.percent,
+/** money: how amounts of the chosen currency are written; none for euro. forms: numbers, dates and times of the region (Forms.java). */
+const nativeTexts = (ccy) => ({ locale: locale(), money: ccy === EURO ? {} : { [ccy]: moneyFormat(ccy) }, euro: moneyFormat(EURO).pattern, percent: widgetForms().percent, forms: widgetForms(),
   ...Object.fromEntries(TEXTS.map((k) => [k, t(`native.${k}`)])) });
 
 /** Today's change as in the app's summary (portfolio.js): from the close before, for shares bought today from their price; none (prev 0) while nothing trades. */

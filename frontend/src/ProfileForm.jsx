@@ -3,6 +3,7 @@ import { Plus, Save, Search, X } from 'lucide-react';
 import { Card } from './Views';
 import { confirmDialog } from './dialog';
 import { fmtNumber, t } from './i18n';
+import { NumberInput, numberOf } from './NumberInput';
 import { Rich } from './lang';
 
 // What the user has typed survives a change of tab or a reload; it is only theirs, never a default
@@ -35,7 +36,8 @@ function Field({ f, value, onChange }) {
       </label>
     ));
   } else {
-    control = <input id={id} className={input} type={f.type === 'time' ? 'time' : 'text'} inputMode={f.type === 'time' ? undefined : f.min < 0 ? 'text' : 'decimal'} value={value ?? ''} onChange={(e) => onChange(e.target.value)} />;
+    control = f.type === 'time' ? <input id={id} className={input} type="time" value={value ?? ''} onChange={(e) => onChange(e.target.value)} />
+      : <NumberInput id={id} className={input} inputMode={f.min < 0 ? 'text' : 'decimal'} value={value} onChange={onChange} />;
   }
   return (
     <div className="flex flex-col">
@@ -88,6 +90,13 @@ function StockSearch({ label, onPick }) {
   );
 }
 
+/** The draft keeps what was typed; the server gets numbers. */
+const readValues = (form, values) => Object.fromEntries(form.sections.map((s) => [s.id, Object.fromEntries(Object.entries(values[s.id] || {}).map(([key, v]) => {
+  const f = s.fields.find((x) => x.key === key);
+  if (!f || typeof v !== 'string' || ['bool', 'setups', 'time'].includes(f.type)) return [key, v];
+  try { return [key, numberOf(v)]; } catch (e) { throw new Error(`${f.label}: ${e.message}`, { cause: e }); }
+}))]));
+
 /** Creates the first trading profile: one field per rule, the stock list and the benchmark. */
 export default function ProfileForm({ form, onSaved }) {
   const [draft, setDraft] = useState(readDraft);
@@ -101,7 +110,7 @@ export default function ProfileForm({ form, onSaved }) {
     if (!(await confirmDialog(t('profile.save_question')))) return;
     setBusy(true); setError(null);
     try {
-      await getJson('/api/sim/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(draft) });
+      await getJson('/api/sim/profile', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...draft, values: readValues(form, draft.values) }) });
       localStorage.removeItem(DRAFT);
       await onSaved();
     } catch (err) { setError(err.message); } finally { setBusy(false); }

@@ -12,7 +12,8 @@ import {
   Maximize2,
   Minimize2,
 } from 'lucide-react';
-import { currencySign, date, fmtDate, fmtNumber, getLang, number, percent, t, toDate } from './i18n';
+import { currencySign, date, fmtDate, fmtNumber, getLang, number, percent, plainForms, readNumber, t, toDate, typedNumber } from './i18n';
+import { NumberInput } from './NumberInput';
 import { money } from './utils';
 
 const CURRENCY_SYMBOLS = {
@@ -31,11 +32,13 @@ const CURRENCY_SYMBOLS = {
   CNY: '¥',
 };
 
+const german = () => getLang() === 'de' && plainForms();
+
 export function formatCurrencyPrice(val, curr = 'EUR') {
   if (val == null || isNaN(val)) return '–';
   const sym = CURRENCY_SYMBOLS[curr] || curr;
-  // German writes "1,00 €" and "$ 1,00"; the other languages their own way
-  if (getLang() !== 'de' && curr !== 'GBp') {
+  // Germany writes "1,00 €" and "$ 1,00"; the others their own way
+  if (!german() && curr !== 'GBp') {
     try { return fmtNumber(Number(val), { style: 'currency', currency: curr }); } catch { /* not a currency code */ }
   }
   const numStr = number(Number(val));
@@ -47,11 +50,11 @@ export function formatCurrencyPrice(val, curr = 'EUR') {
 /** The dates of a chart come written the German way; other languages get them written again. */
 function pointLabel(p, period) {
   if (!p) return '';
-  if (getLang() === 'de' || !p.full_date) return p.date || '';
+  if (german() || !p.full_date) return p.date || '';
   const how = { '1d': 'time', '5d': 'moment', '1mo': 'short' }[period];
   return how ? date(p.full_date, how) : fmtDate(toDate(p.full_date), { month: '2-digit', year: '2-digit' });
 }
-const fullLabel = (p, period) => (getLang() === 'de' || !p?.full_date ? p?.full_date || p?.date : date(p.full_date, ['1d', '5d'].includes(period) ? 'full' : 'date'));
+const fullLabel = (p, period) => (german() || !p?.full_date ? p?.full_date || p?.date : date(p.full_date, ['1d', '5d'].includes(period) ? 'full' : 'date'));
 const PERIODS = () => [['1d', t('range_btn.1D')], ['5d', t('chart_pro.5d')], ['1mo', t('range_btn.1M')], ['6mo', t('range_btn.6M')], ['1y', t('range_btn.1Y')], ['5y', t('chart_pro.5y')]];
 
 export function resolveTradingViewSymbol(symbol) {
@@ -178,7 +181,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   };
 
   const handleAddLine = () => {
-    const p = parseFloat(newLinePrice.replace(',', '.'));
+    const p = readNumber(newLinePrice);
     if (!p || isNaN(p) || p <= 0) return;
     // Store price in EUR base
     const priceEur = p / perEuro;
@@ -344,7 +347,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
 
   const handleChartClick = () => {
     if (!crosshair || emulated()) return;
-    setNewLinePrice(crosshair.price.toFixed(2));
+    setNewLinePrice(typedNumber(crosshair.price.toFixed(2)));
     setIsAddingLine(true);
   };
 
@@ -560,12 +563,12 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
           </span>
           <div className="flex items-center gap-1">
             <span className="text-slate-400">{t('chart_pro.price')}</span>
-            <input
-              type="text"
-              placeholder="z.B. 210.50"
+            <NumberInput
+              placeholder={typedNumber(210.5)}
               value={newLinePrice}
-              onChange={(e) => setNewLinePrice(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-100 w-24 tabular-nums"
+              onChange={setNewLinePrice}
+              box="w-24"
+              className="bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-100 tabular-nums"
               autoFocus
             />
             <span className="text-slate-400">{isOrig ? CURRENCY_SYMBOLS[activeCurrency] || activeCurrency : currencySign(shown)}</span>

@@ -167,8 +167,8 @@ def _round_text(kind, title, message):
         return title, message
     day = {"date": f"{datetime.now().year}-{m[3]}-{m[2]}", "f": "short"}
     if kind == "ki_done" and m[5] == _ROUND_DONE:
-        return msg("notice.ki_done"), msg("notice.ki_done_text", book=m[1], day=day, time=m[4])
-    return msg("notice.ki_failed"), msg("notice.ki_failed_text", book=m[1], day=day, time=m[4], text=m[5])
+        return msg("notice.ki_done"), msg("notice.ki_done_text", book=m[1], day=day, time={"date": m[4], "f": "time"})
+    return msg("notice.ki_failed"), msg("notice.ki_failed_text", book=m[1], day=day, time={"date": m[4], "f": "time"}, text=m[5])
 
 
 def event(kind, title, message, priority=3):

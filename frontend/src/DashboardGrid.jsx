@@ -11,7 +11,8 @@ import { Reveal } from './anim';
 import { Near } from './Phone';
 import { ChartRoom } from './charts';
 import { COLS, MAX_H, MIN_H, STEP_H, snapHeight, snapSpan } from './cardLayout';
-import { known, preset, t } from './i18n';
+import { known, preset, readNumber, t, typedNumber } from './i18n';
+import { NumberInput } from './NumberInput';
 import { foreignDepot } from './dashboards.js';
 import { DepotTag } from './depotKind';
 import { ErrorBoundary } from './ErrorBoundary';
@@ -178,18 +179,20 @@ function Offer({ option, ctx, opts, onChange }) {
 
 /** An amount, stored in euro; typed in another currency it has <key>_typed beside it (asTyped() in currency.js). */
 function Amount({ option: { key, label }, opts, onChange }) {
-  const [amount, was] = asTyped(opts[key], opts[`${key}_typed`]), now = useTypedCurrency(), [picked, setPicked] = useState(null);
+  const [amount, was] = asTyped(opts[key], opts[`${key}_typed`]), now = useTypedCurrency(), [picked, setPicked] = useState(null), [typed, setTyped] = useState(null);
   const ccy = picked || was, rates = { [now]: useRateOf(now), [was]: useRateOf(was), [EURO]: 1 };
   const store = (text, code) => {
-    const { [`${key}_typed`]: _, ...rest } = opts, n = Number(text), euros = Math.floor((n / rates[code]) * 1e6 + 0.5) / 1e6;
+    const { [`${key}_typed`]: _, ...rest } = opts, n = readNumber(text) ?? 0, euros = Math.floor((n / rates[code]) * 1e6 + 0.5) / 1e6;
     setPicked(code);
-    onChange(code === EURO || text === '' ? { ...rest, [key]: text } : { ...rest, [key]: euros, [`${key}_typed`]: [n, code, euros] });
+    setTyped(text);
+    if (readNumber(text) === null && String(text).trim()) return;      // the field says so; what was there before stays
+    onChange(code === EURO || String(text).trim() === '' ? { ...rest, [key]: text === '' ? '' : n } : { ...rest, [key]: euros, [`${key}_typed`]: [n, code, euros] });
   };
   return (
     <div className="flex gap-1">
-      <input type="number" aria-label={label} disabled={!rates[ccy]} value={amount} onChange={(e) => store(e.target.value, ccy)}
-        className="flex-1 min-w-0 bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100" />
-      <TypedIn value={ccy} was={was} onChange={(code) => store(amount, code)} />
+      <NumberInput aria-label={label} disabled={!rates[ccy]} value={typed ?? typedNumber(amount)} onChange={(text) => store(text, ccy)}
+        box="flex-1 min-w-0" className="bg-slate-800 border border-slate-700 rounded-lg px-2 py-1.5 text-sm text-slate-100" />
+      <TypedIn value={ccy} was={was} onChange={(code) => store(typed ?? typedNumber(amount), code)} />
     </div>
   );
 }

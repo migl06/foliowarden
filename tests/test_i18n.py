@@ -138,8 +138,8 @@ class Files(unittest.TestCase):
             texts = {e.get("name")[7:]: e.text.replace("\\'", "'") for e in ET.parse(os.path.join(res, folder, "strings.xml")).getroot()
                      if e.get("name").startswith("native_")}
             want = {k[7:]: v.replace("{app}", appinfo.NAME) for k, v in i18n.LOCALES[lang].items() if k.startswith("native.")}
-            meta = i18n.LOCALES[lang]["_meta"]
-            self.assertEqual(texts, {**want, **{k: meta[k] for k in ("locale", "euro", "percent")}})
+            tag = i18n.LOCALES[lang]["_meta"]["locale"]
+            self.assertEqual(texts, {**want, "locale": tag, "euro": i18n.REGIONS[tag]["money"]["EUR"], "percent": i18n.REGIONS[tag]["percent"]})
 
 
 class FixedTexts(unittest.TestCase):
@@ -341,7 +341,7 @@ class Language(unittest.TestCase):
     def setUp(self):
         database.init_db()
         self._forget()
-        for p in (mock.patch.object(i18n, "_fixed", None), mock.patch.object(i18n, "_cached", (None, 0.0, "en")),
+        for p in (mock.patch.object(i18n, "_fixed", None), mock.patch.object(i18n, "_cached", (None, 0.0, ("en", ""))),
                   mock.patch.dict(os.environ, {"LC_ALL": "de_DE.UTF-8"})):
             p.start()
             self.addCleanup(p.stop)
@@ -349,7 +349,7 @@ class Language(unittest.TestCase):
 
     def _forget(self):
         conn = database.get_connection()
-        conn.execute("DELETE FROM settings WHERE key IN ('language', 'language_seen')")
+        conn.execute("DELETE FROM settings WHERE key IN ('language', 'language_seen', 'format_region', 'format_region_seen')")
         conn.commit()
         conn.close()
 

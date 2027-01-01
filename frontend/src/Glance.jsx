@@ -1,12 +1,12 @@
 import { useContext, useState } from 'react';
 import { AlertTriangle, CalendarDays, Bot, Coins, Moon, Target } from 'lucide-react';
 import { eur, money, signedMoney, pct, num, tone, share, formatEarningsInfo } from './utils';
-import { t, date, fmtDate, toDate } from './i18n';
+import { t, date, germanTime } from './i18n';
 import { frozen } from './frozen';
 import { Short, useShort } from './short';
 
 const Empty = ({ children }) => <div className="text-sm text-slate-500 py-8 text-center">{children}</div>;
-const dayOf = (iso) => fmtDate(toDate(iso), { weekday: 'short', day: '2-digit', month: '2-digit' });
+const dayOf = (iso) => date(iso, 'weekday');
 
 /** Stop, purchase price, review zone and current price of a simulated position on one line. */
 function StopBar({ p }) {
@@ -55,7 +55,7 @@ export function PositionsGlance({ ctx }) {
 function nextRound(sim) {
   if (!sim.next_round || new Date(sim.next_round) < new Date()) return null; // the phone may show an older snapshot
   const [day, time] = sim.next_round.split('T');
-  return `${day === new Date().toLocaleDateString('sv-SE') ? t('common.today_lc') : dayOf(day)}, ${t('common.clock', { time: time.slice(0, 5) })}`;
+  return `${day === new Date().toLocaleDateString('sv-SE') ? t('common.today_lc') : dayOf(day)}, ${germanTime('common.clock', time.slice(0, 5), new Date(sim.next_round))}`;
 }
 
 export function Upcoming({ ctx }) {
@@ -127,7 +127,7 @@ export function LatestWidget({ ctx }) {
   return (
     <div className="text-sm">
       <div className="text-xs text-slate-500">
-        {t('common.clock', { time: fmtDate(new Date(a.started), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) })}
+        {t('common.clock', { time: date(new Date(a.started), 'weekday_moment') })}
         {' · '}<span className={a.running ? 'text-sky-300' : a.ok ? 'text-emerald-400' : 'text-rose-400'}>{a.running ? t('round.running') : a.ok ? t('round.ok') : t('round.failed')}</span>
       </div>
       {a.trigger && <div className="text-xs text-amber-300 mt-1">{frozen(a.trigger)}</div>}

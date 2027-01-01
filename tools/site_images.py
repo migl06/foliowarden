@@ -356,7 +356,7 @@ def main():
             ai_shares(os.path.join(tmp, "app", "data"))
             with sync_playwright() as p:
                 browser = p.chromium.launch()
-                ui_check.post("/api/language", {"choice": LANG})
+                ui_check.post("/api/language", {"choice": LANG, "region": ""})
                 for device, size, scale in (("wide", WIDE, 2), ("phone", (390, 800), 2)):
                     context = context_for(browser, size, scale, reduced_motion="reduce")
                     page = context.new_page()

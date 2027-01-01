@@ -8,9 +8,8 @@ import org.json.JSONObject;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.text.NumberFormat;
-import java.text.SimpleDateFormat;
-import java.util.Date;
+import java.text.DecimalFormatSymbols;
+import java.util.Calendar;
 import java.util.Locale;
 
 /**
@@ -20,6 +19,7 @@ import java.util.Locale;
 final class Texts {
     private final JSONObject sent;
     private final Context ctx;
+    private final Forms forms = new Forms(this::region);
 
     Texts(Context ctx) {
         this.ctx = ctx;
@@ -39,26 +39,33 @@ final class Texts {
 
     private Locale locale() { return Locale.forLanguageTag(get("locale", R.string.native_locale)); }
 
-    String number(double v, int digits, boolean sign) {
-        if (Math.abs(v) < 0.5 * Math.pow(10, -digits)) v = 0;      // no "-0"
-        NumberFormat f = NumberFormat.getNumberInstance(locale());
-        f.setMinimumFractionDigits(digits);
-        f.setMaximumFractionDigits(digits);
-        return (sign && v > 0.004 ? "+" : "") + f.format(v);
+    /** What the app sent of the region; before that what Android knows of the language. */
+    private String region(String name) {
+        JSONObject region = sent.optJSONObject("forms");
+        if (region != null) return region.optString(name, "");
+        switch (name) {
+            case "decimal": return String.valueOf(DecimalFormatSymbols.getInstance(locale()).getDecimalSeparator());
+            case "group": return String.valueOf(DecimalFormatSymbols.getInstance(locale()).getGroupingSeparator());
+            case "time": return "{hh}:{min}";
+            case "date_short": return DateFormat.getBestDateTimePattern(locale(), "ddMM").replace("dd", "{dd}").replace("MM", "{mm}");
+            default: return "";
+        }
     }
 
-    String euro(double v, int digits, boolean sign) { return filled(get("euro", R.string.native_euro), number(v, digits, sign)); }
+    String number(double v, int digits, boolean sign) { return forms.number(v, digits, sign); }
+
+    String euro(double v, int digits, boolean sign) { return forms.money(get("euro", R.string.native_euro), forms.amount(v, digits, sign)); }
 
     /** An amount the app has converted to `ccy`. digits count as for euro: a currency without cents shows two less. */
     String money(double v, String ccy, int digits, boolean sign) {
         if (ccy.isEmpty() || ccy.equals("EUR")) return euro(v, digits, sign);
         int d = Math.max(0, digits - 2 + format(ccy).optInt("digits", 2));
         if (Math.abs(v) < 1e15) v = BigDecimal.valueOf(v).setScale(d, RoundingMode.HALF_UP).doubleValue();
-        return filled(pattern(ccy), number(v, d, sign));
+        return forms.money(pattern(ccy), forms.amount(v, d, sign));
     }
 
     String moneyRounded(double v, String ccy, int digits, boolean sign) {
-        return ccy.isEmpty() || ccy.equals("EUR") ? euroRounded(v, digits, sign) : filled(pattern(ccy), rounded(v, digits, sign));
+        return ccy.isEmpty() || ccy.equals("EUR") ? euroRounded(v, digits, sign) : forms.money(pattern(ccy), rounded(v, digits, sign, true));
     }
 
     /** The sign alone: €, CHF, US$. */
@@ -84,38 +91,34 @@ final class Texts {
 
     private String pattern(String ccy) { return format(ccy).optString("pattern", "{n} " + ccy); }
 
-    String percent(double v, int digits, boolean sign) { return filled(get("percent", R.string.native_percent), number(v, digits, sign)); }
+    String percent(double v, int digits, boolean sign) { return Forms.filled(get("percent", R.string.native_percent), number(v, digits, sign), false); }
 
     /** Like 12,4 Tsd. or 1.24M: three digits, or two if there is little room. */
-    private String rounded(double v, int all, boolean sign) {
+    private String rounded(double v, int all, boolean sign, boolean amount) {
         double n = Math.abs(v);
         int step = 0;
         for (; step < 3 && Math.rint(n) >= 1000; step++) n /= 1000;
         int digits = step == 0 ? 0 : Math.max(0, all - (n < 9.995 ? 1 : n < 99.95 ? 2 : 3));
-        String s = number(v < 0 ? -n : n, digits, sign);
-        return step == 0 ? s : filled(step == 1 ? get("thousand", R.string.native_thousand) : step == 2 ? get("million", R.string.native_million)
-                : get("billion", R.string.native_billion), s);
+        if (v < 0) n = -n;
+        String s = amount ? forms.amount(n, digits, sign) : number(n, digits, sign);
+        return step == 0 ? s : Forms.filled(step == 1 ? get("thousand", R.string.native_thousand) : step == 2 ? get("million", R.string.native_million)
+                : get("billion", R.string.native_billion), s, false);
     }
 
-    String euroRounded(double v, int digits, boolean sign) { return filled(get("euro", R.string.native_euro), rounded(v, digits, sign)); }
+    String euroRounded(double v, int digits, boolean sign) { return forms.money(get("euro", R.string.native_euro), rounded(v, digits, sign, true)); }
 
     /** Never long: fewer digits from 1000 % on. "–" if it is not known. */
     String percentShort(double v, int digits) {
         double n = Math.abs(v);
         if (Double.isNaN(v)) return "–";
         return n < 100 ? percent(v, digits, true) : n < 1000 ? percent(v, Math.max(0, 2 * digits - 2), true)
-                : filled(get("percent", R.string.native_percent), rounded(v, 3, true));
+                : Forms.filled(get("percent", R.string.native_percent), rounded(v, 3, true, false), false);
     }
 
     /** The time today, the day otherwise. */
     String moment(long at) {
-        boolean today = DateUtils.isToday(at);
-        return new SimpleDateFormat(today ? "HH:mm" : DateFormat.getBestDateTimePattern(locale(), "ddMM"), locale()).format(new Date(at));
-    }
-
-    /** The sign stands before the currency: -€5.00 */
-    private static String filled(String pattern, String number) {
-        boolean signed = number.startsWith("+") || number.startsWith("-");
-        return (signed ? number.substring(0, 1) : "") + pattern.replace("{n}", signed ? number.substring(1) : number);
+        Calendar c = Calendar.getInstance();
+        c.setTimeInMillis(at);
+        return DateUtils.isToday(at) ? forms.time(c) : forms.day(c);
     }
 }

@@ -4,7 +4,7 @@ import { load as fetchNow, useMany } from './cache';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Loader2 } from 'lucide-react';
 import { LineChart, BarChart, Donut, HBars } from './charts';
-import { PALETTE, compactEur, eur, monthLabel, num, pct, share, shortDate, tone } from './utils';
+import { PALETTE, compactEur, eur, monthLabel, num, pct, share, shortDate, signedEur, tone } from './utils';
 import { date, t } from './i18n';
 
 export const post = async (url, body) => {
@@ -21,7 +21,7 @@ const isSigned = (c) => c.signed ?? SIGNED.test(c.key);
 /** Formats a value by the type the server names. */
 const fmt = (v, type, signed) => {
   if (v == null || v === '') return '–';
-  if (type === 'eur') return signed && v > 0 ? `+${eur(v)}` : eur(v);
+  if (type === 'eur') return signed ? signedEur(v) : eur(v);
   if (type === 'pct') return signed ? pct(v) : share(v);
   if (type === 'int') return num(v, 0);
   if (type === 'num') return num(v, Number.isInteger(v) ? 0 : 2);

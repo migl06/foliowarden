@@ -10,7 +10,7 @@ import { isLive, isOldRun, onPhone, phoneNote, simModelName, startRun, useSimAct
 import { Fold, useNarrow } from './Fold';
 import { eur, signedEur, pct, num, share, tone } from './utils';
 import { isoDay, useKiTarget } from './kiPoint';
-import { t, date, fmtDate, term, DATES } from './i18n';
+import { t, date, fmtDate, germanTime, plainForms, term } from './i18n';
 import { frozen } from './frozen';
 
 
@@ -19,7 +19,7 @@ const FLAG = { ZIEL_ERREICHT: 'sim.flag_target', SCHNELLGEWINN: 'sim.flag_quick'
 const TRIGGER = { stop: 'sim.trigger_stop', profit_stop: 'sim.trigger_profit', trailing: 'sim.trigger_trailing', auto_breakeven: 'sim.trigger_auto' };
 const triggerText = (x) => (TRIGGER[x] ? ` ${t(TRIGGER[x])}` : '');
 // Times and periods of the rules come from the user's profile via the server; an older snapshot on the phone may lack them
-const roundAt = (sim, key = 'sim.at_time') => (sim.view?.round_time ? ` ${t(key, { time: sim.view.round_time })}` : '');
+const roundAt = (sim, key = 'sim.at_time') => (sim.view?.round_time ? ` ${germanTime(key, sim.view.round_time)}` : '');
 const shortTerm = (sim) => (sim.predictions?.windows?.short_days ? `1–${sim.predictions.windows.short_days}` : t('sim.few'));
 const midTerm = (sim) => {
   const m = Math.round((sim.predictions?.windows?.mid_days || 0) / 21);
@@ -428,7 +428,7 @@ const OUTCOME = {
   stop: ['sim.out_stop', 'text-rose-300 border-rose-500/40 bg-rose-500/10'],
   profit_stop: ['sim.out_profit', 'text-teal-300 border-teal-500/40 bg-teal-500/10'],
 };
-const roundWhen = (ts) => fmtDate(new Date(ts), { weekday: 'short', ...DATES.moment });
+const roundWhen = (ts) => date(new Date(ts), 'weekday_moment');
 const roundLabel = (it) => (it.type === 'auto' ? t('sim.by_app')
   : it.trigger && it.trigger !== 'manuell gestartet' /* i18n-ok */ ? `Zusatzrunde (${frozen(it.trigger)})`
     : it.trigger ? t('sim.manual')
@@ -628,7 +628,7 @@ function AgentData({ sim }) {
                 {e.shares != null && e.price != null && e.kind !== 'STOP' && <span className="tabular-nums text-slate-300">{e.shares} × {eur(e.price)} = {eur(Math.abs(e.amount))}</span>}
                 {e.kind === 'START' && <span className="tabular-nums">{eur(e.amount)}</span>}
                 {e.stop != null && e.kind !== 'SELL' && <span className="text-slate-400 tabular-nums">{t('sim.stop_at', { stop: eur(e.stop) })}</span>}
-                <span className="ml-auto text-xs text-slate-500">{fmtDate(new Date(e.ts), { dateStyle: 'medium', timeStyle: 'medium' })}</span>
+                <span className="ml-auto text-xs text-slate-500">{plainForms() ? fmtDate(new Date(e.ts), { dateStyle: 'medium', timeStyle: 'medium' }) : date(new Date(e.ts), 'full')}</span>
               </div>
               {e.plan && <div className="text-xs text-slate-400 mt-1">{t('sim.expectation', { x: e.plan.target_short_pct != null && t('sim.expect_short', { target_short_pct: num(e.plan.target_short_pct), x: e.plan.prob_short_pct == null ? '?' : num(e.plan.prob_short_pct) }), x2: e.plan.target_mid_pct != null && t('sim.expect_mid', { target_mid_pct: num(e.plan.target_mid_pct), x: e.plan.prob_mid_pct == null ? '?' : num(e.plan.prob_mid_pct) }) })}</div>}
               {e.reason && (e.kind === 'NOTE' ? <Reason label={t('sim.show_journal')} text={e.reason} /> : <div className="text-slate-300 mt-1 whitespace-pre-line">{frozen(e.reason)}</div>)}
@@ -698,13 +698,13 @@ function AgentGuide({ sim }) {
   const sess = Object.fromEntries((sim.sessions || []).map((x) => [x.exchange, x]));
   const usOpen = sess.US?.open || '15:30';
   const day = [
-    { time: sess.TG?.open || '08:00', tone: 'sky', title: t('sim.day_us'), text: t('sim.day_us_text') },
-    { time: sess.DE?.open || '09:00', tone: 'sky', title: t('sim.day_eu'), text: t('sim.day_eu_text') },
-    { time: usOpen, tone: 'sky', title: t('sim.day_us_open'), text: t('sim.day_us_open_text', { x: usOpen === '14:30' ? t('sim.day_dst') : '' }) },
-    { time: sim.view?.round_time || t('sim.daily'), tone: 'violet', title: t('sim.daily_round'), text: t('sim.daily_round_text') },
+    { time: date(sess.TG?.open || '08:00', 'time'), tone: 'sky', title: t('sim.day_us'), text: t('sim.day_us_text') },
+    { time: date(sess.DE?.open || '09:00', 'time'), tone: 'sky', title: t('sim.day_eu'), text: t('sim.day_eu_text') },
+    { time: date(usOpen, 'time'), tone: 'sky', title: t('sim.day_us_open'), text: t('sim.day_us_open_text', { x: usOpen === '14:30' ? t('sim.day_dst') : '' }) },
+    { time: sim.view?.round_time ? date(sim.view.round_time, 'time') : t('sim.daily'), tone: 'violet', title: t('sim.daily_round'), text: t('sim.daily_round_text') },
     { time: 'jederzeit', tone: 'emerald', title: isLive(sim) ? t('sim.stops_broker') : t('sim.stops_like_broker'), text: isLive(sim) ? t('sim.stops_broker_text') : t('sim.stops_sim_text') },
     { time: t('sim.day_at_gain', { tp }), tone: 'amber', title: t('sim.extra_round'), text: t('sim.extra_round_text') },
-    { time: `${sess.DE?.close || '17:30'} · ${sess.TG?.close || '22:00'}`, tone: 'slate', title: t('sim.market_close'), text: t('sim.market_close_text') },
+    { time: `${date(sess.DE?.close || '17:30', 'time')} · ${date(sess.TG?.close || '22:00', 'time')}`, tone: 'slate', title: t('sim.market_close'), text: t('sim.market_close_text') },
   ];
   const steps = [
     { icon: Search, tone: 'sky', title: t('sim.step_check'), text: t('sim.step_check_text') },

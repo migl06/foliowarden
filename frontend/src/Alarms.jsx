@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
-import { date, fmtNumber, has, t } from './i18n';
+import { date, fmtNumber, has, t, typedNumber } from './i18n';
+import { NumberInput, numberOf } from './NumberInput';
 import { EURO, asTyped } from './currency';
 import { TypedIn, useTypedCurrency } from './CurrencyNotes';
 import { money } from './utils';
@@ -24,7 +25,7 @@ export function describeRule(r, metrics) {
 }
 
 export function RuleForm({ initial, metrics, onSaved, onCancel }) {
-  const [r, setR] = useState({ symbol: '', metric: 'price', op: 'above', value: '', days: 5, message: '', repeat: 'once', ...initial });
+  const [r, setR] = useState({ symbol: '', metric: 'price', op: 'above', days: 5, message: '', repeat: 'once', ...initial, value: typedNumber(initial?.value) });
   const [err, setErr] = useState(null);
   const chosen = useTypedCurrency(), [picked, setPicked] = useState(initial?.currency || null), ccy = picked || chosen;
   const unit = r.metric === 'price' ? ccy : metrics?.[r.metric]?.unit;
@@ -32,7 +33,7 @@ export function RuleForm({ initial, metrics, onSaved, onCancel }) {
   const save = async (e) => {
     e.preventDefault();
     try {
-      const body = { ...r, value: String(r.value).replace(',', '.'), days: r.metric === 'change_pct' ? r.days : null, currency: r.metric === 'price' ? ccy : null, enabled: true };
+      const body = { ...r, value: numberOf(r.value) ?? '', days: r.metric === 'change_pct' ? r.days : null, currency: r.metric === 'price' ? ccy : null, enabled: true };
       await api('/api/alert-rules', 'POST', body);
       onSaved();
     } catch (x) { setErr(x.message); }
@@ -49,7 +50,7 @@ export function RuleForm({ initial, metrics, onSaved, onCancel }) {
           <option value="above">{t('alarm.above')}</option><option value="below">{t('alarm.below')}</option>
         </select>
         <div className="flex gap-1 min-w-0">
-          <input className={`${input} flex-1 min-w-0`} value={r.value} onChange={set('value')} inputMode="decimal" placeholder={unit ? t('alarm.value_in', { unit }) : t('alarm.value')} />
+          <NumberInput box="flex-1 min-w-0" className={input} value={r.value} onChange={(value) => setR((x) => ({ ...x, value }))} placeholder={unit ? t('alarm.value_in', { unit }) : t('alarm.value')} />
           {r.metric === 'price' && <TypedIn value={ccy} was={initial?.currency} onChange={setPicked} />}
         </div>
         {r.metric === 'change_pct' && <input className={input} value={r.days} onChange={set('days')} inputMode="numeric" placeholder={t('common.days')} />}

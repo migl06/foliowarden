@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { PALETTE, GAIN, LOSS, money, compactMoney, signedMoney, pct, num, share, tone } from './utils';
 import { useGrow, EASE } from './anim';
-import { t } from './i18n';
+import { t, plainForms } from './i18n';
 import { tickIndexes } from './chartTicks.js';
 
 /** Pixels a chart grows beyond its usual height, to fill a card that was made taller. */
@@ -29,8 +29,8 @@ const niceTicks = (min, max, n = 4) => {
 
 // room left of a chart for its values; a phone shows them in a larger font
 const axisRoom = () => (window.innerWidth < 768 ? 62 : 52);
-// "CHF 120,000" is longer than an amount in euro
-const roomFor = (labels, ccy) => (ccy ? Math.max(axisRoom(), Math.max(...labels.map((l) => l.length)) * (window.innerWidth < 768 ? 7.4 : 5.8) + 10) : axisRoom());
+// "CHF 120,000" is longer than an amount in euro, and so is "EUR 120’000" in Switzerland
+const roomFor = (labels, ccy) => (ccy || !plainForms() ? Math.max(axisRoom(), Math.max(...labels.map((l) => l.length)) * (window.innerWidth < 768 ? 7.4 : 5.8) + 10) : axisRoom());
 
 /** Multi-series line/area chart with hover tooltip and 2-point range measurement. series: [{key,label,color,area,dashed}]
     ccy: the currency of the amounts, nothing for euro. */
@@ -483,7 +483,7 @@ export function Donut({ slices, centerTop, centerBottom, size = 180, ccy }) {
             <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: PALETTE[i % PALETTE.length] }} />
             <span className="truncate text-slate-300">{s.label}</span>
             <span className="ml-auto whitespace-nowrap text-slate-400 tabular-nums">{share((s.value / total) * 100)}</span>
-            <span className={`${ccy ? 'min-w-16 shrink-0 whitespace-nowrap' : 'w-16'} text-right text-slate-200 tabular-nums`}>{money(s.value, ccy, 0)}</span>
+            <span className={`${ccy || !plainForms() ? 'min-w-16 shrink-0 whitespace-nowrap' : 'w-16'} text-right text-slate-200 tabular-nums`}>{money(s.value, ccy, 0)}</span>
           </li>
         ))}
       </ul>

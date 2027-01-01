@@ -7,7 +7,8 @@ import { EarningsBadge } from './Earnings';
 import { useLiveRefresh } from './live';
 import { load as fetchNow, useData } from './cache';
 import { Placeholder } from './Placeholder';
-import { preset, t } from './i18n';
+import { preset, t, typedNumber } from './i18n';
+import { NumberInput, numberOf } from './NumberInput';
 import { attempt, send } from './send';
 import { marketText } from './market_texts';
 
@@ -97,10 +98,10 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
   const [note, setNote] = useState(it.note || '');
   const euros = it.target_price_eur ?? (it.currency ? null : it.target_price);
   const typed = it.target_typed || (euros ? { amount: euros, currency: 'EUR' } : null); // as it was typed, before there was a choice in euro
-  const [target, setTarget] = useState(typed?.amount ?? '');
+  const [target, setTarget] = useState(() => typedNumber(typed?.amount));
   const chosen = useTypedCurrency(), [picked, setPicked] = useState(typed?.currency || null), ccy = picked || chosen;
   const save = async () => {
-    if (!await attempt(() => api(`/api/watchlists/${encodeURIComponent(listId)}/items`, 'POST', { symbol: it.symbol, note, target_price: target === '' ? 0 : Number(String(target).replace(',', '.')), currency: ccy }))) return;
+    if (!await attempt(async () => api(`/api/watchlists/${encodeURIComponent(listId)}/items`, 'POST', { symbol: it.symbol, note, target_price: numberOf(target) ?? 0, currency: ccy }))) return;
     setEdit(false); onChanged();
   };
   const del = async () => { await attempt(() => api(`/api/watchlists/${encodeURIComponent(listId)}/items/${encodeURIComponent(it.symbol)}`, 'DELETE')); onChanged(); };
@@ -141,8 +142,8 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
             className="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none" />
           <div className="flex gap-2">
             <TypedIn value={ccy} was={typed?.currency} onChange={setPicked} className="order-1" />
-            <input value={target} onChange={(e) => setTarget(e.target.value)} inputMode="decimal" placeholder={t('watchlist.target_placeholder')}
-              className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none" />
+            <NumberInput value={target} onChange={setTarget} placeholder={t('watchlist.target_placeholder')}
+              box="flex-1 min-w-0" className="px-2.5 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-slate-100 outline-none" />
             <button onClick={save} className="order-2 px-3 py-1.5 rounded-lg bg-sky-500 text-slate-950 text-xs font-semibold">{t('common.save')}</button>
           </div>
         </div>
