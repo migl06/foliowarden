@@ -31,6 +31,9 @@ gh api -X POST repos/$REPO/pages -f build_type=workflow
 gh workflow run pages.yml -R $REPO
 ```
 
+With the key from [F-Droid repository](#f-droid-repository), the same workflow also publishes the app for F-Droid clients. Without
+it, only the page goes online and the run shows a warning.
+
 The preview picture of links to the repository itself is set by hand: Settings → General → Social preview, upload
 `site/img/preview.png`.
 
@@ -172,12 +175,81 @@ gh secret set ANDROID_KEY_PASSWORD --env release -R $REPO        # the same pass
    `gh workflow run release.yml -R $REPO -f version=1.2.3`
 3. Open the draft under Releases, download the APK, check it (`sha256sum -c SHA256SUMS`), try it on a phone, then publish.
    Publishing creates the tag `v1.2.3`.
+4. After publishing, run `gh workflow run pages.yml -R $REPO`. Until then F-Droid, Droid-ify and Neo Store do not show the
+   update. Obtainium finds it by itself.
 
 A phone with an app that you built yourself has another signature. Android does not install the release over it: save a backup
 in the app, uninstall, install, and pair again ([phone sync](phone-sync.md)).
 
 To build a signed APK on your own computer, set `ANDROID_KEYSTORE_FILE` (full path), `ANDROID_KEYSTORE_PASSWORD`,
 `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD` and run `./gradlew assembleRelease`. Without them the result is unsigned.
+
+## F-Droid repository
+
+`pages.yml` builds our own [F-Droid repository](fdroid.md#own-repository) from the last three published releases and puts it
+online together with the project page. Set up once:
+
+### 1. Create its key
+
+A new key, **not the one that signs the app**. Again on your own computer and outside every repository, with a long, new password:
+
+```bash
+keytool -genkeypair -storetype PKCS12 -keystore foliowarden-fdroid.p12 -alias repokey \
+  -keyalg RSA -keysize 4096 -validity 10000 -dname "CN=FolioWarden F-Droid repository"
+keytool -list -v -keystore foliowarden-fdroid.p12 -alias repokey | grep SHA256:   # the fingerprint, for step 4
+```
+
+Keep the name `repokey`: it becomes a public file name in the repository, and GitHub blacks out the value of a secret in every log.
+
+### 2. Back it up
+
+Keep two offline copies of `foliowarden-fdroid.p12` in different places and the password in your password manager, as for the
+[key of the app](#2-back-it-up). **If this key is lost, every user has to remove the repository and add the new one.** The
+installed app and its data stay. Whoever gets the key and its password can sign a false list of versions, but phones refuse a
+foreign APK as an update.
+
+### 3. Set the secrets
+
+They belong to an environment `fdroid` that only `main` may use. Create it before you start the workflow; otherwise GitHub creates
+one without this limit.
+
+```bash
+gh api -X PUT repos/$REPO/environments/fdroid --input - <<'JSON'
+{"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
+JSON
+gh api -X POST repos/$REPO/environments/fdroid/deployment-branch-policies -f name=main
+
+base64 -w0 foliowarden-fdroid.p12 | gh secret set FDROID_KEYSTORE_BASE64 --env fdroid -R $REPO
+gh secret set FDROID_KEY_ALIAS --env fdroid -R $REPO --body repokey
+gh secret set FDROID_KEYSTORE_PASSWORD --env fdroid -R $REPO   # asks, nothing lands in the shell history
+gh secret set FDROID_KEY_PASSWORD --env fdroid -R $REPO        # the same password again
+gh secret list --env fdroid -R $REPO                           # four names
+```
+
+### 4. Publish and compare the fingerprint
+
+Read the pull request that changes `pages.yml` and merge it, if it is still open: `gh pr merge <number> --squash -R $REPO`. Then:
+
+```bash
+gh workflow run pages.yml -R $REPO
+gh run list --workflow pages.yml -R $REPO --limit 1      # the number of the run
+gh run watch <number> -R $REPO
+curl -fsS https://migl06.github.io/foliowarden/ | grep -o 'fingerprint=[0-9A-F]*' | sort -u
+```
+
+The fingerprint must be the one from step 1, only without the colons. It is also in the summary of the run. The workflow puts it
+into the link and the QR code on the page, so nothing has to be typed in. If a secret is wrong or an APK fails its check, the run
+stops and the site stays as it was.
+
+**Do not delete the secrets later:** without all four, the next run publishes the page without the repository, and the clients
+of your users no longer find it.
+
+### 5. Try it on a phone
+
+1. Open <https://migl06.github.io/foliowarden/#android> on a phone with F-Droid, tap the link and confirm the new repository.
+2. Search for FolioWarden: version, icon, pictures and text are there.
+3. On a phone that has the APK from GitHub, F-Droid must show the app as installed. It must never ask you to uninstall it.
+4. The same in Droid-ify or Neo Store, scan the QR code with F-Droid, and tap the Obtainium link.
 
 ## Plugin repository
 

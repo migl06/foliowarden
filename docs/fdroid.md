@@ -4,8 +4,8 @@ How the Android app gets into app stores that are not Google's, and shows its up
 
 | Way | For | State |
 |---|---|---|
-| [Own repository](#own-repository) | F-Droid, Droid-ify, Neo Store | the tool is ready, **nothing is online yet** |
-| [Obtainium](#obtainium) | Obtainium | reads the releases on GitHub, nothing to set up here; not tried on a phone |
+| [Own repository](#own-repository) | F-Droid, Droid-ify, Neo Store | built by `pages.yml`; online as soon as the maintainer has set its key |
+| [Obtainium](#obtainium) | Obtainium | reads the releases on GitHub, link on the [project page](https://migl06.github.io/foliowarden/#android); not tried on a phone |
 | [Main repository of F-Droid](#main-repository-of-f-droid) | F-Droid, Droid-ify, Neo Store | not submitted, too early |
 | [IzzyOnDroid](#izzyondroid) | | its rules exclude this app |
 
@@ -24,12 +24,16 @@ them needs no uninstalling.
 
 ## Own repository
 
-Planned address: `https://migl06.github.io/foliowarden/fdroid/repo`. It goes online when the maintainer has made its key and the
-workflow that publishes it.
+Address: `https://migl06.github.io/foliowarden/fdroid/repo`. The workflow `pages.yml` publishes it together with the project page,
+started by hand after every release. It needs the key of the repository ([set-up](github-settings.md#f-droid-repository)). Without
+the key, only the page is published, and the page says nothing about F-Droid clients. With it, `tools/site_build.py` adds their
+part with the fingerprint and the QR code.
 
-`tools/fdroid_repo.py` builds it from downloaded releases. It takes the newest three and stops without a result unless each APK
-matches `SHA256SUMS`, has a valid signature with exactly the certificate named in every release, and has the right package name
-and version, and is no debug build. In the end it looks into the index: only the checked versions may be in it.
+`tools/fdroid_repo.py` builds the repository from downloaded releases. It takes the newest three and stops without a result
+unless each APK matches `SHA256SUMS`, has a valid signature with exactly the certificate named in every release, and has the
+right package name and version, and is no debug build. In the end it looks into the index: only the checked versions may be in it.
+
+To build it by hand:
 
 ```bash
 python3 -m venv /tmp/fdroid && /tmp/fdroid/bin/pip install -r tools/fdroid-requirements.txt
@@ -55,8 +59,8 @@ everybody has to add the repository again. The tool reads it only from the envir
 
 ## Obtainium
 
-Add the address `https://github.com/migl06/foliowarden` as an app. Obtainium looks at the published releases; each has exactly one
-APK. Drafts are invisible to it.
+Add the address `https://github.com/migl06/foliowarden` as an app, or open `obtainium://add/https://github.com/migl06/foliowarden`
+on the phone. Obtainium looks at the published releases; each has exactly one APK. Drafts are invisible to it.
 
 ## Main repository of F-Droid
 
