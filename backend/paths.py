@@ -196,6 +196,11 @@ def alpaca_keys_path(db):
     return _beside(db, "alpaca_keys")
 
 
+def ibkr_certificate_path(db):
+    """The certificate of IBKR's gateway on this computer. Only `tools/ibkr_check.py --save-certificate` writes it, see broker_adapters/ibkr.py."""
+    return _beside(db, "ibkr_gateway.pem")
+
+
 def broker_lock_path(db):
     """Empty; whoever holds its lock is sending an order to the broker, see broker_adapters/common.py."""
     return _beside(db, "broker.lock")

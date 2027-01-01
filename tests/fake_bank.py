@@ -1,5 +1,6 @@
 """What the imitated banks share: a server on 127.0.0.1 that notes every request and can answer one of them wrongly."""
 import json
+import sys
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
@@ -7,6 +8,7 @@ from urllib.parse import parse_qs, unquote, urlsplit
 
 class FakeBank:
     root = ""                    # start of every path
+    tls = None                   # an ssl.SSLContext, if the bank is spoken to encrypted
 
     def __init__(self):
         self.requests = []           # (method, path, body or query, headers)
@@ -53,6 +55,10 @@ class FakeBank:
 
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         self.server.daemon_threads = True
+        if self.tls:
+            noisy = self.server.handle_error         # a client that does not like the certificate just leaves
+            self.server.handle_error = lambda *args: None if isinstance(sys.exception(), OSError) else noisy(*args)
+            self.server.socket = self.tls.wrap_socket(self.server.socket, server_side=True)
         self.port = self.server.server_address[1]
         threading.Thread(target=self.server.serve_forever, kwargs={"poll_interval": 0.01}, daemon=True).start()
 

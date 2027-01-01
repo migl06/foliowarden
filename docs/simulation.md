@@ -65,7 +65,7 @@ python backend/broker.py go-live             # only after a successful dry run a
 python backend/broker.py kill | resume | status | orders | back-to-dry | remove
 ```
 
-**What is still missing (on purpose, because it depends on the bank):** an **adapter** for your broker, `backend/broker_adapters/<name>.py` (contract in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Test against a demo or paper account of the broker first. The only adapters included are those for Saxo's simulation and for Alpaca's paper account (below); there is none for real money. Everything is tested with a fake adapter and imitated servers (`tests/test_broker.py`, `tests/test_live_agent.py`, `tests/test_saxo.py`, `tests/test_alpaca.py`), not with a real bank and not with a real `claude` call for the real-money run.
+**What is still missing (on purpose, because it depends on the bank):** an **adapter** for your broker, `backend/broker_adapters/<name>.py` (contract in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Test against a demo or paper account of the broker first. The only adapters included are those for Saxo's simulation and for the paper accounts of Alpaca and Interactive Brokers (below); there is none for real money. Everything is tested with a fake adapter and imitated servers (`tests/test_broker.py`, `tests/test_live_agent.py`, `tests/test_saxo.py`, `tests/test_alpaca.py`, `tests/test_ibkr.py`), not with a real bank and not with a real `claude` call for the real-money run.
 
 ### Saxo's simulation
 
@@ -109,3 +109,34 @@ After that the whole way can be tried with play money: `broker.py setup --adapte
 * **Moving a stop:** Alpaca's documentation contradicts itself on whether the stop of a purchase can be changed. If it refuses, the stop is cancelled and placed anew at once, or at the old level if the new one is not taken. In between, for a moment, there is none. The check says which of the two happened.
 * **90 days:** Alpaca cancels every order after 90 days. From 30 days before, the app renews the stop: by replacing it, or while the exchange is closed by cancelling and placing it anew. A stop that is missing is placed again at its last level. If a stop still ends within 7 days, the data check reports it. All this needs the app to run and no kill switch: with `KILL_LIVE` set, no stop is renewed.
 * **Not possible:** buying more of a share you already hold, buying on credit, other exchanges than those in the US.
+
+### Interactive Brokers' paper account
+
+`backend/broker_adapters/ibkr.py` connects to a paper account at Interactive Brokers (IBKR): play money, US shares and those of most exchanges in Western Europe. It was written from IBKR's [public documentation](https://www.interactivebrokers.com/docs/web-api/v1/introduction) and has **never run against IBKR**, so it is marked `fake` and cannot be released. You can change that with an account of your own:
+
+1. **Account:** IBKR opens a paper account only [after the real account has been funded](https://www.interactivebrokers.ie/support/faq/content/open-paper-trading-account-37128282). It has [its own user name](https://www.interactivebrokers.com/docs/web-api/authentication/paper): in the Client Portal under Settings, "Paper Trading Account". It needs cash in the currency of the share.
+2. **Gateway:** IBKR's [Client Portal Gateway](https://www.interactivebrokers.com/docs/web-api/authentication/cpgw/installation-authentication), a Java program, must run on this computer. Start it as described there and sign in at `https://localhost:5000` **with the user name of the paper account**. The browser warns because the gateway signs its own certificate. If port 5000 is taken, [change it](https://www.interactivebrokers.com/docs/web-api/authentication/cpgw/how-to-modify-the-client-portal-gateway-port) and set `export FOLIOWARDEN_IBKR_PORT=<port>`, also for the app.
+3. **Certificate,** once:
+
+   ```bash
+   .venv/bin/python tools/ibkr_check.py --save-certificate
+   ```
+
+   It shows the fingerprint of the gateway's certificate. Compare it with the one in your browser. After your yes it is saved as `ibkr_gateway.pem` in the data folder, and from then on the app speaks to this certificate only.
+4. **Check,** while the exchange of the share is open:
+
+   ```bash
+   .venv/bin/python tools/ibkr_check.py --symbol KO
+   ```
+
+   It says what it will do and asks for your yes. It buys one share, moves the stop, sells, buys once more, waits for a stop to sell, and cleans up. At the end it says "ok" or what is missing for each of the four functions. Without a subscription IBKR may name no price: look it up and add `--price 70`.
+5. **If all four are ok:** set `TESTED = "simulation"` in `backend/broker_adapters/ibkr.py` and restart. If not, leave it and report the output in an issue, without account data.
+
+After that the whole way can be tried with play money: `broker.py setup --adapter ibkr`, then `go-live`. The app still says "real money" for this account.
+
+* **Paper accounts only:** the adapter asks IBKR before every order. It goes on only if `isPaper` is [true](https://www.interactivebrokers.com/docs/web-api/v1/endpoints/accounts/receive-brokerage-accounts) and the login type is [2, for paper](https://www.interactivebrokers.com/docs/web-api/v1/endpoints/session/validate-sso), and if there is exactly one account. The app knows no password. While you are signed in, any program on this computer can use the gateway, so close it when you do not need it.
+* **Signing in:** IBKR wants a sign-in in the browser [every day](https://www.interactivebrokers.com/docs/web-api/authentication/cpgw/client-portal-gateway-faq). Without it nothing is ordered, sold or booked; stops already placed stay at IBKR. One user name can [trade in one place at a time](https://www.interactivebrokers.com/docs/web-api/authentication/multiple-sessions): while you use it in TWS or the IBKR app, the adapter orders nothing and does not push you out.
+* **Questions:** IBKR can [answer an order with a question](https://www.interactivebrokers.com/docs/web-api/trading/orders/order-reply-messages). The adapter says yes only to general notices, for example on the risks of a stop or on missing market data. With any other, such as a limit you set yourself, it gives the order up, and the question is in the order log (`broker.py orders`).
+* **Purchases:** the stop goes along with the order. If only a part is bought, the rest is cancelled after about five seconds and the stop is fitted to that part, or placed anew. Prices, cash and costs are converted at the app's current rate. An order takes up to a minute, because IBKR allows some requests only every five seconds.
+* **Stops end:** IBKR cancels a stop [at the end of the quarter after the one it was placed in](https://www.interactivebrokers.com/support/faq/content/long-will-gtc-order-continue-35786058). From 30 days before, the app places it anew while the exchange is closed. IBKR also cancels stops after a split or a large dividend. Then the old level may be wrong, so the data check only reports that the stop is missing. All this needs the app to run, a valid sign-in and no kill switch.
+* **Not possible:** buying more of a share you already hold, buying on credit or in a currency you have no cash in, London (prices in pence) and Oslo. Sales older than a week are no longer named by IBKR: sign in at least once a week.
