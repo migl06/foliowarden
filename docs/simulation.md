@@ -65,7 +65,7 @@ python backend/broker.py go-live             # only after a successful dry run a
 python backend/broker.py kill | resume | status | orders | back-to-dry | remove
 ```
 
-**What is still missing (on purpose, because it depends on the bank):** an **adapter** for your broker, `backend/broker_adapters/<name>.py` (contract in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Test against a demo or paper account of the broker first. The only adapter included is the one for Saxo's simulation (below); there is none for real money. Everything is tested with a fake adapter and an imitated server (`tests/test_broker.py`, `tests/test_live_agent.py`, `tests/test_saxo.py`), not with a real bank and not with a real `claude` call for the real-money run.
+**What is still missing (on purpose, because it depends on the bank):** an **adapter** for your broker, `backend/broker_adapters/<name>.py` (contract in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Test against a demo or paper account of the broker first. The only adapters included are those for Saxo's simulation and for Alpaca's paper account (below); there is none for real money. Everything is tested with a fake adapter and imitated servers (`tests/test_broker.py`, `tests/test_live_agent.py`, `tests/test_saxo.py`, `tests/test_alpaca.py`), not with a real bank and not with a real `claude` call for the real-money run.
 
 ### Saxo's simulation
 
@@ -86,3 +86,26 @@ python backend/broker.py kill | resume | status | orders | back-to-dry | remove
 After that the whole way can be tried with play money: `broker.py setup --adapter saxo`, then `go-live`. The app still says "real money" for this account, but the orders go to Saxo's simulation. The token for it comes from `FOLIOWARDEN_SAXO_TOKEN` or from the file `saxo_token` in the data folder, which only you may be able to read (`chmod 600`). The app never writes this file and does not encrypt it, and you need a new token every day.
 
 What the adapter does not do: buy more of a share you already hold, trade in London (prices in pence), or keep a purchase without a stop. A purchase costs at most 1 % more than planned, otherwise it is cancelled. If it cannot tell whether an order was carried out, it sends nothing again and the sim jobs stop until you have looked at the account. Other currencies than the euro are not part of the check.
+
+### Alpaca's paper account
+
+`backend/broker_adapters/alpaca.py` connects to a paper account at Alpaca: play money, US shares only. The address is fixed in the code. It was written from Alpaca's [public documentation](https://docs.alpaca.markets/us/docs/orders-at-alpaca) and has **never run against Alpaca**, so it is marked `fake` and cannot be released. You can change that with an account of your own:
+
+1. **Account:** sign up at [Alpaca](https://app.alpaca.markets/signup). For a paper account an email address is enough, [wherever you live](https://docs.alpaca.markets/us/docs/paper-trading).
+2. **Keys:** open the dashboard and switch to the paper account (its number is at the top left). In the section "API Keys" on the right, choose "Generate New Keys". You get a key and a secret; the secret is shown only once. Treat both like a password. Keys of a live account do not work here.
+3. **Check,** while the US exchange is open (9:30 to 16:00 in New York, usually 15:30 to 22:00 in Germany):
+
+   ```bash
+   .venv/bin/python tools/alpaca_check.py --symbol KO
+   ```
+
+   It says what it will do, asks for your yes and then for key and secret (hidden, not stored). It buys one share, moves the stop, sells, buys once more, waits for a stop to sell, and cleans up. At the end it says "ok" or what is missing for each of the four functions. If the exchange is closed, it says so and when it opens, and orders nothing.
+4. **If all four are ok:** set `TESTED = "simulation"` in `backend/broker_adapters/alpaca.py` and restart. If not, leave it and report the output in an issue, without account data.
+
+After that the whole way can be tried with play money: `broker.py setup --adapter alpaca`, then `go-live`. The app still says "real money" for this account. The keys come from `FOLIOWARDEN_ALPACA_KEY` and `FOLIOWARDEN_ALPACA_SECRET`, or from the file `alpaca_keys` in the data folder: key in the first line, secret in the second, readable by you only (`chmod 600`). The app never writes this file and does not encrypt it. Unlike Saxo's token these keys stay valid until you replace them.
+
+* **Dollars:** the account is in dollars, the books are in euro. Prices, cash and sales are converted at the app's current rate; what a bank would charge for the exchange is missing. A paper account has no fees and pays no dividends.
+* **Purchases:** the stop goes along with the order, but at Alpaca it only works after the last share is bought. If only a part is bought, the rest is cancelled after about five seconds and that part gets its own stop. In these seconds it has none. If Alpaca refuses the stop, the shares are sold again.
+* **Moving a stop:** Alpaca's documentation contradicts itself on whether the stop of a purchase can be changed. If it refuses, the stop is cancelled and placed anew at once, or at the old level if the new one is not taken. In between, for a moment, there is none. The check says which of the two happened.
+* **90 days:** Alpaca cancels every order after 90 days. From 30 days before, the app renews the stop: by replacing it, or while the exchange is closed by cancelling and placing it anew. A stop that is missing is placed again at its last level. If a stop still ends within 7 days, the data check reports it. All this needs the app to run and no kill switch: with `KILL_LIVE` set, no stop is renewed.
+* **Not possible:** buying more of a share you already hold, buying on credit, other exchanges than those in the US.

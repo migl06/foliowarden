@@ -1833,6 +1833,10 @@
 
   "safety.order": "L’ordre en argent réel {side} {symbol} du {time} ({status}) n’a pas d’entrée de journal correcte. Vérifiez le portefeuille chez le courtier, puis clarifiez.",
   "safety.reconcile": "Rapprochement avec le courtier : {text}",
+  "safety.stop_ends": "Le stop pour {symbol} chez {bank} expire le {day} et n’a pas pu être renouvelé. Veuillez vérifier le compte là-bas.",
+  "safety.stop_none": "{n} actions {symbol} chez {bank} n’ont pas de stop.",
+  "safety.stop_wrong": "Il n’y a pas exactement un stop actif chez {bank} pour {n} actions {symbol}.",
+  "safety.stop_unchecked": "Les stops chez le courtier n’ont pas pu être vérifiés ({symbol}).",
   "safety.no_file": "Le fichier de la base de données est absent.",
   "safety.damaged": "Base de données endommagée (SQLite : {result}). Restaurez une sauvegarde : python backend/safety.py list / restore",
   "safety.file_differs": "Le contenu ne correspond pas à ce qui a été noté lors de la sauvegarde.",

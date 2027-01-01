@@ -1833,6 +1833,10 @@
 
   "safety.order": "Echtgeld-Order {side} {symbol} vom {time} ({status}) hat keinen sauberen Protokolleintrag – Depot beim Broker prüfen, dann klären.",
   "safety.reconcile": "Abgleich mit dem Broker: {text}",
+  "safety.stop_ends": "Der Stop für {symbol} verfällt bei {bank} am {day} und ließ sich nicht erneuern. Bitte dort im Konto nachsehen.",
+  "safety.stop_none": "{n} Stück {symbol} liegen bei {bank} ohne Stop.",
+  "safety.stop_wrong": "Für {n} Stück {symbol} steht bei {bank} nicht genau ein wirksamer Stop.",
+  "safety.stop_unchecked": "Die Stops beim Broker ließen sich nicht prüfen ({symbol}).",
   "safety.no_file": "Datenbankdatei fehlt.",
   "safety.damaged": "Datenbank beschädigt (SQLite: {result}). Sicherung zurückspielen: python backend/safety.py list / restore",
   "safety.file_differs": "Der Inhalt ist nicht der, der beim Sichern notiert wurde.",
