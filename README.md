@@ -2,7 +2,7 @@
 
 FolioWarden is an open-source portfolio tracker for stocks and ETFs on your own computer, for private investors who want AI agents to help with their portfolio only within limits they set. Linux and Android.
 
-[Privacy](#privacy-where-is-your-data-and-who-can-read-it) · [Install](#install-the-portfolio-tracker-on-linux)
+[Privacy](#privacy-where-is-your-data-and-who-can-read-it) · [Install](#install-the-portfolio-tracker-on-linux) · [Android](#install-on-android)
 
 <img src="site/img/en-tour.webp" alt="Short film of FolioWarden with invented data: the dashboard, a card being moved, the list of positions and the simulation" width="800">
 
@@ -87,14 +87,19 @@ powershell -ExecutionPolicy Bypass -File foliowarden.ps1 install             # s
 
 Then open **FolioWarden** from the Start menu. [What differs from Linux](docs/usage.md#windows-experimental).
 
-### Download the Android app
+### Install on Android
 
 For Android 8 or later (not yet tried on Android 8 itself); after installing, pair it with your PC ([how](docs/phone-sync.md)).
 
-The [releases page](https://github.com/migl06/foliowarden/releases) has a signed
-`foliowarden-<version>.apk` and `SHA256SUMS`. Put both into one folder and check the file with
-`sha256sum -c SHA256SUMS` before you install it. An app you built yourself has another signature: save a backup in it and
-uninstall it first.
+- **F-Droid, Droid-ify, Neo Store:** add our repository. The [project page](https://migl06.github.io/foliowarden/#android) has the
+  link and the QR code as soon as the repository is online.
+- **Obtainium:** add `https://github.com/migl06/foliowarden`, or use the link on the
+  [project page](https://migl06.github.io/foliowarden/#android).
+- **APK:** the [releases page](https://github.com/migl06/foliowarden/releases) has a signed `foliowarden-<version>.apk` and
+  `SHA256SUMS`. Put both into one folder and check the file with `sha256sum -c SHA256SUMS` before you install it.
+
+All of them give you the same file with the same signature, so you can change between them. An app you built yourself and debug
+builds have another signature: save a backup in the app and uninstall it first.
 
 ## How do I track my portfolio?
 

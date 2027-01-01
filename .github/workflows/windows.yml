@@ -42,7 +42,7 @@ jobs:
   install:
     name: install, start, uninstall
     runs-on: windows-latest
-    timeout-minutes: 45
+    timeout-minutes: 90      # restart runs all offline tests again, and once more if it fails
     env:
       PY_PYTHON3: "3.13"      # which Python "py -3" in foliowarden.ps1 takes
       DEMO: ${{ github.workspace }}\Erfundenes Depot ü
@@ -53,6 +53,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           path: Folio Wärden
+          fetch-depth: 0      # restart runs the offline tests, as the job above does
           persist-credentials: false
       - uses: actions/setup-python@v7
         with:
@@ -109,6 +110,86 @@ jobs:
           with open(os.path.join(folder, "depot.db"), "rb") as f:
               head = f.read(16)
           assert len(head) == 16 and not head.startswith(b"SQLite format 3"), "the database is not encrypted"
+          '@ | .venv\Scripts\python.exe -
+      - name: Import an invented statement through the app
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          @'
+          import json, os
+          with open("tests/pdf_statements.json", encoding="utf-8") as f:
+              text = next(s["text"] for s in json.load(f)["statements"] if s["what"] == "thousands in every figure")
+          lines = [line.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)") for line in text.splitlines()]
+          content = ("BT /F1 10 Tf 14 TL 40 800 Td " + " ".join(f"({line}) Tj T*" for line in lines) + " ET").encode("cp1252")
+          objects = [b"<</Type/Catalog/Pages 2 0 R>>", b"<</Type/Pages/Kids[3 0 R]/Count 1>>",
+                     b"<</Type/Page/Parent 2 0 R/MediaBox[0 0 595 842]/Resources<</Font<</F1 4 0 R>>>>/Contents 5 0 R>>",
+                     b"<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>",
+                     b"<</Length %d>>\nstream\n%s\nendstream" % (len(content), content)]
+          pdf, at = bytearray(b"%PDF-1.4\n"), []
+          for number, body in enumerate(objects, 1):
+              at.append(len(pdf))
+              pdf += b"%d 0 obj\n%s\nendobj\n" % (number, body)
+          table = len(pdf)
+          pdf += b"xref\n0 %d\n0000000000 65535 f \n" % (len(objects) + 1) + b"".join(b"%010d 00000 n \n" % a for a in at)
+          pdf += b"trailer\n<</Size %d/Root 1 0 R>>\nstartxref\n%d\n%%%%EOF\n" % (len(objects) + 1, table)
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "statement.pdf"), "wb") as f:
+              f.write(pdf)
+          '@ | .venv\Scripts\python.exe -
+          # run again after restart, decrypt and encrypt: the booking is there once, and the app still opens its statement
+          @'
+          import json, os, urllib.request
+          def get(path):
+              with urllib.request.urlopen("http://127.0.0.1:8642/api/" + path, timeout=30) as r:
+                  return r.read()
+          found = [b for b in json.loads(get("transactions")) if b["order_no"] == "Depot-XX0000000001-05032026-10000"]
+          assert len(found) == 1, f"booked {len(found)} times"
+          booked = tuple(found[0][k] for k in ("type", "isin", "shares", "price", "total_amount"))
+          assert booked == ("BUY", "XX0000000001", 10, 1234.56, 12351.5), booked
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "statement.pdf"), "rb") as f:
+              assert get("documents/open?name=statement.pdf") == f.read(), "the statement changed"
+          '@ | Set-Content -LiteralPath "$env:RUNNER_TEMP\booked.py"
+          curl.exe --fail -sS -F "files=@$env:RUNNER_TEMP\statement.pdf" http://localhost:8642/api/transactions/upload-pdf
+          .venv\Scripts\python.exe "$env:RUNNER_TEMP\booked.py"
+      - name: restart keeps the booking
+        id: restart
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $before = powershell -ExecutionPolicy Bypass -File foliowarden.ps1 status      # names the process
+          powershell -ExecutionPolicy Bypass -File foliowarden.ps1 restart
+          $after = powershell -ExecutionPolicy Bypass -File foliowarden.ps1 status
+          if ("$after" -eq "$before") { throw "the same server still runs: $after" }
+          .venv\Scripts\python.exe "$env:RUNNER_TEMP\booked.py"
+      - name: Offline tests in this folder, if restart failed
+        if: failure() && steps.restart.outcome == 'failure'      # restart itself shows no output of the tests
+        run: |
+          $env:PYTHONUTF8 = '1'
+          .venv\Scripts\python.exe -W ignore -m unittest discover -s tests -t .
+      - name: decrypt and encrypt keep the booking
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PYTHONUTF8 = '1'      # as foliowarden.ps1 sets it
+          @'
+          import os, re, subprocess, sys
+
+          def convert(action, answer=""):
+              # windows.py as foliowarden.ps1 calls it, with the answers a person would type
+              run = subprocess.Popen([sys.executable, "backend/windows.py", action], env={**os.environ, "PYTHONUNBUFFERED": "1"},
+                                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8")
+              run.stdin.write(answer)
+              run.stdin.flush()
+              for line in run.stdout:
+                  code = re.fullmatch(r"\s*((?:[0-9A-Z]{4}-){6}[0-9A-Z]{4})\s*", line)
+                  if code:      # the recovery code is typed back, not logged
+                      run.stdin.write(code[1] + "\n")
+                      run.stdin.flush()
+                  else:
+                      print(line, end="", flush=True)
+              assert run.wait() == 0, f"{action} failed"
+              subprocess.run([sys.executable, os.path.join(os.environ["RUNNER_TEMP"], "booked.py")], check=True)
+              with open(os.path.join(os.environ["LOCALAPPDATA"], "foliowarden", "depot.db"), "rb") as f:
+                  return f.read(16).startswith(b"SQLite format 3")
+
+          assert convert("decrypt", "y\n"), "the database is still encrypted"
+          assert not convert("encrypt"), "the database is not encrypted"
           '@ | .venv\Scripts\python.exe -
       - name: Invented portfolio
         run: |
