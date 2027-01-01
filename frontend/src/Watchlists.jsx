@@ -111,9 +111,9 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
       <div className="flex items-start gap-3">
         <CompanyLogo symbol={it.symbol} isin={it.isin} name={it.name} size={32} className="rounded-xl shadow-sm" />
         <button onClick={() => openStock({ symbol: it.symbol, name: it.name })} className="text-left min-w-0">
-          <div className="text-sm font-medium text-slate-100 truncate flex items-center gap-1.5">
-            {it.name || it.symbol}
-            {it.added_by === 'ki' && <span title={t('watchlist.by_ai')} className="inline-flex items-center gap-0.5 text-[10px] px-1.5 rounded bg-violet-500/15 text-violet-300"><Bot size={10} />{t('watchlist.ai')}</span>}
+          <div className="text-sm font-medium text-slate-100 flex items-center gap-1.5">
+            <span className="truncate">{it.name || it.symbol}</span>
+            {it.added_by === 'ki' && <span title={t('watchlist.by_ai')} className="shrink-0 inline-flex items-center gap-0.5 text-[10px] px-1.5 rounded bg-violet-500/15 text-violet-300"><Bot size={10} />{t('watchlist.ai')}</span>}
           </div>
           <div className="text-xs text-slate-500 flex items-center gap-1.5 mt-0.5">
             <span>{it.symbol}</span>

@@ -360,3 +360,7 @@ class Sayings(unittest.TestCase):
         self.assertEqual(out["en"], ["One", "Two"])
         self.assertEqual(out["fr"], ["One", "Two"])
         self.assertEqual(out["hidden"], ["Two", "Drei"])
+        # where a saying is from: in the language of the reader, German as it was; nothing stays nothing
+        self.assertEqual(out["sources"]["de"], ["Warren Buffett, Aktionärsbrief 1992", "Buffett (nach Ben Graham), Aktionärsbrief 2008", "Mark Twain", "", ""])
+        self.assertEqual(out["sources"]["en"][:3], ["Warren Buffett, shareholder letter 1992", "Buffett (after Ben Graham), shareholder letter 2008", "Mark Twain"])
+        self.assertEqual(out["untranslated"], [])

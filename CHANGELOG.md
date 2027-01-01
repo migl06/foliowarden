@@ -24,6 +24,8 @@
 - Adapter for Saxo's simulation (play money only). It has never run against Saxo and stays locked until you have checked it with your own
   simulation account: `tools/saxo_check.py`, see docs/simulation.md
 - The stock chart switches between the home currency of the stock and the chosen one
+- Phone: with a large system font, charts make room for their numbers, tiles move below each other instead of running into one
+  another, and amounts are never cut, also long ones in francs or yen
 - The daily depot check works on the phone again, and the hit rate of the simulation's forecasts opens again
 - The Android app is a much smaller download: it no longer carries libraries that only the emulator needs
 - Store listing brought up to date and also in German. Preparation for an own F-Droid repository; it is not online yet

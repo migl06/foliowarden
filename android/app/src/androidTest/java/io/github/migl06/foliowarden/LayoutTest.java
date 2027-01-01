@@ -74,18 +74,7 @@ public class LayoutTest {
     public void theKeyboardHidesNoFieldAndLandscapeFits() throws Exception {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             WebView web = demo(app);
-            Phone.js(web, BAR + "[3].click()");
-            Phone.untilJs(web, "document.querySelector('main input') !== null");
-            app.onActivity(a -> web.requestFocus());
-            Phone.js(web, "const f = document.querySelector('main input'); f.scrollIntoView({block: 'end'}); f.focus(); 0");
-            app.onActivity(a -> a.getSystemService(InputMethodManager.class).showSoftInput(web, InputMethodManager.SHOW_IMPLICIT));
-            Phone.until("keyboard", () -> insets(app, WindowInsetsCompat.Type.ime()).bottom > 0);
-            // the page scrolls the field into view once it has its new height
-            Phone.until("field above the keyboard", () -> {
-                Rect window = window(app, web);
-                double bottom = number(web, "document.activeElement.getBoundingClientRect().bottom") * density(web);
-                return window.top + bottom <= window.bottom - insets(app, WindowInsetsCompat.Type.ime()).bottom + 1;
-            });
+            typeInField(app, web);
             shot("keyboard");
 
             Phone.js(web, "document.activeElement.blur(); 0");
@@ -99,6 +88,32 @@ public class LayoutTest {
             Phone.untilJs(turned, "document.documentElement.scrollWidth <= document.documentElement.clientWidth");
             shot("landscape");
         }
+    }
+
+    @Test
+    public void theKeyboardHidesNoFieldWithLargeText() throws Exception {
+        try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
+            WebView web = demo(app);
+            app.onActivity(a -> web.getSettings().setTextZoom(130));
+            typeInField(app, web);
+            shot("keyboard-130");
+        }
+    }
+
+    /** Opens the keyboard for a field at the bottom edge and waits until the field is above it. */
+    private static void typeInField(ActivityScenario<MainActivity> app, WebView web) throws Exception {
+        Phone.js(web, BAR + "[3].click()");
+        Phone.untilJs(web, "document.querySelector('main input') !== null");
+        app.onActivity(a -> web.requestFocus());
+        Phone.js(web, "const f = document.querySelector('main input'); f.scrollIntoView({block: 'end'}); f.focus(); 0");
+        app.onActivity(a -> a.getSystemService(InputMethodManager.class).showSoftInput(web, InputMethodManager.SHOW_IMPLICIT));
+        Phone.until("keyboard", () -> insets(app, WindowInsetsCompat.Type.ime()).bottom > 0);
+        // the page scrolls the field into view once it has its new height
+        Phone.until("field above the keyboard", () -> {
+            Rect window = window(app, web);
+            double bottom = number(web, "document.activeElement.getBoundingClientRect().bottom") * density(web);
+            return window.top + bottom <= window.bottom - insets(app, WindowInsetsCompat.Type.ime()).bottom + 1;
+        });
     }
 
     /** The app with the invented depot of backend/demo.py brought in. */
@@ -170,6 +185,7 @@ public class LayoutTest {
     private static void shot(String name) throws IOException {
         String dir = InstrumentationRegistry.getArguments().getString("additionalTestOutputDir");
         if (dir == null) return;
+        new File(dir).mkdirs();   // Gradle does not always make it
         Bitmap picture = InstrumentationRegistry.getInstrumentation().getUiAutomation().takeScreenshot();
         try (FileOutputStream out = new FileOutputStream(new File(dir, "layout-" + name + ".png"))) {
             picture.compress(Bitmap.CompressFormat.PNG, 100, out);

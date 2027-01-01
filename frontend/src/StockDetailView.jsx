@@ -173,7 +173,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
 
         {/* Owned Position Banner */}
         {own && (
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-5 border-t border-slate-800">
+          <div className="tiles grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-5 border-t border-slate-800">
             {[[t('stock.holding'), t('stock.pieces', { x: num(own.shares, own.shares % 1 ? 3 : 0) })], [t('stock.avg_cost'), <>{money(own.buy_price, own.currency)} <CostDay of={own} /></>], [t('stock.total_value'), money(own.total_value, own.currency)],
               [t('stock.profit_loss'), <span className={tone(own.profit_loss_amount)}>{signedMoney(own.profit_loss_amount, own.currency)} ({pct(own.profit_loss_percent)})</span>]].map(([l, v]) => (
               <div key={l} className="rounded-xl bg-slate-800/60 border border-slate-700/50 p-3.5">
@@ -352,7 +352,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
           </div>
 
           {/* Fundamentals Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+          <div className="tiles grid grid-cols-2 sm:grid-cols-4 gap-3">
             {facts.map(([l, v]) => (
               <div key={l} className="rounded-xl bg-slate-900/80 border border-slate-800 p-4 shadow-sm">
                 <div className="text-xs text-slate-500">{l}</div>
@@ -625,7 +625,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
               <TargetLadder setup={data.swing_setup} ccy={data.currency} />
 
               {/* 4 Grid Metrics */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="tiles grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-4 rounded-xl bg-slate-900/90 border border-emerald-500/30 shadow-sm">
                   <div className="text-xs text-emerald-400 font-medium">{t('stock.recommended_range')}</div>
                   <div className="text-base font-bold text-slate-100 tabular-nums mt-1">
@@ -696,7 +696,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                           {marketText(data.swing_setup.plan_a?.summary, data)}
                         </p>
 
-                        <div className="grid grid-cols-2 gap-2 text-xs mb-4">
+                        <div className="tiles grid grid-cols-2 gap-2 text-xs mb-4">
                           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
                             <div className="text-[10px] text-slate-500">{t('stock.horizon')}</div>
                             <div className="font-semibold text-slate-200 mt-0.5">
@@ -716,7 +716,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                             </div>
                           </div>
                           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                            <div className="text-[10px] text-slate-500">Stop-Loss</div>
+                            <div className="text-[10px] text-slate-500">{t('targets.stop_loss')}</div>
                             <div className="font-semibold text-rose-300 mt-0.5 tabular-nums">
                               {money(data.swing_setup.stop_loss, data.currency)} (-{percent(data.swing_setup.stop_loss_percent)})
                             </div>
@@ -750,9 +750,9 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                             {marketText(data.swing_setup.plan_b.action, data)}
                           </p>
 
-                          <div className="grid grid-cols-2 gap-2 text-xs mb-4">
+                          <div className="tiles grid grid-cols-2 gap-2 text-xs mb-4">
                             <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
-                              <div className="text-[10px] text-slate-500">Stop-Loss</div>
+                              <div className="text-[10px] text-slate-500">{t('targets.stop_loss')}</div>
                               <div className="font-semibold text-rose-300 mt-0.5 tabular-nums">{money(data.swing_setup.stop_loss, data.currency)} (-{percent(data.swing_setup.stop_loss_percent)})</div>
                             </div>
                             <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
@@ -798,7 +798,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     {marketText(data.swing_setup.short_setup.action, data)}
                   </p>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mb-3">
+                  <div className="tiles grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mb-3">
                     <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
                       <div className="text-[10px] text-slate-500">{t('stock.short_target1')}</div>
                       <div className="font-semibold text-rose-300 mt-0.5 tabular-nums">
@@ -856,7 +856,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
 
       {/* Tab: Tax Simulator */}
       {data && modalTab === 'tax' && own && (
-        <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 shadow-xl">
+        <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-6 max-md:p-2 shadow-xl">
           <div className="space-y-6"><HoldingPeriod isin={own.isin} broker={own.broker} /><TaxTrackerWidget positions={[own]} /></div>
         </div>
       )}

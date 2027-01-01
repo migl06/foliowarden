@@ -3,11 +3,13 @@
 
     cd frontend && npm run build && cd ..
     .venv/bin/python tools/ui_check.py [folder for screenshots] [--phone] [--lang de,en] [--view 'real/trades*'] [--currency CHF]
+                                 [--region CH] [--size 360@130]
 
 Phone screens are 360 and 412 px wide, and 360 px with the text enlarged to 130 % the way Android's WebView does it; there the
-app is also opened in its own phone mode (?local=1), empty and with the depot. Views reports German texts in the other languages,
+app is also opened in its own phone mode (?local=1), empty and with the depot. It reports German texts in the other languages,
 whatever reaches beyond the screen or is blocked by the page's content policy, and on the phone: overlapping or cut off text,
-shortened numbers, text under the fixed bars, small buttons and small text (ui_layout.js). Every test server gets its own data and home folder, no internet, and stand-ins for
+text beside its card, shortened numbers, text under the fixed bars, small buttons and links and small text (ui_layout.js). Every
+test server gets its own data and home folder, no internet, and stand-ins for
 programs that would reach outside (claude, systemctl, notify-send).
 
 --currency shows the amounts in another currency, with invented rates; what is wider than in euro then shows.
@@ -139,6 +141,15 @@ ZOOM = """(factor) => {
     el.style.setProperty('font-size', `${was[i][0] * factor}px`, 'important');
     if (was[i][1] !== 'normal') el.style.setProperty('line-height', `${parseFloat(was[i][1]) * factor}px`, 'important');
   });
+}"""
+# a chart that notices the larger text draws some of its words anew, which then have to grow as well
+ZOOM_NEW = """(factor) => {
+  const known = new Set((window.__zoomed || []).map(([el]) => el));
+  for (const el of document.querySelectorAll('svg text')) {
+    if (known.has(el)) continue;
+    window.__zoomed.push([el, [['font-size', el.style.getPropertyValue('font-size'), el.style.getPropertyPriority('font-size')]]]);
+    el.style.setProperty('font-size', `${parseFloat(getComputedStyle(el).fontSize) * factor}px`, 'important');
+  }
 }"""
 UNZOOM = """() => {
   for (const [el, props] of window.__zoomed || [])
@@ -627,6 +638,7 @@ def look(page, size):
     if zoom != 1:
         page.evaluate(ZOOM, zoom)
         page.wait_for_timeout(200)
+        page.evaluate(ZOOM_NEW, zoom)
     try:
         popup = page.evaluate(POPUP)
         if popup:
@@ -738,6 +750,8 @@ def run_job(job, patterns, shots, ccy=None, region=""):
                         layout, popup = look(page, size)
                         if SIZES[size][2] != 1:
                             page.evaluate(ZOOM, SIZES[size][2])
+                            page.wait_for_timeout(200)
+                            page.evaluate(ZOOM_NEW, SIZES[size][2])
                         got = page.evaluate(READ)
                     if shots:
                         os.makedirs(shots, exist_ok=True)
@@ -803,10 +817,10 @@ def report(results):
     return lines
 
 
-def jobs_for(langs, phone_only):
-    sizes = [s for s in SIZES if s != "wide"]
+def jobs_for(langs, phone_only, only=None):
+    sizes = [s for s in SIZES if s != "wide" and s in (only or SIZES)]
     jobs = [(lang, size, tour) for tour in ("pc", "local") for size in sizes for lang in langs]
-    if not phone_only:
+    if not phone_only and "wide" in (only or SIZES):
         jobs += [(lang, "wide", "pc") for lang in langs]
     return jobs
 
@@ -817,6 +831,7 @@ def main(argv=None):
     ap.add_argument("folder", nargs="?", help="write a picture of every view here")
     ap.add_argument("--phone", action="store_true", help="only the phone sizes")
     ap.add_argument("--lang", type=lambda s: s.split(","), default=langs, help="only these languages, e.g. de or de,fr")
+    ap.add_argument("--size", type=lambda s: s.split(","), help=f"only these screens: {', '.join(SIZES)}")
     ap.add_argument("--currency", help="amounts in this currency, e.g. CHF")
     ap.add_argument("--region", default="", help="numbers and dates as in this country, e.g. CH; without it as the language writes them")
     ap.add_argument("--view", action="append", help="only these views (name, beginning of it, or a pattern); may be repeated")
@@ -825,8 +840,10 @@ def main(argv=None):
     unknown = [x for x in args.lang if x not in langs]
     if unknown:
         ap.error(f"unknown language {', '.join(unknown)}; there are {', '.join(langs)}")
+    if args.size and (set(args.size) - set(SIZES) or (args.phone and args.size == ["wide"])):
+        ap.error(f"--size takes {', '.join(SIZES)}; --phone leaves out wide")
     shots = os.path.abspath(args.folder) if args.folder else None
-    jobs = jobs_for(args.lang, args.phone)
+    jobs = jobs_for(args.lang, args.phone, args.size)
     if args.view:   # a tour that cannot hold the view is not started
         wanted = Wanted(args.view)
         jobs = [j for j in jobs if wanted.may("local/") or j[2] != "local"]

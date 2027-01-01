@@ -15,6 +15,8 @@ import {
 import { currencySign, date, fmtDate, fmtNumber, getLang, number, percent, plainForms, readNumber, t, toDate, typedNumber } from './i18n';
 import { NumberInput } from './NumberInput';
 import { money } from './utils';
+import { useNarrow } from './Fold';
+import { useTextScale } from './textScale.js';
 
 const CURRENCY_SYMBOLS = {
   EUR: '€',
@@ -139,6 +141,7 @@ export function TradingViewEmbed({ symbol, isFullscreen = false, onToggleFullscr
 
 /** Interactive Stock Chart with Crosshair, Currency Switcher, Line/Candle Mode, Custom Price Lines & Fullscreen Popup */
 export function StockProChart({ data, stock, period, onPeriodChange }) {
+  const narrow = useNarrow(), scale = useTextScale();
   const [viewMode, setViewMode] = useState('native'); // 'native' | 'tradingview'
   const [chartType, setChartType] = useState('area'); // 'area' | 'candles'
   const [currencyMode, setCurrencyMode] = useState('VIEW'); // 'VIEW': the currency of the app | 'ORIG': where it is traded
@@ -254,7 +257,11 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   const chartHeight = isFullscreen ? Math.max(400, Math.min(620, window.innerHeight - 260)) : 270;
   // "CHF 1,234.50" needs more room than "$ 1.234,50"
   const longest = isOrig || shown === 'EUR' ? 0 : price(Math.max(...rawPoints.map((p) => p.high ?? p.close ?? 0), data?.target_price || 0, 1000)).length;
-  const pad = { l: 12, r: Math.max(64, longest * 6.1 + 12), t: 18, b: 24 };
+  const highest = Math.max(0, ...rawPoints.map((p) => (isOrig ? p.high_orig ?? p.close_orig : null) ?? p.high ?? p.close ?? 0),
+    (isOrig ? data?.target_price_orig : data?.target_price) || 0, (show52w && (isOrig ? data?.fifty_two_week_high_orig : data?.fifty_two_week_high)) || 0, cost || 0, ...customLines.map((l) => l.priceEur * perEuro));
+  // a phone writes the axis in 11 px, and larger with the system's font size; 1.1: the axis goes a little above the highest price
+  const axis = narrow ? price(highest * 1.1).length * 6.7 * scale + 12 : 0;
+  const pad = { l: 12, r: Math.max(64, longest * 6.1 * scale + 12, axis), t: 18, b: 24 };
   const iw = Math.max(10, containerWidth - pad.l - pad.r);
   const ih = Math.max(10, chartHeight - pad.t - pad.b);
 
@@ -431,6 +438,14 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     return list;
   }, [showBuyPrice, show52w, showTarget, customLines, isOrig, cost, data, perEuro, activeCurrency, getLang()]);
 
+  const marks = refLines.map((rl) => ({ ...rl, y: yCoord(rl.price) })).filter(({ y }) => y >= pad.t - 10 && y <= pad.t + ih + 10).map((m) => ({ ...m, at: m.y }));
+  if (narrow) {   // the labels of lines close together stand below each other
+    const gap = 17 * scale;
+    marks.sort((a, b) => a.y - b.y).forEach((m, i) => { if (i) m.at = Math.max(m.y, marks[i - 1].at + gap); });
+    for (let i = marks.length - 1, end = chartHeight - gap / 2; i >= 0; i--, end -= gap) marks[i].at = Math.min(marks[i].at, end);
+  }
+  const covered = (y) => narrow && marks.some((m) => Math.abs(m.at - y) < 16 * scale);
+
   // SVG Area path
   const areaPath = useMemo(() => {
     if (!points.length) return '';
@@ -438,12 +453,12 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     const line = coords.join(' L ');
     const bottom = pad.t + ih;
     return `M ${coords[0]} L ${line} L ${xCoord(points.length - 1)},${bottom} L ${xCoord(0)},${bottom} Z`;
-  }, [points, minVal, span, containerWidth, chartHeight]);
+  }, [points, minVal, span, containerWidth, chartHeight, pad.r]);
 
   const linePath = useMemo(() => {
     if (!points.length) return '';
     return 'M ' + points.map((p, i) => `${xCoord(i)},${yCoord(p.close)}`).join(' L ');
-  }, [points, minVal, span, containerWidth, chartHeight]);
+  }, [points, minVal, span, containerWidth, chartHeight, pad.r]);
 
   // Candle width
   const candleW = Math.max(3, Math.min(18, (iw / Math.max(1, points.length)) * 0.7));
@@ -634,7 +649,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       {/* SVG Chart with Crosshair & Reference Lines */}
       <div
         ref={containerRef}
-        className="relative select-none cursor-crosshair overflow-hidden w-full flex-1"
+        className="relative select-none cursor-crosshair overflow-hidden w-full flex-1 max-md:flex-none"
         style={{ height: chartHeight, touchAction: 'pan-y pinch-zoom' }}
         onMouseMove={handleMouseMove}
         onMouseLeave={handleMouseLeave}
@@ -666,7 +681,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   strokeDasharray="3 3"
                   strokeOpacity="0.4"
                 />
-                <text
+                {!covered(y) && <text
                   x={containerWidth - pad.r + 6}
                   y={y + 3}
                   fill="#64748b"
@@ -674,15 +689,14 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   fontFamily="monospace"
                 >
                   {price(tick)}
-                </text>
+                </text>}
               </g>
             );
           })}
 
           {/* Reference & Custom Lines (Dashed with labels) */}
-          {refLines.map((rl) => {
-            const y = yCoord(rl.price);
-            if (y < pad.t - 10 || y > pad.t + ih + 10) return null;
+          {marks.map((rl) => {
+            const { y, at } = rl;
             return (
               <g key={rl.id}>
                 <line
@@ -698,9 +712,9 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                 {/* Badge on the right axis */}
                 <rect
                   x={containerWidth - pad.r + 2}
-                  y={y - 8}
+                  y={at - 8 * scale}
                   width={pad.r - 4}
-                  height="16"
+                  height={16 * scale}
                   rx="3"
                   fill="#0f172a"
                   stroke={rl.color}
@@ -708,7 +722,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                 />
                 <text
                   x={containerWidth - pad.r + 6}
-                  y={y + 3.5}
+                  y={at + 3.5 * scale}
                   fill={rl.color}
                   fontSize="9"
                   fontWeight="bold"
@@ -796,9 +810,9 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
               {/* Y-Axis Price Badge */}
               <rect
                 x={containerWidth - pad.r + 2}
-                y={crosshair.y - 10}
+                y={crosshair.y - 10 * scale}
                 width={pad.r - 4}
-                height="20"
+                height={20 * scale}
                 rx="4"
                 fill="#1e293b"
                 stroke="#38bdf8"
@@ -806,7 +820,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
               />
               <text
                 x={containerWidth - pad.r + 6}
-                y={crosshair.y + 3.5}
+                y={crosshair.y + 3.5 * scale}
                 fill="#f8fafc"
                 fontSize="10"
                 fontWeight="bold"
@@ -816,18 +830,18 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
               </text>
               {/* X-Axis Date Badge */}
               <rect
-                x={Math.max(pad.l, Math.min(containerWidth - pad.r - 60, crosshair.x - 30))}
+                x={Math.max(pad.l, Math.min(containerWidth - pad.r - 60 * scale, crosshair.x - 30 * scale))}
                 y={pad.t + ih + 3}
-                width="60"
-                height="18"
+                width={60 * scale}
+                height={18 * scale}
                 rx="3"
                 fill="#1e293b"
                 stroke="#64748b"
                 strokeWidth="1"
               />
               <text
-                x={Math.max(pad.l, Math.min(containerWidth - pad.r - 60, crosshair.x - 30)) + 30}
-                y={pad.t + ih + 15}
+                x={Math.max(pad.l, Math.min(containerWidth - pad.r - 60 * scale, crosshair.x - 30 * scale)) + 30 * scale}
+                y={pad.t + ih + 3 + 12 * scale}
                 textAnchor="middle"
                 fill="#f8fafc"
                 fontSize="9"
@@ -905,12 +919,12 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
         </div>
 
         {/* Right: Period Buttons & Fullscreen button */}
-        <div className="flex items-center gap-1">
+        <div className="flex max-md:flex-wrap items-center gap-1">
           {PERIODS().map(([p, l]) => (
             <button
               key={p}
               onClick={() => onPeriodChange(p)}
-              className={`px-2.5 py-1 rounded-lg text-xs font-medium transition ${
+              className={`px-2.5 py-1 max-md:min-w-10 rounded-lg text-xs font-medium transition ${
                 period === p
                   ? 'bg-sky-500/20 text-sky-200 border border-sky-500/40'
                   : 'text-slate-400 hover:bg-slate-800'
@@ -952,7 +966,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
           >
             {/* Fullscreen Modal Header */}
             <div className="flex flex-wrap items-center justify-between gap-3 pb-3 mb-3 border-b border-slate-800 shrink-0">
-              <div className="flex items-center gap-2 sm:gap-3">
+              <div className="flex max-md:flex-wrap items-center gap-2 sm:gap-3">
                 <h3 className="text-base sm:text-lg font-bold text-slate-100">
                   {data?.name || stock?.name || symbolKey}
                 </h3>

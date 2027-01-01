@@ -3,6 +3,7 @@ import { PALETTE, GAIN, LOSS, money, compactMoney, signedMoney, pct, num, share,
 import { useGrow, EASE } from './anim';
 import { t, plainForms } from './i18n';
 import { tickIndexes } from './chartTicks.js';
+import { useTextScale } from './textScale.js';
 
 /** Pixels a chart grows beyond its usual height, to fill a card that was made taller. */
 export const ChartRoom = createContext(0);
@@ -30,13 +31,14 @@ const niceTicks = (min, max, n = 4) => {
 // room left of a chart for its values; a phone shows them in a larger font
 const axisRoom = () => (window.innerWidth < 768 ? 62 : 52);
 // "CHF 120,000" is longer than an amount in euro, and so is "EUR 120’000" in Switzerland
-const roomFor = (labels, ccy) => (ccy || !plainForms() ? Math.max(axisRoom(), Math.max(...labels.map((l) => l.length)) * (window.innerWidth < 768 ? 7.4 : 5.8) + 10) : axisRoom());
+const roomFor = (labels, ccy, scale) => (ccy || !plainForms() || scale > 1 ? Math.max(axisRoom(), Math.max(...labels.map((l) => l.length)) * (window.innerWidth < 768 ? 7.4 : 5.8) * scale + 10) : axisRoom());
 
 /** Multi-series line/area chart with hover tooltip and 2-point range measurement. series: [{key,label,color,area,dashed}]
     ccy: the currency of the amounts, nothing for euro. */
 export function LineChart({ data, series, height = 240, xFormat = (x) => x, ccy, yFormat = (v) => compactMoney(v, ccy), tipFormat = (v) => money(v, ccy), zeroLine = false, rangeMeasure = true, mark = null }) {
   const room = useContext(ChartRoom);
   height += room;
+  const scale = useTextScale();
   const [ref, width] = useWidth();
   const [hover, setHover] = useState(null);
   const [dateA, setDateA] = useState(null);
@@ -52,11 +54,11 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, ccy,
   const span = max - min || 1;
   min -= span * 0.06; max += span * 0.06;
   const ticks = niceTicks(min, max);
-  const pad = { l: roomFor(ticks.map(yFormat), ccy), r: 10, t: 10, b: 24 };
+  const pad = { l: roomFor(ticks.map(yFormat), ccy, scale), r: 10, t: 10, b: 24 };
   const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const x = (i) => pad.l + (i / (data.length - 1)) * iw;
   const y = (v) => pad.t + ih - ((v - min) / (max - min)) * ih;
-  const xt = tickIndexes(data.length, window.innerWidth < 768 ? iw * 0.75 : iw, (i) => xFormat(data[i].date));
+  const xt = tickIndexes(data.length, (window.innerWidth < 768 ? iw * 0.75 : iw) / scale, (i) => xFormat(data[i].date));
   const marked = mark ? data.findIndex((d) => d.date === mark) : -1;   // a day "Zeig mir" points at
 
   // Find index by date string (robust against live price updates without resetting selection)
@@ -391,6 +393,7 @@ export function LineChart({ data, series, height = 240, xFormat = (x) => x, ccy,
 export function BarChart({ data, height = 220, colorByTone = true, color = PALETTE[0], ccy, format = (v) => compactMoney(v, ccy), tipFormat = (v) => money(v, ccy) }) {
   const room = useContext(ChartRoom);
   height += room;
+  const scale = useTextScale();
   const [ref, width] = useWidth();
   const [grown, growRef] = useGrow();
   const [hover, setHover] = useState(null);
@@ -398,13 +401,13 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
   const vals = data.map((d) => d.value);
   const min = Math.min(0, ...vals), max = Math.max(0, ...vals);
   const ticks = niceTicks(min, max);
-  const pad = { l: roomFor(ticks.map(format), ccy), r: 8, t: 10, b: 24 };
+  const pad = { l: roomFor(ticks.map(format), ccy, scale), r: 8, t: 10, b: 24 };
   const iw = width - pad.l - pad.r, ih = height - pad.t - pad.b;
   const span = (max - min) || 1;
   const y = (v) => pad.t + ih - ((v - min) / span) * ih;
   const bw = Math.min(46, (iw / data.length) * 0.65);
   const cx = (i) => pad.l + (i + 0.5) * (iw / data.length);
-  const every = Math.max(1, Math.ceil((window.innerWidth < 768 ? 60 : 44) / (iw / data.length))); // narrow charts label only every n-th bar
+  const every = Math.max(1, Math.ceil(((window.innerWidth < 768 ? 60 : 44) * scale) / (iw / data.length))); // narrow charts label only every n-th bar
   return (
     <div ref={ref} className="relative w-full min-w-0">
       <svg ref={growRef} data-room={room} width={width} height={height}>
@@ -422,7 +425,7 @@ export function BarChart({ data, height = 220, colorByTone = true, color = PALET
               <rect x={cx(i) - iw / data.length / 2} y={pad.t} width={iw / data.length} height={ih} fill="transparent" />
               <rect x={cx(i) - bw / 2} y={top} width={bw} height={h} rx="4" fill={colorByTone ? (d.value >= 0 ? GAIN : LOSS) : color} opacity={hover == null || hover === i ? 1 : 0.5}
                 style={{ transformBox: 'fill-box', transformOrigin: d.value >= 0 ? 'bottom' : 'top', transform: grown ? 'scaleY(1)' : 'scaleY(0)', transition: `transform .9s ${EASE} ${Math.min(i, 24) * 25}ms, opacity .15s` }} />
-              {i % every === 0 && <text x={window.innerWidth < 768 ? Math.min(cx(i), width - 24) : cx(i)} y={height - 6} textAnchor="middle" fontSize="10" fill="#64748b">{d.label}</text>}
+              {i % every === 0 && <text x={window.innerWidth < 768 ? Math.min(cx(i), width - 24 * scale) : cx(i)} y={height - 6} textAnchor="middle" fontSize="10" fill="#64748b">{d.label}</text>}
             </g>
           );
         })}
@@ -502,7 +505,7 @@ export function HBars({ rows, ccy, format = (v) => money(v, ccy), colorByTone = 
         <li key={i}>
           <div className="flex justify-between text-sm mb-1">
             <span className="text-slate-300 truncate pr-2">{r.label}</span>
-            <span className="tabular-nums text-slate-200">{format(r.value)}{r.sub ? <span className="text-slate-500 ml-2">{r.sub}</span> : null}</span>
+            <span className="tabular-nums text-slate-200 max-md:whitespace-nowrap">{format(r.value)}{r.sub ? <span className="text-slate-500 ml-2">{r.sub}</span> : null}</span>
           </div>
           <div className="h-1.5 rounded-full bg-slate-800 overflow-hidden">
             <div className="h-full rounded-full" style={{ width: grown ? `${Math.max(2, (Math.abs(r.value) / max) * 100)}%` : '0%', transition: `width 1s ${EASE} ${Math.min(i, 20) * 60}ms`, background: colorByTone ? (r.value >= 0 ? GAIN : LOSS) : PALETTE[i % PALETTE.length] }} />

@@ -21,7 +21,7 @@
  "frontend": {
   "CompanyLogo.jsx": 1,
   "Simulation.jsx": 2,
-  "StockDetailView.jsx": 3,
+  "StockDetailView.jsx": 1,
   "comparisonList.js": 1,
   "favicon.js": 1,
   "i18n.js": 3,
