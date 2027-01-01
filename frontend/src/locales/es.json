@@ -1,5 +1,5 @@
 {
-  "_meta": {"name":"Español","locale":"es-ES","decimal":",","group":".","percent":"{n} %","euro":"{n} €","date":"{dd}/{mm}/{yyyy}","date_short":"{dd}/{mm}","date_time":"{date}, {time}"},
+  "_meta": {"name":"Español","locale":"es-ES","decimal":",","group":".","percent":"{n} %","euro":"{n} €","money":{"other":"{n} {c}","USD":"{n} US$","THB":"{n} ฿"},"date":"{dd}/{mm}/{yyyy}","date_short":"{dd}/{mm}","date_time":"{date}, {time}"},
 
   "live_empty.connect": "Para conectar: un adaptador para su bróker y después <code>python backend/broker.py setup</code> (vea el README, sección «Echtgeld-Anbindung»). Luego aparece aquí «Iniciar ejecución con dinero real».",
   "live_empty.badge": "aún no hay ningún banco conectado",
@@ -1257,6 +1257,13 @@
   "language.title": "Idioma",
   "language.note": "Se aplica al instante en este dispositivo, también a las notificaciones. Lo que el agente de IA escribe en la simulación y lo ya guardado sigue en su idioma.",
   "language.machine": "traducido automáticamente",
+  "currency.title": "Moneda",
+  "currency.device": "Su dispositivo está configurado en una región con esta moneda: {name}.",
+  "currency.use": "Usar {code}",
+  "currency.rate": "1 € = {rate}. Tipos del Banco Central Europeo, a {day}.",
+  "currency.no_rate": "Todavía no hay tipos del Banco Central Europeo. Hasta entonces, los importes están en euros.",
+  "currency.note": "Vale en el PC y en el móvil. Los datos guardados no cambian, tampoco las alarmas de precio ni los objetivos. Solo la visualización convierte, cada importe al tipo de su día.",
+  "currency.stays": "La simulación, las órdenes con dinero real y todo lo que recibe una IA siguen en euros.",
 
   "sim.ask_capital": "¿Cuánto dinero real (en €) puede gestionar el agente de IA? El resto de la cuenta no se toca.",
   "sim.start_confirm": "¿Iniciar una simulación nueva? Las ejecuciones anteriores no se borran: posiciones, operaciones y registro siguen disponibles en «Ejecuciones».",
@@ -1714,6 +1721,7 @@
   "err.proxy_host": "Solo se permiten direcciones de Yahoo y Tradegate",
   "err.position": "Posición no encontrada",
   "err.tax_setting": "Este dato fiscal no existe.",
+  "err.currency": "Esta moneda no está disponible aquí.",
   "err.unreadable": "Ilegible: {error}",
   "err.read_only": "Las posiciones solo llegan de la sincronización con el bróker; no se pueden añadir, cambiar ni borrar a mano.",
   "err.empty_positions": "Lista de posiciones vacía de {broker}. Las posiciones existentes no cambian.",

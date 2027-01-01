@@ -4,11 +4,12 @@
 //   t('kpi.today')                      the text, now
 //   t('x.days', { n: 3 })               {n} is filled in; a text with "one" and "other" is chosen by n
 //   msg('x.days', { n: 3 })             the same as data {k, v}, for texts that are stored or shown later: tx() turns it into text
-// Values may be typed, so that they are formatted when shown: {n, d, s}, {eur, d, s}, {pct, d, s}, {date, f}, {term: [kind, name]} or another msg().
+// Values may be typed, so that they are formatted when shown: {n, d, s}, {eur, d, s}, {n, c, d, s} (c: a currency), {pct, d, s}, {date, f}, {term: [kind, name]} or another msg().
 // A text missing in the language appears in English, never as its key. Where Windows needs other words there is a second text,
 // <key>.windows; only raw() chooses.
 import { LOCALES } from './locales/index.js';
 import appName from './appname.json' with { type: 'json' };
+import CURRENCIES from './currencies.json' with { type: 'json' };
 
 // Only on a computer do the two differ, never on the phone. The server says in the page which one it runs on; without it (the dev
 // server) the browser tells, which runs on the same computer.
@@ -88,6 +89,19 @@ export const fmtDate = (v, opts) => format('DateTimeFormat', opts).format(v);
 const digits = (d) => ({ minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: 'always' });
 export const number = (v, d = 2) => fmtNumber(v, digits(d));
 export const euro = (v, d = 2) => fmtNumber(v, { style: 'currency', currency: 'EUR', ...digits(d) });
+/** How amounts of a currency are written, also for the widgets: its pattern and its places. */
+export function moneyFormat(ccy) {
+  const patterns = LOCALES[lang]._meta.money;
+  return { pattern: patterns[ccy] ?? patterns.other.replace('{c}', ccy), digits: CURRENCIES.currencies[ccy]?.digits ?? 2 };
+}
+/** A finished number without a sign, in the currency. The sign stands before it: -CHF 5.00 */
+export const inCurrency = (text, ccy, sign = '') => sign + moneyFormat(ccy).pattern.replace(' ', '\u00a0').replace('{n}', text);
+/** An amount that is in `ccy` already (local/fx.js). d counts as for euro: a currency without cents shows two digits less. */
+export function money(v, ccy, d = 2, sign = false) {
+  if (ccy === 'EUR') return sign ? signed(v, euro(v, d)) : euro(v, d);
+  const text = number(Math.abs(v), Math.max(0, d - 2 + moneyFormat(ccy).digits));
+  return inCurrency(text, ccy, !/[1-9]/.test(text) ? '' : v < 0 ? '-' : sign ? '+' : '');
+}
 /** "12,3 %" in German, "12.3%" in English; also for a number that is text already. */
 export const percent = (v, d = 2) => LOCALES[lang]._meta.percent.replace('{n}', typeof v === 'string' ? v : number(v, d));
 /** Gives every percent figure in a finished German text two places, for the patterns that translate such texts
@@ -126,6 +140,7 @@ function value(v) {
   if (v == null) return '';
   if (typeof v !== 'object') return String(v);
   if ('k' in v) return t(v.k, v.v);
+  if ('c' in v) return v.n == null ? '–' : money(v.n, String(v.c), v.d ?? 2, !!v.s);
   if ('eur' in v) return v.eur == null ? '–' : v.s ? signed(v.eur, euro(v.eur, v.d ?? 2)) : euro(v.eur, v.d ?? 2);
   if ('pct' in v) return v.pct == null ? '–' : v.s ? signed(v.pct, percent(v.pct, v.d ?? 2)) : percent(v.pct, v.d ?? 2);
   if ('date' in v) return date(v.date, v.f);

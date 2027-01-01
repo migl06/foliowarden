@@ -1,7 +1,7 @@
 """Market data for the displays that outlives a restart: old values at once, renewed in the background.
 
-Only inside `with shown() as view:` (the depot's own pages, main.py). Everything else, above all the simulation, the MCP servers
-and the banner, never gets here and fetches as ever. The table is a cache of this PC: it belongs neither into the export for the
+Only inside `with shown() as view:` (the depot's own pages, main.py), and the rates of fx.py. Everything else, above all the
+simulation, the MCP servers and the banner, never gets here and fetches as ever. The table is a cache of this PC: it belongs neither into the export for the
 phone nor into the stamp of phone_state.py nor into the AI's data catalogue."""
 import contextlib
 import contextvars

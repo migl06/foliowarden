@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Native, isNative } from './local/net';
-import { AppWindow, Bell, Bot, Languages, LayoutGrid, Lock, PartyPopper, Scale, ShieldCheck, Tags } from 'lucide-react';
+import { AppWindow, Bell, Bot, Coins, Languages, LayoutGrid, Lock, PartyPopper, Scale, ShieldCheck, Tags } from 'lucide-react';
 import { Card } from './Views';
 import Notifications from './Notifications';
 import { SurpriseSettings } from './Surprise';
@@ -10,14 +10,15 @@ import { setAiOn, useAiOn } from './kiPanel';
 import AppCard from './AppCard';
 import BackupsCard from './BackupsCard';
 import UpdateCard from './UpdateCard';
-import { useData } from './cache';
+import { put, useData } from './cache';
 import EncryptionCard from './EncryptionCard';
 import SecurityCard from './SecurityCard';
 import Licenses from './Licenses';
 import { saveMarks, useDepotMarks } from './depotKind';
 import { DEPOTS, KINDS, kindOf } from './depots';
 import { useComparisons } from './comparisonList';
-import { t, getChoice, languages, offered, setLanguage } from './i18n';
+import { t, getChoice, languages, money, offered, setLanguage } from './i18n';
+import { EURO, SWITCH, currencies, currencyName, suggested } from './currency';
 
 /* Behind the gear: everything that is set once. Broker accounts and devices stay in the tab "Sync". */
 /** Translated by a machine and not checked by a native speaker. */
@@ -43,6 +44,44 @@ function LanguageCard() {
         ))}
       </div>
       <p className="text-[11px] text-slate-500 mt-3">{t('language.note')}</p>
+      {error && <div className="text-xs text-rose-400 mt-2">{error}</div>}
+    </Card>
+  );
+}
+
+/** The currency amounts are shown in, the same on PC and phone. What is stored stays in euro. */
+function CurrencyCard() {
+  const chosen = useData('/api/currency').data;
+  const code = chosen?.currency;
+  const rate = useData(code && code !== EURO ? '/api/currency/rate' : '').data;
+  const [error, setError] = useState('');
+  const hint = chosen && !chosen.updated_at && suggested();
+  const pick = async (currency) => {
+    setError('');
+    try {
+      const res = await fetch('/api/currency', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ currency }) });
+      if (!res.ok) throw new Error(res.statusText);
+      put('/api/currency', await res.json());
+    } catch { setError(t('common.save_failed')); }
+  };
+  return (
+    <Card title={t('currency.title')}>
+      <select data-currency aria-label={t('currency.title')} value={code || EURO} disabled={!chosen} onChange={(e) => pick(e.target.value)}
+        className="w-full min-h-10 px-3 py-2 text-sm rounded-xl bg-slate-800 border border-slate-700 text-white outline-none focus:border-sky-500">
+        {currencies().map(([c, name]) => <option key={c} value={c}>{name} ({c})</option>)}
+      </select>
+      {hint && (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 mt-3 text-sm text-slate-300">
+          <span>{t('currency.device', { name: currencyName(hint) })}</span>
+          <button data-currency-hint onClick={() => pick(hint)}
+            className="px-3 py-2.5 rounded-xl text-sm font-medium bg-sky-500/15 text-sky-300 border border-sky-500/30 hover:bg-sky-500/25">{t('currency.use', { code: hint })}</button>
+        </div>
+      )}
+      {rate && rate.currency === code && code !== EURO && (
+        <p className="text-sm text-slate-300 mt-3">{rate.rate ? t('currency.rate', { rate: money(rate.rate, code, 4), day: { date: rate.day } }) : t('currency.no_rate')}</p>
+      )}
+      <p className="text-[11px] text-slate-500 mt-3">{t('currency.note')}</p>
+      <p className="text-[11px] text-slate-500 mt-1">{t('currency.stays')}</p>
       {error && <div className="text-xs text-rose-400 mt-2">{error}</div>}
     </Card>
   );
@@ -112,6 +151,7 @@ const PAGES = [
   { id: 'depots', icon: Tags, get label() { return t('depot_kind.title'); } },
   { id: 'widgets', icon: LayoutGrid, native: true, get label() { return t('widgets.title'); } },
   { id: 'language', icon: Languages, get label() { return t('language.title'); } },
+  { id: 'currency', icon: Coins, get off() { return !SWITCH.ready; }, get label() { return t('currency.title'); } },
   { id: 'ai', icon: Bot, pc: true, get label() { return t('settings.tab_ai'); } },
   { id: 'data', icon: Lock, pc: true, get label() { return t('settings.tab_data'); } },
   { id: 'security', icon: ShieldCheck, lock: true, get label() { return t('settings.tab_security'); } },
@@ -120,7 +160,7 @@ const PAGES = [
 ];
 
 export function SettingsView({ page, onPage, phone }) {
-  const pages = PAGES.filter((p) => (!p.pc || !phone) && (!p.lock || !phone || isNative) && (!p.native || isNative));
+  const pages = PAGES.filter((p) => (!p.pc || !phone) && (!p.lock || !phone || isNative) && (!p.native || isNative) && !p.off);
   const open = pages.some((p) => p.id === page) ? page : 'notify';
   const newer = !!useData('/api/update').data?.newer;
   return (
@@ -142,6 +182,7 @@ export function SettingsView({ page, onPage, phone }) {
             : open === 'depots' ? <DepotKindCard />
             : open === 'widgets' ? <WidgetsCard />
             : open === 'language' ? <LanguageCard />
+            : open === 'currency' ? <CurrencyCard />
             : open === 'ai' ? <><AiSwitchCard /><AiModels /><AiAccess /></>
             : open === 'data' ? <><EncryptionCard Card={Card} /><BackupsCard Card={Card} /></>
             : open === 'security' ? <SecurityCard Card={Card} />

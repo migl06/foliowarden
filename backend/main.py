@@ -64,6 +64,8 @@ import alert_rules
 import notifications
 import comparisons
 import depot_marks
+import currency
+import fx
 import ki_chat
 import dashboards
 import datakey
@@ -877,6 +879,28 @@ def language_set(body: dict[str, Any]):
         raise HTTPException(status_code=400, detail=str(e))
 
 
+@app.get("/api/currency")
+def currency_get():
+    return currency.view()
+
+
+@app.post("/api/currency")
+def currency_set(body: dict[str, Any]):
+    try:
+        return currency.save(body.get("currency"))
+    except ValueError:
+        raise HTTPException(status_code=400, detail=t("err.currency"))
+
+
+@app.get("/api/currency/rate")
+def currency_rate():
+    """The newest rate of the chosen currency and its day; for euro nobody is asked."""
+    def newest(code):
+        rate, day = fx.rates(code).latest() or (None, None)
+        return {"currency": code, "rate": rate, "day": day}
+    return _shown(newest, currency.view()["currency"])
+
+
 @app.get("/api/depot-marks")  # i18n-ok
 def depot_marks_get():
     return depot_marks.view()
@@ -958,6 +982,7 @@ def _exchange_with_phone(request: dict) -> dict:
     surprise.merge(request.get("surprise_config"), request.get("surprise_events"))
     depot_marks.merge(request.get("depot_marks"))
     tax_settings.merge(request.get("tax_config"))
+    currency.merge(request.get("currency_config"))
     stamp, depot_at = phone_state.stamp()   # before the export: what changes meanwhile is fetched next time
     if request.get("have") == stamp:
         return {"unchanged": True, "stamp": stamp, "depot_at": depot_at, "surprise_events": surprise.events(),

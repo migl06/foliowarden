@@ -225,6 +225,19 @@ public class WidgetTest {
         assertEquals("12:34", WidgetDepot.real(DEPOT).asOf(new Texts(ctx)));
     }
 
+    /** As the app writes them (tests/test_i18n.py), with the pattern it sends. */
+    @Test
+    public void amountsInAnotherCurrency() {
+        DepotWidget.save(ctx, "{\"texts\":{\"locale\":\"en-GB\",\"euro\":\"€{n}\",\"million\":\"{n}M\",\"money\":{\"CHF\":{\"pattern\":\"CHF {n}\",\"digits\":2},"
+                + "\"JPY\":{\"pattern\":\"JP¥{n}\",\"digits\":0}}}}");
+        Texts t = new Texts(ctx);
+        assertEquals("+CHF 1,234.50", t.money(1234.5, "CHF", 2, true));
+        assertEquals("-CHF 1.23M", t.moneyRounded(-1234567, "CHF", 3, true));
+        assertEquals("JP¥1,235", t.money(1234.5, "JPY", 2, false));
+        assertEquals("€1,234.50", t.money(1234.5, "EUR", 2, false));
+        assertEquals("0.00 XXX", t.money(-0.001, "XXX", 2, false));      // not sent yet: with its code
+    }
+
     /** The same sums as in the app (frontend/src/local/portfolio.js), also for shares bought today and on a day without trading. */
     @Test
     public void todayOfTheRealDepotIsThatOfTheApp() throws Exception {

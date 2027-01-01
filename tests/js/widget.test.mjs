@@ -43,6 +43,7 @@ test('the real depot and the simulations with a run, with the figures of the app
   assert.deepEqual(ki, { id: 'ki', name: 'AI agent', kind: 'sim', value: 10500, day: -20, day_pct: -0.19, total: 500, total_pct: 5,
     positions: [{ name: 'Invented Corp', value: 10000, day_pct: 1, total_pct: 2 }] });
   assert.equal(texts.thousand, '{n}K');
+  assert.deepEqual(texts.money, {});
 });
 
 test('an older copy keeps its time and has no "today"; the user\'s mark counts', async () => {
@@ -50,6 +51,18 @@ test('an older copy keeps its time and has no "today"; the user\'s mark counts',
   globalThis.settings = { depot_marks: JSON.stringify({ marks: { ki: 'real' } }) };
   const ki = (await send()).depots[1];
   assert.deepEqual([ki.kind, ki.at, ki.day, ki.day_pct, ki.positions[0].day_pct, ki.value], ['real', new Date(globalThis.snap.saved_at).getTime(), null, null, null, 10500]);
+});
+
+test('how the chosen currency is written goes along once the views convert', async () => {
+  const { SWITCH } = await import('../../frontend/src/currency.js');
+  const { ready } = SWITCH;
+  try {
+    for (const [on, currency, money] of [[false, 'CHF', {}], [true, 'CHF', { CHF: { pattern: 'CHF {n}', digits: 2 } }], [true, 'JPY', { JPY: { pattern: 'JP¥{n}', digits: 0 } }], [true, 'XXX', {}], [true, 7, {}]]) {
+      SWITCH.ready = on;
+      globalThis.settings = { currency_config: JSON.stringify({ currency }) };
+      assert.deepEqual((await send()).texts.money, money);
+    }
+  } finally { SWITCH.ready = ready; }
 });
 
 test('nothing synced, no holdings or a broken copy: the others are still sent', async () => {

@@ -67,6 +67,28 @@ test('imports once, then only asks whether anything changed', async () => {
   assert.equal(seen[0].have, undefined);
 });
 
+test('the currency goes along, the newer choice wins, an older PC changes nothing', async () => {
+  const at = (day, currency) => ({ currency_config: JSON.stringify({ updated_at: `${day}T00:00:00.000Z`, currency }) });
+  const mine = at('2026-05-05', 'CHF');
+  store.set('settings', mine);
+  const seen = answer(full(1, 'a'));      // an older PC: no word about a currency
+  for (const sync of [() => BK.autoSync('open'), () => BK.syncWithPc(), () => BK.importData(data(1))]) {
+    await sync();
+    assert.equal(get('settings').currency_config, mine.currency_config);
+  }
+  assert.equal(seen[0].currency_config.currency, 'CHF');
+  answer(full(1, 'b', { settings: at('2026-01-01', 'USD') }));
+  await BK.autoSync('open');
+  assert.equal(get('settings').currency_config, mine.currency_config);
+  answer(full(1, 'c', { settings: at('2999-01-01', 'JPY') }));
+  await BK.autoSync('open');
+  assert.equal(JSON.parse(get('settings').currency_config).currency, 'JPY');
+  assert.equal(JSON.parse((await BK.exportData()).settings.currency_config).currency, 'JPY');
+  await BK.importData(data(1, { settings: mine }));      // a file by hand: what it says
+  await BK.restorePrevious();
+  assert.equal(JSON.parse(get('settings').currency_config).currency, 'JPY');
+});
+
 test('coming back to the app tries at most every 5 minutes', async (t) => {
   t.mock.timers.enable({ apis: ['Date'], now: 1e12 });
   const seen = answer({ ok: true, unchanged: true, stamp: 'a' });

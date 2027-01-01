@@ -22,7 +22,7 @@ const stubs = {
   './dialog': 'export const confirmDialog = async (m) => { fake.said = m; };',
   './stats': 'export const getStats = async () => null;',
   '../i18n': 'export const t = (k) => k; export const msg = (k) => k;',
-  './i18n': 'export const t = (k) => k; export const euro = String; export const number = String; export const percent = String; export const date = String; export const fmtNumber = String; export const fmtDate = String;',
+  './i18n': 'export const t = (k) => k; export const euro = String; export const number = String; export const percent = String; export const date = String; export const fmtNumber = String; export const fmtDate = String; export const inCurrency = String; export const money = String;',
 };
 registerHooks({
   resolve(spec, context, next) {

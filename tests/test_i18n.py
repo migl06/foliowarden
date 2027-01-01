@@ -157,6 +157,8 @@ class FixedTexts(unittest.TestCase):
 CASES = [
     ("alert.weight_text_tax", {"limit": {"pct": 30, "d": 0}, "target": {"pct": 25, "d": 0}, "shares": {"n": 1234.5, "d": 2},
                                "value": {"eur": 1234, "d": 0}, "tax": {"eur": -3.456, "d": 2}}),
+    ("alert.weight_text_tax", {"limit": {"pct": 30, "d": 0}, "target": {"pct": 25, "d": 0}, "shares": {"n": 1, "d": 2},
+                               "value": {"n": 1234.5, "c": "CHF", "s": True}, "tax": {"n": None, "c": "JPY"}}),
     ("alert.move_title", {"name": "A & B", "change": {"pct": 6.28, "d": 1, "s": True}}),
     ("alert.move_title", {"name": "A", "change": {"pct": -1234.5, "d": 1, "s": True}}),
     ("alert.earnings_in", {"name": "A", "day": {"date": "2026-11-05", "f": "short"}, "n": 1}),
@@ -201,6 +203,24 @@ class BothSides(unittest.TestCase):
         for lang, texts in zip(langs, got):
             for (key, vars), text in zip(CASES, texts):
                 self.assertEqual(text.replace("\u00a0", " ").replace("\u202f", " "), i18n.t(key, lang, **vars), (lang, key))   # only the browser uses hard spaces
+
+    @unittest.skipUnless(NODE, "node is not installed")
+    def test_same_amounts_in_every_currency(self):
+        """Server and interface; the widget gets the same patterns (tests/js/fx.test.mjs)."""
+        import currency
+        values = [1234567.891, -1234.5, 0.5, 2.675, 0, -0.001, 0.001, -3e15]
+        cases = [[v, c, d, s] for c in ("EUR", *currency.CURRENCIES, "XXX") for v in values for d in (0, 2, 4) for s in (False, True)
+                 if c != "EUR" or v not in (0.5, 2.675, -1234.5, -0.001)]      # euro: a half and "-0.00" were always written differently
+        script = """
+          import { setChoice, money, t } from './frontend/src/i18n.js';
+          import { readFileSync } from 'node:fs';
+          const { langs, cases } = JSON.parse(readFileSync(0, 'utf8'));
+          console.log(JSON.stringify(langs.map((l) => { setChoice(l); return cases.map((c) => money(...c)); })));"""
+        got = _node("--input-type=module", "-e", script, stdin=json.dumps({"langs": list(i18n.LOCALES), "cases": cases}))
+        for lang, texts in zip(i18n.LOCALES, got):
+            self.assertEqual([x.replace("\u00a0", " ").replace("\u202f", " ") for x in texts], [i18n.money(*c, lang=lang) for c in cases], lang)
+        self.assertEqual([i18n.money(-1234.5, "CHF", lang=x) for x in ("de", "en")], ["-1.234,50 CHF", "-CHF 1,234.50"])
+        self.assertEqual([i18n.money(1234.5, c, sign=True, lang="de") for c in ("JPY", "EUR")], ["+1.235 ¥", "+1.234,50 €"])
 
     @unittest.skipUnless(NODE, "node is not installed")
     def test_words_of_the_frozen_simulation(self):

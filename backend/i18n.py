@@ -9,12 +9,14 @@ and has nothing to do with this module."""
 import glob
 import json
 import logging
+import math
 import os
 import re
 import sys
 import time
 import urllib.parse
 from datetime import date, datetime
+from decimal import ROUND_HALF_UP, Decimal
 
 import appinfo
 from system import TEXT_FORM
@@ -33,6 +35,8 @@ def _read():
 
 
 LOCALES = _read()
+with open(os.path.join(os.path.dirname(_DIR), "currencies.json"), encoding="utf-8") as _f:
+    _CURRENCIES = json.load(_f)["currencies"]
 _fixed = None        # tests: always this language
 _cached = (None, 0.0, FALLBACK)
 
@@ -153,6 +157,17 @@ def euro(v, d=2, sign=False, lang=None):
     return _with_sign(_meta(lang)["euro"], v, d, sign, lang)
 
 
+def money(v, ccy, d=2, sign=False, lang=None):
+    """An amount that is in `ccy` already, see fx.py. d counts as for euro: a currency without cents shows two digits less."""
+    if ccy == "EUR":
+        return euro(v, d, sign, lang)
+    d = max(0, d - 2 + _CURRENCIES.get(ccy, {}).get("digits", 2))
+    if math.isfinite(v) and abs(v) < 1e15:      # a half goes up, as the interface rounds
+        v = float(Decimal(str(v)).quantize(Decimal(1).scaleb(-d), ROUND_HALF_UP))
+    patterns = _meta(lang)["money"]
+    return _with_sign(patterns.get(ccy) or patterns["other"].replace("{c}", ccy), v, d, sign, lang)
+
+
 def percent(v, d=2, sign=False, lang=None):
     return _with_sign(_meta(lang)["percent"], v, d, sign, lang)
 
@@ -206,6 +221,8 @@ def _value(v, lang):
         return term(*v["term"], lang=lang)
     if "date" in v:
         return day(v["date"], v.get("f", "date"), lang)
+    if "c" in v:
+        return "–" if v.get("n") is None else money(v["n"], str(v["c"]), v.get("d", 2), bool(v.get("s")), lang)
     for name, fn, d in (("eur", euro, 2), ("pct", percent, 2), ("n", number, 0)):
         if name in v:
             return "–" if v[name] is None else fn(v[name], v.get("d", d), bool(v.get("s")), lang)

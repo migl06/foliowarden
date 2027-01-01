@@ -11,7 +11,8 @@ has its own choice, it is not synced. Whoever used the app before it had languag
 
 1. Copy `frontend/src/locales/en.json` to e.g. `it.json` and translate the values only. Keys, `{placeholders}` and `<b>…</b>` stay.
 2. Adjust `_meta` at the top: name, `locale` (`it-IT`) and how numbers, date, percent and euro are written, as the browser writes
-   them (protected spaces as normal ones). The test compares both.
+   them (protected spaces as normal ones). The test compares both. `money` has the other currencies: those with a sign of their own,
+   and `other` for all the rest, with the code `{c}`. Interface, server and widget all write amounts from these patterns.
 3. Enter the language in both places in `frontend/src/locales/index.js`. It then appears in the choice by itself.
 4. Plurals: texts with `{"one": …, "other": …}` follow `{n}`. If the language needs further forms (`few`, `many`), add them. The
    interface knows the rules; for the server add them to `_plural` in `backend/i18n.py`.
@@ -33,12 +34,13 @@ language setting. The shell scripts ask with `say <key> [name=value …]`; what 
 | with bold or a link in the sentence | `<Rich k="x.y" vars={{ … }} link={(s) => <a …>{s}</a>} />`, in the text `<b>…</b>` or `<link>…</link>` |
 | text that is stored or shown only later | `msg('x.y', { … })`, `tx(…)` when showing |
 | euro, number, percent, date | `eur`, `signedEur`, `num`, `pct`, `share` from `utils.js`; `date(value, 'short')`, `fmtDate(value, options)`, `locale()` from `i18n.js` |
+| amount in the chosen currency, already converted | `money(value, ccy)`, `signedMoney`, `compactMoney` from `utils.js`; without `ccy` it is euro |
 | German name that is an identifier | `term('sector', name)`, also `country`, `region` |
 | stored default name the user may change | `preset('key', name)` |
 | finished text of the frozen simulation | `frozen(text)` from `frozen.js` |
 | German text of the stock analysis (the AI reads it too) | `marketText(text)` from `market_texts.js` |
 
-Values may have a type and are then written only when shown: `{ eur: 12.5 }`, `{ pct: 3.1, s: true }` (with sign), `{ n: 1200, d: 0 }`,
+Values may have a type and are then written only when shown: `{ eur: 12.5 }`, `{ n: 12.5, c: 'CHF', d: 2 }` (an amount that keeps its currency), `{ pct: 3.1, s: true }` (with sign), `{ n: 1200, d: 0 }`,
 `{ date: '2026-11-05' }`, `{ term: ['sector', 'Energie'] }` or another `msg(…)`.
 
 **Server** (`backend/i18n.py`) has the same names:
@@ -48,7 +50,16 @@ Values may have a type and are then written only when shown: `{ eur: 12.5 }`, `{
   `fresh(data)` writes it again in today's language on output. `main.py` already does that for the answers. Careful: `msg(…) + "…"`,
   f-strings, `.strip()` and JSON turn it into an ordinary text. So put it as a value into a bigger `msg`.
 - What goes into the database gets the readable text and beside it `as_data(…)`, as with notifications (`data.i18n`, read by `localized`).
-- `euro`, `percent`, `number`, `day`, `term` as in the interface. `for_model(…)` adds the answer language to requests of the question chat and AI dashboard.
+- `euro`, `money(value, ccy)`, `percent`, `number`, `day`, `term` as in the interface. `for_model(…)` adds the answer language to requests of the question chat and AI dashboard.
+
+**Euro or the chosen currency.** `eur` and `euro` are for what really is in euro: the simulation, real orders, everything an AI gets, and
+what the user types until that is converted too. Everything else is stored in euro, converted for display and written with `money`:
+
+- `fx.rates(ccy)` (`backend/fx.py`, `local/fx.js`) has the daily rates of the ECB: `convert(amount, day)` for a past amount, `now(amount)`
+  for one of today. Convert the amounts first and calculate gain and return from them, never convert a finished gain.
+- `None`/`null` means there is no rate: show the amount in euro and say so, or "–". Never use 1 or another rate instead.
+- Digits count as for euro. A currency without cents (yen) shows two less, so `money(x, ccy, 2)` fits every currency.
+- A new currency: `frontend/src/currencies.json`, if the ECB has a daily reference rate for it.
 
 **Rules**
 

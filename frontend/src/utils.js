@@ -1,4 +1,4 @@
-import { t, euro, number, percent, date, fmtNumber, fmtDate } from './i18n';
+import { t, euro, number, percent, date, fmtNumber, fmtDate, inCurrency, money as inMoney } from './i18n';
 
 export const eur = (v, digits = 2) => (v == null || Number.isNaN(v) ? '–' : euro(v, digits));
 export const num = (v, digits = 2) => (v == null || Number.isNaN(v) ? '–' : number(v, digits));
@@ -12,6 +12,14 @@ export const compactEur = (v) => {
   if (v == null) return '–';
   if (Math.abs(v) >= 1e6) return fmtNumber(v, { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
   return eur(v, 0);
+};
+/** Amounts that were converted, with the currency they are in now; everything that stays in euro uses the three above. */
+export const money = (v, ccy = 'EUR', digits = 2) => (v == null || Number.isNaN(v) ? '–' : inMoney(v, ccy, digits));
+export const signedMoney = (v, ccy = 'EUR', digits = 2) => (v == null || Number.isNaN(v) ? '–' : inMoney(v, ccy, digits, true));
+export const compactMoney = (v, ccy = 'EUR') => {
+  if (ccy === 'EUR') return compactEur(v);
+  if (v == null || Number.isNaN(v) || Math.abs(v) < 1e6) return money(v, ccy, 0);
+  return inCurrency(fmtNumber(Math.abs(v), { notation: 'compact', maximumFractionDigits: 1 }), ccy, v < 0 ? '-' : '');
 };
 
 export const tone = (v) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-rose-400' : 'text-slate-400');
