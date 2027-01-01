@@ -43,7 +43,7 @@ class LiveTest(TempDb):
         self.addCleanup(simulation.refresh_books)     # registered first = runs last, after the real DB path is back (no config there)
         super().setUp()
         self.adapter = FakeAdapter()
-        sys.modules["broker_adapters.fake"] = types.SimpleNamespace(ADAPTER=lambda: self.adapter)
+        sys.modules["broker_adapters.fake"] = types.SimpleNamespace(ADAPTER=lambda: self.adapter, TESTED="simulation")
         self.addCleanup(sys.modules.pop, "broker_adapters.fake", None)
         simulation._LIVE_TICK["t"] = 0.0
 
@@ -204,6 +204,72 @@ class GuardRails(LiveTest):
         self.order()
         with simulation.use_book("live"), mock.patch.object(simulation, "tick", lambda: []), self.assertRaisesRegex(simulation.SimError, "verkaufen"):
             simulation.end("Test")
+
+
+class OnlyTestedAdapters(LiveTest):
+    def level(self, level):
+        module = sys.modules["broker_adapters.fake"]
+        if level is None:
+            del module.TESTED
+        else:
+            module.TESTED = level
+
+    def command(self, *argv, typed=None):
+        with contextlib.redirect_stdout(io.StringIO()) as out, \
+                mock.patch("builtins.input", side_effect=[typed] if typed else AssertionError("must not ask")):
+            code = broker._main(["broker.py", *argv])
+        return code, out.getvalue()
+
+    def test_go_live_needs_a_test_at_the_bank(self):
+        for level in ("fake", None, "", "Simulation", 1, ["real"]):
+            with self.subTest(level):
+                sys.modules["broker_adapters.fake"].TESTED = "simulation"
+                self.level(level)
+                self.go()
+                code, text = self.command("go-live")
+                self.assertEqual(code, 1)
+                self.assertIn("nicht für echte Orders freigegeben", text)
+                self.assertTrue(broker.load_config()["dry_run"])
+        for level in ("simulation", "real"):
+            self.level(level)
+            self.go()
+            self.assertEqual(self.command("go-live", typed=broker.CONFIRM_PHRASE)[0], 0)
+            self.assertFalse(broker.load_config()["dry_run"])
+
+    def test_sending_is_refused_even_with_a_released_config(self):
+        self.go(live=True)
+        self.start_live_run()
+        self.order()
+        for level in ("fake", None):
+            self.level(level)
+            for act in (lambda: self.order(symbol="BBB"), lambda: self.order(kind="SELL"), lambda: broker.LiveBroker().assert_ready()):
+                with self.assertRaisesRegex((simulation.SimError, OrderRejected), "nicht für echte Orders freigegeben"):
+                    act()
+        self.assertEqual(len(self.adapter.orders), 1)
+        self.adapter.fills = [Fill(price=89.5, shares=5.0, broker_ref="S1", symbol="AAA", ts=datetime.now().astimezone().isoformat())]
+        with simulation.use_book("live"):
+            self.assertEqual([e["kind"] for e in simulation.tick()], ["SELL"], "a stop that triggered is still booked")
+
+    def test_dry_run_works_with_an_adapter_that_names_no_test(self):
+        self.level(None)
+        self.assertEqual(self.command("setup", "--adapter", "fake")[0], 0)
+        simulation.refresh_books()
+        simulation.init_sim_tables()
+        self.start_live_run()
+        self.assertIn("Trockenlauf", self.order()["message"])
+        self.assertIsNone(broker.public_status()["tested"])
+
+    def test_setup_and_status_say_how_it_was_tested(self):
+        for level, words in (("fake", "nur mit nachgebauten Antworten"), ("simulation", "am Testsystem"), ("real", "mit echten Orders"), (None, "nein")):
+            self.level(level)
+            for argv in (("setup", "--adapter", "fake"), ("status",)):
+                self.assertIn(f"geprüft: {words}", self.command(*argv)[1])
+            self.assertEqual(broker.public_status()["tested"], level)
+
+    def test_status_survives_an_adapter_that_does_not_load(self):
+        broker.save_config({"adapter": "gone", "dry_run": True, "max_order_eur": 1.0, "max_daily_eur": 1.0, "max_orders_per_day": 1})
+        self.assertEqual(self.command("status")[0], 0)
+        self.assertIsNone(broker.public_status()["tested"])
 
 
 class NoSilentMoneyMovement(LiveTest):

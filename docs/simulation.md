@@ -46,7 +46,7 @@ journalctl --user -u 'foliowarden-wake*'          # what happened at waking
 systemctl --user disable --now foliowarden-wake.timer && systemctl --user stop 'foliowarden-wake-*.timer'    # switch off
 ```
 
-## Real-money connection (prepared, no bank yet)
+## Real-money connection (prepared, no real bank yet)
 
 **A separate run of the AI agent with real money, same rules, nothing changed in the sim run.** The real-money account is a third book `live` (own table, own checksum chain, own runs, own money) and shares nothing with the simulation but the rules. The AI agent runs there a second time, with the same tools, the same instructions and the same hard rules, but makes its own decisions. The two accounts are independent; each has its own stake.
 
@@ -54,14 +54,35 @@ systemctl --user disable --now foliowarden-wake.timer && systemctl --user stop '
 * **Flow:** `sim_watch.py` starts the daily round of the real-money run from the time in the profile (one attempt per day), repeats it after a Claude limit and starts extra rounds for positions in the target zone, each apart from the rounds of the simulation. Own state values (`…_live`), own logs (`data/sim_agent_live/`). The MCP tools of the run work on the real-money book through `DEPOTLIVE_SIM_BOOK=live`. By hand: `python backend/sim_agent.py --book live --manual` or "Start a round now" in the real-money account.
 * **Labelling:** the app says real money everywhere for this account (depot menu "Real money · AI agent", red header, rules, banner). The tab exists before a bank is connected and then shows an empty view.
 * **Guards:** setting up and releasing only by hand in the shell, always starting as a **dry run** (orders are logged, nothing sent), limits per order / per day / orders per day, kill switch file `data/KILL_LIVE`, write-ahead log of all orders in `data/broker_orders.db`. Every sent order needs a ledger entry and the broker account has to match the ledger, otherwise the data check fails and the sim jobs stop. When starting a real-money run you enter the stake; it is checked against the free cash at the broker. The real-money view is never restored automatically.
+* **Only tested adapters may send:** every adapter names in `TESTED` how it was tested: `fake` (imitated answers only), `simulation` (passed against the bank's test system) or `real` (has carried out real orders). `setup`, `status` and the banner in the app show it. `go-live` and every single order refuse an adapter that is `fake` or names nothing. The dry run works with all of them.
 * **Stops lie at the broker:** a buy sends the protective stop along, triggered stops come back as fills and are booked as sales.
 * **Same rules also means same numbers:** minimum order, maximum share per stock and so on apply whatever the stake. With a small stake only few positions fit.
 
 ```bash
 python backend/broker.py setup --adapter <name> --max-order <€> --max-daily <€> --max-orders <number>   # dry run
 ./foliowarden.sh restart                       # the account "Real money · AI agent" then shows "Start real-money run"
-python backend/broker.py go-live             # only after a successful dry run; asks for a confirmation phrase
+python backend/broker.py go-live             # only after a successful dry run and with a tested adapter; asks for a confirmation phrase
 python backend/broker.py kill | resume | status | orders | back-to-dry | remove
 ```
 
-**What is still missing (on purpose, because it depends on the bank):** an **adapter** for your broker, `backend/broker_adapters/<name>.py` (contract in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Test against a demo or paper account of the broker first. Everything is tested with a fake adapter (`tests/test_broker.py`, `tests/test_live_agent.py`), not with a real bank and not with a real `claude` call for the real-money run.
+**What is still missing (on purpose, because it depends on the bank):** an **adapter** for your broker, `backend/broker_adapters/<name>.py` (contract in `broker_adapters/__init__.py`: `place_order`, `set_stop`, `poll_fills`, `account`). Test against a demo or paper account of the broker first. The only adapter included is the one for Saxo's simulation (below); there is none for real money. Everything is tested with a fake adapter and an imitated server (`tests/test_broker.py`, `tests/test_live_agent.py`, `tests/test_saxo.py`), not with a real bank and not with a real `claude` call for the real-money run.
+
+### Saxo's simulation
+
+`backend/broker_adapters/saxo.py` connects to the test system of Saxo Bank: play money, no real orders. Its address is fixed in the code and it refuses any other. It was written from Saxo's [public documentation](https://www.developer.saxo/openapi/learn) and has **never run against Saxo**, so it is marked `fake` and cannot be released. You can change that with an account of your own:
+
+1. **Account:** sign up at [developer.saxo](https://www.developer.saxo/). This gives you a simulation account with play money. The adapter needs an account in euro. With several, name one: `export FOLIOWARDEN_SAXO_ACCOUNT=<account id>`.
+2. **Prices:** without a linked live account Saxo's simulation has prices for its own instruments only, such as currency pairs ([Saxo's help](https://openapi.help.saxo/hc/en-us/articles/4416934146449-How-do-I-connect-a-Live-account-to-a-SIM-Demo-account)). The check then ends before the first order and says so.
+3. **Token:** choose "Get 24 Hour Token" on developer.saxo. It is valid for the simulation only, for one day. Treat it like a password.
+4. **Check,** while the exchange of the share is open:
+
+   ```bash
+   .venv/bin/python tools/saxo_check.py --symbol SAP.DE
+   ```
+
+   It says what it will do, asks for your yes and then for the token (hidden, not stored). It buys the smallest amount, moves the stop, sells, buys once more, waits for a stop to sell, and cleans up. At the end it says "ok" or what is missing for each of the four functions.
+5. **If all four are ok:** set `TESTED = "simulation"` in `backend/broker_adapters/saxo.py` and restart. If not, leave it and report the output in an issue, without account data.
+
+After that the whole way can be tried with play money: `broker.py setup --adapter saxo`, then `go-live`. The app still says "real money" for this account, but the orders go to Saxo's simulation. The token for it comes from `FOLIOWARDEN_SAXO_TOKEN` or from the file `saxo_token` in the data folder, which only you may be able to read (`chmod 600`). The app never writes this file and does not encrypt it, and you need a new token every day.
+
+What the adapter does not do: buy more of a share you already hold, trade in London (prices in pence), or keep a purchase without a stop. A purchase costs at most 1 % more than planned, otherwise it is cancelled. If it cannot tell whether an order was carried out, it sends nothing again and the sim jobs stop until you have looked at the account. Other currencies than the euro are not part of the check.

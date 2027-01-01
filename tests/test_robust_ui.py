@@ -81,6 +81,17 @@ class BuiltApp(unittest.TestCase):
         return route.fulfill(path=file) if os.path.isfile(file) else route.fulfill(status=404)
 
 
+class BrokerBanner(BuiltApp):
+    def test_it_says_how_the_connection_was_tested(self):
+        for live, words in (({"dry_run": True, "tested": "fake"}, "never at the bank"), ({"dry_run": True, "tested": None}, "names no test"),
+                            ({"dry_run": False, "tested": "simulation"}, "bank's test system"), ({"dry_run": False, "tested": "real"}, "real orders before"),
+                            ({"dry_run": True}, "not sent to the broker.")):      # a PC with an older version
+            with self.subTest(live):
+                page = self.open({"/api/health": {"ok": True, "live": {"configured": True, "killed": False, **live}}})
+                banner = page.get_by_role("status").filter(has_text="depot")
+                self.assertIn(words, banner.first.inner_text())
+
+
 class Crashes(BuiltApp):
     def test_a_broken_card_leaves_the_rest_of_the_dashboard(self):
         page = self.open()
