@@ -87,6 +87,9 @@ powershell -ExecutionPolicy Bypass -File foliowarden.ps1 install             # s
 
 Then open **FolioWarden** from the Start menu. [What differs from Linux](docs/usage.md#windows-experimental).
 
+**Installer (beta, untested):** it brings Python and the built interface, so nothing else is needed. Nobody has tried it on a real PC
+yet, it is not signed, and it is in no release. [Download, check and install it](docs/usage.md#windows-installer-beta-untested).
+
 ### Install on Android
 
 For Android 8 or later (not yet tried on Android 8 itself); after installing, pair it with your PC ([how](docs/phone-sync.md)).
@@ -252,7 +255,7 @@ without AI, and a separate token for each AI that can show percentages only.
 
 None of this is built yet:
 
-- **Windows:** a version with its own installer ([#30](https://github.com/migl06/foliowarden/issues/30), [#29](https://github.com/migl06/foliowarden/issues/29))
+- **Windows:** an installer that is tried on real PCs and part of the releases; so far there is an untested beta ([#30](https://github.com/migl06/foliowarden/issues/30), [#29](https://github.com/migl06/foliowarden/issues/29))
 - **Taxes:** complete German tax rules, later other countries ([#38](https://github.com/migl06/foliowarden/issues/38), [#39](https://github.com/migl06/foliowarden/issues/39))
 - **Backups:** back up and restore from within the app ([#31](https://github.com/migl06/foliowarden/issues/31))
 - **Updates:** a notice when a new version is available ([#32](https://github.com/migl06/foliowarden/issues/32))

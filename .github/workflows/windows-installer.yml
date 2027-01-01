@@ -1,0 +1,190 @@
+# Builds the Windows installer (beta, untested), installs, updates and uninstalls it on a real Windows and keeps it as an artifact.
+# It publishes nothing and is no part of a release. Started by hand, and for pull requests that change the installer itself.
+name: windows installer (beta)
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ["tools/windows_installer.py", "tools/windows_installer.iss", "tools/windows-requirements.txt", ".github/workflows/windows-installer.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: build, install, update, uninstall
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      SETTINGS_KEY: HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Build the interface
+        working-directory: frontend
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          npm ci
+          npm run build
+      - name: Put the content together
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          python tools/windows_installer.py payload "$env:RUNNER_TEMP\payload"
+      - name: Make the installer, and an older one to update from
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\old", "$env:RUNNER_TEMP\new", "$env:RUNNER_TEMP\logs" | Out-Null
+          python tools/windows_installer.py setup "$env:RUNNER_TEMP\payload" "$env:RUNNER_TEMP\old" --version 0.0.1 --quick
+          python tools/windows_installer.py setup "$env:RUNNER_TEMP\payload" "$env:RUNNER_TEMP\new"
+          Get-ChildItem "$env:RUNNER_TEMP\old", "$env:RUNNER_TEMP\new" | Format-Table Name, Length
+      - name: Helpers of the trial, and a PATH without Python and Node
+        run: |
+          @'
+          param([string]$File, [string]$Name, [string[]]$More = @())
+          $log = "$env:RUNNER_TEMP\logs\$Name.log"
+          $process = Start-Process -FilePath $File -PassThru -ArgumentList (@('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/LOG=`"$log`"") + $More)
+          $null = $process.Handle      # without it there is no exit code
+          $ended = $process.WaitForExit(600000)
+          if ($ended -and $process.ExitCode -eq 0) { "$Name is done"; return }
+          if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log -Tail 80 }
+          throw $(if ($ended) { "$Name ended with $($process.ExitCode)" } else { "$Name still runs after ten minutes" })
+          '@ | Set-Content -LiteralPath "$env:RUNNER_TEMP\run-setup.ps1"
+          @'
+          import json, os, sys, urllib.request
+          def ask(path, body=None):
+              request = urllib.request.Request("http://127.0.0.1:8642/api/" + path, headers={"Content-Type": "application/json"},
+                                               data=json.dumps(body).encode() if body else None)
+              with urllib.request.urlopen(request, timeout=60) as r:
+                  return r.read().decode("utf-8")
+          name = "Erfundene Liste ü"
+          if sys.argv[1:] == ["write"]:
+              ask("watchlists", {"name": name})
+          found = json.loads(ask("watchlists"))
+          assert json.dumps(found, ensure_ascii=False).count(name) == 1, found
+          folder = os.path.join(os.environ["LOCALAPPDATA"], "foliowarden")
+          assert os.path.getsize(os.path.join(folder, "datakey.json")), "no key file"
+          with open(os.path.join(folder, "depot.db"), "rb") as f:
+              head = f.read(16)
+          assert len(head) == 16 and not head.startswith(b"SQLite format 3"), "the database is not encrypted"
+          print("the invented list is there, the database is encrypted")
+          '@ | Set-Content -LiteralPath "$env:RUNNER_TEMP\data.py"
+          "APP=$env:LOCALAPPDATA\Programs\Folio Wärden ü" >> $env:GITHUB_ENV      # a space and umlauts in the path
+          $clean = "$env:SystemRoot\System32;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          "CLEAN_PATH=$clean" >> $env:GITHUB_ENV
+          $env:PATH = $clean
+          foreach ($name in 'python', 'py', 'node', 'npm') { if (Get-Command $name -ErrorAction SilentlyContinue) { throw "$name is still in the PATH" } }
+      - name: A folder with something else in it is refused
+        run: |
+          New-Item -ItemType Directory -Path "$env:RUNNER_TEMP\other" | Out-Null
+          Set-Content -LiteralPath "$env:RUNNER_TEMP\other\mine.txt" -Value 'invented'
+          $file = (Get-ChildItem "$env:RUNNER_TEMP\old\*.exe").FullName
+          $refused = $false
+          try { & "$env:RUNNER_TEMP\run-setup.ps1" $file refused @("/DIR=`"$env:RUNNER_TEMP\other`"") } catch { $refused = $true; "$_" }
+          if (-not $refused) { throw 'it was installed there' }
+          if ("$(Get-ChildItem -Name "$env:RUNNER_TEMP\other")" -ne 'mine.txt') { throw 'the folder changed' }
+      - name: Install the older one
+        run: |
+          $env:PATH = $env:CLEAN_PATH
+          & "$env:RUNNER_TEMP\run-setup.ps1" (Get-ChildItem "$env:RUNNER_TEMP\old\*.exe").FullName install @("/DIR=`"$env:APP`"")
+          $link = "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\FolioWarden (Beta, untested).lnk"
+          $entry = (New-Object -ComObject WScript.Shell).CreateShortcut($link)
+          "$($entry.TargetPath) $($entry.Arguments)"
+          if ($entry.TargetPath -ne "$env:APP\python\pythonw.exe") { throw 'the entry in the Start menu is wrong' }
+          if (-not (Test-Path -LiteralPath 'HKCU:\Software\Classes\AppUserModelId\foliowarden')) { throw 'the app is not registered' }
+      - name: Its Python finds everything and nothing of another one
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PATH = $env:CLEAN_PATH
+          @'
+          import asyncio, site, sys
+          import cryptography, curl_cffi, fints.client, iroh, keyring, lxml.etree, mcp, numpy, pandas, pypdf, sqlcipher3, win32ctypes, yfinance
+          from playwright.async_api import async_playwright
+          assert site.ENABLE_USER_SITE is False
+          for module in list(sys.modules.values()):
+              file = getattr(module, "__file__", None)
+              assert file in (None, "<stdin>") or file.lower().startswith(sys.prefix.lower()), file
+          async def driver():
+              await (await async_playwright().start()).stop()
+          asyncio.run(driver())
+          print(sys.version, sys.prefix)
+          '@ | & "$env:APP\python\python.exe" -
+      - name: Start from the Start menu and store something invented
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PATH = $env:CLEAN_PATH
+          Invoke-Item -LiteralPath "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\FolioWarden (Beta, untested).lnk"
+          powershell -ExecutionPolicy Bypass -File "$env:APP\foliowarden.ps1" start      # waits for the same server
+          powershell -ExecutionPolicy Bypass -File "$env:APP\foliowarden.ps1" status
+          curl.exe --fail -sS --resolve foliowarden.localhost:8642:127.0.0.1 -o "$env:RUNNER_TEMP\page.html" http://foliowarden.localhost:8642/
+          if (-not (Select-String -LiteralPath "$env:RUNNER_TEMP\page.html" -SimpleMatch 'id="root"' -Quiet)) { throw 'not the start page' }
+          & "$env:APP\python\python.exe" "$env:RUNNER_TEMP\data.py" write
+      - name: restart works without the tests, install points to the installer
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PATH = $env:CLEAN_PATH
+          powershell -ExecutionPolicy Bypass -File "$env:APP\foliowarden.ps1" restart
+          & "$env:APP\python\python.exe" "$env:RUNNER_TEMP\data.py"
+          $PSNativeCommandUseErrorActionPreference = $false
+          powershell -ExecutionPolicy Bypass -File "$env:APP\foliowarden.ps1" install --yes
+          if ($LASTEXITCODE -ne 1) { throw "install ended with $LASTEXITCODE" }
+          exit 0
+      - name: Update while it runs
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $env:PATH = $env:CLEAN_PATH
+          powershell -ExecutionPolicy Bypass -File "$env:APP\foliowarden.ps1" start      # it ends itself if the browser closes its window
+          Set-Content -LiteralPath "$env:APP\backend\gone.py" -Value '# only the older version had this file'
+          & "$env:RUNNER_TEMP\run-setup.ps1" (Get-ChildItem "$env:RUNNER_TEMP\new\*.exe").FullName update      # finds the folder by itself
+          if (Test-Path -LiteralPath "$env:APP\backend\gone.py") { throw 'a file of the older version stayed' }
+          $entries = @(Get-ChildItem $env:SETTINGS_KEY | Get-ItemProperty | Where-Object DisplayName -like 'FolioWarden*')
+          $entries | Format-List DisplayName, DisplayVersion, InstallLocation
+          if ($entries.Count -ne 1 -or $entries[0].DisplayVersion -ne (Get-Content VERSION).Trim()) { throw 'the list of installed apps is wrong' }
+          powershell -ExecutionPolicy Bypass -File "$env:APP\foliowarden.ps1" start
+          & "$env:APP\python\python.exe" "$env:RUNNER_TEMP\data.py"
+      - name: Uninstall while it runs, the data stays
+        run: |
+          $env:PATH = $env:CLEAN_PATH
+          powershell -ExecutionPolicy Bypass -File "$env:APP\foliowarden.ps1" start
+          if ($LASTEXITCODE -ne 0) { throw 'start failed' }
+          $data = "$env:LOCALAPPDATA\foliowarden"
+          $before = (Get-FileHash -LiteralPath "$data\datakey.json").Hash
+          & "$env:RUNNER_TEMP\run-setup.ps1" "$env:APP\unins000.exe" uninstall
+          for ($i = 0; $i -lt 30 -and (Test-Path -LiteralPath $env:APP); $i++) { Start-Sleep 1 }      # it deletes itself last
+          if (Test-Path -LiteralPath $env:APP) { Get-ChildItem -Recurse -Name -LiteralPath $env:APP | Select-Object -First 50; throw 'the folder of the app stayed' }
+          if (Get-ChildItem $env:SETTINGS_KEY -ErrorAction SilentlyContinue | Get-ItemProperty | Where-Object DisplayName -like 'FolioWarden*') { throw 'still in the list of installed apps' }
+          foreach ($path in "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\FolioWarden (Beta, untested).lnk",
+                            'HKCU:\Software\Classes\AppUserModelId\foliowarden') { if (Test-Path -LiteralPath $path) { throw "uninstall left $path" } }
+          if ((Get-FileHash -LiteralPath "$data\datakey.json").Hash -ne $before) { throw 'the key file changed' }
+          if (-not (Test-Path -LiteralPath "$data\depot.db")) { throw 'the data is gone' }
+          curl.exe -s -o NUL http://localhost:8642/
+          if ($LASTEXITCODE -eq 0) { throw 'the server still answers' }
+          exit 0
+      - name: Log of the app
+        if: always()
+        run: |
+          $log = "$env:LOCALAPPDATA\foliowarden\server.log"
+          if (Test-Path -LiteralPath $log) {
+            New-Item -ItemType Directory -Force -Path "$env:RUNNER_TEMP\logs" | Out-Null
+            Copy-Item -LiteralPath $log -Destination "$env:RUNNER_TEMP\logs"
+            Get-Content -LiteralPath $log -Encoding utf8 -Tail 60
+          }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: logs
+          path: ${{ runner.temp }}/logs/
+          if-no-files-found: ignore
+          retention-days: 7
+      - uses: actions/upload-artifact@v7
+        with:
+          name: FolioWarden-windows-beta-untested
+          path: ${{ runner.temp }}/new/
+          if-no-files-found: error
+          retention-days: 30
