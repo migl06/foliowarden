@@ -1,5 +1,5 @@
-"""The check of a broker adapter with an own account of play money, the same for every bank. Started through `saxo_check.py` or
-`alpaca_check.py`, by the user only, see docs/simulation.md. A bank adds what it does differently in a subclass of `Check`.
+"""The check of a broker adapter with an own account of play money, the same for every bank. Started through `saxo_check.py`,
+`alpaca_check.py` or `ibkr_check.py`, by the user only, see docs/simulation.md. A bank adds what it does differently in a subclass of `Check`.
 
 Nothing of the app is read or written: no depot, no order log.
 """

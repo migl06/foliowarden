@@ -404,27 +404,6 @@ class Alpaca(Bank):
             raise Refused(_say("refused", text="PATCH"))
         return found
 
-    def _swap(self, share, stop, shares, level, reference):
-        """Takes the stop away and places it anew. NotSent: the shares have a stop at the old level again."""
-        sold = self._cancel(stop.id).filled
-        rest, why = shares - sold, ""
-        if rest < 0.5:
-            return stop.id
-        for price, name in ((level, "new"), (stop.level, "old")):
-            try:
-                order_id = self._stand(share, rest, price, f"{reference}-{name}")
-            except NotSent as e:
-                why = why or str(e)
-                continue
-            except Unclear as e:
-                raise self._unprotected(share, rest, e) from None
-            if sold:
-                raise Unclear(_say("sold_part", n=sold, all=shares, symbol=share.symbol))
-            if name == "old":
-                raise NotSent(why)
-            return order_id
-        raise self._unprotected(share, rest, why)
-
     # --- the contract of broker_adapters
 
     def place_order(self, order):

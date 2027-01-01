@@ -490,6 +490,27 @@ class Bank:
             raise NotSent(self.say("refused", text=order_id))
         return order_id
 
+    def _swap(self, share, stop, shares, level, reference):
+        """Takes the stop away and places it anew. NotSent: the shares have a stop at the old level again."""
+        sold = self._cancel(stop.id).filled
+        rest, why = shares - sold, ""
+        if rest < 0.5:
+            return stop.id
+        for price, name in ((level, "new"), (stop.level, "old")):
+            try:
+                order_id = self._stand(share, rest, price, f"{reference}-{name}")
+            except NotSent as e:
+                why = why or str(e)
+                continue
+            except Unclear as e:
+                raise self._unprotected(share, rest, e) from None
+            if sold:
+                raise Unclear(self.say("sold_part", n=sold, all=shares, symbol=share.symbol))
+            if name == "old":
+                raise NotSent(why)
+            return order_id
+        raise self._unprotected(share, rest, why)
+
     def _put_back(self, share, stop, shares, why, reference):
         """After a sale that did not happen: the shares get their stop again, at the same level."""
         if not stop:

@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Adapter for a paper account at Interactive Brokers (play money, US and European shares), through IBKR's gateway program on your computer.
+  It has never run against IBKR and stays locked until you have checked it with your own paper account: `tools/ibkr_check.py`, see
+  docs/simulation.md. It refuses every account that is not a paper account
 - Adapter for a paper account at Alpaca (play money, US shares only), which needs no bank account. It has never run against Alpaca and
   stays locked until you have checked it with your own paper account: `tools/alpaca_check.py`, see docs/simulation.md. It renews stops
   before Alpaca cancels them after 90 days

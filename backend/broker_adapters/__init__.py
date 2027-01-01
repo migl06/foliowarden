@@ -1,6 +1,6 @@
-"""Adapters to a real bank / broker for the live book. Shipped are `saxo`, for Saxo's simulation only, and `alpaca`, for Alpaca's
-paper account only. Both have not been tested there yet. For another broker write your own; for one with a web interface `Bank` in
-common.py already holds the way of an order.
+"""Adapters to a real bank / broker for the live book. Shipped are `saxo`, for Saxo's simulation only, and `alpaca` and
+`ibkr`, for a paper account at Alpaca or Interactive Brokers only. None has been tested there yet. For another broker write your own;
+for one with a web interface `Bank` in common.py already holds the way of an order.
 
 A file `backend/broker_adapters/<name>.py` defines a class and exports it as `ADAPTER`, and says in `TESTED` how it was tested:
 
