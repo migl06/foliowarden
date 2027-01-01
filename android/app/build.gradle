@@ -38,7 +38,9 @@ android {
         includeInBundle = false
     }
     // iroh's Java jar also carries its libraries for desktop computers; Android uses the ones under lib/.
+    // The libraries under lib/ are compressed: the APK is downloaded as a file, and Android unpacks them when it installs it.
     packaging {
+        jniLibs { useLegacyPackaging = true }
         resources {
             excludes += ["darwin-*/**", "linux-*/**", "win32-*/**"]
         }
