@@ -31,8 +31,8 @@ class Language(unittest.TestCase):
     def run_backend(self, script, *args, **env):
         base = {k: v for k, v in os.environ.items() if not k.startswith(("LC_", "LANG", "XDG_", "DEPOTLIVE_"))}
         env = {**base, "HOME": self.home, "DEPOTLIVE_HOME": os.path.dirname(self.db), "DEPOTLIVE_PLAINTEXT": "1", "DEPOTLIVE_PORT": "1", **env}
-        return subprocess.run([sys.executable, "-W", "ignore", os.path.join(ROOT, "backend", script), *args],
-                              env=env, capture_output=True, text=True, timeout=120)
+        return subprocess.run([sys.executable, "-W", "ignore", *([os.path.join(ROOT, "backend", script)] if script.endswith(".py") else ["-c", script]), *args],
+                              cwd=os.path.join(ROOT, "backend"), env=env, capture_output=True, text=True, timeout=120)
 
     def said(self, **env):
         res = self.run_backend("i18n.py", "run.ctrl_c", **env)
@@ -55,6 +55,9 @@ class Language(unittest.TestCase):
     def test_the_language_of_the_app_comes_first(self):
         self.settings(language="auto", language_seen="fr")
         self.assertEqual(self.said(LANG="de_DE"), i18n.t("run.ctrl_c", "fr"))
+        self.settings(format_region="auto", format_region_seen="CH")
+        res = self.run_backend("import i18n; print(i18n.euro(1234.5))", LANG="de_DE")
+        self.assertEqual(res.stdout.strip(), "1’234.50 €", res.stderr)
         self.settings(language="es")
         self.assertEqual(self.said(LANG="de_DE"), i18n.t("run.ctrl_c", "es"))
         conn = sqlite3.connect(self.db)

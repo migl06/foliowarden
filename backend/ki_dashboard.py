@@ -977,7 +977,7 @@ def _run_model(prompt, token=None, port=8642):
     import sim_agent   # only its reading of limit messages
     hit, reset = sim_agent.limit_reset(res.stdout, res.stderr)
     if hit:
-        raise AskError(t("ai.limit_until", time=f"{reset:%H:%M}") if reset else t("ai.limit"))
+        raise AskError(t("ai.limit_until", time={"date": reset, "f": "time"}) if reset else t("ai.limit"))
     log.warning("KI-Dashboard ohne Ergebnis: %s", (res.stderr or res.stdout)[:300])
     raise no_answer("dashboard")
 

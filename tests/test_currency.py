@@ -176,7 +176,7 @@ FIXED_EURO = {
     "KiCards.jsx": (3, AI), "KiChat.jsx": (7, AI),
     "local/alertRules.js": (2, "the unit of the limit, " + STORED), "local/market.js": (4, "German texts, converted in market_texts.js"), "market_texts.js": (17, "finds these texts"),
     "local/pdf.js": (2, "reads statements"), "local/portfolio.js": (5, "a function named eur: prices to euro"), "StockProChart.jsx": (3, "how the euro is written"),
-    "i18n.js": (5, "how the euro is written"), "utils.js": (4, "how the euro is written"), "scenes.js": (1, "a coin in the picture"),
+    "i18n.js": (2, "how the euro is written"), "utils.js": (3, "how the euro is written"), "scenes.js": (1, "a coin in the picture"),
 }
 EURO_TEXTS = {
     "names": ["cmp.stoxx50", "cmp.stoxx50_hint", "cmp.bund1y_hint", "cmp.bund10y_hint", "cmp.bonds_hint", "compare.euro_area"],

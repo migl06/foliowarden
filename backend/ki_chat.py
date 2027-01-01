@@ -476,7 +476,7 @@ def _run_model(prompt, token, port):
     import sim_agent   # only its reading of limit messages
     hit, reset = sim_agent.limit_reset(res.stdout, res.stderr)
     if hit:
-        raise ki.AskError(t("ai.limit_until", time=f"{reset:%H:%M}") if reset else t("ai.limit"))
+        raise ki.AskError(t("ai.limit_until", time={"date": reset, "f": "time"}) if reset else t("ai.limit"))
     log.warning("Fragen-Leiste ohne Ergebnis: %s", (res.stderr or res.stdout)[:300])
     raise ki.no_answer("chat")
 

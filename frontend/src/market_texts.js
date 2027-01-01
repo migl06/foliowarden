@@ -1,7 +1,7 @@
 // The stock analysis arrives with finished German texts, from the server and from the phone alike. The AI tools
 // read the same data, so it stays as it is and the app translates what it shows: fixed texts by lookup in
 // the catalogue (market.*), sentences with figures by pattern. Anything unknown is shown unchanged.
-import { getLang, known, t, term, twoPlaces } from './i18n.js';
+import { getLang, known, plainForms, t, term, twoPlaces } from './i18n.js';
 
 const num = (s) => Number(String(s).replace(',', '.'));
 const digits = (s) => (String(s).split(/[.,]/)[1] || '').length;
@@ -46,7 +46,7 @@ export function marketText(text, row) {
   if (!text || typeof text !== 'string') return text;
   text = RULES.reduce((s, [re]) => s.replace(re, twoPlaces), text);
   shown = row?.currency && row.rate ? row : {};
-  if (getLang() === 'de') return shown.currency ? RULES.filter(([re]) => re.source.includes('€')).reduce((s, [re, fn]) => s.replace(re, fn), text) : text;
+  if (getLang() === 'de' && plainForms()) return shown.currency ? RULES.filter(([re]) => re.source.includes('€')).reduce((s, [re, fn]) => s.replace(re, fn), text) : text;
   const fixed = known('market', text);
   if (fixed !== text) return fixed;
   const out = RULES.reduce((s, [re, fn]) => s.replace(re, fn), text);

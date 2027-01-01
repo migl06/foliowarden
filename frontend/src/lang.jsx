@@ -1,8 +1,8 @@
 import { Fragment, useSyncExternalStore } from 'react';
-import { getLang, subscribe, t } from './i18n';
+import { getShown, subscribe, t } from './i18n';
 
-/** Re-renders the component when the language changes. App uses it; below it only what App does not render again needs it. */
-export const useLang = () => useSyncExternalStore(subscribe, getLang);
+/** Re-renders the component when the language or the region changes. App uses it; below it only what App does not render again needs it. */
+export const useLang = () => useSyncExternalStore(subscribe, getShown);
 
 const TAGS = { b: 'b', code: 'code', i: 'em' };
 

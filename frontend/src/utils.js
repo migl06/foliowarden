@@ -4,14 +4,14 @@ export const eur = (v, digits = 2) => (v == null || Number.isNaN(v) ? '–' : eu
 export const num = (v, digits = 2) => (v == null || Number.isNaN(v) ? '–' : number(v, digits));
 
 export const signed = (v, digits = 2) => (v == null ? '–' : `${v > 0 ? '+' : ''}${num(v, digits)}`);
-export const signedEur = (v, digits = 2) => (v == null ? '–' : `${v > 0 ? '+' : ''}${eur(v, digits)}`);
+export const signedEur = (v, digits = 2) => (v == null ? '–' : Number.isNaN(v) ? '–' : inMoney(v, 'EUR', digits, true));
 export const pct = (v, digits = 2) => (v == null ? '–' : percent(signed(v, digits)));
 /** A share: like pct, without the plus. */
 export const share = (v, digits = 2) => (v == null ? '–' : percent(num(v, digits)));
+const compact = (v, ccy) => inCurrency(fmtNumber(Math.abs(v), { notation: 'compact', maximumFractionDigits: 1 }), ccy, v < 0 ? '-' : '');
 export const compactEur = (v) => {
   if (v == null) return '–';
-  if (Math.abs(v) >= 1e6) return fmtNumber(v, { style: 'currency', currency: 'EUR', notation: 'compact', maximumFractionDigits: 1 });
-  return eur(v, 0);
+  return Math.abs(v) >= 1e6 ? compact(v, 'EUR') : eur(v, 0);
 };
 /** Amounts that were converted, with the currency they are in now; everything that stays in euro uses the three above. */
 export const money = (v, ccy = 'EUR', digits = 2) => (v == null || Number.isNaN(v) ? '–' : inMoney(v, ccy, digits));
@@ -19,7 +19,7 @@ export const signedMoney = (v, ccy = 'EUR', digits = 2) => (v == null || Number.
 export const compactMoney = (v, ccy = 'EUR') => {
   if (ccy === 'EUR') return compactEur(v);
   if (v == null || Number.isNaN(v) || Math.abs(v) < 1e6) return money(v, ccy, 0);
-  return inCurrency(fmtNumber(Math.abs(v), { notation: 'compact', maximumFractionDigits: 1 }), ccy, v < 0 ? '-' : '');
+  return compact(v, ccy);
 };
 
 export const tone = (v) => (v > 0 ? 'text-emerald-400' : v < 0 ? 'text-rose-400' : 'text-slate-400');

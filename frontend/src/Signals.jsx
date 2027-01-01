@@ -3,7 +3,7 @@ import {
   Bell, RefreshCw, Loader2, Check, X, ChevronDown, ChevronUp, ExternalLink, FlaskConical, CheckCheck, Settings2,
 } from 'lucide-react';
 import { money, num, share, GAIN, LOSS } from './utils';
-import { t, fmtDate, localized, term } from './i18n';
+import { t, date, localized, term } from './i18n';
 import { useGrow, EASE, CountUp, GrowBar, Reveal } from './anim';
 import { EarningsBadge } from './Earnings';
 import { attempt, send } from './send';
@@ -19,7 +19,7 @@ export const ACTIONS = {
 const ACCENT = { BUY: '#34d399', SELL: '#fb7185', REDUCE: '#fb923c', SWAP: '#a78bfa', INFO: '#64748b' };
 const SEV_DOT = { high: 'bg-rose-400', medium: 'bg-amber-400', info: 'bg-slate-500' };
 
-const fmtTime = (iso) => (iso ? fmtDate(new Date(iso), { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '–');
+const fmtTime = (iso) => (iso ? date(new Date(iso), 'weekday_moment') : '–');
 
 /* ---------------------------------------------------------------- data hook */
 

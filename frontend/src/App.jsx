@@ -390,7 +390,7 @@ export default function App() {
     return () => { clearInterval(t); clearTimeout(again); };
   }, [loadData, loadSync]);
 
-  // another language: what the server put into words is fetched again, computed texts below are made again (key of the content)
+  // another language or region: what the server put into words is fetched again, computed texts below are made again (key of the content)
   const lang = useLang();
   const shownLang = useRef(lang);
   useEffect(() => {

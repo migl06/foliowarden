@@ -888,7 +888,7 @@ def language_get():
 @app.post("/api/language")
 def language_set(body: dict[str, Any]):
     try:
-        return i18n.save(body.get("choice"), body.get("seen"))
+        return i18n.save(body.get("choice"), body.get("seen"), body.get("region"), body.get("region_seen"))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -1062,7 +1062,7 @@ def backup_export():
     transactions = [row_of(r, originals=True) for r in conn.execute("SELECT * FROM transactions").fetchall()]
     logs = [dict(r) for r in conn.execute("SELECT * FROM sync_logs ORDER BY id DESC LIMIT 200").fetchall()]
     skip = {"backtest_stats", "advisor_last_result", "advisor_last_run", "watchlists", "alert_rules", notifications.BACKUP_KEY,
-            "language", "language_seen",   # every device has its own language
+            "language", "language_seen", "format_region", "format_region_seen",   # every device has its own
             surprise.EVENTS_KEY,
             applock.KEY, applock.WAIT_KEY}
     settings = {r[0]: r[1] for r in conn.execute("SELECT key, value FROM settings").fetchall() if r[0] not in skip}

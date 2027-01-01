@@ -25,6 +25,11 @@ export function currencyName(code) {
   try { return new Intl.DisplayNames([locale()], { type: 'currency' }).of(code); } catch { return code; }
 }
 
+/** A country as the language calls it. */
+export function countryName(code) {
+  try { return new Intl.DisplayNames([locale()], { type: 'region' }).of(code); } catch { return code; }
+}
+
 /** [[code, name]], euro first, then by name. */
 export const currencies = () => [[EURO, currencyName(EURO)],
   ...Object.keys(DATA.currencies).map((c) => [c, currencyName(c)]).sort((a, b) => a[1].localeCompare(b[1], locale()))];

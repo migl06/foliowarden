@@ -17,7 +17,7 @@ const OUTCOMES = { ok: '', get refused() { return t('ai.refused'); }, get error(
 const TERMS = [[7, 'week', 1], [30, 'month', 1], [90, 'month', 3], [365, 'year', 1], [0, 'none']];   // days, text
 
 const day = (iso) => date(iso.slice(0, 10));
-const dayAndTime = (iso) => `${day(iso)}, ${t('common.clock', { time: iso.slice(11, 16) })}`;
+const dayAndTime = (iso) => `${day(iso)}, ${t('common.clock', { time: date(iso.slice(11, 16), 'time') })}`;
 const inDays = (n) => { const d = new Date(); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 
 async function send(url, method, body) {

@@ -1,6 +1,6 @@
 // The browser keeps views and filters per address. A copy on the PC carries them over to another name or browser.
 const MINE = /^(depot\.|depotlive_)/;
-const STAYS = new Set(['depot.local', 'depot.carried', 'depot.language']); // belong to this browser only
+const STAYS = new Set(['depot.local', 'depot.carried', 'depot.language', 'depot.region']); // belong to this browser only
 const DONE = 'depot.carried';
 const URL_ = '/api/ui-storage';
 
