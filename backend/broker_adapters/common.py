@@ -384,6 +384,7 @@ class Bank:
     def _protect(self, plan, shares, entry_id):
         """Returns only when exactly one stop guards exactly these shares, or when it has already sold them."""
         share, why, own, refused = plan.share, "", None, False
+        gone = self.PART_WAIT is not None and shares < plan.shares        # its stop went with the rest of the purchase: no use in waiting
         for _ in range(4):
             orders = None
 
@@ -394,8 +395,9 @@ class Bank:
                     return (len(orders) == 1 and orders[0].guards(shares)) or (not orders and self._stop_sold(entry_id, plan.reference))
                 except (NotSent, Unclear) as e:
                     orders, why = None, str(e)
-            if self._until(ask, 0 if refused else self.STOP_WAIT):
+            if self._until(ask, 0 if refused or gone else self.STOP_WAIT):
                 return
+            gone = False
             if orders is None:
                 raise self._unprotected(share, shares, why)
             try:

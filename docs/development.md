@@ -214,7 +214,7 @@ foliowarden/
 │   ├── safety.py        # backups, data check, reference replay (CLI: backup|check|list|restore|golden-update)
 │   ├── backups.py       # backups in the settings, restoring in the running server; quiet.py stops everything else meanwhile
 │   ├── backup_place.py  # copies of the backups in a second place
-│   ├── broker.py        # execution: pass-through broker (sim) and real-money broker with guards; broker_adapters/ for the bank (saxo.py: simulation only)
+│   ├── broker.py        # execution: pass-through broker (sim) and real-money broker with guards; broker_adapters/ for the bank (saxo.py: simulation only, alpaca.py: paper account only, common.py: what they share)
 │   ├── dashboards.py    # dashboards per depot: format, limits, move from the old layout
 │   ├── ki_dashboard.py  # AI dashboard: data catalogue, check and computation of the cards
 │   ├── ai_provider.py   # own AI provider in OpenAI format for questions and AI dashboard, with key

@@ -162,8 +162,8 @@ strategy, rules or stock list are included, and without a complete profile nothi
 in the code. The app offers a form for the first profile. [Fields and timer](docs/simulation.md#trading-profile).
 
 **Real money** is not usable today. The safeguards for such a run exist (dry run first, limits per order and day, kill switch), but
-**no broker adapter for real money is included**, and nothing has been tested with a real bank. One for Saxo's simulation (play money)
-is there to be [tried out](docs/simulation.md#saxos-simulation).
+**no broker adapter for real money is included**, and nothing has been tested with a real bank. Two for play money, [Saxo's
+simulation](docs/simulation.md#saxos-simulation) and [Alpaca's paper account](docs/simulation.md#alpacas-paper-account), are there to be tried out.
 
 ## Privacy: where is your data, and who can read it?
 

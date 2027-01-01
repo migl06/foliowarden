@@ -21,6 +21,7 @@ It names how it was tested (`TESTED`). Only one that passed against the bank's t
 """
 import importlib
 import json
+import logging
 import os
 import sys
 import uuid
@@ -32,6 +33,8 @@ import database  # noqa: E402
 import dbaccess  # noqa: E402
 import paths  # noqa: E402
 import sealed  # noqa: E402
+
+logger = logging.getLogger(__name__)
 
 LIVE_BOOK = "live"
 CONFIRM_PHRASE = "ICH HANDLE MIT ECHTEM GELD"
@@ -342,6 +345,7 @@ class LiveBroker(Broker):
         for s in sorted(set(theirs) | set(positions)):
             if abs(theirs.get(s, 0.0) - float(positions.get(s, 0.0))) > 1e-6:
                 problems.append(f"{s}: Broker {theirs.get(s, 0.0):g} Stück, Protokoll {float(positions.get(s, 0.0)):g} Stück")
+        problems += self._keep_stops([s for s in positions if theirs.get(s)])
         conn = _orders()
         try:
             conn.execute("INSERT OR REPLACE INTO meta VALUES ('reconcile', ?)", (json.dumps({"ts": datetime.now().isoformat(timespec="seconds"), "problems": problems}),))
@@ -349,6 +353,20 @@ class LiveBroker(Broker):
         finally:
             conn.close()
         return problems
+
+    def _keep_stops(self, symbols):
+        """Lets the adapter renew stops that would end at the broker, if it knows how (`keep_stops`). Returns what the user must know."""
+        keep = getattr(self.adapter(), "keep_stops", None)
+        if not keep or not symbols:
+            return []
+        try:
+            self.assert_ready()         # a renewed stop is an order
+            return list(keep(symbols) or [])
+        except OrderRejected:
+            return []
+        except Exception as e:
+            logger.warning(f"stops at the broker not checked: {e}")
+            return [{"k": "safety.stop_unchecked", "v": {"symbol": ", ".join(symbols)}}]
 
 
 def for_book(book):

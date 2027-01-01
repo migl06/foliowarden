@@ -1833,6 +1833,10 @@
 
   "safety.order": "La orden con dinero real {side} {symbol} del {time} ({status}) no tiene una entrada correcta en el registro. Compruebe la cartera en el bróker y aclárelo.",
   "safety.reconcile": "Conciliación con el bróker: {text}",
+  "safety.stop_ends": "El stop de {symbol} en {bank} vence el {day} y no se pudo renovar. Revise la cuenta allí.",
+  "safety.stop_none": "{n} acciones de {symbol} en {bank} no tienen stop.",
+  "safety.stop_wrong": "No hay exactamente un stop activo en {bank} para {n} acciones de {symbol}.",
+  "safety.stop_unchecked": "No se pudieron comprobar los stops en el bróker ({symbol}).",
   "safety.no_file": "Falta el archivo de la base de datos.",
   "safety.damaged": "Base de datos dañada (SQLite: {result}). Restaure una copia: python backend/safety.py list / restore",
   "safety.file_differs": "El contenido no es el que se anotó al hacer la copia.",

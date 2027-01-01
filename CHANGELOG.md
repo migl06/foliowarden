@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Adapter for a paper account at Alpaca (play money, US shares only), which needs no bank account. It has never run against Alpaca and
+  stays locked until you have checked it with your own paper account: `tools/alpaca_check.py`, see docs/simulation.md. It renews stops
+  before Alpaca cancels them after 90 days
 - **Phone layout:** the dividend shares in Structure are a list instead of a table cut off at the side, and short texts of the app that
   ended in "…" are shown in full
 - **Stock splits:** on the day of a split the 1D, 1W and 1M charts no longer mix old and new prices. The daily prices of that share are
