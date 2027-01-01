@@ -209,6 +209,16 @@ class Standard(unittest.TestCase):
         app = {name: int(span) for name, span in re.findall(r"^  (\w+): \{.*?\bspan: (\d)", source, re.M | re.S)}
         self.assertEqual(app, dashboards.TYPES)
 
+    def test_dividend_rows_name_their_values_on_the_phone(self):
+        # the table has no head there, so every column of it needs its word in the cell
+        with open(f"{ROOT}/frontend/src/StructureAndDividends.jsx", encoding="utf-8") as f:
+            table = f.read().split('<thead className="max-sm:hidden">', 1)[1].split("</table>", 1)[0]
+        head, body = table.split("</thead>", 1)
+        columns = re.findall(r"t\('structure\.(\w+)'\)", head)[1:]   # the first is the name of the share
+        labels = re.findall(r"sm:hidden[^>]*>\{t\('structure\.(\w+)'\)", body)
+        self.assertTrue(columns)
+        self.assertEqual(labels, columns)
+
 
 class Phone(support.TempDb):
     def node(self, *args, stdin=None):

@@ -639,6 +639,7 @@ export function TradesView({ ctx }) {
 
 /* ---------------- Research ---------------- */
 export function ResearchView({ ctx }) {
+  const narrow = useNarrow();
   const [q, setQ] = useState('');
   const [suggestions, setSuggestions] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -767,7 +768,7 @@ export function ResearchView({ ctx }) {
             <Search size={18} className="absolute left-3.5 text-slate-400" />
             <input
               className={`${inputCls} w-full pl-11 pr-24 py-3 text-base rounded-xl border-slate-700 focus:border-sky-500`}
-              placeholder={t('views.research_search')}
+              placeholder={narrow ? t('views.search') : t('views.research_search')}
               value={q}
               onChange={(e) => setQ(e.target.value)}
             />

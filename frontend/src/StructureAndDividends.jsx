@@ -745,8 +745,8 @@ export default function StructureAndDividends({
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead>
+              <table className="w-full text-left text-xs max-sm:block">
+                <thead className="max-sm:hidden">
                   <tr className="border-b border-slate-800 text-slate-400 font-semibold">
                     <th className="pb-3 pl-2">{t('structure.stock')}</th>
                     <th className="pb-3 text-right">{t('structure.position_value')}</th>
@@ -755,14 +755,14 @@ export default function StructureAndDividends({
                     <th className="pb-3 text-right pr-2">{t('structure.per_year_income')}</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/60 font-medium">
+                <tbody className="divide-y divide-slate-800/60 font-medium max-sm:block">
                   {dividendStocks.map((stock, idx) => (
                     <tr
                       key={idx}
                       onClick={() => openStockAnalysis && openStockAnalysis(stock.symbol)}
-                      className="hover:bg-slate-800/40 transition cursor-pointer group"
+                      className="hover:bg-slate-800/40 transition cursor-pointer group max-sm:grid max-sm:grid-cols-2 max-sm:items-start max-sm:gap-x-3 max-sm:gap-y-2 max-sm:px-2 max-sm:py-3"
                     >
-                      <td className="py-3.5 pl-2">
+                      <td className="py-3.5 pl-2 max-sm:col-span-2 max-sm:p-0">
                         <div className="font-bold text-white group-hover:text-emerald-400 transition flex items-center gap-1.5">
                           <span>{stock.name}</span>
                           <ChevronRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition text-emerald-400" />
@@ -772,21 +772,25 @@ export default function StructureAndDividends({
                         </div>
                       </td>
 
-                      <td className="py-3.5 text-right font-semibold text-slate-200">
+                      <td className="py-3.5 text-right font-semibold text-slate-200 max-sm:p-0 max-sm:text-left">
+                        <div className="sm:hidden text-[11px] font-normal text-slate-500">{t('structure.position_value')}</div>
                         {formatCurrency(stock.position_value)}
                       </td>
 
-                      <td className="py-3.5 text-center">
+                      <td className="py-3.5 text-center max-sm:order-2 max-sm:col-span-2 max-sm:p-0 max-sm:text-left">
+                        <div className="sm:hidden text-[11px] font-normal text-slate-500">{t('structure.payout_months')}</div>
                         <span className="inline-block px-2.5 py-1 rounded-lg bg-slate-950 border border-slate-800 text-[11px] font-semibold text-slate-300">
                           {(stock.payout_months || []).map((x) => t(`month_short.${x}`)).join(', ') || t('structure.quarterly')}
                         </span>
                       </td>
 
-                      <td className="py-3.5 text-right font-bold text-emerald-400">
+                      <td className="py-3.5 text-right font-bold text-emerald-400 max-sm:order-1 max-sm:p-0 max-sm:text-left">
+                        <div className="sm:hidden text-[11px] font-normal text-slate-500">{t('structure.div_yield')}</div>
                         {stock.dividend_yield ? percent(stock.dividend_yield) : '-'}
                       </td>
 
-                      <td className="py-3.5 text-right pr-2">
+                      <td className="py-3.5 text-right pr-2 max-sm:p-0">
+                        <div className="sm:hidden text-[11px] font-normal text-slate-500">{t('structure.per_year_income')}</div>
                         <div className="font-black text-slate-100 text-sm">
                           {formatCurrency(stock.annual_payout)}
                         </div>

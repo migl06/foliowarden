@@ -243,7 +243,7 @@ export function SimCompare({ sim, compact = false }) {
           <div className={`text-xs font-semibold ${i.text}`}>{i.label}{showBest && i.v === best && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white">{t('sim.ahead')}</span>}</div>
           <div className={`text-xl font-bold tabular-nums mt-0.5 max-md:whitespace-nowrap ${tone(i.v)}`}>{i.v == null ? '–' : pct(i.v)}</div>
           {narrow && i.eur != null && <div className="text-[11px] text-slate-400 tabular-nums">{gain(i)}</div>}
-          <div className="text-[11px] text-slate-400 truncate">{!narrow && i.eur != null ? `${gain(i)} · ` : ''}{i.sub}</div>
+          <div className="text-[11px] text-slate-400 truncate max-sm:whitespace-normal">{!narrow && i.eur != null ? `${gain(i)} · ` : ''}{i.sub}</div>
         </div>
       ))}
     </div>

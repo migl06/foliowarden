@@ -37,7 +37,7 @@ export function CopyBox({ label, text }) {
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950 min-w-0">
       <div className="flex items-center gap-2 px-3 py-1.5 border-b border-slate-800">
-        <span className="text-[11px] text-slate-500 min-w-0 truncate">{label}</span>
+        <span className="text-[11px] text-slate-500 min-w-0 truncate max-sm:whitespace-normal">{label}</span>
         <button type="button" onClick={copy} aria-label={t('ai.copy', { label })} className="ml-auto shrink-0 flex items-center gap-1 text-xs text-sky-300 hover:text-sky-200">
           {done ? <Check size={13} /> : <Copy size={13} />}{done ? t('common.copied') : t('common.copy')}
         </button>
