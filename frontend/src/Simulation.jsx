@@ -223,24 +223,27 @@ const agentText = (agent) => (agent?.started
 
 /** AI agent vs. control group without AI vs. MSCI World since the start (both depots run with the same rules). */
 export function SimCompare({ sim, compact = false }) {
+  const narrow = useNarrow();
   const c = sim.compare || {};
   const items = [
     { id: 'ki', label: t('sim.short_ki'), sub: simModelName(sim) && sim.book === 'ki' ? simModelName(sim) : t('sim.with_ai'), v: c.ki?.return_pct, eur: c.ki?.return_eur, cls: 'border-amber-500/40 bg-amber-500/10', text: 'text-amber-200' },
     { id: 'regel', label: t('sim.without_ai'), sub: t('sim.rules_depot'), v: c.regel?.return_pct, eur: c.regel?.return_eur, cls: 'border-teal-500/40 bg-teal-500/10', text: 'text-teal-200' },
     { id: 'bm', label: indexName(c.benchmark?.name), sub: t('sim.buy_and_hold'), v: c.benchmark?.return_pct, cls: 'border-slate-700 bg-slate-800/40', text: 'text-slate-200' },
   ];
+  const gain = (i) => signedEur(i.eur, narrow && Math.abs(i.eur) >= 1000 ? 0 : 2);   // narrow columns: no cents
   // "vorne" only once there is something to compare (not on the start day, not on a tie)
   const vals = items.map((i) => i.v).filter((v) => v != null);
   const best = Math.max(...vals);
   const started = c.ki?.start_date && c.ki.start_date < new Date().toLocaleDateString('sv-SE');
   const showBest = started && vals.filter((v) => Math.abs(v - best) < 0.005).length === 1;
   return (
-    <div className={`grid grid-cols-3 gap-2 ${compact ? '' : 'sm:gap-3'}`}>
+    <div className={`tiles tiles-3 grid grid-cols-3 gap-2 ${compact ? '' : 'sm:gap-3'}`}>
       {items.map((i) => (
-        <div key={i.id} className={`rounded-xl border p-3 ${i.cls} ${sim.book === i.id ? 'ring-1 ring-white/20' : ''}`}>
+        <div key={i.id} className={`rounded-xl border p-3 max-md:p-2.5 ${i.cls} ${sim.book === i.id ? 'ring-1 ring-white/20' : ''}`}>
           <div className={`text-xs font-semibold ${i.text}`}>{i.label}{showBest && i.v === best && <span className="ml-1.5 text-[10px] px-1.5 py-0.5 rounded bg-white/10 text-white">{t('sim.ahead')}</span>}</div>
-          <div className={`text-xl font-bold tabular-nums mt-0.5 ${tone(i.v)}`}>{i.v == null ? '–' : pct(i.v)}</div>
-          <div className="text-[11px] text-slate-400 truncate">{i.eur != null ? `${signedEur(i.eur)} · ` : ''}{i.sub}</div>
+          <div className={`text-xl font-bold tabular-nums mt-0.5 max-md:whitespace-nowrap ${tone(i.v)}`}>{i.v == null ? '–' : pct(i.v)}</div>
+          {narrow && i.eur != null && <div className="text-[11px] text-slate-400 tabular-nums">{gain(i)}</div>}
+          <div className="text-[11px] text-slate-400 truncate">{!narrow && i.eur != null ? `${gain(i)} · ` : ''}{i.sub}</div>
         </div>
       ))}
     </div>
@@ -587,7 +590,7 @@ function AgentData({ sim }) {
   return (
     <div className="space-y-4">
       <div data-ki="stats"><Card title={isLive(sim) ? t('sim.stats_live') : t('sim.stats_sim')}>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
+        <div className="tiles grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-4">
           <Stat label={t('sim.realized')}><span className={tone(s.realized)}>{signedEur(s.realized)}</span></Stat>
           <Stat label={t('sim.unrealized')}><span className={tone(unrealized)}>{signedEur(unrealized)}</span><div className="text-xs font-normal text-slate-500">{t('sim.after_spread', { unrealized: signedEur(s.unrealized) })}</div></Stat>
           <Stat label={t('sim.tax_estimate')}>{eur(s.est_tax_realized)}</Stat>
@@ -896,7 +899,7 @@ function AgentGuide({ sim }) {
 
       {/* the role model */}
       {G.role_model && <Section title={t('sim.role_model')} sub={G.role_model.sub}>
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="tiles grid grid-cols-2 lg:grid-cols-4 gap-3">
           {(G.role_model.facts || []).map(([big, s]) => (
             <div key={s} className="rounded-xl border border-slate-800 bg-slate-950/40 p-4"><div className="text-2xl font-bold text-sky-300">{big}</div><div className="text-sm text-slate-400">{s}</div></div>
           ))}

@@ -50,7 +50,7 @@ export default function CardPicker({ title, kit, bell, sim, have, onWidget, onBl
     if (e.type) onWidget(e.type);
     else if (!onBlocks(e.cards)) setFull(true);
   };
-  const chip = (on) => `shrink-0 px-3 py-1 rounded-full text-xs border focus-visible:outline-2 focus-visible:outline-sky-400 ${on ? 'border-sky-500/50 bg-sky-500/15 text-sky-200' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`;
+  const chip = (on) => `shrink-0 max-md:min-w-11 px-3 py-1 rounded-full text-xs border focus-visible:outline-2 focus-visible:outline-sky-400 ${on ? 'border-sky-500/50 bg-sky-500/15 text-sky-200' : 'border-slate-700 text-slate-400 hover:text-slate-200'}`;
   return (
     <dialog ref={box} aria-label={title} onCancel={(e) => { e.preventDefault(); onClose(); }} onClick={(e) => { if (e.target === box.current) onClose(); }}
       className="fade-up m-auto w-[min(96vw,56rem)] h-[min(88vh,44rem)] rounded-[1.25rem] border border-slate-700 bg-slate-900 p-0 text-slate-100 shadow-2xl shadow-black/60 backdrop:bg-black/70">

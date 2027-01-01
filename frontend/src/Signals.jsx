@@ -165,7 +165,7 @@ export function AlertsDrawer({ adv, openStock, onClose, onSettings }) {
         <header className="p-4 border-b border-slate-800 space-y-2">
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold text-slate-100">{t('widget.signals')}</h2>
-            {d?.unread > 0 && <span className="text-[11px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300">{t('sig.unread', { unread: d.unread })}</span>}
+            {d?.unread > 0 && <span className="shrink-0 whitespace-nowrap text-[11px] px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300">{t('sig.unread', { unread: d.unread })}</span>}
             <button onClick={onSettings} title={t('sig.settings')} className="ml-auto p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800"><Settings2 size={17} /></button>
             <button autoFocus onClick={onClose} title={t('common.close')} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-100 hover:bg-slate-800"><X size={18} /></button>
           </div>

@@ -23,7 +23,7 @@ export function Fold({ title, hint, badge, open: controlled, onToggle, defaultOp
       <button aria-expanded={open} onClick={() => (onToggle ? onToggle(!open) : setOwn(!open))} className="w-full min-h-13 flex items-center gap-2 px-4 py-3 text-left">
         <span className="min-w-0 flex-1">
           <span className="block text-sm font-medium text-slate-200">{title}</span>
-          {hint && <span className="block text-xs text-slate-500 truncate">{hint}</span>}
+          {hint && <span className="block text-xs text-slate-500 md:truncate">{hint}</span>}
         </span>
         {badge}
         <ChevronDown size={17} className={`shrink-0 text-slate-500 transition-transform ${open ? 'rotate-180' : ''}`} />

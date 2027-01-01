@@ -17,6 +17,7 @@ import Licenses from './Licenses';
 import { saveMarks, useDepotMarks } from './depotKind';
 import { DEPOTS, KINDS, kindOf } from './depots';
 import { useComparisons } from './comparisonList';
+import { WrapSelect } from './WrapSelect';
 import { t, date, deviceRegion, getChoice, getLang, getRegion, languageRegion, languages, money, offered, regions, setLanguage, setRegion } from './i18n';
 import { EURO, SWITCH, countryName, currencies, currencyName, suggested } from './currency';
 
@@ -33,14 +34,16 @@ function RegionChoice() {
     try { await setRegion(code); setChosen(code); } catch { setError(t('common.save_failed')); }
   };
   const own = deviceRegion(), names = regions().map((code) => [code, countryName(code)]).sort((a, b) => a[1].localeCompare(b[1], getLang()));
+  const before = t('formats.as_before', { name: countryName(languageRegion()) }), auto = own ? t('formats.auto', { name: countryName(own) }) : t('formats.auto_unknown');
   return (
     <div className="mt-5 pt-4 border-t border-slate-800">
       <label htmlFor="region" className="block text-sm font-medium text-slate-200 mb-2">{t('formats.title')}</label>
-      <select id="region" value={chosen} onChange={(e) => pick(e.target.value)} className="w-full max-w-sm bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-sm text-slate-100">
-        {chosen === '' && <option value="">{t('formats.as_before', { name: countryName(languageRegion()) })}</option>}
-        <option value="auto">{own ? t('formats.auto', { name: countryName(own) }) : t('formats.auto_unknown')}</option>
+      <WrapSelect id="region" value={chosen} onChange={(e) => pick(e.target.value)} className="w-full max-w-sm bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-2 text-sm text-slate-100"
+        text={chosen === '' ? before : chosen === 'auto' ? auto : countryName(chosen)}>
+        {chosen === '' && <option value="">{before}</option>}
+        <option value="auto">{auto}</option>
         {names.map(([code, name]) => <option key={code} value={code}>{name}</option>)}
-      </select>
+      </WrapSelect>
       <p data-region-example className="text-xs text-slate-300 mt-2 tabular-nums">{t('formats.example', { example: `${money(-1234567.5, 'EUR')} · ${date('2026-11-05 14:05', 'full')}` })}</p>
       <p className="text-[11px] text-slate-500 mt-2">{t('formats.note')}</p>
       {error && <div className="text-xs text-rose-400 mt-2">{error}</div>}

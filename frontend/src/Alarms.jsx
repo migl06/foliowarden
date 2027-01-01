@@ -41,7 +41,7 @@ export function RuleForm({ initial, metrics, onSaved, onCancel }) {
   const input = 'px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-100 outline-none';
   return (
     <form onSubmit={save} className="rounded-xl border border-sky-500/30 bg-slate-900/80 p-3 space-y-2">
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid grid-cols-2 max-md:grid-cols-1 gap-2">
         <input className={input} value={r.symbol} onChange={set('symbol')} placeholder={t('alarm.ticker')} />
         <select className={input} value={r.metric} onChange={set('metric')}>
           {Object.entries(metrics || {}).map(([k, m]) => <option key={k} value={k}>{metricName(k, m)}</option>)}

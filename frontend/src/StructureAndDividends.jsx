@@ -192,7 +192,7 @@ export default function StructureAndDividends({
         </div>
 
         {/* 4 Stat Metric Pillars */}
-        <div className={`${currency ? 'flex flex-wrap [&>*]:grow [&>*]:basis-32 md:grid' : 'grid grid-cols-2'} md:grid-cols-4 gap-3.5 pt-6 relative z-10`}>
+        <div className={`tiles md:grid md:grid-cols-4 gap-3.5 pt-6 relative z-10`}>
           {/* Card 1: Offene Buchgewinne */}
           <div className="p-4 max-md:p-2.5 rounded-2xl bg-slate-950/60 border border-slate-800/80">
             <span className="text-[11px] font-semibold text-slate-400 block mb-1">{t('structure.open_gains')}</span>
@@ -323,7 +323,7 @@ export default function StructureAndDividends({
           </div>
 
           {/* Quick Metrics Bar */}
-          <div className="flex items-center gap-4 bg-slate-950 p-3 rounded-2xl border border-slate-800/80 text-xs shrink-0">
+          <div className="flex max-md:flex-wrap items-center gap-4 bg-slate-950 p-3 rounded-2xl border border-slate-800/80 text-xs shrink-0">
             <div>
               <span className="text-[10px] text-slate-500 uppercase block font-semibold">{t('structure.largest')}</span>
               <span className="font-bold text-slate-200">
@@ -403,7 +403,7 @@ export default function StructureAndDividends({
 
                 {/* Center Label inside Donut */}
                 <div data-ring-label className="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none px-[21%]">
-                  <span className="max-w-full text-[10px] uppercase font-bold text-slate-400 tracking-wider hyphens-auto [overflow-wrap:anywhere]">
+                  <span className="max-w-full text-[10px] uppercase font-bold text-slate-400 tracking-wider max-md:normal-case max-md:tracking-normal hyphens-auto [overflow-wrap:anywhere]">
                     {activeSector ? term('sector', activeSector.name) : t('structure.depot_value')}
                   </span>
                   <span className="text-sm font-black text-white mt-0.5">
@@ -503,7 +503,7 @@ export default function StructureAndDividends({
 
             {/* Regional Overview Cards */}
             {regions.length > 0 && (
-              <div className="grid grid-cols-2 gap-2 mb-4">
+              <div className="tiles grid grid-cols-2 gap-2 mb-4">
                 {regions.map((reg, idx) => (
                   <div key={idx} className="p-3 bg-slate-950/70 border border-slate-800/80 rounded-2xl odd:last:col-span-2">
                     <span className="text-[10px] text-slate-400 font-semibold uppercase block">{term('region', reg.name)}</span>
@@ -579,7 +579,7 @@ export default function StructureAndDividends({
         {/* UPCOMING DIVIDENDS COUNTDOWN */}
         {upcomingDividends.length > 0 && (
           <div className="pt-2 pb-2">
-            <div className="flex items-center justify-between text-xs text-slate-400 mb-3 font-semibold">
+            <div className="flex items-center justify-between max-md:gap-x-3 text-xs text-slate-400 mb-3 font-semibold">
               <span className="flex items-center gap-1.5 text-emerald-400">
                 <Sparkles size={14} />
                 <span>{t('structure.upcoming')}</span>
@@ -593,12 +593,12 @@ export default function StructureAndDividends({
                   onClick={() => openStockAnalysis && openStockAnalysis(item.symbol)}
                   className="p-3.5 rounded-2xl bg-slate-950 border border-slate-800/80 hover:border-emerald-500/40 hover:bg-slate-950/80 transition cursor-pointer flex flex-col justify-between space-y-2"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div>
+                  <div className="flex max-md:flex-wrap items-start justify-between gap-2">
+                    <div className="max-md:flex-1 max-md:min-w-28">
                       <div className="font-bold text-sm text-white truncate max-w-[170px]">{item.name}</div>
                       <div className="text-[11px] text-slate-400 font-mono">{item.symbol}</div>
                     </div>
-                    <div className="text-right">
+                    <div className="text-right max-md:ml-auto">
                       <div className="text-sm font-black text-emerald-400">{formatCurrency(item.estimated_payout_eur)}</div>
                       <div className="text-[10px] text-slate-500">{t('structure.approx_net')}</div>
                     </div>
@@ -626,8 +626,8 @@ export default function StructureAndDividends({
 
         {/* 12-MONTH VISUAL BAR CHART */}
         <div className="pt-2">
-          <div className="flex items-center justify-between text-xs text-slate-400 mb-3 font-semibold">
-            <span>{t('structure.by_month')}{currency && ` (${currencySign(currency)})`}</span>
+          <div className="flex items-center justify-between max-md:gap-x-3 text-xs text-slate-400 mb-3 font-semibold">
+            <span className="max-md:pr-2">{t('structure.by_month')}{currency && ` (${currencySign(currency)})`}</span>
             <span className="text-slate-500 font-normal">{t('structure.click_month')}</span>
           </div>
 

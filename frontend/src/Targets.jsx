@@ -100,7 +100,7 @@ export function TargetChips({ setup, ccy, withAnalyst = false }) {
   const ts = (setup?.targets || []).filter((x) => withAnalyst || x.key !== 't3');
   if (!ts.length) return null;
   return (
-    <div className={`grid gap-1.5 mt-1 ${ts.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}>
+    <div className={`tiles grid gap-1.5 mt-1 ${ts.length > 2 ? 'grid-cols-3' : 'grid-cols-2'}`}>
       {ts.map((x) => {
         const c = COLORS[x.key] || COLORS.t1;
         const n = x.probability != null ? outOfTen([x.probability, 100 - x.probability])[0] : null;
