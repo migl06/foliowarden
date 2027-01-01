@@ -35,14 +35,19 @@ def get(path):
     return path, status, "ok", "ok"
 
 
+def endpoints(spec):
+    """The GET endpoints that answer without being told anything."""
+    asks = lambda get: any(p.get("required") for p in get.get("parameters", ()))
+    return sorted(p for p, v in spec["paths"].items() if "get" in v and "{" not in p and p not in SKIP and not p.startswith("/openapi") and not asks(v["get"]))
+
+
 def main():
     if json.loads(urllib.request.urlopen(f"{BASE}/api/lock", timeout=15).read())["on"]:      # there is no password here
         print(t("check.smoke_locked"))
         return 0
     spec = json.load(urllib.request.urlopen(f"{BASE}/openapi.json", timeout=15))
-    paths = sorted(p for p, v in spec["paths"].items() if "get" in v and "{" not in p and p not in SKIP and not p.startswith("/openapi"))
     with ThreadPoolExecutor(6) as pool:
-        results = list(pool.map(get, paths))
+        results = list(pool.map(get, endpoints(spec)))
     bad = [(p, why) for p, st, why, kind in results if kind is None]
     warn = [(p, why) for p, st, why, kind in results if kind == "warn"]
     for p, why in warn:
