@@ -349,6 +349,22 @@ class Server(Folder):
         self.assertIn("invented", log)
         self.assertLess(max(map(len, log.splitlines())), 4200)
 
+    def test_stop_waits_until_the_process_is_gone(self):
+        # as a price fetch still running when the server is done
+        self.file("tiny_app.py", text=TINY + "\nimport threading, time\nthreading.Thread(target=time.sleep, args=(4,)).start()\n")
+        self.assertTrue(self.quietly(windows.start))
+        self.assertEqual(self.quietly(windows.stop), 0)
+        self.assertEqual(self.started[0].wait(1), 0)
+        self.assertFalse(windows.ending())
+
+    def test_a_process_that_does_not_end_is_reported(self):
+        os.makedirs(self.data)
+        with open(windows.alive_path(), "a+b") as held, mock.patch.object(windows, "WAIT_S", 0.5):
+            system.lock(held, shared=True)
+            self.assertIsNone(windows.running())
+            self.assertEqual(self.quietly(windows.stop), 1)
+        self.assertEqual(self.quietly(windows.stop), 0)      # the file alone means nothing
+
     def test_another_program_on_the_port_is_left_alone(self):
         with socket.socket() as other:
             other.bind(("127.0.0.1", self.port))

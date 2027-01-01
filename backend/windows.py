@@ -6,8 +6,9 @@
     encrypt | decrypt                        stops the app, converts the existing data (encrypt_data.py), starts it again
 
 The server runs without a window as a process of its own (`serve`) and writes server.log into the data folder. It holds the lock on
-server.lock there as long as it lives: that is how the other commands know it. `stop` writes the random word of that very process
-into server.stop, so it never ends anything else, whoever has the port.
+server.lock there while it serves: that is how the other commands know it. `stop` writes the random word of that very process
+into server.stop, so it never ends anything else, whoever has the port. Its threads may go on for a while after that; `stop` also
+waits for the lock on server.alive, which only the end of the process gives up.
 """
 import argparse
 import contextlib
@@ -44,6 +45,7 @@ ICON = os.path.join(BACKEND, "app.ico")
 MESSAGE_ICON = os.path.join(ROOT, "fastlane", "metadata", "android", "en-US", "images", "icon.png")
 LOG_BYTES = 1_000_000           # of server.log, and as much again of the one before
 WAIT_S = 90                     # a first start is slow while a virus scanner reads every file
+_alive = []                     # the open server.alive of this process, if it serves
 
 SHORTCUT = """
 $ErrorActionPreference = 'Stop'
@@ -66,6 +68,10 @@ def lock_path():
 
 def stop_path():
     return os.path.join(paths.data_dir(), "server.stop")
+
+
+def alive_path():
+    return os.path.join(paths.data_dir(), "server.alive")
 
 
 def port():
@@ -128,6 +134,18 @@ def hold():
             time.sleep(0.1)
     f.close()
     return None
+
+
+def ending():
+    """Whether the process of a server of this data folder still exists, also one that serves no more."""
+    try:
+        with open(alive_path(), "rb") as f:
+            system.lock(f, wait=False)
+            return False
+    except BlockingIOError:
+        return True
+    except OSError:
+        return False
 
 
 def port_of(state):
@@ -193,6 +211,8 @@ def serve():
     if not lock:
         return 0
     with lock:
+        _alive.append(open(alive_path(), "a+b"))      # never closed here: the system does that when the process has ended
+        system.lock(_alive[-1], shared=True)
         word = secrets.token_hex(16)
         with contextlib.suppress(FileNotFoundError):
             os.remove(stop_path())
@@ -241,21 +261,21 @@ def start():
 
 
 def stop(quiet=False):
-    """Ends the server of this data folder in order, never any other program. 0 once none runs."""
+    """Ends the server of this data folder in order, never any other program. 0 once its process is gone."""
     state = running()
-    if state is None:
+    if state is None and not ending():
         if not quiet:
             say("win.not_running")
         return 0
     end, told = time.monotonic() + WAIT_S, None
-    while state is not None and time.monotonic() < end:
-        word = state.get("word")
+    while (state is not None or ending()) and time.monotonic() < end:
+        word = (state or {}).get("word")
         if word and word != told:
             paths.write_private(stop_path(), str(word))
             told = word
         time.sleep(0.3)
         state = running()
-    if state is not None:
+    if state is not None or ending():
         return fail(t("win.stop_failed", log=log_path()))
     with contextlib.suppress(OSError):
         os.remove(stop_path())
@@ -462,7 +482,7 @@ def install(args):
         print(t("install.cancelled_write"))
         return 1
     # Windows cannot replace a file a running program has loaded
-    if in_use and steps and stop(quiet=True):
+    if steps and stop(quiet=True):
         return 1
     if not setup_common.run_steps(steps, manifest):
         return 1
