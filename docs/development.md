@@ -16,8 +16,9 @@ cd android && ./gradlew assembleDebug    # app/build/outputs/apk/debug/app-debug
 
 ### Tests on Windows
 
-The workflow "windows" runs the offline tests and plays through install, start and uninstall on a real Windows. Start it by hand;
-it also runs when `backend/`, `tests/`, `requirements.txt` or `foliowarden.ps1` change. It is not part of `all checks passed`.
+The workflow "windows" runs the offline tests on a real Windows and plays through install, start, the import of a PDF statement,
+restart, decrypt, encrypt and uninstall. Start it by hand; it also runs when `backend/`, `tests/`, `requirements.txt` or
+`foliowarden.ps1` change. It is not part of `all checks passed`.
 Tests that cannot work without Linux skip themselves there (`needs_linux` in `tests/__init__.py`).
 
 ### Tests in an emulator
