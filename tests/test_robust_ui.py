@@ -235,6 +235,33 @@ class Saving(BuiltApp):
         self.assertNotIn("bg-sky-500/15", refused.get_attribute("class"))
 
 
+class NumberFields(BuiltApp):
+    def test_a_threshold_is_read_as_the_region_writes_it(self):
+        kind = {"on": True, "app": True, "system": False, "ntfy": False, "value": None}
+        kinds = {k: dict(kind) for k in ("buy", "sell", "weight", "market", "alarms", "ki_done", "ki_failed", "safety")}
+        kinds.update({k: {**kind, "value": v} for k, v in (("earnings", 1), ("move", 6.5), ("broker", 7))})
+        page = self.open({"/api/transactions": [], "/api/language": {"choice": "en", "seen": "en", "region": "DE"}, "/api/notifications": {"kinds": kinds},
+                          "/api/alerts/settings": {"alerts_max_weight": "30", "alerts_interval_hours": "2"}})
+        page.get_by_role("button", name="Settings").first.click()
+        fields = page.locator('input[inputmode="decimal"]')
+        fields.first.wait_for()
+        self.assertEqual([f.input_value() for f in fields.all()], ["30", "1", "6,5", "7"])
+
+        def saved(n, text):
+            self.posts.clear()
+            fields.nth(n).fill(text)
+            fields.nth(n).blur()
+            page.wait_for_timeout(150)
+            return [body for path, body in self.posts if path in ("/api/notifications", "/api/alerts/settings")]
+        self.assertEqual(saved(2, "7,5"), [{"kinds": {"move": {"value": 7.5}}}])
+        self.assertEqual(saved(0, "12,5"), [{"alerts_max_weight": "12.5"}])
+        self.assertEqual(saved(2, ""), [{"kinds": {"move": {"value": 0}}}])      # the server takes its default
+        self.assertEqual(saved(0, ""), [{"alerts_max_weight": ""}])
+        for wrong in ("7,5,0", "viel"):
+            self.assertEqual(saved(2, wrong), [], wrong)
+            self.assertEqual((fields.nth(2).input_value(), fields.nth(2).get_attribute("aria-invalid")), (wrong, "true"))
+
+
 class Zoom(BuiltApp):
     def test_the_page_can_be_zoomed_and_no_field_makes_it_zoom_by_itself(self):
         page = self.open({"/api/transactions": [BOOKING], "/api/watchlists": {"lists": []}}, phone=True)

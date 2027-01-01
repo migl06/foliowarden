@@ -397,3 +397,19 @@ test('comparisons in another currency: a price follows its rates, interest stays
   assert.deepEqual(await returns('CHF'), [[-10, undefined], [-10, undefined], [0, undefined], [interest, true]]);
   assert.deepEqual((await returns('USD')).slice(0, 2), [[100, undefined], [0, undefined]], 'quoted in the chosen currency: its own prices');
 });
+
+test('comparisons: inflation comes from the series that goes on after 2025, not from what was kept of the old one', async (t) => {
+  disk.clear();
+  disk.set('cmp:hicp:DE', { time: Date.now(), data: [{ month: '2025-01', close: 130 }, { month: '2025-12', close: 131 }] });
+  const asked = [], answer = yahoo.answer;
+  t.after(() => { yahoo.answer = answer; });
+  yahoo.answer = async (url) => {
+    asked.push(new URL(url));
+    return { value: { 0: 100, 1: 102, 3: 105 }, dimension: { time: { category: { index: { '2025-06': 0, '2025-12': 1, '2026-01': 2, '2026-11': 3 } } } } };
+  };
+  const { compareReturns } = await import('../../frontend/src/local/compare.js?inflation');
+  const ask = async (from, to) => { const [r] = await compareReturns(from, to, [{ name: 'x', source: { type: 'hicp', geo: 'DE' } }]); return [Math.round(r.ret * 100) / 100, JSON.stringify(r.note).includes('2026/11')]; };
+  assert.deepEqual(await ask('2025-06-10', '2026-12-31'), [5, true]);
+  assert.deepEqual(await ask('2025-06-10', '2026-01-20'), [2, true], 'a month without a value: the one before');
+  assert.deepEqual([asked.length, asked[0].pathname.split('/').pop(), asked[0].searchParams.get('coicop18'), asked[0].searchParams.get('unit')], [1, 'prc_hicp_minr', 'TOTAL', 'I25']);
+});

@@ -49,7 +49,7 @@ What else is made for Germany:
 | TradingView chart | `StockProChart.jsx` | stays: the chart shows its time zone itself and lets one change it |
 | Holidays | `trading_calendar.py`, `local/tradingCalendar.js` | stays: German, US and Swiss exchanges; they decide about the day change, not the country of the user |
 | Comparisons DAX, German house prices | `comparisons.json` | stays: presets that can be removed; any index can be added by search |
-| German inflation | `comparisons.json`, `Comparisons.jsx` | changed: 31 countries from the same Eurostat series. That series ends in December 2025 |
+| German inflation | `comparisons.json`, `Comparisons.jsx` | changed: 31 countries from the same Eurostat series |
 | Interest and government bonds | `local/compare.js` | stays: rates of the euro area, there is no second source yet |
 | German patterns in statements, `tt.mm.jjjj` | `pdf_parser.py`, `pdfRules.json`, plugins | stays: the document counts, not the region |
 | Dates, types and countries in the database | `database.py`, sync | stays: identifiers, translated only when shown |

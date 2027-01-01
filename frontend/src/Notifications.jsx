@@ -4,6 +4,7 @@ import { Placeholder } from './Placeholder';
 import { Send, RefreshCw, Loader2 } from 'lucide-react';
 import { APP, t } from './i18n';
 import { Rich } from './lang';
+import { NumberField } from './NumberInput';
 import { Switch } from './Views';
 import { attempt, send } from './send';
 
@@ -80,12 +81,12 @@ export default function Notifications({ phone }) {
             ))}
             {unit && (
               <label className="flex items-center gap-1.5 text-xs text-slate-400">{t(unit)}
-                <Field type="number" min="1" className="w-20" value={k.value} onSave={(v) => change(id, { value: Number(v) })} />
+                <NumberField clearable box="w-20" className={inp} value={k.value} onSave={(v) => change(id, { value: Number(v) })} />
               </label>
             )}
             {id === 'weight' && (
               <label className="flex items-center gap-1.5 text-xs text-slate-400">{t('notify.from_pct')}
-                <Field type="number" min="5" max="100" className="w-20" value={s.alerts_max_weight} onSave={(v) => store('alerts_max_weight', v)} />
+                <NumberField clearable box="w-20" className={inp} value={s.alerts_max_weight} onSave={(v) => store('alerts_max_weight', String(v))} />
               </label>
             )}
           </div>

@@ -22,7 +22,9 @@ from .support import TempDb
 SCHEMA = {"type": "object", "additionalProperties": False, "required": ["wert"], "properties": {"wert": {"type": "string"}}}
 
 # Notes how it was started, then does what the test wants. With "tool" it asks the MCP server like the real programs.
-FAKE = r'''#!%s
+# Started through sh, as a #! line cannot name a Python in a folder with a space.
+FAKE = r'''#!/bin/sh
+"exec" %r "$0" "$@"
 import json, os, subprocess, sys, time, tomllib
 base = %r
 want = json.load(open(base + "/want.json"))

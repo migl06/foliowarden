@@ -1,5 +1,5 @@
 // What the tax calculation has to know from the user: country, allowance, church tax, and what kind of paper each one is.
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { put, useData } from './cache';
 import { Fold } from './Fold';
 import { attempt, send } from './send';
@@ -7,9 +7,9 @@ import { money } from './utils';
 import { currencies, currencyName, EURO } from './currency';
 import { useChosenCurrency } from './CurrencyNotes';
 import { inEuroArea } from './euroArea';
-import { currencySign, date, getLang, percent, readNumber, t, typedNumber } from './i18n';
+import { currencySign, date, getLang, percent, t } from './i18n';
 import { WrapSelect } from './WrapSelect';
-import { NumberInput } from './NumberInput';
+import { NumberField } from './NumberInput';
 import { isNative } from './local/net';
 
 const ROOT = '/api/tax', URL = '/api/tax/settings';
@@ -58,17 +58,6 @@ export function KindSelect({ isin }) {
   );
 }
 
-function NumberField({ value, onSave, id }) {
-  const [text, setText] = useState('');
-  useEffect(() => setText(typedNumber(value)), [value]);
-  const save = (typed) => {
-    const v = readNumber(typed);
-    if (v === null && typed.trim()) return;      // the field says so and keeps what was typed
-    if (v !== null && v >= 0 && v !== value) onSave(v); else setText(typedNumber(value));
-  };
-  return <NumberInput id={id} value={text} onChange={setText} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} className={field} />;
-}
-
 export function TaxSettingsCard() {
   const { data: d, error } = useData(URL);
   if (!d?.papers) return error ? <p className="text-xs text-slate-500 px-1">{t('tax.settings_failed')}</p> : null;
@@ -94,7 +83,7 @@ export function TaxSettingsCard() {
           {asks('allowance') && (
             <div>
               <label htmlFor="tax-allowance" className={label}>{t('tax.allowance_year', { sign: currencySign(d.currency) })}</label>
-              <NumberField id="tax-allowance" value={d.allowance} onSave={(v) => saveTax({ allowance: v })} />
+              <NumberField id="tax-allowance" className={field} value={d.allowance} onSave={(v) => saveTax({ allowance: v })} />
               {legal && (
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
                   <button className={small} onClick={() => saveTax({ allowance: legal.single })}>{t('tax.single', { amount: money(legal.single, d.currency, 0) })}</button>
@@ -115,7 +104,7 @@ export function TaxSettingsCard() {
           {asks('rate') && (
             <div>
               <label htmlFor="tax-rate" className={label}>{t('tax.own_rate')}</label>
-              <NumberField id="tax-rate" value={d.rate} onSave={(v) => saveTax({ rate: v })} />
+              <NumberField id="tax-rate" className={field} value={d.rate} onSave={(v) => saveTax({ rate: v })} />
             </div>
           )}
         </div>

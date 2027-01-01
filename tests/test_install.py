@@ -20,6 +20,7 @@ import install
 from tests import ROOT
 
 real_run = subprocess.run      # the tests replace it, to keep systemd out
+quoted = lambda path: f'"{path}"' if " " in path else path      # the project may lie in such a folder
 
 
 class InstallTests(unittest.TestCase):
@@ -51,7 +52,7 @@ class InstallTests(unittest.TestCase):
     def test_units_point_into_this_folder(self):
         files, _ = install.units()
         self.assertIn(f"WorkingDirectory={ROOT}/backend\n", files["foliowarden.service"])
-        self.assertIn(f"ExecStart={ROOT}/.venv/bin/python {ROOT}/backend/sim_agent.py\n", files["foliowarden-sim.service"])
+        self.assertIn(f"ExecStart={quoted(ROOT + '/.venv/bin/python')} {quoted(ROOT + '/backend/sim_agent.py')}\n", files["foliowarden-sim.service"])
         self.assertFalse([n for n, text in files.items() if "@" in text])
 
     def test_spaces_and_special_characters_are_quoted(self):
@@ -74,7 +75,7 @@ class InstallTests(unittest.TestCase):
         self.assertEqual(self.run_install("--yes")[0], 0)
         entry = self.read(os.path.join(self.share, "applications", "foliowarden.desktop"))
         self.assertIn(f"Name={appinfo.NAME}\n", entry)
-        self.assertIn(f"Exec={ROOT}/foliowarden.sh open\n", entry)
+        self.assertIn(f"Exec={quoted(ROOT + '/foliowarden.sh')} open\n", entry)
         self.assertTrue(os.path.exists(install.icon_path()))
         if shutil.which("desktop-file-validate"):
             res = real_run(["desktop-file-validate", install.desktop_path()], capture_output=True, text=True)
@@ -117,7 +118,7 @@ class InstallTests(unittest.TestCase):
 
     def test_menu_entry_takes_port_and_data_folder_along(self):
         with mock.patch.dict(os.environ, {"DEPOTLIVE_PORT": "9000", "DEPOTLIVE_HOME": "/h h"}):
-            self.assertIn(f'Exec=env DEPOTLIVE_PORT=9000 "DEPOTLIVE_HOME=/h h" {ROOT}/foliowarden.sh open\n', install.desktop_entry())
+            self.assertIn(f'Exec=env DEPOTLIVE_PORT=9000 "DEPOTLIVE_HOME=/h h" {quoted(ROOT + "/foliowarden.sh")} open\n', install.desktop_entry())
 
     def test_missing_programs_are_named(self):
         mock.patch.stopall()
