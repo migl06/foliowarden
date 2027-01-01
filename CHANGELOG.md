@@ -6,7 +6,7 @@
   chosen: Germany, Austria, Switzerland, United Kingdom, USA, Ireland, India, Canada, Australia, France, Belgium, Spain, Mexico. Only the
   form changes, never the currency, the tax country or a text; each device has its own. Who already uses the app sees no change
 - Typed numbers are read as the region writes them: 1.500 is 1500 in Germany and 1.5 in the USA. The field shows how it read the number
-  before it is saved, and refuses what contradicts itself (1.5.0)
+  before it is saved, and refuses what contradicts itself (1.5.0). The limits of the notifications are typed the same way
 - Exchange hours and rounds say that they are German time where the device is in another time zone
 - Comparisons: inflation of 31 countries, not only of Germany, and with the months after December 2025, where the series used so far ends
 - **Another currency than the euro** (Settings → Currency): depot, chart, gains, dividends, watchlists, research, notifications and the

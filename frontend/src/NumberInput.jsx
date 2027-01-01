@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { readAs, readNumber, t } from './i18n';
+import { readAs, readNumber, t, typedNumber } from './i18n';
 
 /**
  * A field for a number as the region writes it; its text stays with the parent, who reads it with readNumber(). What could be read in two
@@ -21,6 +21,21 @@ export function NumberInput({ value, onChange, onBlur, box = '', className = '',
       )}
     </span>
   );
+}
+
+/**
+ * Saves on leaving the field; follows the stored value while nothing is typed. What is no number stays there, marked, and is not saved.
+ * `clearable`: an emptied field is saved as '', otherwise the stored value comes back.
+ */
+export function NumberField({ value, onSave, clearable = false, ...props }) {
+  const [edited, setEdited] = useState(null);
+  const save = async (typed) => {
+    const empty = !typed.trim(), v = readNumber(typed), stored = value == null || value === '' ? null : Number(value);
+    if (v === null && !empty) return;
+    if (empty ? clearable && stored !== null : v >= 0 && v !== stored) await onSave(empty ? '' : v);
+    setEdited((now) => (now === typed ? null : now));
+  };
+  return <NumberInput {...props} value={edited ?? typedNumber(value)} onChange={setEdited} onBlur={save} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />;
 }
 
 /** The number of a field, or an error that can be shown. Empty: null. */
