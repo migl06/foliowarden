@@ -106,12 +106,21 @@ final class BrokerServers implements AutoCloseable {
             StringBuilder links = new StringBuilder("<!doctype html><title>Hints</title><link rel=preconnect href='https://hint.broker.example'>");
             for (String to : others()) links.append("<link rel=preconnect href='").append(to).append("'><link rel=preconnect crossorigin href='").append(to).append("'>");
             body = links + "<p>x";
+        } else if (path.equals("/names")) {
+            more = "Link: <https://header.looked-up.example>; rel=dns-prefetch\r\n";
+            body = "<!doctype html><title>Names</title>" + lookUp("parser") + "<iframe src='/names-frame'></iframe><iframe srcdoc=\"" + lookUp("srcdoc") + "\"></iframe><script>"
+                    + "const l = document.createElement('link'); l.rel = 'dns-prefetch'; l.href = 'https://script.looked-up.example'; document.head.append(l);</script>";
+        } else if (path.equals("/names-frame")) {
+            more = "Link: <https://frame-header.looked-up.example>; rel=dns-prefetch\r\n";
+            body = "<!doctype html>" + lookUp("frame");
         } else if (path.startsWith("/quote")) { type = "application/json"; body = "{\"price\":12.5}"; }
         byte[] out = body.getBytes(StandardCharsets.UTF_8);
         c.getOutputStream().write(("HTTP/1.1 " + status + "\r\nContent-Type: " + type + "\r\n" + more + "Access-Control-Allow-Origin: *\r\nCache-Control: no-store\r\nContent-Length: "
                 + out.length + "\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
         c.getOutputStream().write(out);
     }
+
+    private static String lookUp(String who) { return "<link rel=dns-prefetch href='https://" + who + ".looked-up.example'>"; }
 
     /** By name, and by the address of this phone, which a browser would reach without asking anybody. */
     private String[] others() { return new String[]{"https://foreign.example", "https://127.0.0.1:" + port(), "https://localhost:" + port()}; }

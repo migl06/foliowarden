@@ -13,7 +13,9 @@ import android.app.UiAutomation;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.Rect;
+import android.net.ConnectivityManager;
 import android.net.Uri;
+import android.net.VpnService;
 import android.os.Bundle;
 import android.os.Process;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -31,17 +33,19 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 
 import java.io.File;
-import java.nio.charset.StandardCharsets;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.TreeSet;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
  * The window in its own process, against https servers on the phone. What the proxy lets through is led to them, whatever its name
- * (BrokerTestNet in src/debug); what goes past the proxy reaches them under the address of the phone.
+ * (BrokerProxy.dialer); what goes past the proxy reaches them under the address of the phone.
  */
 @RunWith(AndroidJUnit4.class)
 public class BrokerWindowTest {
@@ -49,20 +53,23 @@ public class BrokerWindowTest {
 
     private final Context ctx = Phone.ctx();
     private final File net = new File(ctx.getNoBackupFilesDir(), BrokerTestNet.FILE);
+    private final BrokerProxy.Dialer real = BrokerProxy.dialer;
     private BrokerServers servers;
 
     @Before
     public void serve() throws Exception {
         Phone.fresh();
         servers = new BrokerServers(InstrumentationRegistry.getInstrumentation().getContext());
-        DataKey.replace(net, String.valueOf(servers.port()).getBytes(StandardCharsets.UTF_8));
+        assertTrue(!net.exists() || net.delete());
+        BrokerProxy.dialer = host -> new Socket(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), servers.port());
     }
 
     @After
     public void stop() throws Exception {
         BrokerLink.close();
         servers.close();
-        assertTrue(net.delete());
+        BrokerProxy.dialer = real;
+        assertTrue(!net.exists() || net.delete());
     }
 
     /* ---------------------------------------------------------------- the window through its connection */
@@ -193,6 +200,49 @@ public class BrokerWindowTest {
         }
     }
 
+    /**
+     * dns-prefetch looks a name up without the proxy, and no script is in time to stop it. BrokerTestVpn sees every lookup of this app.
+     * A page of the app itself shows before and after that it does: the same link there is looked up.
+     */
+    @Test
+    public void looksUpNoNameOfThePage() throws Exception {
+        ConnectivityManager net = ctx.getSystemService(ConnectivityManager.class);
+        Intent vpn = new Intent(ctx, BrokerTestVpn.class);
+        Phone.shell("appops set " + ctx.getPackageName() + " ACTIVATE_VPN allow");
+        try (ActivityScenario<MainActivity> app = launch()) {
+            WebView own = Phone.page(app);
+            assertNull("Android lets the test be a VPN", VpnService.prepare(ctx));
+            ctx.startService(vpn);
+            Phone.until("the VPN is on", () -> String.valueOf(net.getActiveNetwork()), now -> !now.equals("null"));
+            lookedUp(own, "before");
+            openHome(app);
+            assertNull(ask("load names", done -> BrokerLink.load(HOME + "names", done))[1]);
+            untilJs("document.title === 'Names' && document.readyState === 'complete' && document.querySelectorAll('link').length === 2");
+            untilSeen("broker.example /names-frame");
+            ctx.getContentResolver().call(Uri.parse("content://" + ctx.getPackageName() + ".brokertest"), "send", "192.0.2.1", null);
+            Thread.sleep(3000);
+            lookedUp(own, "after");
+            BrokerTestNet.send("192.0.2.2");
+            Phone.until("the VPN has seen the packet of the app", () -> BrokerTestVpn.seen, seen -> seen.contains("udp 192.0.2.2"));
+            TreeSet<String> names = new TreeSet<>(BrokerTestVpn.seen);
+            names.removeIf(one -> !one.endsWith(".example") && !one.equals("udp 192.0.2.1"));
+            assertEquals("[dns after.looked-up.example, dns before.looked-up.example]", names.toString());
+        } finally {
+            BrokerTestVpn.end();
+            Phone.until("the VPN is off", () -> String.valueOf(net.getActiveNetwork()), "null"::equals);
+            ctx.stopService(vpn);
+            Phone.shell("appops set " + ctx.getPackageName() + " ACTIVATE_VPN default");
+        }
+    }
+
+    /** Asks again until it is seen: WebView drops a lookup when the network changes meanwhile. */
+    private static void lookedUp(WebView page, String name) throws Exception {
+        Phone.until("the VPN has seen " + name, () -> {
+            Phone.js(page, "{ const l = document.createElement('link'); l.rel = 'dns-prefetch'; l.href = 'https://" + name + ".looked-up.example'; document.head.append(l); } 0");
+            return BrokerTestVpn.seen;
+        }, seen -> seen.contains("dns " + name + ".looked-up.example"));
+    }
+
     private void untilSeen(String... all) throws Exception {
         for (String one : all) Phone.until("the servers have seen " + one, () -> servers.seen, seen -> seen.contains(one));
     }
@@ -257,7 +307,7 @@ public class BrokerWindowTest {
                 assertEquals(CLOSED, state());
             }
             untilGone();
-            DataKey.replace(net, BrokerTestNet.NO_FOLDER.getBytes(StandardCharsets.UTF_8));
+            DataKey.replace(net, new byte[]{1});
             assertEquals("no_guard", open(app, HOME));
             untilGone();
             assertEquals("closed", ask("a closed window", done -> BrokerLink.eval("1", done))[1]);

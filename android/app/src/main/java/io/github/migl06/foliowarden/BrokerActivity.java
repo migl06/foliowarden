@@ -6,6 +6,8 @@ import android.content.ComponentName;
 import android.content.Intent;
 import android.content.ServiceConnection;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -13,6 +15,7 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Message;
 import android.os.Messenger;
+import android.os.Parcel;
 import android.os.ParcelFileDescriptor;
 import android.os.Process;
 import android.os.RemoteException;
@@ -46,6 +49,9 @@ import java.io.BufferedReader;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -62,12 +68,14 @@ import java.util.List;
  */
 public class BrokerActivity extends Activity {
     private static final long PROXY_MS = 15_000;
+    private static final int NOWHERE = 51;
     private static final int URL_LENGTH = 4096;      // the app only looks at the host
     private static BrokerActivity current;
     private WebView web;
     private TextView status;
     private View root;
-    private BrokerProxy proxy;
+    private int port;      // of the proxy in the app, 0 until the app names it
+    private String password, realm;
     private Messenger app;      // null until the app answers
     private boolean bound, failed;
 
@@ -114,8 +122,10 @@ public class BrokerActivity extends Activity {
         WebViewCompat.addDocumentStartJavaScript(web, script + "(" + new JSONArray(all) + ");", Collections.singleton("*"));
     }
 
-    private List<String> extra(String key) {
-        List<String> list = getIntent().getStringArrayListExtra(key);
+    private List<String> extra(String key) { return list(getIntent(), key); }
+
+    static List<String> list(Intent i, String key) {
+        List<String> list = i.getStringArrayListExtra(key);
         return list == null ? new ArrayList<>() : list;
     }
 
@@ -150,7 +160,7 @@ public class BrokerActivity extends Activity {
         switch (what) {
             case BrokerLink.SHOW:
                 root.setVisibility(View.VISIBLE);
-                if (proxy == null && !isFinishing()) guard();
+                if (port == 0 && !isFinishing()) cutOff(b);
                 break;
             case BrokerLink.CLOSE: finish(); break;
             case BrokerLink.STATUS: status.setText(b.getString("text")); break;
@@ -280,18 +290,46 @@ public class BrokerActivity extends Activity {
         if (!bindService(new Intent(this, BrokerLink.class), link, BIND_AUTO_CREATE)) finish();
     }
 
+    /**
+     * Binds this process to the network Android keeps to drop packets (netd: DUMMY_NET_ID, the same in Android 8 to 16). It has no DNS
+     * server and no route, so a name the page looks up past the proxy (dns-prefetch) never leaves the phone; 127.0.0.1 stays in
+     * reach. Android refuses it while a VPN that allows no way around it is on. Then, or if the proxy is not in reach any more, the
+     * window works as without it: docs/plugins.md.
+     */
+    private void cutOff(Bundle way) {
+        port = way.getInt("port");
+        password = way.getString("password");
+        realm = way.getString("realm");
+        PipeText.IO.execute(() -> {
+            ConnectivityManager net = getSystemService(ConnectivityManager.class);
+            Parcel p = Parcel.obtain();
+            try {
+                p.writeInt(NOWHERE);
+                p.setDataPosition(0);
+                Network nowhere = Network.CREATOR.createFromParcel(p);      // Network.fromNetworkHandle only came with Android 9
+                if (!nowhere.toString().equals(String.valueOf(NOWHERE)) || !net.bindProcessToNetwork(nowhere)) throw new IOException("refused");
+                try (Socket s = new Socket()) { s.connect(new InetSocketAddress(InetAddress.getByAddress(new byte[]{127, 0, 0, 1}), port), 5_000); }
+            } catch (IOException | RuntimeException e) {
+                android.util.Log.w("BrokerActivity", "names can still be looked up", e);
+                net.bindProcessToNetwork(null);
+            } finally {
+                p.recycle();
+            }
+            runOnUiThread(() -> { if (!isFinishing()) guard(); });
+        });
+    }
+
     /** Before the first page: a WebView folder of its own and the proxy. Without both the window does not open. */
     private void guard() {
         try {
             BrokerData.separate(this);
-            proxy = new BrokerProxy(named);
             if (!WebViewFeature.isFeatureSupported(WebViewFeature.PROXY_OVERRIDE)) { fail("no_guard"); return; }
             // without the implicit rules also what runs on this phone (localhost) is asked for at the proxy, which refuses it
-            ProxyConfig only = new ProxyConfig.Builder().addProxyRule("http://127.0.0.1:" + proxy.port()).removeImplicitRules().build();
+            ProxyConfig only = new ProxyConfig.Builder().addProxyRule("http://127.0.0.1:" + port).removeImplicitRules().build();
             Handler main = new Handler(Looper.getMainLooper());
             ProxyController.getInstance().setProxyOverride(only, main::post, this::openPage);
             main.postDelayed(() -> { if (web == null && !isFinishing()) fail("no_guard"); }, PROXY_MS);
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             android.util.Log.w("BrokerActivity", "no guard", e);
             fail("no_guard");
         }
@@ -325,7 +363,7 @@ public class BrokerActivity extends Activity {
             @Override public void onPageFinished(WebView v, String url) { state(url, false); }
             /** Only the proxy gets its password, once: a second question means that it was wrong. */
             @Override public void onReceivedHttpAuthRequest(WebView v, HttpAuthHandler h, String host, String realm) {
-                if (proxy.asks(host, realm) && h.useHttpAuthUsernamePassword()) h.proceed(BrokerProxy.USER, proxy.password); else h.cancel();
+                if (BrokerProxy.asks(host, realm, BrokerActivity.this.realm) && h.useHttpAuthUsernamePassword()) h.proceed(BrokerProxy.USER, password); else h.cancel();
             }
         });
         ((LinearLayout) root).addView(web, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
@@ -344,7 +382,6 @@ public class BrokerActivity extends Activity {
             web.destroy();
             web = null;
         }
-        if (proxy != null) proxy.stop();
         super.onDestroy();
         // the proxy setting and the pages in memory end with the process; the app then deletes the folder (BrokerData.wipe)
         if (current == this || current == null) new Handler(Looper.getMainLooper()).post(() -> Process.killProcess(Process.myPid()));
