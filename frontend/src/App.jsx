@@ -202,6 +202,10 @@ function useHealth() {
   return h;
 }
 
+// how the connection to the broker was tested; the PC of an older version does not say it
+const adapterTest = (level) => (level === 'real' ? t('banner.tested_real') : level === 'simulation' ? t('banner.tested_simulation')
+  : level === 'fake' ? t('banner.tested_fake') : t('banner.tested_no'));
+
 function HealthBanner({ h }) {
   if (!h) return null;
   const live = h.live?.configured ? h.live : null;
@@ -217,6 +221,7 @@ function HealthBanner({ h }) {
           {live.dry_run
             ? t('banner.dry_run')
             : t(live.killed ? 'banner.live_killed' : 'banner.live')}
+          {live.tested !== undefined && <>{' '}{adapterTest(live.tested)}</>}
         </div>
       )}
       {h.ok === false && (

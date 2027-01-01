@@ -19,6 +19,8 @@
 - **Tax is calculated in the currency of the tax rules**, whatever currency is shown: allowance and brackets in pounds no longer count as
   euros. Each amount is converted at the European Central Bank's rate of its day; a sale without a rate is named and left out. Own rules
   name their currency, and for older ones outside the euro area the app asks you to check it. Switzerland is calculated in francs
+- Real-money connection: every broker adapter now says how it was tested, and the banner, `broker.py setup` and `status` show it. Going live
+  and every real order refuse an adapter that never passed at the bank's test system. An own adapter without this entry keeps its dry run
 - The stock chart switches between the home currency of the stock and the chosen one
 - The daily depot check works on the phone again, and the hit rate of the simulation's forecasts opens again
 - The Android app is a much smaller download: it no longer carries libraries that only the emulator needs

@@ -1,6 +1,6 @@
 """Adapters to a real bank / broker for the live book. None is shipped: write one when you know which broker you use.
 
-A file `backend/broker_adapters/<name>.py` defines a class and exports it as `ADAPTER`:
+A file `backend/broker_adapters/<name>.py` defines a class and exports it as `ADAPTER`, and says in `TESTED` how it was tested:
 
     from broker import Fill, OrderRejected
 
@@ -24,6 +24,14 @@ A file `backend/broker_adapters/<name>.py` defines a class and exports it as `AD
             ...
 
     ADAPTER = MyBroker
+    TESTED = "fake"
+
+TESTED is one of
+    "fake"        only against imitated answers, as in the project's tests
+    "simulation"  all four functions passed against the bank's test system or a paper account
+    "real"        it has also carried out real orders
+Without it, or with anything else, the adapter counts as not tested. `broker.py go-live` and every real order refuse "fake" and
+not tested; the dry run works with all of them. Raise it only after such a test, never to get past the refusal.
 
 Keep credentials out of the repo (environment variable or a 0600 file under data/). Test against the broker's sandbox/paper
 account first; `broker.py setup` starts in a dry run in which place_order is never called.

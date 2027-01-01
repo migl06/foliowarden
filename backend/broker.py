@@ -17,6 +17,7 @@ Setup (a shell, not the AI):
     python backend/broker.py status | orders | kill | resume | go-live | back-to-dry | remove
 
 Writing an adapter: backend/broker_adapters/<name>.py with a class and `ADAPTER = TheClass`, see broker_adapters/__init__.py.
+It names how it was tested (`TESTED`). Only one that passed against the bank's test system can be released or send an order.
 """
 import importlib
 import json
@@ -35,6 +36,12 @@ import sealed  # noqa: E402
 LIVE_BOOK = "live"
 CONFIRM_PHRASE = "ICH HANDLE MIT ECHTEM GELD"
 RECONCILE_MAX_AGE_H = 6
+TEST_LEVELS = {                 # what an adapter may name as TESTED; anything else counts as not tested
+    "fake": "nur mit nachgebauten Antworten, nie bei der Bank",  # i18n-ok: command line
+    "simulation": "am Testsystem der Bank",  # i18n-ok: command line
+    "real": "mit echten Orders",  # i18n-ok: command line
+}
+RELEASED = ("simulation", "real")
 
 
 class OrderRejected(Exception):
@@ -94,13 +101,32 @@ def configured():
     return bool(cfg and cfg.get("adapter"))
 
 
+def tested(name):
+    """How the adapter was tested: a key of TEST_LEVELS, or None if it does not say so or cannot be loaded."""
+    try:
+        level = getattr(importlib.import_module(f"broker_adapters.{name}"), "TESTED", None)
+    except Exception:      # whatever is wrong with it, it is not tested
+        return None
+    return level if isinstance(level, str) and level in TEST_LEVELS else None
+
+
+def _not_released(name):
+    """Why this adapter may not send real orders, or None."""
+    level = tested(name)
+    if level in RELEASED:
+        return None
+    state = TEST_LEVELS[level] if level else "ungeprüft, er nennt keine Prüfung (TESTED)"  # i18n-ok: read by the AI and on the command line
+    return (f"Der Broker-Adapter '{name}' ist nicht für echte Orders freigegeben: {state}. "  # i18n-ok
+            "Erst muss er die Prüfung am Testsystem der Bank bestehen. Der Trockenlauf geht weiter.")  # i18n-ok
+
+
 def public_status():
     """What the UI may show (no secrets live here anyway)."""
     cfg = load_config()
     if not cfg:
         return {"configured": False}
     return {"configured": True, "adapter": cfg.get("adapter"), "dry_run": bool(cfg.get("dry_run", True)),
-            "killed": os.path.exists(kill_path())}
+            "tested": tested(cfg.get("adapter")), "killed": os.path.exists(kill_path())}
 
 
 # ---------------------------------------------------------------- write-ahead log of orders
@@ -240,13 +266,15 @@ class LiveBroker(Broker):
                 raise OrderRejected(f"Broker-Adapter '{name}' lässt sich nicht laden: {e}")
         return self._adapter
 
-    def assert_ready(self):
+    def assert_ready(self, sending=True):
         if not self.cfg.get("adapter"):
             raise OrderRejected("Die Echtgeld-Anbindung ist nicht eingerichtet (python backend/broker.py setup).")
         if os.path.exists(kill_path()):
             raise OrderRejected("Not-Aus aktiv (data/KILL_LIVE): Echtgeld-Orders sind gesperrt.")
         if not self.dry_run and not self.cfg.get("confirmed_at"):
             raise OrderRejected("Echtgeld-Orders sind nicht freigegeben (python backend/broker.py go-live).")
+        if sending and not self.dry_run and (why := _not_released(self.cfg["adapter"])):
+            raise OrderRejected(why)
 
     def execute(self, order):
         """Returns the Fill (BUY/SELL) or None (STOP). Raises OrderRejected if nothing was executed."""
@@ -301,7 +329,7 @@ class LiveBroker(Broker):
         """Executions at the broker that nobody ordered through us: stop orders that triggered. [] in a dry run."""
         if self.dry_run:
             return []
-        self.assert_ready()
+        self.assert_ready(sending=False)     # a stop that already triggered must reach the books, whatever the adapter's state
         return list(self.adapter().poll_fills(since) or [])
 
     def reconcile(self, positions):
@@ -341,6 +369,11 @@ def _arg(argv, name, default, cast=float):
     return cast(argv[argv.index(name) + 1]) if name in argv else default
 
 
+def _tested_line(name):
+    level = tested(name)
+    return f"Adapter '{name}' geprüft: {TEST_LEVELS[level] if level else 'nein'}"  # i18n-ok: command line
+
+
 def _main(argv):
     cmd = argv[1] if len(argv) > 1 else "status"
     cfg = load_config() if cmd != "kill" else None      # the emergency stop works without the key
@@ -356,11 +389,15 @@ def _main(argv):
             return 1
         save_config({"adapter": name, "dry_run": True, "max_order_eur": _arg(argv, "--max-order", 500.0), "max_daily_eur": _arg(argv, "--max-daily", 1500.0),
                      "max_orders_per_day": int(_arg(argv, "--max-orders", 3, int)), "created_at": datetime.now().isoformat(timespec="seconds")})
-        print("Eingerichtet im TROCKENLAUF (nichts wird gesendet). Server neu starten (./foliowarden.sh restart), dann erscheint das Echtgeld-Depot.\n"
-              "Erst wenn der Trockenlauf wie gewünscht läuft: python backend/broker.py go-live")
+        print("Eingerichtet im TROCKENLAUF (nichts wird gesendet). Server neu starten (./foliowarden.sh restart), dann erscheint das Echtgeld-Depot.")
+        print(_tested_line(name))
+        print(_not_released(name) or "Erst wenn der Trockenlauf wie gewünscht läuft: python backend/broker.py go-live")
     elif cmd == "go-live":
         if not cfg:
             print("Erst setup.")
+            return 1
+        if why := _not_released(cfg.get("adapter")):
+            print(why)
             return 1
         print(f"Ab jetzt gehen Orders an den Broker und sind verbindlich. Limits: {cfg['max_order_eur']:.0f} € pro Order, {cfg['max_daily_eur']:.0f} € pro Tag, "
               f"{cfg['max_orders_per_day']} Orders pro Tag.\nZur Bestätigung tippe: {CONFIRM_PHRASE}")
@@ -389,6 +426,7 @@ def _main(argv):
     else:
         print(json.dumps(public_status(), indent=1, ensure_ascii=False))
         if cfg:
+            print(_tested_line(cfg.get("adapter")))
             print(f"Limits: {cfg['max_order_eur']:.0f} €/Order, {cfg['max_daily_eur']:.0f} €/Tag, {cfg['max_orders_per_day']} Orders/Tag; heute: {_today_usage()}")
     return 0
 
