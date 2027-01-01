@@ -1,5 +1,7 @@
 """Tax on realized trades and dividends, one calculation for the overview, the yearly view and the sale calculator. The rules are
 data: tax-profiles/<country>/<year>.json, see docs/tax-profiles.md. `cfg` holds the user's answers (tax_settings.load()).
+Every amount comes in the currency of the profile, converted by whoever calls (tax_settings.bookings); a sale or dividend marked
+`no_rate` could not be, it is named and counts for nothing.
 The phone's side is frontend/src/local/taxRules.js, keep both in sync; both are checked against tests/tax_cases.json."""
 import calendar
 import math
@@ -15,7 +17,7 @@ OTHER = "other"   # the pot whose losses count against everything, and the kind 
 
 def r2(v):
     """Cents, half a cent upwards. Not round(): the phone has to come to the same cent."""
-    return math.floor(v * 100 + 0.5 + 1e-7) / 100
+    return v if v != v else math.floor(v * 100 + 0.5 + 1e-7) / 100
 
 
 # ---------------------------------------------------------------- profiles
@@ -229,7 +231,7 @@ def yearly(closed, cfg, paid=None, dividends=(), include=None):
 
     def year(y):
         return years.setdefault(y, {"brokers": {}, "banks": {}, "pots": {}, "taxed": 0.0, "dividends": 0.0, "private": 0.0, "early": 0,
-                                    "unclear": set(), "no_cost": 0})
+                                    "unclear": set(), "no_cost": 0, "no_rate": []})
 
     def broker(y, c):
         return y["brokers"].setdefault(c.get("broker") or "?", {"gains": 0.0, "losses": 0.0, "trades": 0, "dividends": 0.0})
@@ -248,6 +250,9 @@ def yearly(closed, cfg, paid=None, dividends=(), include=None):
         year(int(include))
     for c in closed:
         sold = parse_date(c.get("sell_date", ""))
+        if c.get("no_rate"):
+            year(sold.year)["no_rate"].append({"name": c.get("name"), "date": c.get("sell_date")})
+            continue
         if c.get("realized_profit") is None:
             year(sold.year)["no_cost"] += 1
             continue
@@ -265,6 +270,9 @@ def yearly(closed, cfg, paid=None, dividends=(), include=None):
             b["gains" if profit > 0 else "losses"] += profit
     for d in dividends:
         y = year(parse_date(d["date"]).year)
+        if d.get("no_rate"):
+            y["no_rate"].append({"name": d.get("name"), "date": d["date"]})
+            continue
         broker(y, d)["dividends"] += d["amount"]
         y["dividends"] += d["amount"]
         book(y, d, d["amount"], True)
@@ -279,7 +287,7 @@ def yearly(closed, cfg, paid=None, dividends=(), include=None):
         for bank in {**banks, **y["banks"]} if p.get("bank_pots", {}).get("value") else ():
             banks[bank] = _settle(p, n, y["banks"].get(bank, {}), banks.get(bank, {}))["carry"]
         carry, pots, bank_pots = done["carry"], _sums(done["carry"]), {k: _sums(v) for k, v in banks.items()}
-        full = allowance(p, cfg)
+        full, kept = allowance(p, cfg), (paid or {}).get(str(n), 0.0)
         used = r2(min(full, done["left"]))
         taxable = r2(done["left"] - used)
         due = tax_on(p, cfg, taxable)
@@ -289,9 +297,9 @@ def yearly(closed, cfg, paid=None, dividends=(), include=None):
                     "carry_in": done["before"], "carry_used": done["used"], "carry_out": r2(sum(pots.values())), "pots": pots,
                     "bank_pots": {k: v for k, v in bank_pots.items() if any(v.values())},
                     "allowance": full, "allowance_used": used, "taxable": taxable, "tax_due": due,
-                    "tax_paid": r2((paid or {}).get(str(n), 0.0)), "rate_percent": rate_percent(p, cfg, taxable, due),
+                    "tax_paid": None if kept is None else r2(kept), "rate_percent": rate_percent(p, cfg, taxable, due),
                     "rules_year": rules_of(p, n), "private_sales": r2(y["private"]), "private_early": y["early"],
-                    "unclear": len(y["unclear"]), "no_cost": y["no_cost"]})
+                    "unclear": len(y["unclear"]), "no_cost": y["no_cost"], **({"no_rate": y["no_rate"]} if y["no_rate"] else {})})
     return out
 
 
@@ -321,6 +329,7 @@ def summary(closed, cfg, year, dividends=()):
         "rules_year": row["rules_year"],
         "unclear": row["unclear"],
         "no_cost": row["no_cost"],
+        **({"no_rate": row["no_rate"]} if "no_rate" in row else {}),
         "private_early": row["private_early"],
         "missing": profile(cfg["country"], year)["missing"],
         "trades_count_ytd": len(sales),
@@ -329,8 +338,19 @@ def summary(closed, cfg, year, dividends=()):
 
 
 def sale(closed, cfg, day, paper, lots, shares, price, dividends=()):
-    """What selling `shares` of a paper on `day` changes in that year's tax. `lots` [(bought, shares, cost per share)], oldest first."""
-    rest, new = shares, []
+    """What selling `shares` of a paper on `day` changes in that year's tax. `lots` [(bought, shares, cost per share)], oldest first.
+    A cost or price of None has no rate of its day: then there is no gain and no tax to name, only `no_rate`."""
+    rest, new, used = shares, [], []
+    for lot in lots:
+        if rest > 1e-9 and lot[1] > 0:
+            used.append(lot)
+            rest -= lot[1]
+    if price is None or any(cost is None for _, _, cost in used):
+        p = profile(cfg["country"], parse_date(day).year)
+        kind, by = kind_in(p, cfg, paper.get("isin"), paper.get("name"))
+        return {"proceeds": None if price is None else r2(shares * price), "kind": kind, "kind_by": by, "missing": p["missing"],
+                "no_rate": [{"name": paper.get("name"), "date": bought} for bought, _, cost in used if cost is None] or [{"name": paper.get("name"), "date": day}]}
+    rest = shares
     for bought, held, cost in lots:
         n = min(held, rest)
         if n > 0:

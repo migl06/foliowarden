@@ -425,7 +425,7 @@ def analyze_stock(query: str) -> dict:
     position = None
     if pos:
         price = pos.get("current_price") or 0
-        tax, gain = tax_settings.sale_estimate(pos["shares"], pos["buy_price"], price)
+        tax, gain = tax_settings.sale_estimate(pos["shares"], pos["buy_price"], price, pos)
         position = {"shares": pos["shares"], "buy_price": pos["buy_price"], "price": price,
                     "value_eur": _r(pos["shares"] * price), "unrealized_eur": _r(gain),
                     "tax_if_sold_eur": _r(tax), "broker": pos.get("broker")}
@@ -535,12 +535,14 @@ def what_if(sell: list[dict] | None = None, buy: list[dict] | None = None, fee_p
         shares = p["shares"] * frac
         tax, gain = tax_settings.sale_estimate(shares, p["buy_price"], p["current_price"] or 0)
         proceeds = shares * (p["current_price"] or 0)
+        unknown = {"note": "tax not included: an exchange rate is missing"} if tax is None else {}
+        tax = tax or 0.0
         tax_total += tax
         fees += fee_per_order_eur
         freed += proceeds - tax - fee_per_order_eur
         book[sym]["value"] -= proceeds
         lines.append({"action": "sell", "symbol": sym, "shares": _r(shares, 4), "proceeds_eur": _r(proceeds),
-                      "gain_eur": _r(gain), "tax_eur": _r(tax)})
+                      "gain_eur": _r(gain), "tax_eur": _r(tax), **unknown})
     for b in buy or []:
         sym = _resolve(b.get("symbol", ""))
         amt = float(b.get("amount_eur", 0) or 0)

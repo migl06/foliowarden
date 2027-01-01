@@ -69,13 +69,13 @@ def marked(answer, table):
     return answer if table is None else {**answer, "currency": table.ccy}
 
 
-def bookings(txs, table):
-    """Each amount at the rate of its booking day; `fx` is that rate."""
+def bookings(txs, table, without=None):
+    """Each amount at the rate of its booking day; `fx` is that rate. `without` stands for the rate of a day that has none."""
     if table is None:
         return txs
     out = []
     for t in txs:
-        rate = table.on(t["date"])[0]
+        rate = (table.on(t["date"]) or (without,))[0]
         out.append({**t, **{k: float(t[k]) * rate for k in BOOKED if t.get(k)}, "currency": table.ccy, "fx": rate})
     return out
 

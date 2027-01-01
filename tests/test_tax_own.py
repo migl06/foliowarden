@@ -21,7 +21,7 @@ from tests.support import TempDb
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-ANSWER = {"name": "Erfundenland", "rate_percent": 20, "scale": [], "allowance_single": 500, "allowance_joint": None, "loss_years": 3,
+ANSWER = {"name": "Erfundenland", "currency": "EUR", "tax_year_starts_in_january": True, "rate_percent": 20, "scale": [], "allowance_single": 500, "allowance_joint": None, "loss_years": 3,
           "losses_only_same_pot": ["stock"], "sale_order": "fifo",
           "kinds": [{"kind": "stock", "pot": "stock", "gains_free": 0, "dividends_free": 0}], "not_covered": ["Quellensteuer"]}
 

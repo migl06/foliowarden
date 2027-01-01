@@ -1,6 +1,9 @@
 // Tax & cost evaluations on the phone (same numbers as the PC server): computed from the stored transactions.
 import * as db from './db';
-import { bookings } from './converted';
+import { BOOKED, bookings } from './converted';
+import { rates } from './fx';
+import { saleTax } from './quant';
+import { EURO } from '../currency.js';
 import { chronological, closedTrades, parseDate } from './portfolio';
 import { effectivePrice, localDay, withheldTax } from './trades';
 import * as R from './taxRules';
@@ -10,9 +13,28 @@ import { t } from '../i18n';
 
 const { r2 } = R;
 
+/** The rates of the ECB for the currency of the rules, null for euro: then nothing is converted and nobody is asked. */
+const ratesOf = async (country, view = null) => { const ccy = TS.currencyOf(country); return ccy === EURO ? null : rates(ccy, view); };
+
+/** The bookings in the currency of the rules, each amount at the rate of its day. Without a rate, or where only the day is known on which
+ * a plugin first saw a holding, an amount is NaN: never a guess. */
+async function booked(fx) {
+  const txs = await db.getTransactions(null, null);
+  if (!fx) return txs;
+  const lost = Object.fromEntries(BOOKED.map((k) => [k, NaN]));
+  return bookings(txs, fx, NaN).map((x) => (x.order_no === `${x.broker}-${x.isin}` ? { ...x, ...lost } : x));
+}
+
+/** What rests on a booking without a rate is marked `no_rate` and names no amount; same as _rated() in backend/trade_history.py. */
+function rated(row, amount) {
+  const out = Object.fromEntries(Object.entries(row).map(([k, v]) => [k, Number.isNaN(v) ? null : v]));
+  return Number.isNaN(row[amount]) ? { ...out, no_rate: true } : out;
+}
+
 /** Every dividend as it was before tax and fees; same as dividends() in backend/trade_history.py. */
-async function dividends() {
-  return (await db.getTransactions(null, null)).filter((x) => String(x.type).toUpperCase().includes('DIVIDEND')).map((x) => {
+function dividends(txs) {
+  return txs.filter((x) => String(x.type).toUpperCase().includes('DIVIDEND')).map((x) => {
+    if (BOOKED.some((k) => Number.isNaN(x[k]))) return { date: x.date, isin: x.isin, name: x.name, broker: x.broker, amount: null, no_rate: true };
     const paid = Number(x.total_amount) || 0;
     return { date: x.date, isin: x.isin, name: x.name, broker: x.broker,
       amount: r2(paid ? paid + withheldTax(x) + (Number(x.fees) || 0) : (Number(x.shares) || 0) * (Number(x.price) || 0)) };
@@ -21,24 +43,25 @@ async function dividends() {
 
 const thisYear = () => new Date().getFullYear();
 
-/** [sales, dividends, answers of the user, holdings] for taxRules.js. Holdings only where the average price counts, else null. */
-async function basis() {
+/** { closed, paidOut, cfg, held, txs, fx }: sales, dividends, answers of the user, holdings, bookings and rates for taxRules.js. Holdings only where the average price counts, else null. */
+async function basis(view = null) {
   const cfg = { ...await TS.load(), names: await TS.names() }, p = R.profile(cfg.country, thisYear()), how = R.basis(p);
-  if (how.order !== 'average') return [(await closedTrades()).closed_trades, await dividends(), cfg, null];
-  const { closed, held } = await averageTrades((x) => R.oldUntil(p, cfg, x), how.fees);
-  return [closed, await dividends(), cfg, held];
+  const fx = await ratesOf(cfg.country, view), txs = await booked(fx), paidOut = dividends(txs);
+  if (how.order !== 'average') return { closed: (await closedTrades(null, null, txs)).closed_trades, paidOut, cfg, held: null, txs, fx };
+  return { ...averageTrades((x) => R.oldUntil(p, cfg, x), how.fees, txs), paidOut, cfg, txs, fx };
 }
 
-async function rulesNow(cfg) {
+async function rulesNow(cfg, fx) {
   const p = R.profile(cfg.country, thisYear());
-  return { rate_percent: R.ratePercent(p, cfg), missing: p.missing, basis: R.basis(p), country: cfg.country, checked: TS.origin(p).checked,
+  // the currency of the rules, and the newest rate that was used
+  return { ...(fx ? { currency: fx.ccy, ecb: fx.latest() } : {}), rate_percent: R.ratePercent(p, cfg), missing: p.missing, basis: R.basis(p), country: cfg.country, checked: TS.origin(p).checked,
     unknown_country: await TS.unknownCountry() };
 }
 
 /** Same as average_trades() in backend/trade_history.py: the moving average of a depot, purchases before `oldUntil` apart and sold first. */
-async function averageTrades(oldUntil, fees) {
+function averageTrades(oldUntil, fees, txs) {
   const closed = [], held = new Map();
-  for (const x of (await db.getTransactions(null, null)).sort(chronological)) {
+  for (const x of [...txs].sort(chronological)) {
     const kind = String(x.type).toUpperCase(), shares = Number(x.shares) || 0, sold = isSale(x) === 1;
     if (shares <= 0 || !(sold || kind.includes('BUY') || kind === 'KAUF')) continue;
     const pure = fees ? 0 : Number(x.price) || 0, price = pure || effectivePrice(x), key = `${x.broker}|${x.isin || x.name}`;
@@ -77,7 +100,7 @@ async function averageTrades(oldUntil, fees) {
     }
   }
   closed.sort((a, b) => parseDate(b.sell_date) - parseDate(a.sell_date));
-  return { closed, held };
+  return { closed: closed.map((c) => rated(c, 'realized_profit')), held };
 }
 
 /** The holding of a position as taxRules.js wants it, or [] where purchases are missing; same as average_lots() on the PC. */
@@ -96,25 +119,25 @@ async function off() {
   return { off: true, chosen: (await TS.view()).chosen, unknown_country: await TS.unknownCountry() };
 }
 
-export async function taxSummary() {
+export async function taxSummary(view = null) {
   const none = await off();
   if (none) return none;
-  const [closed, paidOut, cfg] = await basis();
-  return { ...await rulesNow(cfg), ...R.summary(closed, cfg, thisYear(), paidOut) };
+  const { closed, paidOut, cfg, fx } = await basis(view);
+  return { ...await rulesNow(cfg, fx), ...R.summary(closed, cfg, thisYear(), paidOut) };
 }
 
-export async function taxYearly() {
+export async function taxYearly(view = null) {
   const none = await off();
   if (none) return { ...none, years: [] };
-  const paid = {};
-  for (const t of await db.getTransactions(null, null)) if (t.taxes) { const y = String(parseDate(t.date).getUTCFullYear()); paid[y] = (paid[y] || 0) + Number(t.taxes); }
-  const [closed, paidOut, cfg] = await basis();
-  return { years: R.yearly(closed, cfg, paid, paidOut), ...await rulesNow(cfg) };
+  const { closed, paidOut, cfg, txs, fx } = await basis(view), paid = {};
+  for (const x of txs) if (x.taxes || Number.isNaN(x.taxes)) { const y = String(parseDate(x.date).getUTCFullYear()); paid[y] = (paid[y] ?? 0) + Number(x.taxes); }
+  for (const y of Object.keys(paid)) if (Number.isNaN(paid[y])) paid[y] = null; // a rate is missing: no sum to name
+  return { years: R.yearly(closed, cfg, paid, paidOut), ...await rulesNow(cfg, fx) };
 }
 
 // Same as open_lots in backend/trade_history.py.
-export async function openLots(only = null, withCost = false) {
-  const txs = (await db.getTransactions(null, null)).sort((a, b) => parseDate(a.date) - parseDate(b.date) || isSale(a) - isSale(b) || a.id - b.id);
+export async function openLots(only = null, withCost = false, booked = null) {
+  const txs = [...(booked || await db.getTransactions(null, null))].sort((a, b) => parseDate(a.date) - parseDate(b.date) || isSale(a) - isSale(b) || a.id - b.id);
   const positions = (only || await db.getPositions()).map((p) => {
     const lots = [];
     for (const x of txs) {
@@ -149,20 +172,44 @@ export async function taxSimulate({ isin, broker, shares, price }) {
   const held = Number(pos.shares) || 0;
   const sell = shares > 0 ? Math.min(held, Number(shares)) : held;
   const buy = Number(pos.buy_price) || 0;
-  const cur = price > 0 ? Number(price) : Number(pos.current_price) || buy;
-  const [closed, paidOut, cfg, holdings] = await basis();
-  let lots;
+  const { closed, paidOut, cfg, held: holdings, txs, fx } = await basis();
+  let cur = price > 0 ? Number(price) : Number(pos.current_price) || buy, lots;
+  if (fx) cur = fx.now(cur);
   if (holdings) lots = averageLots(holdings, pos);
   else {
-    const booked = (await openLots([pos], true)).positions[0];
-    lots = booked.unknown < 1e-4 ? booked.lots.map((l) => [l.date, l.shares, l.cost]) : [];
+    const known = (await openLots([pos], true, txs)).positions[0];
+    lots = known.unknown < 1e-4 ? known.lots.map((l) => [l.date, l.shares, l.cost]) : [];
   }
   const byLots = lots.length > 0;
   if (byLots) lots.at(-1)[1] = held; // the rounded shares may miss a trace of the holding
-  else lots = [['', held, buy]];
+  else lots = [['', held, fx ? null : buy]]; // without the day of the purchase there is no rate for it
+  lots = lots.map(([bought, n, cost]) => [bought, n, Number.isNaN(cost) ? null : cost]);
   const res = R.sale(closed, cfg, localDay(), { isin, name: pos.name, broker: pos.broker }, lots, sell, cur, paidOut);
   return { isin, name: pos.name, shares_to_sell: sell, shares_remaining: Math.round(Math.max(0, held - sell) * 1e4) / 1e4, sell_price: cur,
-    buy_price: byLots && sell ? Math.round((res.cost_basis / sell) * 1e4) / 1e4 : buy, by_lots: byLots, ...await rulesNow(cfg), ...res };
+    buy_price: byLots && sell ? (res.cost_basis == null ? null : Math.round((res.cost_basis / sell) * 1e4) / 1e4) : fx ? null : buy, by_lots: byLots, ...await rulesNow(cfg, fx), ...res };
+}
+
+/** What a share of the holding cost in the currency of the rules; null if a purchase or its rate is missing. */
+async function averageCost(position, txs) {
+  const { lots, unknown } = (await openLots([position], true, txs)).positions[0], held = lots.reduce((s, l) => s + l.shares, 0);
+  const cost = held && unknown < 1e-4 ? lots.reduce((s, l) => s + l.shares * l.cost, 0) / held : NaN;
+  return Number.isNaN(cost) ? null : cost;
+}
+
+/** (shares, price paid, price now, position) => { tax, gain } in euro, for hints beside a position; same as sale_estimate() on the PC.
+ * tax null: a rate is missing. */
+export async function saleEstimator() {
+  const cfg = await TS.load();
+  if (cfg.country === 'de') return saleTax;
+  if (!cfg.country) return (...sale) => ({ gain: saleTax(...sale).gain, tax: 0 });
+  const p = R.profile(cfg.country, thisYear()), fx = await ratesOf(cfg.country);
+  if (!fx) return (...sale) => { const { gain } = saleTax(...sale); return { gain, tax: R.taxOn(p, cfg, Math.max(gain, 0)) ?? 0 }; };
+  const txs = await booked(fx), now = fx.latest()?.rate, costs = new Map();
+  for (const x of await db.getPositions()) costs.set(`${x.broker}|${x.isin}`, await averageCost(x, txs));
+  return (shares, buy, price, position) => {
+    const { gain } = saleTax(shares, buy, price), cost = costs.get(`${position?.broker}|${position?.isin}`);
+    return { gain, tax: !now || cost == null ? null : (R.taxOn(p, cfg, Math.max(shares * (price * now - cost), 0)) ?? 0) / now };
+  };
 }
 
 export async function setTax(body) {

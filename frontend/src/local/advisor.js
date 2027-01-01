@@ -2,7 +2,7 @@
 import * as Y from './yahoo';
 import { raw } from './yahoo';
 import { features, rollingPositiveRate, round, isFund, isBuyCandidate } from './quant';
-import { saleEstimator } from './taxSettings';
+import { saleEstimator } from './tax';
 import { getPositions, getSettings, setSetting, kvGet, kvUpdate } from './db';
 import { positionSymbol, liveQuote, updateAllQuotes } from './market';
 import { getStats } from './stats';
@@ -188,14 +188,14 @@ export async function analyse() {
   for (const h of holdings) {
     const { f, h: hist } = hold[h.yf] || {};
     const weight = total ? (h.value / total) * 100 : 0;
-    const { tax, gain } = saleTax(h.shares, h.buy_price, h.price);
+    const { tax, gain } = saleTax(h.shares, h.buy_price, h.price, h);
     const mrank = f && !h.fund ? momRank(f.mom_12_1) : null;
     holdRows.push({ symbol: h.yf, name: h.name, weight: round(weight, 1), value: round(h.value, 2), fund: h.fund, features: roundFeat(f),
       momentum_rank_pct: mrank != null ? Math.round(mrank) : null, unrealized_gain: round(gain, 2), tax_if_sold: round(tax, 2), history_3y: rollingPositiveRate(hist?.rows, 3) });
 
     if (maxWeight && weight > maxWeight && total > 0) {
       const target = maxWeight - 5, trimVal = h.value - (total * target) / 100, trimSh = trimVal / h.price;
-      const tax = saleTax(trimSh, h.buy_price, h.price).tax;
+      const tax = saleTax(trimSh, h.buy_price, h.price, h).tax ?? 0;
       signals.push({ key: `concentration:${h.isin}`, type: 'concentration', action: 'REDUCE', severity: weight > maxWeight + 15 ? 'high' : 'medium', symbol: h.yf, name: h.name,
         title: msg('alert.weight_title', { name: h.name, weight: pct(weight) }),
         message: msg(tax > 0 ? 'alert.weight_text_tax' : 'alert.weight_text', { limit: pct(maxWeight, 0), target: pct(target, 0),

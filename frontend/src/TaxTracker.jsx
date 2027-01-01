@@ -1,11 +1,11 @@
 import { GrowFill } from './anim';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, Calculator, ArrowRight, Settings2, Check, RefreshCw, AlertCircle } from 'lucide-react';
-import { eur, money, pct, tone } from './utils';
-import { percent, t } from './i18n';
+import { money, tone } from './utils';
+import { currencySign, percent, t } from './i18n';
 import { useData } from './cache';
 import { Placeholder } from './Placeholder';
-import { KindSelect, saveTax, TaxBasis, TaxNotes, offText } from './TaxSettings';
+import { KindSelect, saveTax, TaxBasis, TaxCurrency, TaxNotes, offText } from './TaxSettings';
 
 // the same stock can be held at two brokers
 const posKey = (p) => `${p.broker}|${p.isin}`;
@@ -105,7 +105,9 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                   onChange={(e) => setLimitInput(e.target.value)}
                   className="w-24 px-2.5 py-1 text-xs rounded-lg bg-slate-800 border border-slate-700 text-white font-mono"
                   placeholder="1000"
+                  aria-label={t('tax.allowance_year', { sign: currencySign(d.currency) })}
                 />
+                <span className="text-xs text-slate-400">{currencySign(d.currency)}</span>
                 <button
                   onClick={saveLimit}
                   className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 hover:bg-emerald-500/30 text-xs font-semibold"
@@ -126,14 +128,16 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
           </div>}
         </div>
 
+        <TaxCurrency d={d} />
+
         {/* Progress Bar */}
         {hasAllowance && <div className="space-y-2">
           <div className="flex justify-between items-center text-xs">
             <span className="font-semibold text-slate-300">
-              {t('tax.used', { used: eur(d.allowance_used), total: eur(d.allowance_total), share: percent(pctUsed) })}
+              {t('tax.used', { used: money(d.allowance_used, d.currency), total: money(d.allowance_total, d.currency), share: percent(pctUsed) })}
             </span>
             <span className={`font-semibold ${d.allowance_remaining > 0 ? 'text-emerald-400' : 'text-amber-400'}`}>
-              {t('tax.still_free', { allowance_remaining: eur(d.allowance_remaining) })}
+              {t('tax.still_free', { allowance_remaining: money(d.allowance_remaining, d.currency) })}
             </span>
           </div>
           <div className="w-full h-3 rounded-full bg-slate-950 overflow-hidden p-0.5 border border-slate-800">
@@ -150,28 +154,28 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
           </div>
         </div>}
 
-        {d.loss_carry_used > 0 && <p className="text-xs text-slate-400">{t('tax.carry_offset', { amount: eur(d.loss_carry_used) })}</p>}
+        {d.loss_carry_used > 0 && <p className="text-xs text-slate-400">{t('tax.carry_offset', { amount: money(d.loss_carry_used, d.currency) })}</p>}
 
         {/* 4 Key Metric Cards */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
           {hasAllowance && <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
             <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('tax.allowance')}</span>
-            <span className="text-base font-black text-white">{eur(d.allowance_total)}</span>
+            <span className="text-base font-black text-white">{money(d.allowance_total, d.currency)}</span>
           </div>}
           <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
             <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('tax.realized_ytd')}</span>
-            <span className={`text-base font-black ${tone(d.net_realized_ytd)}`}>{eur(d.net_realized_ytd)}</span>
+            <span className={`text-base font-black ${tone(d.net_realized_ytd)}`}>{money(d.net_realized_ytd, d.currency)}</span>
           </div>
           {hasAllowance && <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
             <span className="text-[10px] uppercase font-bold text-emerald-400/90 block">{t('tax.buffer')}</span>
-            <span className="text-base font-black text-emerald-400">{eur(d.allowance_remaining)}</span>
+            <span className="text-base font-black text-emerald-400">{money(d.allowance_remaining, d.currency)}</span>
           </div>}
           <div className="p-3 rounded-2xl bg-slate-950/70 border border-slate-800/80">
             <span className="text-[10px] uppercase font-bold text-slate-400 block">{t('tax.due_ytd')}</span>
-            <span className="text-base font-black text-slate-200">{eur(d.estimated_tax_paid)}</span>
+            <span className="text-base font-black text-slate-200">{money(d.estimated_tax_paid, d.currency)}</span>
           </div>
         </div>
-        {d.dividends_ytd > 0 && <p className="text-xs text-slate-400">{t('tax.dividends_ytd', { amount: eur(d.dividends_ytd) })}</p>}
+        {d.dividends_ytd > 0 && <p className="text-xs text-slate-400">{t('tax.dividends_ytd', { amount: money(d.dividends_ytd, d.currency) })}</p>}
         <TaxNotes d={d} />
       </div>
 
@@ -257,21 +261,31 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
 
             {/* Simulation Results Table */}
             {!simResult && activePos && <Placeholder h={230} pending={!sim.error} className="rounded-2xl border border-slate-800/80">{sim.error ? t('tax.failed') : t('tax.calculating')}</Placeholder>}
-            {simResult && (
+            {simResult?.no_rate && (
+              <div data-tax-no-rate className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-3">
+                <div className="text-xs">
+                  <span className="text-slate-500 block">{t('tax.proceeds')}</span>
+                  <span className="text-sm font-bold text-white">{money(simResult.proceeds, simResult.currency)}</span>
+                </div>
+                <p className="text-xs text-amber-300">{t('tax.sale_no_rate')}</p>
+                <TaxNotes d={{ ...simResult, no_rate: undefined, by_lots: undefined }} />
+              </div>
+            )}
+            {simResult && !simResult.no_rate && (
               <div className="p-4 rounded-2xl bg-slate-950 border border-slate-800/80 space-y-3">
                 <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
                   <div>
                     <span className="text-slate-500 block">{t('tax.proceeds')}</span>
-                    <span className="text-sm font-bold text-white">{eur(simResult.proceeds)}</span>
+                    <span className="text-sm font-bold text-white">{money(simResult.proceeds, simResult.currency)}</span>
                   </div>
                   <div>
                     <span className="text-slate-500 block">{t('tax.cost')}</span>
-                    <span className="text-sm font-medium text-slate-300">{eur(simResult.cost_basis)}</span>
+                    <span className="text-sm font-medium text-slate-300">{money(simResult.cost_basis, simResult.currency)}</span>
                   </div>
                   <div>
                     <span className="text-slate-500 block">{t('tax.realized')}</span>
                     <span className={`text-sm font-black ${tone(simResult.capital_gain)}`}>
-                      {eur(simResult.capital_gain)}
+                      {money(simResult.capital_gain, simResult.currency)}
                     </span>
                   </div>
                 </div>
@@ -280,31 +294,31 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                   {simResult.loss_applied > 0 && (
                     <div>
                       <span className="text-slate-500 block">{t('tax.losses_used')}</span>
-                      <span className="font-semibold text-emerald-400">{eur(simResult.loss_applied)}</span>
+                      <span className="font-semibold text-emerald-400">{money(simResult.loss_applied, simResult.currency)}</span>
                     </div>
                   )}
                   {!simResult.private_sale && simResult.exempt !== 0 && (
                     <div>
                       <span className="text-slate-500 block">{t('tax.exempt')}</span>
-                      <span className="font-semibold text-emerald-400">{eur(simResult.exempt)}</span>
+                      <span className="font-semibold text-emerald-400">{money(simResult.exempt, simResult.currency)}</span>
                     </div>
                   )}
                   {hasAllowance && <div>
                     <span className="text-slate-500 block">{t('tax.allowance_used')}</span>
                     <span className="font-semibold text-emerald-400">
-                      {eur(simResult.allowance_applied)}
+                      {money(simResult.allowance_applied, simResult.currency)}
                     </span>
                   </div>}
                   <div>
                     <span className="text-slate-500 block">{t('tax.taxable')}</span>
                     <span className="font-semibold text-slate-300">
-                      {eur(simResult.taxable_gain)}
+                      {money(simResult.taxable_gain, simResult.currency)}
                     </span>
                   </div>
                   <div>
                     <span className="text-slate-500 block">{t('tax.expected', { rate: share(simResult.tax_rate_percent) })}</span>
                     <span className={`font-semibold ${simResult.estimated_tax > 0 ? 'text-rose-400' : 'text-slate-400'}`}>
-                      {eur(simResult.estimated_tax)}
+                      {money(simResult.estimated_tax, simResult.currency)}
                     </span>
                   </div>
                   <div>
@@ -325,12 +339,12 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                       {t('tax.net')}
                     </span>
                     <span className="text-lg font-black text-emerald-300">
-                      {eur(simResult.net_proceeds)}
+                      {money(simResult.net_proceeds, simResult.currency)}
                     </span>
                   </div>
                   {hasAllowance && <div className="text-right text-[11px] text-slate-400">
                     <div>{t('tax.after')}</div>
-                    <div className="font-bold text-white">{t('tax.free', { allowance_remaining_after: eur(simResult.allowance_remaining_after) })}</div>
+                    <div className="font-bold text-white">{t('tax.free', { allowance_remaining_after: money(simResult.allowance_remaining_after, simResult.currency) })}</div>
                   </div>}
                 </div>
               </div>
@@ -353,12 +367,13 @@ export function TaxYearsWidget() {
       <div>
         <h3 className="font-bold text-base text-white">{t('tax.years_title')}</h3>
         {d.basis?.allowance !== false && <p className="text-xs text-slate-500">{t('tax.years_hint')}</p>}
+        <TaxCurrency d={d} />
       </div>
       {years.map((y) => (
         <div key={y.year} className="rounded-xl border border-slate-800 p-3 space-y-2">
           <div className="flex justify-between items-baseline">
             <span className="font-semibold text-white">{y.year}</span>
-            <span className={`tabular-nums font-semibold ${tone(y.net)}`}>{t('tax.net_of', { net: eur(y.net) })}</span>
+            <span className={`tabular-nums font-semibold ${tone(y.net)}`}>{t('tax.net_of', { net: money(y.net, d.currency) })}</span>
           </div>
           <table className="w-full text-xs tabular-nums">
             <thead><tr className="text-slate-500 text-right"><th className="text-left font-medium">{t('common.broker')}</th><th className="font-medium">{t('tax.gains')}</th><th className="font-medium">{t('tax.losses')}</th><th className="font-medium">{t('tax.balance')}</th></tr></thead>
@@ -366,30 +381,30 @@ export function TaxYearsWidget() {
               {Object.entries(y.brokers).map(([b, v]) => (
                 <tr key={b} className="border-t border-slate-800/60 text-right">
                   <td className="text-left py-1 text-slate-300">{b}</td>
-                  <td className="text-emerald-400">{eur(v.gains)}</td>
-                  <td className="text-rose-400">{eur(v.losses)}</td>
-                  <td className={tone(v.net)}>{eur(v.net)}</td>
+                  <td className="text-emerald-400">{money(v.gains, d.currency)}</td>
+                  <td className="text-rose-400">{money(v.losses, d.currency)}</td>
+                  <td className={tone(v.net)}>{money(v.net, d.currency)}</td>
                 </tr>
               ))}
               <tr className="border-t border-slate-700 text-right font-semibold">
                 <td className="text-left py-1">{t('common.total')}</td>
-                <td className="text-emerald-400">{eur(y.gains)}</td><td className="text-rose-400">{eur(y.losses)}</td><td className={tone(y.net)}>{eur(y.net)}</td>
+                <td className="text-emerald-400">{money(y.gains, d.currency)}</td><td className="text-rose-400">{money(y.losses, d.currency)}</td><td className={tone(y.net)}>{money(y.net, d.currency)}</td>
               </tr>
             </tbody>
           </table>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-            <div><span className="text-slate-500 block">{t('tax.offset')}</span>{eur(y.offset)}</div>
-            <div><span className="text-slate-500 block">{t(y.carry_in > 0 ? 'tax.carry_from_last' : 'tax.carry')}</span>{y.carry_in > 0 ? `${eur(y.carry_in)} → ${eur(y.carry_out)}` : eur(y.carry_out)}</div>
-            <div><span className="text-slate-500 block">{d.basis?.allowance === false ? t('tax.taxable_year') : t('tax.taxable_after', { allowance: eur(y.allowance, 0) })}</span>{eur(y.taxable)}</div>
-            <div><span className="text-slate-500 block">{t('tax.due_paid')}</span>{eur(y.tax_due)} / {eur(y.tax_paid)}</div>
-            {y.dividends !== 0 && <div><span className="text-slate-500 block">{t('tax.dividends')}</span>{eur(y.dividends)}</div>}
-            {y.exempt !== 0 && <div><span className="text-slate-500 block">{t('tax.exempt')}</span>{eur(y.exempt)}</div>}
-            {y.private_sales !== 0 && <div><span className="text-slate-500 block">{t('tax.private_sales')}</span>{eur(y.private_sales)}</div>}
+            <div><span className="text-slate-500 block">{t('tax.offset')}</span>{money(y.offset, d.currency)}</div>
+            <div><span className="text-slate-500 block">{t(y.carry_in > 0 ? 'tax.carry_from_last' : 'tax.carry')}</span>{y.carry_in > 0 ? `${money(y.carry_in, d.currency)} → ${money(y.carry_out, d.currency)}` : money(y.carry_out, d.currency)}</div>
+            <div><span className="text-slate-500 block">{d.basis?.allowance === false ? t('tax.taxable_year') : t('tax.taxable_after', { allowance: money(y.allowance, d.currency, 0) })}</span>{money(y.taxable, d.currency)}</div>
+            <div><span className="text-slate-500 block">{t('tax.due_paid')}</span>{money(y.tax_due, d.currency)} / {money(y.tax_paid, d.currency)}</div>
+            {y.dividends !== 0 && <div><span className="text-slate-500 block">{t('tax.dividends')}</span>{money(y.dividends, d.currency)}</div>}
+            {y.exempt !== 0 && <div><span className="text-slate-500 block">{t('tax.exempt')}</span>{money(y.exempt, d.currency)}</div>}
+            {y.private_sales !== 0 && <div><span className="text-slate-500 block">{t('tax.private_sales')}</span>{money(y.private_sales, d.currency)}</div>}
           </div>
-          {y.pots.stock > 0 && <p className="text-[11px] text-slate-400">{t('tax.pots', { stock: eur(y.pots.stock), other: eur(y.pots.other) })}</p>}
-          {y.pots.gains !== undefined && y.carry_out > 0 && <p className="text-[11px] text-slate-400">{t('tax.pots_gains', { gains: eur(y.pots.gains), other: eur(y.pots.other) })}</p>}
+          {y.pots.stock > 0 && <p className="text-[11px] text-slate-400">{t('tax.pots', { stock: money(y.pots.stock, d.currency), other: money(y.pots.other, d.currency) })}</p>}
+          {y.pots.gains !== undefined && y.carry_out > 0 && <p className="text-[11px] text-slate-400">{t('tax.pots_gains', { gains: money(y.pots.gains, d.currency), other: money(y.pots.other, d.currency) })}</p>}
           {Object.keys(y.brokers).length > 1 && Object.entries(y.bank_pots).map(([b, v]) => (
-            <p key={b} className="text-[11px] text-slate-500">{t('tax.bank_pots', { broker: b, stock: eur(v.stock ?? 0), other: eur(v.other) })}</p>
+            <p key={b} className="text-[11px] text-slate-500">{t('tax.bank_pots', { broker: b, stock: money(v.stock ?? 0, d.currency), other: money(v.other, d.currency) })}</p>
           ))}
           <TaxNotes d={y} disclaimer={false} />
         </div>

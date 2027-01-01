@@ -5,7 +5,7 @@ import {
   History, Flame, Activity
 } from 'lucide-react';
 import { currencySign, date, getLang, percent, t, term } from './i18n';
-import { CostDay, EuroNote } from './CurrencyNotes';
+import { CostDay } from './CurrencyNotes';
 import { marketText } from './market_texts';
 import { Rich } from './lang';
 import { useData } from './cache';
@@ -458,7 +458,7 @@ export function TradesView({ ctx }) {
       )}
 
       {simContent ? simContent : tab === 'tax' ? (
-        <div className="space-y-4"><EuroNote className="block" /><HoldingPeriod /><TaxSettingsCard /><TaxYearsWidget /><TaxTrackerWidget positions={ctx.positions} /></div>
+        <div className="space-y-4"><HoldingPeriod /><TaxSettingsCard /><TaxYearsWidget /><TaxTrackerWidget positions={ctx.positions} /></div>
       ) : tab === 'overview' ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           {cards.map((type, i) => {

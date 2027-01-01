@@ -21,7 +21,7 @@ def effective_price(t):
     """Per-share price incl. fees/taxes (Betrag / Stück); falls back to execution price."""
     shares = float(t.get("shares") or 0.0)
     total = float(t.get("total_amount") or 0.0)
-    if shares > 0 and total > 0:
+    if shares > 0 and (total > 0 or total != total):      # NaN: without a rate, see _rated()
         return total / shares
     return float(t.get("price") or 0.0)
 
@@ -54,21 +54,27 @@ def withheld_tax(t):
     return 0.0 if total <= 0 or abs(before - total) < 0.02 * t.get("fx", 1) else taxes      # two cents, also in yen (converted.py)
 
 
-def dividends():
-    """Every dividend as it was before tax and fees."""
+def _rated(row, amount):
+    """Bookings without a rate have NaN amounts (tax_settings.bookings). What rests on one is marked `no_rate` and names no amount."""
+    lost = row[amount] != row[amount]
+    return {**{k: None if v != v else v for k, v in row.items()}, "no_rate": True} if lost else {k: None if v != v else v for k, v in row.items()}
+
+
+def dividends(txs=None):
+    """Every dividend as it was before tax and fees. `txs`, here and below: the bookings in another currency than euro."""
     out = []
-    for t in get_transactions(limit=None):
+    for t in get_transactions(limit=None) if txs is None else txs:
         if "DIVIDEND" in str(t.get("type", "")).upper():
             paid = float(t.get("total_amount") or 0.0)
             gross = paid + withheld_tax(t) + float(t.get("fees") or 0.0) if paid else float(t.get("shares") or 0.0) * float(t.get("price") or 0.0)
             out.append({"date": t.get("date", ""), "isin": t.get("isin"), "name": t.get("name"), "broker": t.get("broker"),
                         "amount": round(gross, 2)})
-    return out
+    return [_rated(d, "amount") for d in out]
 
 
-def open_lots(positions, with_cost=False):
+def open_lots(positions, with_cost=False, txs=None):
     """What is still held of each position, by purchase day (FIFO). `unknown` = shares without a recorded purchase."""
-    txs = sorted(get_transactions(limit=None), key=chronological)
+    txs = sorted(get_transactions(limit=None) if txs is None else txs, key=chronological)
     out = []
     for p in positions:
         lots = []
@@ -98,13 +104,13 @@ def _drop_oldest(lots, shares):
             lots.pop(0)
 
 
-def average_trades(old_until=lambda t: None, fees=True):
+def average_trades(old_until=lambda t: None, fees=True, txs=None):
     """For countries that take the moving average of the purchase prices of a depot: (sales, holdings), sales as calculate_closed_trades()
     has them. Purchases before the day old_until(booking) gives are tax-free: they stay apart with their own price and are sold first.
     Without `fees` the pure prices count. holdings: {(broker, isin): (old purchases [[day, shares, price]], first day, shares, average)}."""
     from tax import r2
     closed, held = [], {}
-    for t in sorted(get_transactions(limit=None), key=chronological):
+    for t in sorted(get_transactions(limit=None) if txs is None else txs, key=chronological):
         kind, shares = str(t.get("type", "")).upper(), float(t.get("shares") or 0.0)
         sold = "SELL" in kind or "VERKAUF" in kind
         if shares <= 0 or not (sold or "BUY" in kind or kind == "KAUF"):
@@ -141,7 +147,7 @@ def average_trades(old_until=lambda t: None, fees=True):
                            "shares": round(n, 4), "cost_basis": None if cost is None else r2(n * cost), "proceeds": r2(n * price),
                            "realized_profit": None if cost is None else r2(n * price - n * cost), "taxes": 0.0 if pure else r2(withheld_tax(t) * n / shares)})
     closed.sort(key=lambda c: parse_date(c["sell_date"]), reverse=True)
-    return closed, {k: (h["old"], h["since"], h["shares"], h["price"]) for k, h in held.items()}
+    return [_rated(c, "realized_profit") for c in closed], {k: (h["old"], h["since"], h["shares"], h["price"]) for k, h in held.items()}
 
 
 def average_lots(holdings, position):
@@ -156,9 +162,9 @@ def average_lots(holdings, position):
     return [*(tuple(lot) for lot in old), *([(since, rest, price)] if shares > 0 and rest > 0 else [])] or None
 
 
-def calculate_closed_trades(broker=None, table=None):
+def calculate_closed_trades(broker=None, table=None, txs=None):
     import converted
-    txs = converted.bookings(get_transactions(broker=broker, limit=None), table)
+    txs = converted.bookings(get_transactions(broker=broker, limit=None), table) if txs is None else txs
     
     # Sort chronologically (oldest first)
     txs_sorted = sorted(txs, key=chronological)
@@ -267,5 +273,5 @@ def calculate_closed_trades(broker=None, table=None):
             "losing_trades_count": len(losing),
             "win_rate": win_rate
         },
-        "closed_trades": closed_trades
+        "closed_trades": [_rated(c, "realized_profit") for c in closed_trades]
     }

@@ -154,7 +154,7 @@ class Loading(support.TempDb):
             with self.subTest(case["what"]):
                 file = case.get("of", "es/2025.json")
                 body = case["raw"].encode() if "raw" in case else as_file(changed(json.loads(read(file)), *case["set"]))
-                self.offer((entry(body, file), body))
+                self.offer((entry(body, file, 9), body))
                 self.assertEqual(self.refused(), [case["reason"]])
         good = as_file(ES)
         for what, body, e, reason in (

@@ -135,7 +135,8 @@ German, English, French and Spanish (the last two machine translated), following
 - **Purchase day unknown:** some plugins deliver holdings without bookings. Their cost is then taken at the rate of the day the app first saw them, and the position says "Purchase day missing". Add the bookings to get it exact.
 - **A rate is missing:** if there is none for the day of a booking (before 1999, or a currency that was not quoted then), the whole depot stays in euro and says why. No sum ever mixes two currencies.
 - **Comparisons:** funds, gold and Bitcoin are converted day by day. Indices are points, and interest, inflation and government bonds are those of the euro area; neither is converted, and the latter say so.
-- **Always in euro:** tax, the simulation and its comparison with your depot, real-money orders, and everything an AI gets or answers. What you type is in euro too: price targets of the watchlist, limits of alarms, the target of the goal card.
+- **Tax** is calculated in the currency of your tax rules, whatever you choose here, and the tax pages say so. [How it converts](tax-profiles.md#the-currency).
+- **Always in euro:** the simulation and its comparison with your depot, real-money orders, and everything an AI gets or answers. What you type is in euro too: price targets of the watchlist, limits of alarms, the target of the goal card.
 - **Widgets on the phone** show the currency too. They fetch prices themselves and use the rate the app sent last; if that is older than a week, they show its date.
 
 ## Small surprises

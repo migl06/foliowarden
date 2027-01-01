@@ -3,18 +3,20 @@
 import * as db from './db';
 import { httpGet } from './net';
 import { sha256 } from './checksum.js';
+import { EURO, known } from '../currency.js';
 import { ENTRIES, PROFILES, setLoaded } from './taxProfiles';
 
 export const ADDRESS = 'https://raw.githubusercontent.com/migl06/foliowarden/main/tax-profiles/';
 const KEY = 'tax_profiles'; // [{ entry, text }]
-const FORMAT = 1, MAX_BYTES = 1e5, MAX_FILES = 300;
+// FORMAT: of the index, and of a profile in euro. One with `currency` has the other: an app that would take its amounts for euros refuses it
+const FORMAT = 1, FORMAT_CURRENCY = 2, MAX_BYTES = 1e5, MAX_FILES = 300;
 
 const KINDS = ['stock', 'equity_fund', 'mixed_fund', 'real_estate_fund', 'foreign_real_estate_fund', 'other', 'private_sale'];
 const POTS = ['other', 'stock', 'gains'];
 const QUESTIONS = ['allowance', 'church', 'rate'];
 const MISSING = ['advance_lump_sum', 'foreign_tax', 'old_funds', 'lower_rate', 'tariff_option', 'fund_income', 'large_holdings', 'old_holdings',
   'business', 'wealth_tax', 'one_time_interest', 'personal_minimum', 'wash_sales', 'fund_switches', 'regional_rules',
-  'several_brokers', 'tax_free_accounts', 'high_income'];
+  'several_brokers', 'tax_free_accounts', 'high_income', 'tax_year'];
 const NAME = /^[a-z]{2}\/[12][0-9]{3}\.json$/;
 const URL_OK = /^https:\/\/[a-z0-9-]+(\.[a-z0-9-]+)+(\/[A-Za-z0-9._~:/?#@!$&'()*+,;=%-]*)?$/;
 // eslint-disable-next-line no-control-regex
@@ -54,9 +56,13 @@ function parse(body) {
 /** The profile, or Refused. Only what taxRules.js can calculate passes; an unknown field is refused, never ignored. */
 export function valid(p, country, year) {
   need(isObject(p) && whole(p.format, 1e6, 1));
-  need(p.format === FORMAT, 'newer_app');
-  fields(p, ['format', 'country', 'from_year', 'checked_until', 'questions', 'rate', 'pots', 'dividends', 'kinds', 'sale_order', 'missing', 'sources'],
-    ['allowance', 'loss_years', 'fees_count', 'bank_pots']);
+  need(p.format === FORMAT || (p.format === FORMAT_CURRENCY && has(p, 'currency')), 'newer_app');
+  fields(p, ['format', 'country', 'from_year', 'checked_until', 'questions', 'rate', 'pots', 'dividends', 'kinds', 'sale_order', 'missing', 'sources',
+    ...(p.format === FORMAT_CURRENCY ? ['currency'] : [])], ['allowance', 'loss_years', 'fees_count', 'bank_pots']);
+  if (has(p, 'currency')) {
+    need(typeof p.currency === 'string');
+    need(p.currency === EURO || known(p.currency), 'unknown'); // only what fx.js has rates for
+  }
   need(p.country === country && whole(p.from_year, 2100, 1990) && p.from_year === year);
   need(whole(p.checked_until, year + 60, year));
 
@@ -104,7 +110,7 @@ export function valid(p, country, year) {
 
   if (has(p, 'allowance')) {
     fields(p.allowance, ['single', 'joint']);
-    for (const x of Object.values(p.allowance)) value(x, (v) => number(v, 1e6));
+    for (const x of Object.values(p.allowance)) value(x, (v) => number(v, has(p, 'currency') ? 1e9 : 1e6)); // a yen or a won is small
   }
   if (has(p, 'loss_years')) value(p.loss_years, (v) => whole(v, 50));
   for (const key of ['fees_count', 'bank_pots']) if (has(p, key)) value(p[key], bool);
@@ -186,7 +192,7 @@ function ownRules(stored) {
   return (Array.isArray(all) ? all : []).flatMap((e) => {
     try {
       const year = e.profile.from_year;
-      return [[{ country: e.code, year, file: `${e.code}/${year}.json`, version: 1, checked: false, downloaded: false, own: String(e.name) }, valid(e.profile, e.code, year)]];
+      return [[{ country: e.code, year, file: `${e.code}/${year}.json`, version: 1, checked: false, downloaded: false, own: String(e.name), currency_said: has(e, 'currency') }, valid(e.profile, e.code, year)]];
     } catch { return []; }
   });
 }
@@ -208,6 +214,9 @@ export async function ready() {
 
 /* ---------------------------------------------------------------- loading newer ones */
 
+/** The currency of a profile's amounts, which is also the one its tax is calculated in. */
+export const currencyOf = (p) => p.currency ?? EURO;
+
 /** {path: value} of everything that counts, to show what is new. */
 function flat(p) {
   const out = {};
@@ -218,6 +227,7 @@ function flat(p) {
   };
   const { sources, ...rest } = p;
   walk(rest, '');
+  out.currency = currencyOf(p);
   out.checked_until = p.checked_until;
   out.missing = p.missing;
   for (const [key, s] of Object.entries(sources)) out[`sources.${key}`] = `${s.title} (${s.url})`;
@@ -268,7 +278,7 @@ export async function check() {
       const profile = await opened(entry, body);
       const before = (PROFILES[country] || []).filter((p) => p.from_year <= year).at(-1); // what counts for that year until now
       next.set(entry.sha256, { entry, text: body });
-      found.push({ country, year, version, checked, sha256: entry.sha256, changes: changes(before, profile) });
+      found.push({ country, year, version, checked, sha256: entry.sha256, currency: currencyOf(profile), changes: changes(before, profile) });
     } catch (e) {
       if (!(e instanceof Refused)) throw e;
       refused.push({ country, year, reason: e.reason });
