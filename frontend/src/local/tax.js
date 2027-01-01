@@ -1,5 +1,6 @@
 // Tax & cost evaluations on the phone (same numbers as the PC server): computed from the stored transactions.
 import * as db from './db';
+import { bookings } from './converted';
 import { chronological, closedTrades, parseDate } from './portfolio';
 import { effectivePrice, localDay, withheldTax } from './trades';
 import * as R from './taxRules';
@@ -184,8 +185,8 @@ export async function applyProfiles(files) {
   return TS.view();
 }
 
-export async function costsYearly() {
-  const txs = await db.getTransactions(null, null);
+export async function costsYearly(fx = null) {
+  const txs = bookings(await db.getTransactions(null, null), fx);
   const years = {};
   for (const t of txs) {
     const fees = Number(t.fees) || 0, taxes = Number(t.taxes) || 0;

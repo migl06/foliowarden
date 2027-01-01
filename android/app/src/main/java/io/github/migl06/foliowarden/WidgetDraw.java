@@ -193,12 +193,12 @@ final class WidgetDraw {
 
     /* ---------------------------------------------------------------- texts */
 
-    /** precision 0: with cents, 1: whole euros, 2: rounded, 3: rounded harder */
-    private String euro(double v, int precision, boolean sign) {
-        return precision < 2 ? t.euro(v, precision == 0 ? 2 : 0, sign) : t.euroRounded(v, precision == 2 ? 3 : 2, sign);
+    /** precision 0: with cents, 1: without cents, 2: rounded, 3: rounded harder */
+    private String money(WidgetDepot of, double v, int precision, boolean sign) {
+        return precision < 2 ? t.money(v, of.currency, precision == 0 ? 2 : 0, sign) : t.moneyRounded(v, of.currency, precision == 2 ? 3 : 2, sign);
     }
 
-    private String[] euros(double v, boolean sign) { return new String[]{euro(v, 0, sign), euro(v, 1, sign), euro(v, 2, sign), euro(v, 3, sign)}; }
+    private String[] amounts(double v, boolean sign) { return new String[]{money(d, v, 0, sign), money(d, v, 1, sign), money(d, v, 2, sign), money(d, v, 3, sign)}; }
 
     private String label(int figure) { return figure == TODAY ? t.get("today", R.string.native_today) : t.get("total", R.string.native_total); }
 
@@ -210,7 +210,7 @@ final class WidgetDraw {
         parts.add(ids[0]);
         return (!label || put(ids[1], room, 10, false, label(figs[place])))
                 && put(ids[2], room, percentSp, true, t.percentShort(today ? d.dayPct : d.totalPct, digits))
-                && (!amount || Double.isNaN(v) || put(ids[3], room, 11, false, euros(v, true)));
+                && (!amount || Double.isNaN(v) || put(ids[3], room, 11, false, amounts(v, true)));
     }
 
     private String kindWord(WidgetDepot d, boolean brief) {
@@ -248,7 +248,7 @@ final class WidgetDraw {
             if (high(p[1]) + Math.max(high(p[2]), high(p[3])) > high) return false;
         }
         if (choice.has(VALUE) || named()) parts.add(R.id.w_left);
-        return room >= 0 && (!choice.has(VALUE) || put(R.id.w_total, room, 18, true, euro(d.value, precision, false))) && tag(room) && high(R.id.w_tag) + high(R.id.w_total) <= high;
+        return room >= 0 && (!choice.has(VALUE) || put(R.id.w_total, room, 18, true, money(d, d.value, precision, false))) && tag(room) && high(R.id.w_tag) + high(R.id.w_total) <= high;
     }
 
     private RemoteViews mini() {
@@ -270,7 +270,7 @@ final class WidgetDraw {
         boolean value = choice.has(VALUE);
         int n = value ? Math.min(1, figs.length) : figs.length;
         float room = width - dp(20);
-        if (value && !put(R.id.w_total, room, 17, true, euro(d.value, precision, false))) return false;
+        if (value && !put(R.id.w_total, room, 17, true, money(d, d.value, precision, false))) return false;
         float high = high(R.id.w_total);
         for (int i = 0; i < n || i == 0; i++) {
             int[] p = PLACES[i];
@@ -297,12 +297,8 @@ final class WidgetDraw {
         float room = width - dp(4);
         if (d.simulation && !tag(room)) return false;
         if (choice.has(VALUE)) {
-            String value = euro(d.value, precision, false);
-            int end = value.length();
-            while (end > 0 && !Character.isDigit(value.charAt(end - 1))) end--;
-            boolean two = end < value.length() && Character.isSpaceChar(value.charAt(end));
-            String unit = two ? value.substring(end + 1) : "", word = unit.replace("€", "").trim();      // the word matters more than the currency
-            if (!put(R.id.w_total, room, 18, true, two ? value.substring(0, end) : value) || two && !put(R.id.w_unit, room, 11, false, unit, word.isEmpty() ? unit : word)) return false;
+            String[] value = Texts.split(money(d, d.value, precision, false), t.sign(d.currency));
+            if (!put(R.id.w_total, room, 18, true, value[0]) || !value[1].isEmpty() && !put(R.id.w_unit, room, 11, false, value[1], value[2])) return false;
         }
         float high = high(R.id.w_tag) + high(R.id.w_total) + high(R.id.w_unit);
         for (int i = 0; figures && i < (choice.has(VALUE) ? Math.min(1, figs.length) : figs.length); i++) {
@@ -346,7 +342,7 @@ final class WidgetDraw {
     private boolean large(boolean head, boolean amounts, int most, boolean list) {
         int n = Math.min(most, figs.length);
         float room = width - dp(24), box = (n == 2 ? (room - dp(6)) / 2 : room) - dp(16), boxes = 0;
-        if (kind != Kind.PAGES ? !top(head, room, 24) : choice.has(VALUE) && !put(R.id.w_total, room, 24, true, euros(d.value, false))) return false;
+        if (kind != Kind.PAGES ? !top(head, room, 24) : choice.has(VALUE) && !put(R.id.w_total, room, 24, true, amounts(d.value, false))) return false;
         for (int i = 0; i < n; i++) {
             if (!figure(i, box, 15, true, amounts, 2)) return false;
             boxes = Math.max(boxes, boxHeight(i));
@@ -374,7 +370,7 @@ final class WidgetDraw {
             }
             if (!ok && d.simulation) return false;
         }
-        return !choice.has(VALUE) || put(R.id.w_total, room, sp, true, euros(d.value, false));
+        return !choice.has(VALUE) || put(R.id.w_total, room, sp, true, amounts(d.value, false));
     }
 
     private float topHeight(float below) {
@@ -386,7 +382,7 @@ final class WidgetDraw {
     /** The most important number alone, or "–". */
     private void onlyValue(float besides, float above) {
         List<String> texts = new ArrayList<>();
-        if (choice.has(VALUE)) for (String s : euros(d.value, false)) texts.add(s);
+        if (choice.has(VALUE)) for (String s : amounts(d.value, false)) texts.add(s);
         else for (int f : figs) if (!Double.isNaN(f == TODAY ? d.dayPct : d.totalPct)) texts.add(t.percentShort(f == TODAY ? d.dayPct : d.totalPct, 1));
         texts.add("–");
         for (String text : texts) if (fits(.4f, () -> put(R.id.w_total, width - besides, 17, true, text) && high(R.id.w_total) <= height - above)) return;
@@ -531,12 +527,12 @@ final class WidgetDraw {
     /** "" if it is not known or there is no room for amounts. */
     private String amount(Row r, int column) {
         double v = columns[column] == TODAY ? r.depot.day : r.depot.total;
-        return amounts < 0 || Double.isNaN(v) ? "" : euro(v, amounts, true);
+        return amounts < 0 || Double.isNaN(v) ? "" : money(r.depot, v, amounts, true);
     }
 
     private String valueText(Row r) {
         String word = kindWord(r.depot, shortKind);
-        return choice.has(VALUE) ? euro(r.depot.value, values, false) + " · " + word : word;
+        return choice.has(VALUE) ? money(r.depot, r.depot.value, values, false) + " · " + word : word;
     }
 
     private boolean columnsFit(boolean depots, int leastValue) {

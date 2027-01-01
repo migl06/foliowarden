@@ -7,7 +7,8 @@ const num = (s) => Number(String(s).replace(',', '.'));
 const digits = (s) => (String(s).split(/[.,]/)[1] || '').length;
 const n = (s) => ({ n: num(s), d: digits(s) });
 const pct = (s) => ({ pct: num(s), d: digits(s), s: String(s).startsWith('+') });
-const eur = (s) => ({ eur: num(s) });
+let shown = {}; // the row the text belongs to: its currency and the rate its amounts were converted with
+const eur = (s) => (shown.currency ? { n: num(s) * shown.rate, c: shown.currency } : { eur: num(s) });
 
 const V = '([+-]?\\d+(?:[.,]\\d+)?)';
 const rule = (source, fn) => [new RegExp(source.replaceAll('{v}', V), 'g'), fn];
@@ -40,10 +41,12 @@ const RULES = [
   [/^([\d.]+) Mio\. (.+)$/g, (_, v, unit) => t('market.pat_million', { x: n(v), unit: known('market', unit) })], // i18n-ok
 ];
 
-export function marketText(text) {
+/** `row`: what the text belongs to. Its amounts are in euro and follow the currency the row was converted to (local/converted.js). */
+export function marketText(text, row) {
   if (!text || typeof text !== 'string') return text;
   text = RULES.reduce((s, [re]) => s.replace(re, twoPlaces), text);
-  if (getLang() === 'de') return text;
+  shown = row?.currency && row.rate ? row : {};
+  if (getLang() === 'de') return shown.currency ? RULES.filter(([re]) => re.source.includes('€')).reduce((s, [re, fn]) => s.replace(re, fn), text) : text;
   const fixed = known('market', text);
   if (fixed !== text) return fixed;
   const out = RULES.reduce((s, [re, fn]) => s.replace(re, fn), text);

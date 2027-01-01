@@ -1,6 +1,7 @@
 """The currency amounts are shown in: the ECB's rates (fx.py), the choice (currency.py) and the phone's side (node). Invented rates."""
 import json
 import os
+import re
 import shutil
 import subprocess
 import time
@@ -164,6 +165,57 @@ class Choice(support.TempDb):
         kept = json.loads(json.dumps(i18n.as_data(i18n.msg("alert.move_title", name="A", change={"n": 12.5, "c": "CHF"}))))
         currency.save("USD")
         self.assertIn(i18n.money(12.5, "CHF"), i18n.tx(kept))
+
+
+# Where the app may write euro whatever the user chose, and why. How often per file; everything else is written with money() and the
+# currency its answer names.
+SIMULATION, AI, STORED = "the simulation is in euro", "what an AI gets and answers is in euro", "entered and stored in euro"
+FIXED_EURO = {
+    "Glance.jsx": (8, SIMULATION), "SimOverview.jsx": (2, SIMULATION), "Simulation.jsx": (58, SIMULATION), "frozen.js": (16, SIMULATION),
+    "widgets.jsx": (6, "the comparison of the depots with the simulation is in euro"),
+    "KiCards.jsx": (3, AI), "KiChat.jsx": (7, AI),
+    "TaxSettings.jsx": (4, "amounts of the law"), "TaxTracker.jsx": (43, "tax is calculated in euro"),
+    "local/alertRules.js": (2, "the unit of the limit, " + STORED), "local/market.js": (4, "German texts, converted in market_texts.js"), "market_texts.js": (17, "finds these texts"),
+    "local/pdf.js": (2, "reads statements"), "local/portfolio.js": (5, "a function named eur: prices to euro"), "StockProChart.jsx": (3, "how the euro is written"),
+    "i18n.js": (5, "how the euro is written"), "utils.js": (4, "how the euro is written"), "scenes.js": (1, "a coin in the picture"),
+}
+EURO_TEXTS = {
+    "names": ["cmp.stoxx50", "cmp.stoxx50_hint", "cmp.bund1y_hint", "cmp.bund10y_hint", "cmp.bonds_hint", "compare.euro_area"],
+    "only shown in euro, *_hint_in otherwise": ["cmp.gold_hint", "cmp.silver_hint", "cmp.btc_hint"],
+    "a placeholder named eur": ["div.amount", "div.about", "strategy.summary_size", "depots.each"],
+    AI: ["ai.amounts_yes", "ai.amounts_no", "kid.mixed_units"],
+    STORED: ["widget.goal_target", "watchlist.target_placeholder", "alarm.hint_price", "tax.allowance_year"],
+    "about the euro": ["currency.rate", "currency.no_rate", "currency.stays", "currency.here_euro", "currency.missing", "pdf.no_euro", "holding.note"],
+    SIMULATION: ["sim.ask_capital", "sim.rule_fee", "profile_field.start_capital_eur", "profile_field.min_order_eur", "profile_field.fee_eur"],
+}
+
+
+class FixedEuro(unittest.TestCase):
+    SRC = os.path.join(ROOT, "frontend", "src")
+
+    def test_no_new_amount_is_always_in_euro(self):
+        found = {}
+        for folder, _, files in os.walk(self.SRC):
+            for name in files:
+                if name.endswith((".js", ".jsx")):
+                    path = os.path.join(folder, name)
+                    with open(path, encoding="utf-8") as f:
+                        text = re.sub(r"/\*.*?\*/", "", f.read(), flags=re.S)
+                    text = re.sub(r"(?m)(^|\s)//(?!.*i18n-ok).*$", "", text)
+                    n = len(re.findall(r"€|\b(?:eur|signedEur|compactEur|euro)\(", text))
+                    if n:
+                        found[os.path.relpath(path, self.SRC).replace(os.sep, "/")] = n
+        self.assertEqual(found, {name: n for name, (n, _) in FIXED_EURO.items()},
+                         "an amount of the depot is written with money(amount, currency of its answer), see docs/translating.md; what is really always in euro is noted here with its reason")
+
+    def test_no_new_text_with_a_fixed_euro(self):
+        allowed = {k for keys in EURO_TEXTS.values() for k in keys}
+        found = set()
+        for name in sorted(os.listdir(os.path.join(self.SRC, "locales"))):
+            if name.endswith(".json"):
+                with open(os.path.join(self.SRC, "locales", name), encoding="utf-8") as f:
+                    found |= {k for k, v in json.load(f).items() if k != "_meta" and re.search(r"€|\b(euros?|EUR)\b", json.dumps(v, ensure_ascii=False), re.I)}
+        self.assertEqual(found, allowed, "the sign of the currency is a placeholder: {sign}, {ccy} or a whole {amount}")
 
 
 class Phone(unittest.TestCase):

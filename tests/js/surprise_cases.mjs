@@ -6,8 +6,9 @@ const input = JSON.parse(await text(process.stdin));
 const { days = [], live = [], sim = null, claims = null } = input;
 globalThis.fake = { settings: {}, ...claims };
 const stubs = {
-  './db': 'export const getSettings = async () => fake.settings; export const setSetting = async (k, v) => { fake.settings[k] = v; }; export const kvGet = async (k, d) => (k === "sim_snapshot" ? fake.snapshot : fake[k] ?? d); export const kvUpdate = async (k, d, fn) => (fake[k] = await fn(fake[k] ?? d)); export const getPositions = async () => [];',
+  './db': 'export const getSettings = async () => fake.settings; export const setSetting = async (k, v) => { fake.settings[k] = v; }; export const kvGet = async (k, d) => (k === "sim_snapshot" ? fake.snapshot : fake[k] ?? d); export const kvUpdate = async (k, d, fn) => (fake[k] = await fn(fake[k] ?? d)); export const getPositions = async () => []; export const getTransactions = async () => []; export const getSetting = async (k, d) => fake.settings[k] ?? d; export const kvSet = async () => {};',
   './portfolio': 'export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: [] }); export const pricedShare = () => 1; export const symbolCloses = async (s) => ({ closes: fake.closes[s], splits: [] }); export const symbolBars = async () => []; export const courseFresh = () => true;',
+  './fx': 'export const iso = (d) => d; export const rates = async () => ({ latest: () => null });',
   './backup': 'export const autoSync = async () => null;',
 };
 registerHooks({
@@ -17,7 +18,7 @@ registerHooks({
   },
   load(url, context, next) {
     if (url.startsWith('stub:')) return { format: 'module', source: stubs[url.slice(5)], shortCircuit: true };
-    return next(url, url.includes('/frontend/') ? { ...context, format: 'module' } : context);
+    return next(url, url.includes('/frontend/') && url.endsWith('.js') ? { ...context, format: 'module' } : context);
   },
 });
 

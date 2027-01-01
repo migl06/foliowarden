@@ -2,8 +2,11 @@
 
 ## Unreleased
 
-- Groundwork for another display currency than euro: daily rates of the European Central Bank and the way amounts are written. There is
-  nothing to choose yet, everything stays in euro
+- **Another currency than the euro** (Settings → Currency): depot, chart, gains, dividends, watchlists, research, notifications and the
+  phone's widgets show it, each amount at the European Central Bank's rate of its day. Tax, the simulation, real-money orders and what an
+  AI gets stay in euro and say so
+- The stock chart switches between the home currency of the stock and the chosen one
+- The daily depot check works on the phone again, and the hit rate of the simulation's forecasts opens again
 - The Android app is a much smaller download: it no longer carries libraries that only the emulator needs
 - Store listing brought up to date and also in German. Preparation for an own F-Droid repository; it is not online yet
 - The discontinued Python package `bleach` is replaced by a tiny one of our own that only escapes text. After updating, run

@@ -171,8 +171,8 @@ def merge(a, b):
     return {"lists": out, "removed": {k: v for k, v in removed.items() if v >= cutoff}}
 
 
-def with_quotes(data=None, include_private=True):
-    """Lists with live price (EUR), day change, change since added, distance to target price, and next earnings date."""
+def with_quotes(data=None, include_private=True, table=None):
+    """Lists with live price (EUR, or what converted.py makes of it), day change, change since added, distance to target price, and next earnings date."""
     from market_data import fetch_live_quote, get_earnings_date
     data = data or load()
     lists = [w for w in data["lists"] if include_private or not w.get("private")]
@@ -189,13 +189,26 @@ def with_quotes(data=None, include_private=True):
             row = {**it, "price": px, "day_change_percent": q.get("day_change_percent"),
                    "raw_price": q.get("raw_price"), "raw_currency": q.get("raw_currency"),
                    "earnings_date": ed}
-            if px and it.get("added_price"):
-                row["since_added_percent"] = round((px / it["added_price"] - 1) * 100, 2)
-            if px and it.get("target_price"):
-                row["to_target_percent"] = round((it["target_price"] / px - 1) * 100, 2)
+            if table:
+                px = _in_currency(row, table)
+            if px and row.get("added_price"):
+                row["since_added_percent"] = round((px / row["added_price"] - 1) * 100, 2)
+            if px and row.get("target_price"):
+                row["to_target_percent"] = round((row["target_price"] / px - 1) * 100, 2)
             items.append(row)
         out.append({**wl, "items": items})
     return {"lists": out, "updated": time.time()}
+
+
+def _in_currency(row, table):
+    """The amounts of a row: the price when it was added at the rate of that day. Where the stock is quoted in the chosen
+    currency its own price counts. Returns the price."""
+    raw = row.get("raw_price") if row.get("raw_currency") == table.ccy else None
+    if not raw:
+        row["day_change_percent"] = table.day_percent(row.get("day_change_percent"))
+    row.update(price=raw or table.now(row.get("price")), added_price=table.convert(row.get("added_price"), row.get("added_at")),
+               target_price=table.now(row.get("target_price")), target_price_eur=row.get("target_price"), currency=table.ccy)
+    return row["price"]
 
 
 def _safe_quote(fn, s):

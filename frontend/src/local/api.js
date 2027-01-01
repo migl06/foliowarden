@@ -23,6 +23,7 @@ import * as TX from './tax';
 import * as TS from './taxSettings';
 import * as L from './language';
 import * as CU from './currency';
+import * as CV from './converted';
 import * as FX from './fx';
 import * as LK from './lock';
 import { currentDay } from './simDay';
@@ -51,12 +52,16 @@ on('POST', '/api/lock/(\\w+)', async ({ m, b }) => {
 /* portfolio */
 /** An answer that may rest on stored market data; while newer data is on its way it says so, and the page asks again (cache.js). */
 const shown = (make) => (req) => viewed(async (view) => ({ ...await make(req, view) }));
-on('GET', '/api/portfolio', shown(({ q }, view) => P.portfolioSummary(q.get('broker'), view)));
-on('GET', '/api/portfolio/analytics', shown(({ q }, view) => P.portfolioAnalytics(q.get('broker'), view)));
-on('POST', '/api/portfolio/refresh-prices', shown(async (_, view) => { await M.updateAllQuotes(); return P.portfolioSummary(null, view); }));
-on('GET', '/api/portfolio/analysis', shown((_, view) => P.portfolioAnalysis(view)));
-on('GET', '/api/portfolio/health-check', () => A.healthCheck());
-on('GET', '/api/portfolio/benchmark', shown(async ({ q }, view) => {
+/** The same in the chosen currency (converted.js), which the answer names; in euro it says nothing about it. */
+const depot = (make) => shown(async (req, view) => { const fx = await CV.depot(view); return CV.marked(await make(req, view, fx), fx); });
+on('GET', '/api/portfolio', depot(({ q }, view, fx) => P.portfolioSummary(q.get('broker'), view, fx)));
+on('GET', '/api/portfolio/analytics', depot(({ q }, view, fx) => P.portfolioAnalytics(q.get('broker'), view, fx)));
+on('POST', '/api/portfolio/refresh-prices', depot(async (_, view, fx) => { await M.updateAllQuotes(); return P.portfolioSummary(null, view, fx); }));
+on('GET', '/api/portfolio/analysis', depot((_, view, fx) => P.portfolioAnalysis(view, fx)));
+on('GET', '/api/portfolio/health-check', async () => CV.advised(await A.healthCheck(), 'items', await CV.depot()));
+// a line for the value chart, in the currency of the depot it is drawn with
+on('GET', '/api/portfolio/benchmark', shown(async (req, view) => CV.line(await benchmark(req, view), await CV.asked(req.q.get('currency'), view))));
+async function benchmark({ q }, view) {
   const id = q.get('id') || '';
   if (id === 'real') return { id, points: (await P.portfolioHistory(null, view)).points.map((p) => ({ date: p.date, close: p.value })) };
   if (id === 'sim_ki' || id === 'sim_regel') {
@@ -67,23 +72,25 @@ on('GET', '/api/portfolio/benchmark', shown(async ({ q }, view) => {
   const source = item && (item.line || item.source);
   const line = source?.type === 'price' ? await benchmarkLine(source, q.get('range'), view).catch(() => ({ points: [] })) : { points: [] };
   return { id, label: item?.name || id, ...line };
-}));
-on('GET', '/api/portfolio/history/brokers', shown((_, view) => P.brokerHistories(view)));
-on('GET', '/api/portfolio/history', shown(({ q }, view) => (['1D', '1W', '1M'].includes(q.get('range')) ? P.portfolioIntraday(q.get('range'), view) : P.portfolioHistory(null, view))));
-on('GET', '/api/portfolio/stats', shown((_, view) => P.portfolioStats(view)));
-on('GET', '/api/portfolio/closed-trades', ({ q }) => P.closedTrades(q.get('broker')));
+}
+on('GET', '/api/portfolio/history/brokers', depot((_, view, fx) => P.brokerHistories(view, fx)));
+const course = depot(({ q }, view, fx) => (['1D', '1W', '1M'].includes(q.get('range')) ? P.portfolioIntraday(q.get('range'), view, fx) : P.portfolioHistory(null, view, fx)));
+const inEuro = shown((_, view) => P.portfolioHistory(null, view)); // to stand beside the simulation, whatever is chosen
+on('GET', '/api/portfolio/history', (req) => (req.q.get('currency') === 'EUR' ? inEuro(req) : course(req)));
+on('GET', '/api/portfolio/stats', depot((_, view, fx) => P.portfolioStats(view, fx)));
+on('GET', '/api/portfolio/closed-trades', async ({ q }) => { const fx = await CV.depot(); return CV.marked(await P.closedTrades(q.get('broker'), fx), fx); });
 
 /* research */
-on('GET', '/api/search', async ({ q }) => ({ results: (q.get('q') || '').trim() ? await M.searchStocks(q.get('q'), Number(q.get('limit')) || 10) : [] }));
-on('GET', '/api/market/hot-stocks', () => M.hotStocks());
-on('GET', '/api/analysts/radar', async () => ({ radar: await M.analystRadar() }));
-on('GET', '/api/swing-trades', async () => ({ swings: await M.swingRadar() }));
+on('GET', '/api/search', async ({ q }) => ({ results: (q.get('q') || '').trim() ? CV.listed(await M.searchStocks(q.get('q'), Number(q.get('limit')) || 10), await CV.newest()) : [] }));
+on('GET', '/api/market/hot-stocks', async () => CV.traded(await M.hotStocks(), await CV.newest()));
+on('GET', '/api/analysts/radar', async () => ({ radar: CV.listed(await M.analystRadar(), await CV.newest()) }));
+on('GET', '/api/swing-trades', async () => ({ swings: CV.listed(await M.swingRadar(), await CV.newest()) }));
 on('GET', '/api/stock-analysis/(.+)', async ({ m, q }) => {
-  try { return await M.stockAnalysis(decodeURIComponent(m[1]), q.get('period') || '1mo'); } catch { return fail(404, t('err.stock')); }
+  try { return CV.stock(await M.stockAnalysis(decodeURIComponent(m[1]), q.get('period') || '1mo'), await CV.newest()); } catch { return fail(404, t('err.stock')); }
 });
 
 /* watchlists */
-on('GET', '/api/watchlists', () => WL.withQuotes());
+on('GET', '/api/watchlists', async () => { const fx = await CV.newest(); return CV.marked(await WL.withQuotes(fx), fx); });
 on('POST', '/api/watchlists', ({ b }) => WL.create(b.name, b.private));
 on('POST', '/api/watchlists/([^/]+)/update', ({ m, b }) => WL.updateList(decodeURIComponent(m[1]), b));
 on('DELETE', '/api/watchlists/([^/]+)', ({ m }) => WL.remove(decodeURIComponent(m[1])));
@@ -107,7 +114,7 @@ on('POST', '/api/positions', READ_ONLY);
 on('PUT', '/api/positions/(\\d+)', READ_ONLY);
 on('DELETE', '/api/positions/(\\d+)', READ_ONLY);
 on('POST', '/api/positions/clear-all', READ_ONLY);
-on('GET', '/api/transactions', ({ q }) => db.getTransactions(q.get('broker'), q.get('all') ? null : 500));
+on('GET', '/api/transactions', async ({ q }) => CV.bookings(await db.getTransactions(q.get('broker'), q.get('all') ? null : 500), await CV.depot()));
 on('POST', '/api/transactions/upload-pdf', ({ b }) => SYNC.importPdfFiles(b));
 
 /* plugins */
@@ -137,8 +144,9 @@ on('POST', '/api/language', ({ b }) => L.save(b));
 on('GET', '/api/currency', () => CU.view());
 on('POST', '/api/currency', async ({ b }) => { try { return await CU.save(b.currency); } catch { return fail(400, t('err.currency')); } });
 on('GET', '/api/currency/rate', shown(async (_, view) => {
-  const { currency } = await CU.view(), found = (await FX.rates(currency, view)).latest();
-  return { currency, rate: found?.rate ?? null, day: found?.day ?? null };
+  const { currency } = await CU.view(), found = (await FX.rates(currency, view)).latest(), gap = await CV.missing(view);
+  // missing: why the depot stays in euro all the same (converted.js)
+  return { currency, rate: found?.rate ?? null, day: found?.day ?? null, ...(gap ? { missing: gap.day } : {}) };
 }));
 
 /* is there a newer version; per device, so it is not among the settings that come from the PC */
@@ -155,8 +163,8 @@ on('GET', '/api/advisor', async () => {
   const alerts = await N.visible(await A.listAlerts(true));
   const res = await A.lastResult();
   const nxt = await A.nextRun();
-  return { bell: await N.inApp(), alerts, unread: alerts.filter((a) => !a.read).length, holdings: res.holdings || [], candidates: res.candidates || [], backtest: await getStats(),
-    run: res.run || {}, next_run: nxt ? nxt.toISOString() : null, running: A.STATE.running, backtest_state: BT.STATE };
+  return CV.advised({ bell: await N.inApp(), alerts, unread: alerts.filter((a) => !a.read).length, holdings: res.holdings || [], candidates: res.candidates || [], backtest: await getStats(),
+    run: res.run || {}, next_run: nxt ? nxt.toISOString() : null, running: A.STATE.running, backtest_state: BT.STATE }, 'holdings', await CV.depot());
 });
 on('POST', '/api/advisor/run', () => {
   if (A.STATE.running) return { started: false, message: t('sig.already') };
@@ -197,7 +205,7 @@ on('GET', '/api/tax/settings', () => TS.view());
 on('POST', '/api/tax/settings', async ({ b }) => { try { return await TX.setTax(b); } catch { return fail(400, t('err.tax_setting')); } });
 on('POST', '/api/tax/profiles/check', async () => { try { return await TX.checkProfiles(); } catch (e) { return fail(502, e.message); } });
 on('POST', '/api/tax/profiles/apply', async ({ b }) => { try { return await TX.applyProfiles(b?.files); } catch (e) { return fail(409, e.message); } });
-on('GET', '/api/costs/yearly', () => TX.costsYearly());
+on('GET', '/api/costs/yearly', async () => { const fx = await CV.depot(); return CV.marked(await TX.costsYearly(fx), fx); });
 
 /* Sim-Depot: the phone only shows the data copied from the PC; the rounds run on the PC */
 const simSnap = () => db.kvGet('sim_snapshot', null);

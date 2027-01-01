@@ -1,6 +1,6 @@
 // Backtest statistics: computed on the device (backtest.js); until then the values computed on the PC are used.
 import { kvGet, kvSet } from './db';
-import staticData from './staticData.json';
+import staticData from './staticData.json' with { type: 'json' };
 
 let cache = null;
 

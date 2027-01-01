@@ -1,0 +1,132 @@
+{
+  "about": "Worked out by hand, with invented rates. \"@-8\" is the day eight days ago. rates: units per euro. Both sides run them: tests/test_converted.py and tests/js/converted.test.mjs.",
+  "depots": [
+    {"what": "a falling rate: 10 % more in euro is a loss",
+     "ccy": "CHF", "rates": [["@-30", 1.0], ["@-22", 0.95], ["@-15", 0.9], ["@-8", 0.96], ["@-1", 0.9], ["@0", 0.8]],
+     "positions": [{"isin": "XX1", "shares": 10, "buy_price": 100, "current_price": 110, "day_change_amount": 2, "day_change_percent": 1.85}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-30"}],
+     "positions_want": [{"buy_price": 100, "current_price": 88, "total_cost": 1000, "total_value": 880, "profit_loss_amount": -120, "profit_loss_percent": -12, "day_change_total": -92, "currency": "CHF"}],
+     "summary_want": {"total_value": 880, "total_cost": 1000, "total_profit_loss": -120, "total_profit_loss_percent": -12, "day_change_amount": -92, "day_change_percent": -9.47, "currency": "CHF"}},
+
+    {"what": "a rising rate: a loss in euro is a gain, and the day moves although the price does not",
+     "ccy": "USD", "rates": [["@-5", 0.9], ["@-1", 1.0], ["@0", 1.1]],
+     "positions": [{"isin": "XX1", "shares": 10, "buy_price": 100, "current_price": 95, "day_change_amount": 0, "day_change_percent": 0}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-5"}],
+     "positions_want": [{"buy_price": 90, "current_price": 104.5, "profit_loss_amount": 145, "profit_loss_percent": 16.11, "day_change_percent": 10}],
+     "summary_want": {"total_value": 1045, "total_cost": 900, "day_change_amount": 95, "day_change_percent": 10}},
+
+    {"what": "two purchases, a sale of the first and half of the second, fees and tax",
+     "ccy": "CZK", "rates": [["@-30", 1.0], ["@-22", 0.95], ["@-15", 0.9], ["@-8", 0.96], ["@-1", 0.9], ["@0", 0.8]],
+     "positions": [{"isin": "XX1", "shares": 5, "buy_price": 110, "current_price": 130}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-30", "fees": 1}, {"isin": "XX1", "type": "BUY", "shares": 10, "price": 120, "date": "@-15", "fees": 2},
+       {"isin": "XX1", "type": "SELL", "shares": 15, "price": 130, "date": "@-8", "taxes": 10}],
+     "positions_want": [{"buy_price": 99, "total_cost": 495, "total_value": 520, "profit_loss_amount": 25}],
+     "summary_want": {"realized_profit": 332, "all_time_profit": 357},
+     "closed_want": [{"shares": 10, "buy_price": 100, "cost_basis": 1000, "proceeds": 1248, "realized_profit": 248}, {"shares": 5, "buy_price": 108, "cost_basis": 540, "proceeds": 624, "realized_profit": 84}],
+     "costs_want": {"fees_total": 2.8, "taxes_total": 9.6}},
+
+    {"what": "bought more: the rates count by the money, 1000 at 1.0 and 3000 at 0.9",
+     "ccy": "SEK", "rates": [["@-15", 1.0], ["@-8", 0.9], ["@0", 0.8]],
+     "positions": [{"isin": "XX1", "shares": 20, "buy_price": 200, "current_price": 200}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-15"}, {"isin": "XX1", "type": "BUY", "shares": 10, "price": 300, "date": "@-8"}],
+     "positions_want": [{"buy_price": 185, "total_cost": 3700, "total_value": 3200, "profit_loss_amount": -500}]},
+
+    {"what": "bought on a day without a rate: the last one before",
+     "ccy": "DKK", "rates": [["@-15", 0.9], ["@-10", 0.7], ["@0", 0.8]],
+     "positions": [{"isin": "XX1", "shares": 10, "buy_price": 100, "current_price": 100}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-12"}],
+     "positions_want": [{"buy_price": 90, "total_cost": 900, "total_value": 800}]},
+
+    {"what": "yen",
+     "ccy": "JPY", "rates": [["@-5", 160], ["@-1", 165], ["@0", 170]],
+     "positions": [{"isin": "XX1", "shares": 2, "buy_price": 50, "current_price": 60, "day_change_amount": 0, "day_change_percent": 0}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 2, "price": 50, "date": "@-5", "fees": 1}],
+     "positions_want": [{"buy_price": 8000, "total_cost": 16000, "total_value": 20400, "profit_loss_amount": 4400, "profit_loss_percent": 27.5, "day_change_total": 600}],
+     "costs_want": {"fees_total": 160}},
+
+    {"what": "bought today: the day starts at the price paid, at the rate of today",
+     "ccy": "GBP", "rates": [["@-5", 0.7], ["@-1", 0.9], ["@0", 0.8]],
+     "positions": [{"isin": "XX1", "shares": 10, "buy_price": 100, "current_price": 105, "day_change_amount": 10, "day_change_percent": 10.53}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@0"}],
+     "positions_want": [{"buy_price": 80, "day_change_total": 40, "profit_loss_amount": 40}],
+     "summary_want": {"day_change_amount": 40}},
+
+    {"what": "a split after the purchase", "splits": [["@-10", 2]],
+     "ccy": "HUF", "rates": [["@-15", 400], ["@-8", 390], ["@0", 300]],
+     "positions": [{"isin": "XX1", "shares": 20, "buy_price": 50, "current_price": 60}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-15"}],
+     "positions_want": [{"buy_price": 20000, "total_cost": 400000, "total_value": 360000, "cost_day_missing": null}]},
+
+    {"what": "holdings alone: the day the app first saw them, and it says so",
+     "ccy": "NOK", "rates": [["@-15", 0.9], ["@-8", 0.96], ["@0", 0.8]], "first_seen": {"XX1": {"date": "@-8", "shares": 10, "price": 104}},
+     "positions": [{"isin": "XX1", "shares": 10, "buy_price": 100, "current_price": 110}],
+     "transactions": [],
+     "positions_want": [{"buy_price": 96, "cost_day_missing": true}], "summary_want": {"cost_day_missing": true}},
+
+    {"what": "a start lot has the day of the fetch, not of the purchase",
+     "ccy": "PLN", "rates": [["@-15", 4.2], ["@-8", 4.4], ["@0", 4.0]],
+     "positions": [{"isin": "XX1", "shares": 10, "buy_price": 100, "current_price": 110}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-8", "order_no": "B-XX1"}],
+     "positions_want": [{"buy_price": 440, "cost_day_missing": true}]},
+
+    {"what": "more shares than booked: the rest from the first day, marked",
+     "ccy": "RON", "rates": [["@-15", 5.0], ["@-8", 4.0], ["@0", 4.0]],
+     "positions": [{"isin": "XX1", "shares": 20, "buy_price": 100, "current_price": 100}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 5, "price": 100, "date": "@-15"}, {"isin": "XX1", "type": "BUY", "shares": 5, "price": 100, "date": "@-8"}],
+     "positions_want": [{"buy_price": 475, "cost_day_missing": true}]},
+
+    {"what": "shares that cost nothing",
+     "ccy": "ISK", "rates": [["@-5", 150], ["@0", 140]],
+     "positions": [{"isin": "XX1", "shares": 10, "buy_price": 0, "current_price": 1}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 0, "date": "@-5"}],
+     "positions_want": [{"buy_price": 0, "total_value": 1400, "profit_loss_amount": 1400, "profit_loss_percent": 0}]},
+
+    {"what": "an empty depot", "ccy": "BRL", "rates": [["@-5", 6], ["@0", 6]], "positions": [], "transactions": [], "positions_want": [],
+     "summary_want": {"total_value": 0, "total_profit_loss_percent": 0, "currency": "BRL"}},
+
+    {"what": "bought before the first rate: everything stays in euro",
+     "ccy": "INR", "rates": [["@-15", 90], ["@0", 100]], "missing": "@-20",
+     "positions": [{"isin": "XX1", "shares": 10, "buy_price": 100, "current_price": 110}, {"isin": "XX2", "shares": 1, "buy_price": 10, "current_price": 10}],
+     "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-20"}, {"isin": "XX2", "type": "BUY", "shares": 1, "price": 10, "date": "@-5"}],
+     "positions_want": [{"buy_price": 100, "total_value": 1100, "currency": "EUR"}, {"buy_price": 10, "currency": "EUR"}], "summary_want": {"total_value": 1110, "currency": null}},
+
+    {"what": "bought in a long pause of the rates",
+     "ccy": "KRW", "rates": [["@-60", 1500], ["@-30", 1600], ["@-25", 1600], ["@-20", 1600], ["@-12", 1600], ["@-5", 1600], ["@0", 1700]], "missing": "@-45",
+     "positions": [], "transactions": [{"isin": "XX1", "type": "BUY", "shares": 1, "price": 1, "date": "@-45"}], "positions_want": []},
+
+    {"what": "no rate at all", "ccy": "MXN", "rates": [], "missing": null,
+     "positions": [{"isin": "XX1", "shares": 1, "buy_price": 100, "current_price": 110}], "transactions": [], "positions_want": [{"buy_price": 100, "total_value": 110}]}
+  ],
+
+  "course": {
+    "about": "Each day at its rate, the last point at the newest one. Deposits do not count: 1584-528 of 900, 1296+324 of 1584, 1200 of 1296.",
+    "ccy": "CHF", "rates": [["@-15", 0.9], ["@-8", 0.96], ["@-1", 0.9], ["@0", 0.8]],
+    "transactions": [{"isin": "XX1", "type": "BUY", "shares": 10, "price": 100, "date": "@-15"}, {"isin": "XX1", "type": "BUY", "shares": 5, "price": 110, "date": "@-8"},
+      {"isin": "XX1", "type": "SELL", "shares": 3, "price": 120, "date": "@-1"}],
+    "points": [["@-15", 1000], ["@-8", 1650], ["@-1", 1440], ["@0", 1500]],
+    "want": [{"date": "@-15", "value": 900, "cost": 900, "realized": 0, "profit": 0, "net_invested": 900, "twr": 0},
+      {"date": "@-8", "value": 1584, "cost": 1428, "realized": 0, "profit": 156, "net_invested": 1428, "twr": 17.333},
+      {"date": "@-1", "value": 1296, "cost": 1158, "realized": 54, "profit": 192, "net_invested": 1104, "twr": 20.0},
+      {"date": "@0", "value": 1200, "cost": 1158, "realized": 54, "profit": 96, "net_invested": 1104, "twr": 11.111}]
+  },
+
+  "quotes": {
+    "ccy": "CHF", "rates": [["@-5", 0.9], ["@-1", 1.0], ["@0", 0.8]],
+    "stock": [
+      {"what": "traded in another one: every point at the rate of its day, none before the first rate",
+       "data": {"price": 100, "price_orig": 110, "original_currency": "USD", "eur_rate": 0.909, "day_change_percent": 25, "target_price": 120, "pe_ratio": 20, "analysts": {"consensus": {"mean_target": 50}},
+         "swing_setup": {"stop_loss": 90, "crv": 2}, "chart_points": [{"full_date": "@-9", "close": 90}, {"full_date": "@-3", "close": 100, "low": null}, {"full_date": "@0", "close": 100}]},
+       "want": {"price": 80, "price_orig": 110, "currency": "CHF", "rate": 0.8, "day_change_percent": 0, "target_price": 96, "pe_ratio": 20, "analysts": {"consensus": {"mean_target": 40}},
+         "swing_setup": {"stop_loss": 72, "crv": 2}},
+       "closes": [90, 80]},
+      {"what": "traded in francs: its own prices, not the way over the euro",
+       "data": {"price": 125, "price_orig": 100.1, "original_currency": "CHF", "eur_rate": 1.25, "day_change_percent": 1, "chart_points": [{"full_date": "@-9", "close": 110, "close_orig": 99}, {"full_date": "@0", "close": 125, "close_orig": 100.1}]},
+       "want": {"price": 100.1, "currency": "CHF", "day_change_percent": 1}, "closes": [99, 100.1]}
+    ],
+    "line": [
+      {"what": "a fund", "data": {"symbol": "XX.DE", "points": [{"date": "@-9", "close": 10}, {"date": "@-5", "close": 10}, {"date": "@0", "close": 10}]}, "closes": [9, 8], "currency": "CHF"},
+      {"what": "an index is no price", "data": {"symbol": "^XX", "points": [{"date": "@-9", "close": 10}, {"date": "@0", "close": 11}]}, "closes": [10, 11], "currency": null}
+    ],
+    "amount": [[null, {"eur": null, "d": 2}], [100, {"n": 80, "c": "CHF", "d": 2}], [0, {"n": 0, "c": "CHF", "d": 2}]]
+  }
+}

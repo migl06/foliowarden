@@ -12,7 +12,8 @@ import {
   Maximize2,
   Minimize2,
 } from 'lucide-react';
-import { date, fmtDate, fmtNumber, getLang, number, percent, t, toDate } from './i18n';
+import { currencySign, date, fmtDate, fmtNumber, getLang, number, percent, t, toDate } from './i18n';
+import { money } from './utils';
 
 const CURRENCY_SYMBOLS = {
   EUR: '€',
@@ -137,7 +138,7 @@ export function TradingViewEmbed({ symbol, isFullscreen = false, onToggleFullscr
 export function StockProChart({ data, stock, period, onPeriodChange }) {
   const [viewMode, setViewMode] = useState('native'); // 'native' | 'tradingview'
   const [chartType, setChartType] = useState('area'); // 'area' | 'candles'
-  const [currencyMode, setCurrencyMode] = useState('EUR'); // 'EUR' | 'ORIG'
+  const [currencyMode, setCurrencyMode] = useState('VIEW'); // 'VIEW': the currency of the app | 'ORIG': where it is traded
   const [showBuyPrice, setShowBuyPrice] = useState(true);
   const [show52w, setShow52w] = useState(false);
   const [showTarget, setShowTarget] = useState(true);
@@ -180,7 +181,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     const p = parseFloat(newLinePrice.replace(',', '.'));
     if (!p || isNaN(p) || p <= 0) return;
     // Store price in EUR base
-    const priceEur = currencyMode === 'EUR' ? p : p * (data?.eur_rate || 1);
+    const priceEur = p / perEuro;
     const line = {
       id: Date.now().toString(),
       priceEur,
@@ -198,9 +199,16 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
 
   // Currencies info
   const origCurr = data?.original_currency || 'EUR';
-  const hasMultipleCurrencies = origCurr !== 'EUR';
-  const activeCurrency = currencyMode === 'EUR' ? 'EUR' : origCurr;
+  const shown = data?.currency || 'EUR';
+  const hasMultipleCurrencies = origCurr !== shown;
+  const isOrig = currencyMode === 'ORIG' && hasMultipleCurrencies;
+  const activeCurrency = isOrig ? origCurr : shown;
   const eurRate = data?.eur_rate || 1;
+  const perEuro = isOrig ? 1 / eurRate : data?.rate ?? 1;  // the lines are stored in euro
+  const price = (v) => (isOrig || shown === 'EUR' ? formatCurrencyPrice(v, activeCurrency) : money(v, shown));
+  // Beside a depot in another currency (a simulation, a missing rate) the cost has no value of its day here.
+  const costIn = stock?.currency || 'EUR';
+  const cost = !stock?.buy_price ? null : isOrig ? stock.buy_price / ((costIn === 'EUR' ? 1 : data?.rate ?? 1) * eurRate) : costIn === shown ? stock.buy_price : null;
 
   // Raw chart points
   const rawPoints = data?.chart_points || [];
@@ -208,7 +216,6 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   // Active chart points mapped to active currency
   const points = useMemo(() => {
     if (!rawPoints.length) return [];
-    const isOrig = currencyMode === 'ORIG';
     return rawPoints.map((p, idx) => {
       const close = isOrig && p.close_orig != null ? p.close_orig : p.close;
       const open = isOrig && p.open_orig != null ? p.open_orig : (p.open != null ? p.open : close);
@@ -223,7 +230,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
         low,
       };
     });
-  }, [rawPoints, currencyMode]);
+  }, [rawPoints, isOrig]);
 
   // Dimension & scale calculation
   const containerRef = useRef(null);
@@ -242,7 +249,9 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   }, [isFullscreen]);
 
   const chartHeight = isFullscreen ? Math.max(400, Math.min(620, window.innerHeight - 260)) : 270;
-  const pad = { l: 12, r: 64, t: 18, b: 24 };
+  // "CHF 1,234.50" needs more room than "$ 1.234,50"
+  const longest = isOrig || shown === 'EUR' ? 0 : price(Math.max(...rawPoints.map((p) => p.high ?? p.close ?? 0), data?.target_price || 0, 1000)).length;
+  const pad = { l: 12, r: Math.max(64, longest * 6.1 + 12), t: 18, b: 24 };
   const iw = Math.max(10, containerWidth - pad.l - pad.r);
   const ih = Math.max(10, chartHeight - pad.t - pad.b);
 
@@ -258,11 +267,9 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       if (p.close != null && p.close > max) max = p.close;
     }
     // Include reference lines if active
-    const isOrig = currencyMode === 'ORIG';
-    if (showBuyPrice && stock?.buy_price) {
-      const bp = isOrig ? stock.buy_price / eurRate : stock.buy_price;
-      min = Math.min(min, bp);
-      max = Math.max(max, bp);
+    if (showBuyPrice && cost) {
+      min = Math.min(min, cost);
+      max = Math.max(max, cost);
     }
     if (show52w) {
       const low52 = isOrig ? data?.fifty_two_week_low_orig : data?.fifty_two_week_low;
@@ -279,7 +286,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     }
     // Include custom user lines
     for (const cl of customLines) {
-      const p = isOrig ? cl.priceEur / eurRate : cl.priceEur;
+      const p = cl.priceEur * perEuro;
       min = Math.min(min, p);
       max = Math.max(max, p);
     }
@@ -292,7 +299,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     min -= padding;
     max += padding;
     return { minVal: min, maxVal: max, span: max - min };
-  }, [points, showBuyPrice, show52w, showTarget, customLines, currencyMode, stock, data, eurRate]);
+  }, [points, showBuyPrice, show52w, showTarget, customLines, isOrig, cost, data, perEuro]);
 
   // Coordinate mappers
   const yCoord = (v) => pad.t + ih - ((v - minVal) / span) * ih;
@@ -358,14 +365,12 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
   // Reference lines definitions
   const refLines = useMemo(() => {
     const list = [];
-    const isOrig = currencyMode === 'ORIG';
 
-    if (showBuyPrice && stock?.buy_price) {
-      const price = isOrig ? stock.buy_price / eurRate : stock.buy_price;
+    if (showBuyPrice && cost) {
       list.push({
         id: 'buy_price',
-        label: t('chart_pro.cost', { price: formatCurrencyPrice(price, activeCurrency) }),
-        price,
+        label: t('chart_pro.cost', { price: price(cost) }),
+        price: cost,
         color: '#38bdf8',
         dashed: true,
       });
@@ -377,7 +382,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       if (low52) {
         list.push({
           id: '52w_low',
-          label: t('chart_pro.low52', { low52: formatCurrencyPrice(low52, activeCurrency) }),
+          label: t('chart_pro.low52', { low52: price(low52) }),
           price: low52,
           color: '#ef4444',
           dashed: true,
@@ -386,7 +391,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       if (high52) {
         list.push({
           id: '52w_high',
-          label: t('chart_pro.high52', { high52: formatCurrencyPrice(high52, activeCurrency) }),
+          label: t('chart_pro.high52', { high52: price(high52) }),
           price: high52,
           color: '#10b981',
           dashed: true,
@@ -399,7 +404,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
       if (tp) {
         list.push({
           id: 'target_price',
-          label: t('chart_pro.target', { tp: formatCurrencyPrice(tp, activeCurrency) }),
+          label: t('chart_pro.target', { tp: price(tp) }),
           price: tp,
           color: '#10b981',
           dashed: true,
@@ -409,11 +414,11 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
 
     // Custom user lines
     for (const cl of customLines) {
-      const price = isOrig ? cl.priceEur / eurRate : cl.priceEur;
+      const at = cl.priceEur * perEuro;
       list.push({
         id: cl.id,
-        label: `${cl.label} ${formatCurrencyPrice(price, activeCurrency)}`,
-        price,
+        label: `${cl.label} ${price(at)}`,
+        price: at,
         color: cl.color || '#f59e0b',
         dashed: true,
         isCustom: true,
@@ -421,7 +426,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
     }
 
     return list;
-  }, [showBuyPrice, show52w, showTarget, customLines, currencyMode, stock, data, eurRate, activeCurrency, getLang()]);
+  }, [showBuyPrice, show52w, showTarget, customLines, isOrig, cost, data, perEuro, activeCurrency, getLang()]);
 
   // SVG Area path
   const areaPath = useMemo(() => {
@@ -475,17 +480,17 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
           {hasMultipleCurrencies && (
             <div className="flex items-center gap-0.5 bg-slate-800/80 p-0.5 rounded-lg border border-slate-700">
               <button
-                onClick={() => setCurrencyMode('EUR')}
+                onClick={() => setCurrencyMode('VIEW')}
                 className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
-                  currencyMode === 'EUR' ? 'bg-sky-500/25 text-sky-200 font-bold' : 'text-slate-400 hover:text-slate-200'
+                  !isOrig ? 'bg-sky-500/25 text-sky-200 font-bold' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
-                EUR (€)
+                {shown} ({currencySign(shown)})
               </button>
               <button
                 onClick={() => setCurrencyMode('ORIG')}
                 className={`px-2 py-0.5 rounded text-[11px] font-medium transition ${
-                  currencyMode === 'ORIG' ? 'bg-sky-500/25 text-sky-200 font-bold' : 'text-slate-400 hover:text-slate-200'
+                  isOrig ? 'bg-sky-500/25 text-sky-200 font-bold' : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 {origCurr} ({CURRENCY_SYMBOLS[origCurr] || origCurr})
@@ -496,7 +501,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
 
         {/* Reference Line Toggles & Custom Line Button */}
         <div className="flex flex-wrap items-center gap-1 text-[11px]">
-          {stock?.buy_price && (
+          {cost != null && (
             <button
               onClick={() => setShowBuyPrice(!showBuyPrice)}
               className={`px-2 py-0.5 rounded-lg border transition ${
@@ -563,7 +568,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
               className="bg-slate-800 border border-slate-700 rounded px-2 py-0.5 text-xs text-slate-100 w-24 tabular-nums"
               autoFocus
             />
-            <span className="text-slate-400">{CURRENCY_SYMBOLS[activeCurrency] || activeCurrency}</span>
+            <span className="text-slate-400">{isOrig ? CURRENCY_SYMBOLS[activeCurrency] || activeCurrency : currencySign(shown)}</span>
           </div>
           <div className="flex items-center gap-1">
             <span className="text-slate-400">{t('chart_pro.name')}</span>
@@ -607,11 +612,11 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
             {fullLabel(activePt, period) || '–'}
           </span>
           {activePt?.open != null && (
-            <div className="flex items-center gap-2 text-[11px]">
-              <span>O: <strong className="text-slate-200">{formatCurrencyPrice(activePt.open, activeCurrency)}</strong></span>
-              <span>H: <strong className="text-emerald-400">{formatCurrencyPrice(activePt.high, activeCurrency)}</strong></span>
-              <span>L: <strong className="text-rose-400">{formatCurrencyPrice(activePt.low, activeCurrency)}</strong></span>
-              <span>C: <strong className="text-slate-100">{formatCurrencyPrice(activePt.close, activeCurrency)}</strong></span>
+            <div className="flex flex-wrap items-center gap-x-2 text-[11px]">
+              <span>O: <strong className="text-slate-200">{price(activePt.open)}</strong></span>
+              <span>H: <strong className="text-emerald-400">{price(activePt.high)}</strong></span>
+              <span>L: <strong className="text-rose-400">{price(activePt.low)}</strong></span>
+              <span>C: <strong className="text-slate-100">{price(activePt.close)}</strong></span>
             </div>
           )}
         </div>
@@ -665,7 +670,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   fontSize={isFullscreen ? "11" : "10"}
                   fontFamily="monospace"
                 >
-                  {formatCurrencyPrice(tick, activeCurrency)}
+                  {price(tick)}
                 </text>
               </g>
             );
@@ -706,7 +711,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   fontWeight="bold"
                   fontFamily="sans-serif"
                 >
-                  {formatCurrencyPrice(rl.price, activeCurrency)}
+                  {price(rl.price)}
                 </text>
               </g>
             );
@@ -804,7 +809,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                 fontWeight="bold"
                 fontFamily="monospace"
               >
-                {formatCurrencyPrice(crosshair.price, activeCurrency)}
+                {price(crosshair.price)}
               </text>
               {/* X-Axis Date Badge */}
               <rect
@@ -952,7 +957,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
                   {data?.symbol || symbolKey}
                 </span>
                 <span className="text-base sm:text-lg font-bold tabular-nums text-slate-100 ml-1 sm:ml-2">
-                  {formatCurrencyPrice(activeCurrency === 'EUR' ? data?.price : (data?.price_orig || data?.price), activeCurrency)}
+                  {price(isOrig ? data?.price_orig || data?.price : data?.price)}
                 </span>
                 {data?.day_change_percent != null && (
                   <span className={`text-xs font-semibold tabular-nums ${data.day_change_percent >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
@@ -962,7 +967,7 @@ export function StockProChart({ data, stock, period, onPeriodChange }) {
               </div>
 
               {/* Header Right: Mode switcher & Big Close 'X' Button */}
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {/* Switcher inside fullscreen */}
                 <div className="flex items-center gap-1 bg-slate-800/80 p-0.5 rounded-xl border border-slate-700/80 text-xs">
                   <button

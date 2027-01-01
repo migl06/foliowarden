@@ -8,7 +8,7 @@ import { Card } from './Views';
 import { ModelBadge, ProfileMissing } from './SimOverview';
 import { isLive, isOldRun, onPhone, phoneNote, simModelName, startRun, useSimAction } from './simRun';
 import { Fold, useNarrow } from './Fold';
-import { eur, signedEur, pct, num, tone } from './utils';
+import { eur, signedEur, pct, num, share, tone } from './utils';
 import { isoDay, useKiTarget } from './kiPoint';
 import { t, date, fmtDate, term, DATES } from './i18n';
 import { frozen } from './frozen';

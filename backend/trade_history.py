@@ -51,7 +51,7 @@ def withheld_tax(t):
     """The tax by which the payout of a sale or dividend is smaller; 0 if the amount was booked before tax."""
     taxes, total = float(t.get("taxes") or 0.0), float(t.get("total_amount") or 0.0)
     before = float(t.get("shares") or 0.0) * float(t.get("price") or 0.0) - float(t.get("fees") or 0.0)
-    return 0.0 if total <= 0 or abs(before - total) < 0.02 else taxes
+    return 0.0 if total <= 0 or abs(before - total) < 0.02 * t.get("fx", 1) else taxes      # two cents, also in yen (converted.py)
 
 
 def dividends():
@@ -156,8 +156,9 @@ def average_lots(holdings, position):
     return [*(tuple(lot) for lot in old), *([(since, rest, price)] if shares > 0 and rest > 0 else [])] or None
 
 
-def calculate_closed_trades(broker=None):
-    txs = get_transactions(broker=broker, limit=None)
+def calculate_closed_trades(broker=None, table=None):
+    import converted
+    txs = converted.bookings(get_transactions(broker=broker, limit=None), table)
     
     # Sort chronologically (oldest first)
     txs_sorted = sorted(txs, key=chronological)

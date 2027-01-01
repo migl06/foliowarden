@@ -1,7 +1,7 @@
 // Rule-based analysis of the user's trading behaviour from transactions and closed trades.
 // Pure function: no network, no AI – every statement is derived from the numbers below.
 import { parseDate } from '../utils';
-import { t as text, date, euro, number, percent } from '../i18n';
+import { t as text, date, money, number, percent } from '../i18n';
 
 const DAY = 864e5;
 const PHASE_GAP_DAYS = 30;
@@ -141,7 +141,7 @@ export function analyzeStrategy(transactions = [], closedTrades = [], maxWeightP
   const summary = [
     text('strategy.summary', { from: fmtDay(first), to: fmtDay(last), days: days(spanDays), buys: text('strategy.buys', { n: buys.length }), sells: text('kpi.sales', { n: sells.length }), rate: number(tradesPerMonth, 1) }),
     closedTrades.length ? text('strategy.summary_hold', { days: days(medHold), style: holdingStyle(medHold) }) : text('strategy.summary_no_hold'),
-    text('strategy.summary_size', { eur: euro(avgBuy, 0) }),
+    text('strategy.summary_size', { eur: money(avgBuy, transactions[0]?.currency || 'EUR', 0) }),
   ].join(' ');
 
   return {

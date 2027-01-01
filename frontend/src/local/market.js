@@ -6,7 +6,7 @@ import { getStats } from './stats';
 import { getPositions, getTransactions, updatePositionPrices, kvGet, kvUpdate } from './db';
 import { httpGet } from './net';
 import { positionMarketClosed, tradegateUsable } from './tradingCalendar.js';
-import S from './staticData.json';
+import S from './staticData.json' with { type: 'json' };
 
 const r2 = (v) => round(v, 2);
 const isIsin = (q) => /^[A-Z]{2}[A-Z0-9]{9}\d$/.test((q || '').toUpperCase());

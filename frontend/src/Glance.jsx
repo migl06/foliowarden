@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react';
 import { AlertTriangle, CalendarDays, Bot, Coins, Moon, Target } from 'lucide-react';
-import { eur, signedEur, pct, num, tone, share, formatEarningsInfo } from './utils';
+import { eur, money, signedMoney, pct, num, tone, share, formatEarningsInfo } from './utils';
 import { t, date, fmtDate, toDate } from './i18n';
 import { frozen } from './frozen';
 import { Short, useShort } from './short';
@@ -36,13 +36,13 @@ export function PositionsGlance({ ctx }) {
         <li key={p.id} onClick={() => ctx.openStock(p)} className="py-2 -mx-2 px-2 rounded-lg cursor-pointer hover:bg-slate-800/40 grid grid-cols-[minmax(0,1fr)_auto] @xl:grid-cols-[minmax(0,1.1fr)_minmax(0,1.3fr)_4.5rem_6rem] items-center gap-x-4 gap-y-1.5">
           <div className="min-w-0">
             <div className="truncate text-sm font-medium">{p.name}</div>
-            <div className="text-xs text-slate-500 tabular-nums">{eur(p.total_value, 0)} · {share(p.weight)}</div>
+            <div className="text-xs text-slate-500 tabular-nums">{money(p.total_value, p.currency, 0)} · {share(p.weight)}</div>
           </div>
           <div className={short && !p.sim ? 'hidden' : 'col-span-2 row-start-2 @xl:col-span-1 @xl:row-start-auto'}>
-            {p.sim ? <StopBar p={p.sim} /> : <div className="text-xs text-slate-500 tabular-nums">{eur(p.buy_price)} → <span className="text-slate-300">{eur(p.current_price)}</span></div>}
+            {p.sim ? <StopBar p={p.sim} /> : <div className="text-xs text-slate-500 tabular-nums">{money(p.buy_price, p.currency)} → <span className="text-slate-300">{money(p.current_price, p.currency)}</span></div>}
           </div>
           <div className="hidden @xl:block text-right text-xs tabular-nums"><div className="text-slate-500">{t('common.today_lc')}</div><div className={tone(p.day_change_percent)}>{pct(p.day_change_percent)}</div></div>
-          <div className="text-right tabular-nums"><div className={`text-sm font-semibold ${tone(p.profit_loss_percent)}`}>{pct(p.profit_loss_percent)}</div><div className={`text-xs ${tone(p.profit_loss_amount)}`}>{signedEur(p.profit_loss_amount)}</div></div>
+          <div className="text-right tabular-nums"><div className={`text-sm font-semibold ${tone(p.profit_loss_percent)}`}>{pct(p.profit_loss_percent)}</div><div className={`text-xs ${tone(p.profit_loss_amount)}`}>{signedMoney(p.profit_loss_amount, p.currency)}</div></div>
         </li>
       ))}
     </ul>
@@ -113,7 +113,7 @@ export function LatestWidget({ ctx }) {
         {rows.map((x, i) => (
           <li key={x.id ?? i} className="py-2 flex gap-3 text-sm">
             <div className="min-w-0"><div className="truncate font-medium">{x.name}</div><div className="text-xs text-slate-500">{did(x.type)} · {date(x.date)}</div></div>
-            <div className="ml-auto tabular-nums text-slate-300 shrink-0">{eur(Math.abs(x.total_amount), 0)}</div>
+            <div className="ml-auto tabular-nums text-slate-300 shrink-0">{money(Math.abs(x.total_amount), x.currency, 0)}</div>
           </li>
         ))}
       </ul>

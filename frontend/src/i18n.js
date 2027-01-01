@@ -96,6 +96,8 @@ export function moneyFormat(ccy) {
 }
 /** A finished number without a sign, in the currency. The sign stands before it: -CHF 5.00 */
 export const inCurrency = (text, ccy, sign = '') => sign + moneyFormat(ccy).pattern.replace(' ', '\u00a0').replace('{n}', text);
+/** The sign alone, for headings and switches: € or what the language writes for the currency. */
+export const currencySign = (ccy = 'EUR') => (ccy === 'EUR' ? '€' : moneyFormat(ccy).pattern.replace('{n}', '').trim());
 /** An amount that is in `ccy` already (local/fx.js). d counts as for euro: a currency without cents shows two digits less. */
 export function money(v, ccy, d = 2, sign = false) {
   if (ccy === 'EUR') return sign ? signed(v, euro(v, d)) : euro(v, d);

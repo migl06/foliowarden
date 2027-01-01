@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
 
 const stubs = {
-  './db': `export const getPositions = async () => globalThis.positions; export const getTransactions = async () => globalThis.transactions; export const kvGet = async (k, d) => (k === 'sim_snapshot' ? globalThis.snap : d);
-    export const getSettings = async () => globalThis.settings; export const setSetting = async () => {};`,
-  './net': 'export const isNative = true; export const Native = { updateWidget: async ({ data }) => { globalThis.sent = JSON.parse(data); } };',
+  './db': `export const getPositions = async () => globalThis.positions; export const getTransactions = async () => globalThis.transactions; export const kvGet = async (k, d) => (k === 'sim_snapshot' ? globalThis.snap : globalThis.kept?.[k] ?? d);
+    export const getSettings = async () => globalThis.settings; export const getSetting = async (k, d) => globalThis.settings[k] ?? d; export const setSetting = async () => {};
+    export const kvSet = async () => {}; export const kvUpdate = async () => {};`,
+  './net': 'export const isNative = true; export const getJson = async () => { throw new Error("offline"); }; export const getText = null; export const Native = { updateWidget: async ({ data }) => { globalThis.sent = JSON.parse(data); } };',
 };
 registerHooks({
   resolve(spec, context, next) {
@@ -31,6 +32,7 @@ beforeEach(() => {
   globalThis.positions = [{ isin: 'XX0000000001', name: 'Real Corp', shares: 2, current_price: 50, buy_price: 40, day_change_amount: 0 }, { name: 'Sold', shares: 0 }];
   globalThis.settings = {};
   globalThis.transactions = [];
+  globalThis.kept = {};
   globalThis.snap = { saved_at: new Date().toISOString(), books: { ki: { account: account() }, regel: { account: { sim: {}, portfolio: null } }, live: { account: { error: 'broken' } } } };
 });
 
@@ -53,16 +55,36 @@ test('an older copy keeps its time and has no "today"; the user\'s mark counts',
   assert.deepEqual([ki.kind, ki.at, ki.day, ki.day_pct, ki.positions[0].day_pct, ki.value], ['real', new Date(globalThis.snap.saved_at).getTime(), null, null, null, 10500]);
 });
 
-test('how the chosen currency is written goes along once the views convert', async () => {
+const daysAgo = (n) => new Date(Date.now() - n * DAY).toISOString().slice(0, 10);
+const rates = (...rows) => ({ time: Date.now(), rows });
+
+test('how the chosen currency is written goes along once the views convert and its rates are there', async () => {
   const { SWITCH } = await import('../../frontend/src/currency.js');
   const { ready } = SWITCH;
+  globalThis.kept = { 'ecb:CHF': rates([daysAgo(0), 0.9]), 'ecb:JPY': rates([daysAgo(0), 160]) };
   try {
-    for (const [on, currency, money] of [[false, 'CHF', {}], [true, 'CHF', { CHF: { pattern: 'CHF {n}', digits: 2 } }], [true, 'JPY', { JPY: { pattern: 'JP¥{n}', digits: 0 } }], [true, 'XXX', {}], [true, 7, {}]]) {
+    for (const [on, currency, money] of [[false, 'CHF', {}], [true, 'CHF', { CHF: { pattern: 'CHF {n}', digits: 2 } }], [true, 'JPY', { JPY: { pattern: 'JP¥{n}', digits: 0 } }], [true, 'XXX', {}], [true, 'NOK', {}], [true, 7, {}]]) {
       SWITCH.ready = on;
       globalThis.settings = { currency_config: JSON.stringify({ currency }) };
       assert.deepEqual((await send()).texts.money, money);
     }
   } finally { SWITCH.ready = ready; }
+});
+
+test('in another currency: prices in euro with the rates of now and yesterday, costs at the rate of their day', async () => {
+  globalThis.kept = { 'ecb:CZK': rates([daysAgo(9), 0.95], [daysAgo(1), 0.8], [daysAgo(0), 0.9]) };
+  globalThis.settings = { currency_config: JSON.stringify({ currency: 'CZK' }) };
+  globalThis.positions = [{ broker: 'B', isin: 'XX0000000001', name: 'Real Corp', shares: 10, current_price: 110, buy_price: 100, day_change_amount: 10 }];
+  const bought = { broker: 'B', type: 'BUY', isin: 'XX0000000001', shares: 10, price: 100, total_amount: 1000, date: daysAgo(8) };
+  globalThis.transactions = [bought];
+  const [real, sim] = (await send()).depots;
+  const { price, buy_price } = real.holdings[0];
+  assert.deepEqual([real.currency, real.rate, real.rate_before, real.rate_at, price, buy_price], ['CZK', 0.9, 0.8, Date.parse(daysAgo(0)), 110, 95]);
+  assert.deepEqual([sim.id, sim.currency, sim.rate, sim.value], ['ki', undefined, undefined, 10500]);
+
+  globalThis.transactions = [{ ...bought, date: '2001-01-01' }];      // before the first rate: the whole depot stays in euro
+  const euro = await send();
+  assert.deepEqual([euro.depots[0].currency, euro.depots[0].rate, euro.depots[0].holdings[0].buy_price, euro.texts.money], [undefined, undefined, 100, {}]);
 });
 
 test('nothing synced, no holdings or a broken copy: the others are still sent', async () => {

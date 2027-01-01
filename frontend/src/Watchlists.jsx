@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Eye, Plus, Trash2, Pencil, Check, X, Loader2, Search, Bot, Star, Lock, Unlock, Bell } from 'lucide-react';
 import AlarmsPanel from './Alarms';
-import { eur, pct, tone, num } from './utils';
+import { money, pct, tone, num } from './utils';
 import { EarningsBadge } from './Earnings';
 import { useLiveRefresh } from './live';
 import { load as fetchNow, useData } from './cache';
@@ -94,7 +94,8 @@ import { confirmDialog } from './dialog';
 function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
   const [edit, setEdit] = useState(false);
   const [note, setNote] = useState(it.note || '');
-  const [target, setTarget] = useState(it.target_price ?? '');
+  const targetEur = it.target_price_eur ?? (it.currency ? null : it.target_price); // typed and stored in euro
+  const [target, setTarget] = useState(targetEur ?? '');
   const save = async () => {
     if (!await attempt(() => api(`/api/watchlists/${encodeURIComponent(listId)}/items`, 'POST', { symbol: it.symbol, note, target_price: target === '' ? 0 : Number(String(target).replace(',', '.')) }))) return;
     setEdit(false); onChanged();
@@ -116,16 +117,16 @@ function ItemRow({ it, listId, onChanged, openStock, onAlarm }) {
           </div>
         </button>
         <div className="ml-auto text-right shrink-0">
-          <div className="text-sm font-semibold tabular-nums">{it.price != null ? eur(it.price) : '–'}</div>
+          <div className="text-sm font-semibold tabular-nums">{it.price != null ? money(it.price, it.currency) : '–'}</div>
           <div className={`text-xs tabular-nums ${tone(it.day_change_percent)}`}>{pct(it.day_change_percent)}</div>
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 mt-2 text-[11px] text-slate-400">
         {it.since_added_percent != null && <span>{t('watchlist.since_added')}{' '}<b className={tone(it.since_added_percent)}>{pct(it.since_added_percent)}</b></span>}
-        {it.target_price ? <span>{t('watchlist.target', { target_price: eur(it.target_price) })} <b className={tone(it.to_target_percent)}>({pct(it.to_target_percent)})</b></span> : null}
-        {it.raw_currency && it.raw_currency !== 'EUR' && it.raw_price != null && <span>{num(it.raw_price)} {it.raw_currency}</span>}
+        {it.target_price ? <span>{t('watchlist.target', { target_price: money(it.target_price, it.currency) })} <b className={tone(it.to_target_percent)}>({pct(it.to_target_percent)})</b></span> : null}
+        {it.raw_currency && it.raw_currency !== (it.currency || 'EUR') && it.raw_price != null && <span>{num(it.raw_price)} {it.raw_currency}</span>}
         <span className="ml-auto flex gap-1">
-          <button onClick={() => onAlarm({ symbol: it.symbol, name: it.name, metric: 'price', op: 'above', value: it.target_price || '' })} className="p-1 rounded hover:bg-slate-800" title={t('watchlist.alarm')}><Bell size={13} /></button>
+          <button onClick={() => onAlarm({ symbol: it.symbol, name: it.name, metric: 'price', op: 'above', value: targetEur || '' })} className="p-1 rounded hover:bg-slate-800" title={t('watchlist.alarm')}><Bell size={13} /></button>
           <button onClick={() => setEdit((v) => !v)} className="p-1 rounded hover:bg-slate-800" title={t('watchlist.note_title')}><Pencil size={13} /></button>
           <button onClick={del} className="p-1 rounded hover:bg-slate-800 hover:text-rose-300" title={t('common.remove')}><Trash2 size={13} /></button>
         </span>

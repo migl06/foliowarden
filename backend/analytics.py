@@ -816,7 +816,7 @@ def position_profile(pos: dict) -> tuple:
     return sector, meta.get("live_country") or known.get("country") or meta.get("country") or "Sonstige"
 
 
-def calculate_all_time_profit(positions: Optional[List[dict]] = None, broker: Optional[str] = None) -> dict:
+def calculate_all_time_profit(positions: Optional[List[dict]] = None, broker: Optional[str] = None, table=None) -> dict:
     """
     Calculates portfolio all-time profit:
     Combines open positions unrealized profit with closed trades realized profit.
@@ -840,7 +840,7 @@ def calculate_all_time_profit(positions: Optional[List[dict]] = None, broker: Op
     unrealized_profit = round(open_value - open_cost, 2)
     unrealized_profit_percent = round((unrealized_profit / open_cost * 100), 2) if open_cost > 0 else 0.0
 
-    closed_data = calculate_closed_trades(broker=broker)
+    closed_data = calculate_closed_trades(broker, table)
     closed_summary = closed_data.get("summary", {})
     closed_trades = closed_data.get("closed_trades", [])
 
@@ -869,10 +869,11 @@ def calculate_all_time_profit(positions: Optional[List[dict]] = None, broker: Op
     }
 
 
-def get_position_dividend_info(pos: dict) -> dict:
+def get_position_dividend_info(pos: dict, table=None) -> dict:
     """
     Resolves comprehensive dividend intelligence for a single position:
     annual dividend per share in EUR, yield %, payout frequency, payment months, next ex-date.
+    `table`: the position is converted already (converted.py), what is expected follows at the newest rate.
     """
     isin = pos.get("isin", "").strip()
     symbol = pos.get("symbol", "").strip()
@@ -887,7 +888,8 @@ def get_position_dividend_info(pos: dict) -> dict:
     # 2. Check live / cached yfinance data
     meta = fetch_live_stock_metadata(isin=isin, symbol=symbol)
 
-    eur_rate = get_eur_exchange_rate(meta.get("currency", "EUR"))
+    own = table.now if table else lambda euros: euros
+    eur_rate = own(get_eur_exchange_rate(meta.get("currency", "EUR")))
 
     annual_div_per_share_eur = 0.0
     yield_pct = 0.0
@@ -903,7 +905,7 @@ def get_position_dividend_info(pos: dict) -> dict:
 
         # Convert known annual dividend to EUR
         k_curr = known.get("currency", "EUR")
-        k_eur_rate = get_eur_exchange_rate(k_curr)
+        k_eur_rate = own(get_eur_exchange_rate(k_curr))
         annual_div_per_share_eur = round(float(known.get("annual_dividend", 0.0)) * k_eur_rate, 2)
 
     # If live yfinance has fresh dividendRate or dividendYield, enrich / update
@@ -964,7 +966,7 @@ def get_position_dividend_info(pos: dict) -> dict:
     }
 
 
-def get_portfolio_dividends(positions: List[dict]) -> dict:
+def get_portfolio_dividends(positions: List[dict], table=None) -> dict:
     """
     Computes total portfolio dividend metrics:
     - annual_dividend_income: total EUR/year
@@ -996,7 +998,7 @@ def get_portfolio_dividends(positions: List[dict]) -> dict:
         pos_val = shares * current_price
         total_value += pos_val
 
-        div_info = get_position_dividend_info(pos)
+        div_info = get_position_dividend_info(pos, table)
         position_dividends.append(div_info)
 
         annual_income += div_info["annual_dividend_total"]
@@ -1165,15 +1167,16 @@ def get_portfolio_structuring(positions: List[dict]) -> dict:
     }
 
 
-def get_portfolio_analytics(broker: Optional[str] = None) -> dict:
+def get_portfolio_analytics(broker: Optional[str] = None, table=None) -> dict:
     """
     Main entry point for GET /api/portfolio/analytics:
     Aggregates all-time performance, portfolio structuring, and dividend intelligence.
     """
-    positions = get_positions(broker=broker)
-    all_time = calculate_all_time_profit(positions, broker=broker)
+    import converted
+    positions = converted.holdings(get_positions(broker=broker), table)
+    all_time = calculate_all_time_profit(positions, broker=broker, table=table)
     structuring = get_portfolio_structuring(positions)
-    dividends = get_portfolio_dividends(positions)
+    dividends = get_portfolio_dividends(positions, table)
 
     summary = {
         **all_time,

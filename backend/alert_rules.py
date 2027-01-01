@@ -11,6 +11,7 @@ import logging
 import uuid
 from datetime import datetime, timedelta, timezone
 
+import converted
 import notifications
 from database import get_connection, get_setting, set_setting
 from i18n import as_data, msg, t
@@ -127,14 +128,15 @@ def describe(r):
     return f"{who}: {label}{days} {OPS[r['op']]} {val}{(' ' + unit) if unit else ''}"
 
 
-def spoken(r):
-    """The same as data for a msg(): "{who}: {what} above {limit}" in the user's language."""
+def spoken(r, table=None):
+    """The same as data for a msg(): "{who}: {what} above {limit}" in the user's language. The limit of a price is stored in euro;
+    with `table` the text names it in the chosen currency (converted.py)."""
     unit = METRICS.get(r["metric"], ("", "", ""))[1]
     limit = {"n": r["value"], "d": min(len(f"{r['value']:g}".partition(".")[2]), 4)}
     return {"who": msg("rule.depot") if r["symbol"].upper() == "DEPOT" else (r.get("name") or r["symbol"]),
             "what": msg("metric.change_pct_days", n=int(r["days"])) if r["metric"] == "change_pct" else
             msg(f"metric.{r['metric']}") if r["metric"] in METRICS else r["metric"],
-            "limit": {"pct": limit["n"], "d": limit["d"]} if unit == "%" else msg("rule.with_unit", x=limit, unit=unit) if unit else limit}
+            "limit": converted.amount(r["value"], table, max(2, limit["d"])) if table and unit == "€" else {"pct": limit["n"], "d": limit["d"]} if unit == "%" else msg("rule.with_unit", x=limit, unit=unit) if unit else limit}
 
 
 # ---------------------------------------------------------------- evaluation
@@ -230,10 +232,12 @@ def evaluate(notify=True):
             cur["updated_at"] = ts  # sync the 'done' state so the other device doesn't fire it again
         cur["last_value"] = round(v, 2)
     save(data)
-    out = []
+    out, table = [], converted.newest()
     for r, v in fired:
-        title = msg(f"rule.fired_{r['op']}", **spoken(r))
+        title = msg(f"rule.fired_{r['op']}", **spoken(r, table))
         own, now_at = (r.get("message") or "").strip(), {"n": round(float(v), 2), "d": 2}
+        if table and r["metric"] == "price":
+            now_at = converted.amount(float(v), table)
         body = msg("rule.own_text", text=own, value=now_at) if own else msg("rule.value", value=now_at)
         _store_alert(r, title, body)
         if notify:

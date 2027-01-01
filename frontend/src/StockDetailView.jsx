@@ -14,7 +14,8 @@ import { useLiveRefresh } from './live';
 import { APP, t, date, percent, term } from './i18n';
 import { Rich } from './lang';
 import { marketText } from './market_texts';
-import { eur, num, signedEur, pct, tone, compactEur, formatEarningsInfo } from './utils';
+import { CostDay } from './CurrencyNotes';
+import { money, num, signedMoney, pct, tone, compactMoney, formatEarningsInfo } from './utils';
 
 export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
   const [period, setPeriod] = useState('6mo');
@@ -73,12 +74,12 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
   const rec = { strong_buy: t('analyst.strong_buy'), buy: t('analyst.buy'), hold: t('analyst.hold'), sell: t('analyst.sell'), strong_sell: t('analyst.strong_sell') };
   const facts = data && [
     ['KGV', data.pe_ratio ?? '–'],
-    [t('stock.market_cap'), data.market_cap ? compactEur(data.market_cap) : '–'],
+    [t('stock.market_cap'), data.market_cap ? compactMoney(data.market_cap, data.currency) : '–'],
     [t('stock.dividend_yield'), data.dividend_yield ? percent(data.dividend_yield) : '–'],
     [t('stock.sector'), data.sector ? term('sector', data.sector) : '–'],
     [t('stock.next_earnings'), data.earnings_date ? (formatEarningsInfo(data.earnings_date)?.fullText || data.earnings_date) : '–'],
     [t('stock.analysts'), rec[data.recommendation] || marketText(data.analysts?.ratings_summary?.label) || '–'],
-    [t('stock.price_target'), data.target_price ? `${eur(data.target_price)} (${pct(data.target_upside)})` : '–'],
+    [t('stock.price_target'), data.target_price ? `${money(data.target_price, data.currency)} (${pct(data.target_upside)})` : '–'],
   ];
 
   const analysts = data?.analysts;
@@ -148,9 +149,9 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
 
           {/* Live Price & Change */}
           {data && (
-            <div className="sm:text-right flex sm:flex-col justify-between items-baseline sm:items-end border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-800">
+            <div className="sm:text-right flex flex-wrap sm:flex-nowrap sm:flex-col gap-x-3 justify-between items-baseline sm:items-end border-t sm:border-t-0 pt-3 sm:pt-0 border-slate-800">
               <div className="text-3xl sm:text-4xl font-extrabold tabular-nums text-white">
-                {eur(data.price)}
+                {money(data.price, data.currency)}
               </div>
               <div className="flex items-center gap-2 mt-1">
                 <span className={`text-sm font-bold tabular-nums px-2.5 py-0.5 rounded-lg ${
@@ -160,7 +161,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                 }`}>
                   {t('stock.today', { x: pct(data.day_change_percent) })}
                 </span>
-                {data.price_orig && data.original_currency && data.original_currency !== 'EUR' && (
+                {data.price_orig && data.original_currency && data.original_currency !== data.currency && (
                   <span className="text-xs text-slate-400 tabular-nums">
                     ({num(data.price_orig, 2)} {data.original_currency})
                   </span>
@@ -173,8 +174,8 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
         {/* Owned Position Banner */}
         {own && (
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-5 border-t border-slate-800">
-            {[[t('stock.holding'), t('stock.pieces', { x: num(own.shares, own.shares % 1 ? 3 : 0) })], [t('stock.avg_cost'), eur(own.buy_price)], [t('stock.total_value'), eur(own.total_value)],
-              [t('stock.profit_loss'), <span className={tone(own.profit_loss_amount)}>{signedEur(own.profit_loss_amount)} ({pct(own.profit_loss_percent)})</span>]].map(([l, v]) => (
+            {[[t('stock.holding'), t('stock.pieces', { x: num(own.shares, own.shares % 1 ? 3 : 0) })], [t('stock.avg_cost'), <>{money(own.buy_price, own.currency)} <CostDay of={own} /></>], [t('stock.total_value'), money(own.total_value, own.currency)],
+              [t('stock.profit_loss'), <span className={tone(own.profit_loss_amount)}>{signedMoney(own.profit_loss_amount, own.currency)} ({pct(own.profit_loss_percent)})</span>]].map(([l, v]) => (
               <div key={l} className="rounded-xl bg-slate-800/60 border border-slate-700/50 p-3.5">
                 <div className="text-xs text-slate-400">{l}</div>
                 <div className="text-sm font-bold mt-1 text-slate-100">{v}</div>
@@ -222,7 +223,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                   <strong className="text-slate-100">{t('stock.next_dividend')}</strong> {[
                     exDate && `${t('stock.ex_day', { day: date(exDate) })}${daysEx != null && daysEx >= 0 ? ` (${t('stock.in_days', { n: daysEx })})` : ''}`,
                     payDate && `${t('stock.pay_day', { day: date(payDate) })}${daysPay != null && daysPay >= 0 ? ` (${t('stock.in_days', { n: daysPay })})` : ''}`,
-                    payout && t('stock.payout', { x: eur(payout) }),
+                    payout && t('stock.payout', { x: money(payout, own.currency) }),
                   ].filter(Boolean).join(' · ')}
                 </span>
               </div>
@@ -324,9 +325,9 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
             {data.range_52_pct != null && data.fifty_two_week_low && (
               <div className="mt-6 p-4 rounded-xl bg-slate-950/60 border border-slate-800">
                 <div className="flex justify-between text-xs text-slate-400 mb-2">
-                  <span>{t('stock.low_52')}{' '}<strong className="text-slate-200">{eur(data.fifty_two_week_low)}</strong></span>
+                  <span>{t('stock.low_52')}{' '}<strong className="text-slate-200">{money(data.fifty_two_week_low, data.currency)}</strong></span>
                   <span className="text-sky-300 font-semibold">{percent(data.range_52_pct)}</span>
-                  <span>{t('stock.high_52')}{' '}<strong className="text-slate-200">{eur(data.fifty_two_week_high)}</strong></span>
+                  <span>{t('stock.high_52')}{' '}<strong className="text-slate-200">{money(data.fifty_two_week_high, data.currency)}</strong></span>
                 </div>
                 <div className="relative h-2.5 rounded-full bg-slate-800">
                   <div
@@ -345,7 +346,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     {t('stock.swing_details')}
                   </span>
                 </div>
-                <TargetChips setup={data.swing_setup} withAnalyst />
+                <TargetChips setup={data.swing_setup} ccy={data.currency} withAnalyst />
               </div>
             )}
           </div>
@@ -392,14 +393,14 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     {(analysts.consensus?.upside_percent ?? 0) >= 0 ? '+' : ''}{percent(analysts.consensus?.upside_percent)}
                   </div>
                   <div className="text-xs text-slate-400 mt-2">
-                    <Rich k="stock.mean_target" vars={{ x: eur(analysts.consensus?.mean_target), now: eur(data.price) }} />
+                    <Rich k="stock.mean_target" vars={{ x: money(analysts.consensus?.mean_target, data.currency), now: money(data.price, data.currency) }} />
                   </div>
                 </div>
 
                 <div className="rounded-2xl bg-slate-900/90 border border-slate-800 p-5 shadow-sm">
                   <div className="text-xs text-slate-400 mb-1">{t('stock.highest_target')}</div>
                   <div className="text-xl font-bold text-emerald-400 tabular-nums">
-                    {eur(analysts.consensus?.high_target)}
+                    {money(analysts.consensus?.high_target, data.currency)}
                   </div>
                   <div className="text-xs text-slate-400 mt-2">
                     {t('stock.max_upside')}{' '}<strong className="text-emerald-400">+{percent(analysts.consensus?.high_upside_percent)}</strong>
@@ -415,16 +416,16 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                     {t('stock.target_range')}
                   </div>
                   <div className="flex justify-between text-xs text-slate-400 mb-2">
-                    <span>{t('stock.low')}{' '}<strong className="text-slate-200">{eur(analysts.consensus.low_target)}</strong></span>
-                    <span className="text-sky-300 font-semibold">{t('stock.avg_target', { mean_target: eur(analysts.consensus.mean_target), upside_percent: pct(analysts.consensus.upside_percent) })}</span>
-                    <span>{t('stock.high')}{' '}<strong className="text-slate-200">{eur(analysts.consensus.high_target)}</strong></span>
+                    <span>{t('stock.low')}{' '}<strong className="text-slate-200">{money(analysts.consensus.low_target, data.currency)}</strong></span>
+                    <span className="text-sky-300 font-semibold">{t('stock.avg_target', { mean_target: money(analysts.consensus.mean_target, data.currency), upside_percent: pct(analysts.consensus.upside_percent) })}</span>
+                    <span>{t('stock.high')}{' '}<strong className="text-slate-200">{money(analysts.consensus.high_target, data.currency)}</strong></span>
                   </div>
                   <div className="relative h-3 rounded-full bg-slate-800 overflow-hidden">
                     <div className="absolute inset-y-0 bg-gradient-to-r from-rose-500/70 via-sky-400 to-emerald-400 w-full" />
                   </div>
                   <div className="flex justify-between items-center text-[11px] text-slate-500 mt-2.5">
-                    <span>{t('stock.current_price')}{' '}<strong className="text-slate-300">{eur(data.price)}</strong></span>
-                    <span>{t('stock.spread', { x: eur(analysts.consensus.high_target - analysts.consensus.low_target) })}</span>
+                    <span>{t('stock.current_price')}{' '}<strong className="text-slate-300">{money(data.price, data.currency)}</strong></span>
+                    <span>{t('stock.spread', { x: money(analysts.consensus.high_target - analysts.consensus.low_target, data.currency) })}</span>
                   </div>
                 </div>
               )}
@@ -500,7 +501,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                             </span>
                           </td>
                           <td className="py-3.5 px-4 text-right tabular-nums font-semibold text-slate-200">
-                            {a.target_price ? eur(a.target_price) : '–'}
+                            {a.target_price ? money(a.target_price, data.currency) : '–'}
                           </td>
                           <td className="py-3.5 px-4 text-right tabular-nums font-bold">
                             {a.upside_percent != null ? (
@@ -586,24 +587,24 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                   </div>
                 </div>
                 <p className="text-xs sm:text-sm leading-relaxed text-slate-200 font-medium">
-                  {marketText(data.swing_setup.action_hint)}
+                  {marketText(data.swing_setup.action_hint, data)}
                 </p>
               </div>
 
               {/* Visual Channel & Range Bar */}
               <div className="p-5 rounded-2xl bg-slate-900/90 border border-slate-800 shadow-sm">
-                <div className="flex justify-between items-center text-xs text-slate-400 mb-2.5">
+                <div className="flex flex-wrap gap-x-3 gap-y-1 justify-between items-center text-xs text-slate-400 mb-2.5">
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-rose-500 inline-block" />
-                    {t('stock.stop')}{' '}<strong className="text-rose-400 font-mono">{eur(data.swing_setup.stop_loss)}</strong>
+                    {t('stock.stop')}{' '}<strong className="text-rose-400 font-mono">{money(data.swing_setup.stop_loss, data.currency)}</strong>
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 inline-block" />
-                    {t('stock.buy_range')}{' '}<strong className="text-emerald-300 font-mono">{eur(data.swing_setup.buy_range_min)} – {eur(data.swing_setup.buy_range_max)}</strong>
+                    {t('stock.buy_range')}{' '}<strong className="text-emerald-300 font-mono">{money(data.swing_setup.buy_range_min, data.currency)} – {money(data.swing_setup.buy_range_max, data.currency)}</strong>
                   </span>
                   <span className="flex items-center gap-1.5">
                     <span className="w-2.5 h-2.5 rounded-full bg-sky-400 inline-block" />
-                    {t('stock.target1')}{' '}<strong className="text-sky-300 font-mono">{eur(data.swing_setup.target_1)}</strong>
+                    {t('stock.target1')}{' '}<strong className="text-sky-300 font-mono">{money(data.swing_setup.target_1, data.currency)}</strong>
                   </span>
                 </div>
 
@@ -615,20 +616,20 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                 </div>
 
                 <div className="flex justify-between items-center text-[11px] text-slate-500 mt-2.5">
-                  <span>{t('stock.support', { support: eur(data.swing_setup.support) })}</span>
+                  <span>{t('stock.support', { support: money(data.swing_setup.support, data.currency) })}</span>
                   <span className="text-slate-400">{t('stock.channel_position')}{' '}<strong className="text-slate-200">{percent(data.swing_setup.channel_position_percent)}</strong></span>
-                  <span>{t('stock.resistance', { resistance: eur(data.swing_setup.resistance) })}</span>
+                  <span>{t('stock.resistance', { resistance: money(data.swing_setup.resistance, data.currency) })}</span>
                 </div>
               </div>
 
-              <TargetLadder setup={data.swing_setup} />
+              <TargetLadder setup={data.swing_setup} ccy={data.currency} />
 
               {/* 4 Grid Metrics */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-4 rounded-xl bg-slate-900/90 border border-emerald-500/30 shadow-sm">
                   <div className="text-xs text-emerald-400 font-medium">{t('stock.recommended_range')}</div>
                   <div className="text-base font-bold text-slate-100 tabular-nums mt-1">
-                    {eur(data.swing_setup.buy_range_min)} – {eur(data.swing_setup.buy_range_max)}
+                    {money(data.swing_setup.buy_range_min, data.currency)} – {money(data.swing_setup.buy_range_max, data.currency)}
                   </div>
                   <div className="text-[11px] text-slate-400 mt-1">
                     {t('stock.entry_window')}
@@ -638,7 +639,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                 <div className="p-4 rounded-xl bg-slate-900/90 border border-rose-500/25 shadow-sm">
                   <div className="text-xs text-rose-400 font-medium">{t('stock.stop_loss_protection')}</div>
                   <div className="text-base font-bold text-rose-300 tabular-nums mt-1">
-                    {eur(data.swing_setup.stop_loss)}
+                    {money(data.swing_setup.stop_loss, data.currency)}
                   </div>
                   <div className="text-[11px] text-slate-400 mt-1">
                     {t('stock.loss_risk', { x: percent(-data.swing_setup.stop_loss_percent) })}
@@ -692,7 +693,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                         </div>
 
                         <p className="text-xs text-slate-300 leading-relaxed mb-4">
-                          {marketText(data.swing_setup.plan_a?.summary)}
+                          {marketText(data.swing_setup.plan_a?.summary, data)}
                         </p>
 
                         <div className="grid grid-cols-2 gap-2 text-xs mb-4">
@@ -711,13 +712,13 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
                             <div className="text-[10px] text-slate-500">{t('stock.profit_target')}</div>
                             <div className="font-semibold text-sky-300 mt-0.5 tabular-nums">
-                              {eur(data.swing_setup.target_1)} (+{percent(data.swing_setup.target_1_percent)})
+                              {money(data.swing_setup.target_1, data.currency)} (+{percent(data.swing_setup.target_1_percent)})
                             </div>
                           </div>
                           <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
                             <div className="text-[10px] text-slate-500">Stop-Loss</div>
                             <div className="font-semibold text-rose-300 mt-0.5 tabular-nums">
-                              {eur(data.swing_setup.stop_loss)} (-{percent(data.swing_setup.stop_loss_percent)})
+                              {money(data.swing_setup.stop_loss, data.currency)} (-{percent(data.swing_setup.stop_loss_percent)})
                             </div>
                           </div>
                         </div>
@@ -746,13 +747,13 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                           </div>
 
                           <p className="text-xs text-slate-300 leading-relaxed mb-4">
-                            {marketText(data.swing_setup.plan_b.action)}
+                            {marketText(data.swing_setup.plan_b.action, data)}
                           </p>
 
                           <div className="grid grid-cols-2 gap-2 text-xs mb-4">
                             <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
                               <div className="text-[10px] text-slate-500">Stop-Loss</div>
-                              <div className="font-semibold text-rose-300 mt-0.5 tabular-nums">{eur(data.swing_setup.stop_loss)} (-{percent(data.swing_setup.stop_loss_percent)})</div>
+                              <div className="font-semibold text-rose-300 mt-0.5 tabular-nums">{money(data.swing_setup.stop_loss, data.currency)} (-{percent(data.swing_setup.stop_loss_percent)})</div>
                             </div>
                             <div className="p-3 rounded-xl bg-slate-950/80 border border-slate-800">
                               <div className="text-[10px] text-slate-500">{t('stock.volatility')}</div>
@@ -762,7 +763,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                         </div>
 
                         <div className="text-[11px] text-slate-400 bg-amber-950/20 p-3 rounded-xl border border-amber-800/30">
-                          {marketText(data.swing_setup.plan_b.fundamental_thesis)}
+                          {marketText(data.swing_setup.plan_b.fundamental_thesis, data)}
                         </div>
                       </div>
                     )}
@@ -794,7 +795,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                   </div>
 
                   <p className="text-xs text-slate-300 leading-relaxed mb-4">
-                    {marketText(data.swing_setup.short_setup.action)}
+                    {marketText(data.swing_setup.short_setup.action, data)}
                   </p>
 
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs mb-3">
@@ -804,7 +805,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                         {t('stock.gain_of', { x: percent(data.swing_setup.short_setup.profit_1_percent) })}
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5">
-                        ({eur(data.swing_setup.short_setup.target_1)})
+                        ({money(data.swing_setup.short_setup.target_1, data.currency)})
                       </div>
                     </div>
 
@@ -814,7 +815,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                         {t('stock.gain_of', { x: percent(data.swing_setup.short_setup.profit_2_percent) })}
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5">
-                        ({eur(data.swing_setup.short_setup.target_2)})
+                        ({money(data.swing_setup.short_setup.target_2, data.currency)})
                       </div>
                     </div>
 
@@ -824,7 +825,7 @@ export function StockDetailView({ stock, onClose, refreshSec = 0 }) {
                         {t('stock.risk_of', { x: percent(-data.swing_setup.short_setup.stop_loss_percent) })}
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5">
-                        ({eur(data.swing_setup.short_setup.stop_loss)})
+                        ({money(data.swing_setup.short_setup.stop_loss, data.currency)})
                       </div>
                     </div>
 

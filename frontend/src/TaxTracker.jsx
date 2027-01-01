@@ -1,7 +1,7 @@
 import { GrowFill } from './anim';
 import React, { useState, useEffect, useRef } from 'react';
 import { ShieldCheck, Calculator, ArrowRight, Settings2, Check, RefreshCw, AlertCircle } from 'lucide-react';
-import { eur, pct, tone } from './utils';
+import { eur, money, pct, tone } from './utils';
 import { percent, t } from './i18n';
 import { useData } from './cache';
 import { Placeholder } from './Placeholder';
@@ -206,7 +206,7 @@ export function TaxTrackerWidget({ positions = [], onTradeSimulate }) {
                 >
                   {positions.map((p) => (
                     <option key={posKey(p)} value={posKey(p)}>
-                      {t('tax.option', { name: p.name, x: positions.some((o) => o !== p && o.isin === p.isin) ? ` · ${p.broker}` : '', shares: p.shares, current_price: eur(p.current_price) })}
+                      {t('tax.option', { name: p.name, x: positions.some((o) => o !== p && o.isin === p.isin) ? ` · ${p.broker}` : '', shares: p.shares, current_price: money(p.current_price, p.currency) })}
                     </option>
                   ))}
                 </select>

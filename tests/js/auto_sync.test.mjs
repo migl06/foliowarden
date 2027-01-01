@@ -15,15 +15,18 @@ const stubs = {
     export const getPositions = async () => kvGet('positions', []);
     export const getTransactions = async () => kvGet('transactions', []);
     export const getSettings = async () => kvGet('settings', {});
+    export const getSetting = async (k, d) => (await getSettings())[k] ?? d;
     export const txDateKey = (d) => (d.includes('.') ? d.split('.').reverse().join('-') : d.slice(0, 10));
     export const setSetting = async (k, v) => kvSet('settings', { ...(await getSettings()), [k]: v });`,
   './net': `export const isNative = true;
     export const Native = { notify: async (n) => { globalThis.shown.push(n.title); return { shown: true }; }, requestNotificationPermission: async () => {} };
     export const realFetch = async () => { throw new Error('no network'); };
+    export const getJson = async () => { throw new Error('offline'); };
     export const pcSync = async (args) => globalThis.pc(JSON.parse(args.request));`,
+  './fx': 'export const iso = (d) => d; export const rates = async () => ({ latest: () => null });',
   './market': 'export const liveQuote = async () => null; export const resolveSymbol = async (s) => s; export const updateAllQuotes = async () => [];',
   './yahoo': '',
-  './quant': 'export const features = () => ({});',
+  './quant': 'export const features = () => ({}); export const round = (v) => v;',
   './advisor': 'export const run = async () => ({}); export const nextRun = async () => null; export const checkRules = async () => [];',
   './widget': 'export const refreshWidget = async () => {};',
   './portfolio': `export const portfolioIntraday = async () => ({ points: [] }); export const portfolioHistory = async () => ({ points: globalThis.points || [] }); export const pricedShare = () => 1; export const symbolCloses = async () => ({ closes: {}, splits: [] }); export const symbolBars = async () => []; export const courseFresh = () => globalThis.fresh ?? true;`.replace('({ points: [] })', '({ points: globalThis.bars || [] })'),

@@ -1,4 +1,4 @@
-import { formatEarningsInfo, eur, shortDate } from './utils';
+import { formatEarningsInfo, money, shortDate } from './utils';
 import { t, date } from './i18n';
 
 export function EarningsBadge({ dateStr, compact = false, showLabel = true }) {
@@ -24,7 +24,7 @@ export function EarningsBadge({ dateStr, compact = false, showLabel = true }) {
   );
 }
 
-export function DividendBadge({ exDate, payDate, daysEx, daysPay, payout, compact = false }) {
+export function DividendBadge({ exDate, payDate, daysEx, daysPay, payout, ccy, compact = false }) {
   if (!exDate && !payDate) return null;
 
   let label = '';
@@ -60,14 +60,14 @@ export function DividendBadge({ exDate, payDate, daysEx, daysPay, payout, compac
     return null;
   }
 
-  const payoutStr = payout && payout > 0 ? ` · ${t('div.about', { eur: eur(payout) })}` : '';
+  const payoutStr = payout && payout > 0 ? ` · ${t('div.about', { eur: money(payout, ccy) })}` : '';
   const cls = isSoon
     ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40'
     : 'bg-teal-500/10 text-teal-300 border-teal-500/30';
 
   return (
     <span
-      title={`${t('div.title')}: ${[exDate && t('div.ex', { date: date(exDate) }), payDate && t('div.pay', { date: date(payDate) }), payout && t('div.amount', { eur: eur(payout) })].filter(Boolean).join(' · ')}`}
+      title={`${t('div.title')}: ${[exDate && t('div.ex', { date: date(exDate) }), payDate && t('div.pay', { date: date(payDate) }), payout && t('div.amount', { eur: money(payout, ccy) })].filter(Boolean).join(' · ')}`}
       className={`inline-flex items-center gap-1 font-medium rounded-md border shrink-0 ${cls} ${
         compact ? 'text-[10px] px-1.5 py-0.2 leading-tight' : 'text-[11px] px-2 py-0.5'
       }`}

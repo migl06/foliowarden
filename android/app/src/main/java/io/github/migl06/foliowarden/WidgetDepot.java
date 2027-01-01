@@ -15,17 +15,18 @@ import java.util.TimeZone;
 /** One depot of the snapshot from the app (frontend/src/local/widget.js) with the figures to show; NaN is one that is not known. */
 final class WidgetDepot {
     static final String REAL = "real";
+    private static final long OLD_RATE = 7 * 86_400_000L;       // the ECB pauses for five days at most
 
     static final class Position {
         String name;
         double value, dayPct = Double.NaN, totalPct = Double.NaN;
     }
 
-    String id, name;
+    String id, name, currency = "";       // of its amounts; empty is euro
     boolean simulation;
     double value, day = Double.NaN, dayPct = Double.NaN, total = Double.NaN, totalPct = Double.NaN;
     final List<Position> positions = new ArrayList<>();      // biggest first
-    private long at;            // when its prices are from
+    private long at;            // when its prices are from, or its exchange rate if that is much older
     private String time = "";   // the same from an older app version, as text
 
     private WidgetDepot() {}
@@ -88,17 +89,23 @@ final class WidgetDepot {
     /**
      * The real depot is computed from its holdings, because the widget refreshes their prices: today = change vs. previous close,
      * (shares bought today: vs. their price), total = current value vs. purchase cost of the shares held now (unrealized gain).
+     * Prices are in euro. In another currency the app sends the rates of now and of yesterday, the costs are converted already.
      */
     private static WidgetDepot held(JSONObject d) throws JSONException {
         JSONArray hold = d.optJSONArray("holdings");
         if (hold == null || hold.length() == 0) return null;
         WidgetDepot w = described(d);
-        double cost = 0, day = 0;
+        double cost = 0, day = 0, rate = 1, before = 1;
+        if (d.optDouble("rate", 0) > 0 && !d.optString("currency").isEmpty()) {
+            w.currency = d.getString("currency");
+            rate = before = d.getDouble("rate");
+        }
         boolean trades = false, boughtToday = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date()).equals(d.optString("today"));
+        if (boughtToday && !w.currency.isEmpty()) before = d.optDouble("rate_before", rate);      // of another day: only the prices count
         boolean hasCost = true;  // data saved by an older app version has no purchase prices: show "–", not 0
         for (int i = 0; i < hold.length(); i++) {
             JSONObject h = hold.getJSONObject(i);
-            double sh = h.optDouble("shares", 0), px = h.optDouble("price", 0), prev = h.optDouble("prev", 0), buy = h.optDouble("buy_price", 0);
+            double sh = h.optDouble("shares", 0), px = h.optDouble("price", 0) * rate, prev = h.optDouble("prev", 0) * before, buy = h.optDouble("buy_price", 0);
             double fresh = boughtToday ? Math.min(sh, h.optDouble("bought", 0)) : 0;
             double from = fresh > 0 ? ((sh - fresh) * prev + fresh * h.optDouble("bought_price", 0)) / sh : prev;
             Position p = new Position();
@@ -120,6 +127,8 @@ final class WidgetDepot {
             w.total = w.value - cost;
             w.totalPct = cost > 0 ? w.total / cost * 100 : 0;
         }
+        long rated = d.optLong("rate_at", 0);
+        if (rated > 0 && w.at - rated > OLD_RATE) w.at = rated;
         w.sort();
         return w;
     }

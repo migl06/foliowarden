@@ -10,7 +10,8 @@ import { askFor, newState } from './bannerAsk';
 import { useData, put, load } from './cache';
 import { attempt, send } from './send';
 import { Placeholder } from './Placeholder';
-import { eur, signedEur } from './utils';
+import { money, signedMoney } from './utils';
+import { useChosenCurrency } from './CurrencyNotes';
 import { t, fmtDate, getLang } from './i18n';
 
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
@@ -37,7 +38,7 @@ function words(b) {
   const week = monday(day) === monday(new Date()) ? 'this_week' : 'week';
   const title = {
     record: () => (win ? t('surprise.record_win') : t('surprise.record_loss')),
-    mark: () => t('surprise.mark', { mark: eur(b.mark, 0) }),
+    mark: () => t('surprise.mark', { mark: money(b.mark, b.currency, 0) }),
     high: () => t('surprise.high'),
     month: () => t(`surprise.day_${b.tone}_month`, { month }),
     week: () => t(`surprise.day_${b.tone}_${week}`),
@@ -51,19 +52,19 @@ function words(b) {
     swing: () => t('surprise.swing', { days: b.days }),
   }[b.kind]();
   const today = t('surprise.today');
-  const onDay = b.live ? t('surprise.today_text', { change: signedEur(b.change) }) : t('surprise.on_a_day', { change: signedEur(b.change) });
-  const total = t('surprise.gain_total', { profit: signedEur(b.profit) });
-  const amount = b.amount === undefined ? '' : signedEur(b.amount);
+  const onDay = b.live ? t('surprise.today_text', { change: signedMoney(b.change, b.currency) }) : t('surprise.on_a_day', { change: signedMoney(b.change, b.currency) });
+  const total = t('surprise.gain_total', { profit: signedMoney(b.profit, b.currency) });
+  const amount = b.amount === undefined ? '' : signedMoney(b.amount, b.currency);
   const text = {
     mark: () => onDay,
     run: () => t('surprise.run_text', { amount, days: b.days, day: shortDay(b.date) }),
-    rebound: () => t('surprise.rebound_text', { day: b.live ? today : dayName(b.date), change: signedEur(b.change), days: b.days, amount }),
+    rebound: () => t('surprise.rebound_text', { day: b.live ? today : dayName(b.date), change: signedMoney(b.change, b.currency), days: b.days, amount }),
     recovered: () => `${t('surprise.recovered_text', { days: b.days })} ${onDay}`,
     drawdown: () => t('surprise.drawdown_text', { amount, day: shortDay(b.date) }),
     streak: () => t('surprise.streak_text', { amount, day: shortDay(b.date) }),
     best_month: () => t('surprise.best_month_text', { month, amount }),
-    turnaround: () => t('surprise.turnaround_text', { amount, change: signedEur(b.change) }),
-    swing: () => t('surprise.swing_text', { amount: eur(b.amount) }),
+    turnaround: () => t('surprise.turnaround_text', { amount, change: signedMoney(b.change, b.currency) }),
+    swing: () => t('surprise.swing_text', { amount: money(b.amount, b.currency) }),
   }[b.kind]?.() ?? total;
   // the figure in the middle of the full-screen scene
   const figure = { high: b.change, mark: b.profit, recovered: b.profit, rebound: b.change, turnaround: b.change, swing: b.change }[b.kind] ?? b.amount ?? b.change;
@@ -73,7 +74,7 @@ function words(b) {
 
 function Show({ banner, onDone }) {
   const { title, text, figure, eyebrow } = words(banner);
-  return <Celebration occasion={banner} eyebrow={eyebrow} title={title} text={text} amount={figure} format={signedEur} onDone={onDone} />;
+  return <Celebration occasion={banner} eyebrow={eyebrow} title={title} text={text} amount={figure} format={(v) => signedMoney(v, banner.currency)} onDone={onDone} />;
 }
 
 export function Banner({ banner, onClose }) {
@@ -87,7 +88,7 @@ export function Banner({ banner, onClose }) {
           <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{eyebrow}</div>
           <div className="text-sm font-semibold text-slate-100">{title}</div>
         </div>
-        <div className={`text-lg font-bold tabular-nums whitespace-nowrap ${win ? 'text-emerald-300' : 'text-rose-300'}`}>{signedEur(figure)}</div>
+        <div className={`text-lg font-bold tabular-nums whitespace-nowrap ${win ? 'text-emerald-300' : 'text-rose-300'}`}>{signedMoney(figure, banner.currency)}</div>
         {onClose && <button type="button" onClick={onClose} aria-label={t('common.close')} className="shrink-0 -mr-2 -mt-1.5 p-2 rounded-lg text-slate-500 hover:text-slate-100 hover:bg-slate-800/70"><X size={16} /></button>}
       </div>
       <div className="mt-2 flex items-end gap-4">
@@ -214,6 +215,7 @@ export function SurpriseSettings() {
   const { data, error } = useData('/api/surprise');
   const [text, setText] = useState('');
   const [playing, setPlaying] = useState(null);
+  const currency = useChosenCurrency();
   if (!data) return <Placeholder h={300} pending={!error} className={box}>{error ? t('common.settings_failed') : t('common.settings_loading')}</Placeholder>;
   const add = (e) => {
     e.preventDefault();
@@ -267,7 +269,7 @@ export function SurpriseSettings() {
           ))}
         </div>
         <p className="text-[11px] text-slate-500">{t('surprise.note')} {t('surprise.preview_note')}</p>
-        {playing && <Show key={playing} banner={example(playing)} onDone={() => setPlaying(null)} />}
+        {playing && <Show key={playing} banner={{ ...example(playing), currency }} onDone={() => setPlaying(null)} />}
       </section>
       <section className={`${box} space-y-3`}>
         <h3 className={heading}>{t('surprise.own')}</h3>

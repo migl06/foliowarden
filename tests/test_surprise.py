@@ -178,9 +178,9 @@ class Claim(support.TempDb):
         surprise._BARS.clear()
         self.priced = 1.0
         self.intraday = []
-        for name, value in (("get_portfolio_history", lambda: {"points": points([10] * 25 + [50])}),
+        for name, value in (("get_portfolio_history", lambda table=None: {"points": points([10] * 25 + [50])}),
                             ("priced_share", lambda day: self.priced),
-                            ("get_portfolio_intraday", lambda rng: {"points": self.intraday})):
+                            ("get_portfolio_intraday", lambda rng, table=None: {"points": self.intraday})):
             p = mock.patch.object(history, name, value)
             p.start()
             self.addCleanup(p.stop)
@@ -212,10 +212,10 @@ class Claim(support.TempDb):
         self.look_back_done()
         self.from_phone(self.event())
         self.from_phone(self.event(change=99.0))                    # the next sync brings it again
-        history.get_portfolio_history = lambda: self.fail("no prices are needed for it")
+        history.get_portfolio_history = lambda table=None: self.fail("no prices are needed for it")
         found = surprise.claim(TODAY)
         self.assertEqual((found["kind"], found["change"], found["spark"]), ("turnaround", 25.0, [1, 2.5, 300.0]))
-        history.get_portfolio_history = lambda: {"points": points([10] * 25 + [50])}
+        history.get_portfolio_history = lambda table=None: {"points": points([10] * 25 + [50])}
         self.assertIsNone(surprise.claim(TODAY))                    # the own prices do not say so
         self.assertEqual(len(surprise.events(TODAY)["real"]), 1)    # and a second phone gets it, too
 
@@ -292,8 +292,8 @@ class Claim(support.TempDb):
         asked = []
         course = points([10] * 26) + [{"date": TODAY.isoformat(), "profit": 260.0, "net_invested": 10000.0}]
         self.intraday = intraday([10] * 26, [0])
-        history.get_portfolio_history = lambda: {"points": course}
-        history.get_portfolio_intraday = lambda rng: asked.append(rng) or {"points": self.intraday}
+        history.get_portfolio_history = lambda table=None: {"points": course}
+        history.get_portfolio_intraday = lambda rng, table=None: asked.append(rng) or {"points": self.intraday}
         for _ in range(5):
             self.assertIsNone(surprise.claim(TODAY))
         course[-1]["profit"] = 263.0                                # the next quote

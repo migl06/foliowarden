@@ -22,7 +22,7 @@ export async function prefetchTabs(shown) {
   prefetchAll(shown, peek(COMPARISONS));
 }
 
-function prefetchAll({ account, live, onPc, cards, history, positions }, list) {
+function prefetchAll({ account, live, onPc, cards, history, positions, currency }, list) {
   const phone = !!window.__depotLocal;
   const real = account === 'real';
   const books = live ? ['ki', 'regel', 'live'] : ['ki', 'regel'];
@@ -36,27 +36,27 @@ function prefetchAll({ account, live, onPc, cards, history, positions }, list) {
     // the price comparisons of the other depots, so that switching the account does not load either
     const others = books.map((b) => peek(`/api/sim/account?book=${b}`)).filter((d) => d?.portfolio)
       .map((d) => [d.portfolio.positions, d.history?.points]);
-    if (!real) others.push([peek('/api/portfolio')?.positions || [], peek('/api/portfolio/history')?.points || []]);
-    inTurn(others.flatMap(([p, h]) => cardRequests(p, h)));
+    if (!real) others.push([peek('/api/portfolio')?.positions || [], peek('/api/portfolio/history')?.points || [], peek('/api/portfolio')?.summary.currency]);
+    inTurn(others.flatMap(([p, h, ccy]) => cardRequests(p, h, ccy)));
   });
 
   // prices: the cards of all dashboards with their own settings, and those of "Handel" with the default ones
-  const cardRequests = (p, h) => [
-    positionRequest(p, '1W'), compareRequest(h, 'MAX', list),
+  const cardRequests = (p, h, ccy) => [
+    positionRequest(p, '1W', ccy), compareRequest(h, 'MAX', list, ccy),
     ...cards.map((w) => {
-      if (w.type === 'position_compare') return positionRequest(p, w.opts.range);
+      if (w.type === 'position_compare') return positionRequest(p, w.opts.range, ccy);
       if (w.type === 'broker_compare') return ['/api/portfolio/history/brokers'];
-      if (w.type === 'compare') return compareRequest(h, w.opts.range, list);
-      if (w.type === 'depot_compare' && w.opts.view === 'assets') return compareRequest(h, w.opts.assetRange || 'MAX', list);
+      if (w.type === 'compare') return compareRequest(h, w.opts.range, list, ccy);
+      if (w.type === 'depot_compare' && w.opts.view === 'assets') return compareRequest(h, w.opts.assetRange || 'MAX', list, ccy);
       return null;
     }),
   ];
   inTurn([
-    ...cardRequests(positions, history),
+    ...cardRequests(positions, history, currency),
     ...cards.filter((w) => w.type === 'value_chart').flatMap((w) => {
       const intraday = real && intradayKey(w.opts.range);
       const lines = chosenLines(w.opts, list).map((id) => chartItems(list).find((i) => i.id === id)).filter(Boolean);
-      return [intraday && [intraday], ...lines.map((i) => lineRequest(i, intraday ? w.opts.range : ''))];
+      return [intraday && [intraday], ...lines.map((i) => lineRequest(i, intraday ? w.opts.range : '', currency))];
     }),
   ]);
   // many requests for tabs nobody has opened yet: after the figures and charts on the screen

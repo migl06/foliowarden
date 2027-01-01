@@ -9,11 +9,12 @@ const stubs = {
   // only vault.js sees `sealed`: without it values are stored as they are
   vault: `export const isNative = globalThis.phone.sealed;
     export const Native = { dataKey: async () => ({ id: 'key1', key: '${Buffer.alloc(32, 1).toString('base64')}' }) };`,
-  './net': `export const isNative = true; export const Native = {}; export const realFetch = null;
+  './fx': 'export const iso = (d) => d; export const rates = async () => ({ latest: () => null });',
+  './net': `export const isNative = true; export const getJson = async () => { throw new Error('offline'); }; export const Native = {}; export const realFetch = null;
     export const pcSync = async ({ request }) => ({ body: JSON.stringify(await globalThis.phone.pc(JSON.parse(request))) });`,
   './market': 'export const liveQuote = async () => null; export const resolveSymbol = async (s) => s;',
   './yahoo': '',
-  './quant': 'export const features = () => ({});',
+  './quant': 'export const features = () => ({}); export const round = (v) => v;',
   './portfolio': `export const portfolioIntraday = 0, portfolioHistory = 0, pricedShare = 0, symbolCloses = 0, symbolBars = 0, courseFresh = 0;`,
 };
 registerHooks({

@@ -4,7 +4,7 @@ import { LineChart } from './charts';
 import { Placeholder } from './Placeholder';
 import { WIDGETS, kpiFigures, useValueChart } from './widgets';
 import { versus } from './valueChart.js';
-import { eur, pct, signedEur, tone } from './utils';
+import { money, pct, signedMoney, tone } from './utils';
 import { t } from './i18n';
 import { ErrorBoundary } from './ErrorBoundary';
 
@@ -21,9 +21,9 @@ const Figure = ({ label, value, sub, cls = '' }) => (
   </div>
 );
 
-/** The depot against one comparison over the chosen period, in euros and percent. */
-function Versus({ sim, name, color, result, gone }) {
-  const rows = result && [[t('common.gain'), result.gain, (v) => signedEur(v, 0)], [t('common.return'), result.ret, pct]];
+/** The depot against one comparison over the chosen period, in money and percent. */
+function Versus({ sim, name, color, result, gone, ccy }) {
+  const rows = result && [[t('common.gain'), result.gain, (v) => signedMoney(v, ccy, 0)], [t('common.return'), result.ret, pct]];
   return (
     <div data-versus className="rounded-xl bg-slate-950/40 border border-slate-800 p-3">
       <h4 className="flex items-center gap-2 text-sm text-slate-200"><span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: color }} />{t(sim ? 'phone.versus_sim' : 'phone.versus', { label: name })}</h4>
@@ -51,7 +51,7 @@ function StartChart({ ctx, opts: saved, onOpts }) {
     <div className="mt-4">
       {modes.length > 1 && (
         <div className="flex gap-1 rounded-xl bg-slate-950/40" role="group" aria-label={t('widget.views')}>
-          {modes.map(([v, l]) => <button key={v} type="button" data-mode={v} aria-pressed={opts.mode === v} onClick={() => set({ mode: v })} className={`flex-1 ${key(opts.mode === v)}`}>{t(l)}</button>)}
+          {modes.map(([v, l]) => <button key={v} type="button" data-mode={v} aria-pressed={opts.mode === v} onClick={() => set({ mode: v })} className={`flex-1 ${key(opts.mode === v)}`}>{l}</button>)}
         </div>
       )}
       <div style={{ minHeight: CHART_H + 56 }}>
@@ -84,7 +84,7 @@ function StartChart({ ctx, opts: saved, onOpts }) {
       )}
       {first && active.length > 0 && (
         <div className="mt-3 space-y-2">
-          {active.map((id) => { const l = lines.find((x) => x.id === id); return <Versus key={id} sim={ctx.account === 'sim'} name={l.label} color={l.color} result={prices[id] ? versus(last, id) : null} gone={gone.has(id) || !!prices[id]} />; })}
+          {active.map((id) => { const l = lines.find((x) => x.id === id); return <Versus key={id} ccy={ctx.currency} sim={ctx.account === 'sim'} name={l.label} color={l.color} result={prices[id] ? versus(last, id) : null} gone={gone.has(id) || !!prices[id]} />; })}
         </div>
       )}
     </div>
@@ -112,10 +112,10 @@ export function PhoneStart({ ctx, chart, figures, withChart, onOpts }) {
   return (
     <section data-start className="@container min-w-0 rounded-2xl border border-slate-800 bg-slate-900/60 p-4">
       <div className="text-xs text-slate-500">{t('kpi.depot_value')}</div>
-      <div className="text-[2rem] leading-tight font-semibold tabular-nums">{eur(s.total_value)}</div>
+      <div className="text-[2rem] leading-tight font-semibold tabular-nums">{money(s.total_value, ctx.currency)}</div>
       <div className="mt-2 grid grid-cols-2 gap-3">
-        <Figure label={t('earn.today')} value={signedEur(s.day_change_amount)} sub={<span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>} cls={tone(s.day_change_amount)} />
-        <Figure label={t('phone.gain_total')} value={signedEur(s.all_time_profit)} sub={total?.sub} cls={tone(s.all_time_profit)} />
+        <Figure label={t('earn.today')} value={signedMoney(s.day_change_amount, ctx.currency)} sub={<span className={tone(s.day_change_percent)}>{pct(s.day_change_percent)}</span>} cls={tone(s.day_change_amount)} />
+        <Figure label={t('phone.gain_total')} value={signedMoney(s.all_time_profit, ctx.currency)} sub={total?.sub} cls={tone(s.all_time_profit)} />
       </div>
       {withChart && <ErrorBoundary><div data-ki="widget:value_chart"><StartChart ctx={ctx} opts={chart ? chart.opts : own} onOpts={chart ? (opts) => onOpts(chart.id, opts) : setOwn} /></div></ErrorBoundary>}
       {(figures || withChart) && <ErrorBoundary resetKey={JSON.stringify(figures?.opts)}><Figures ctx={ctx} opts={figures?.opts} all={all} /></ErrorBoundary>}

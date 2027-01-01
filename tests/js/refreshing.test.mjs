@@ -52,7 +52,7 @@ registerHooks({
   },
 });
 
-const { load, put, peek, clear, follow, awaited } = await import('../../frontend/src/cache.js');
+const { load, put, peek, clear, follow, awaited, startOver, prefetch } = await import('../../frontend/src/cache.js');
 let starts = 0;
 /** The app after a new start: only the storage is left. */
 async function start() {
@@ -172,7 +172,7 @@ test('phone: one renewal per start, and none of the last days for what was sold 
   await (await start()).ask(pages.history);
   assert.equal(askedFor('SOLD.DE'), 1, 'its course until the sale');
   assert.equal(askedFor('SPLIT.DE'), 2);
-  age();
+  age(4 * DAY); // on a Monday two days would still know Friday
   Object.assign(yahoo, { ms: 5, price: 20, asked: [] });
   const app = await start();
   assert.equal(value((await app.ask(pages.history)).out), 10 * 10 + 5 * 8 + 5 * 10);
@@ -360,4 +360,40 @@ test('page: a marked answer is asked for again until the mark is gone, but not f
   clear();
   await pass(60);
   assert.equal(peek('/y'), undefined, 'a locked app asks for nothing');
+});
+
+test('another currency: no amount of before stays, not even one that was on its way', async () => {
+  clear();
+  let answer = 'EUR', slow;
+  const asked = [];
+  const ask = (key) => () => { asked.push(key); const now = answer; return key === '/api/slow' ? new Promise((done) => { slow = () => done(now); }) : Promise.resolve(now); };
+  for (const key of ['/api/portfolio', '/api/market/hot-stocks', '/api/currency', '/api/comparisons', 'widget#1']) await prefetch(key, ask(key));
+  const waiting = load('/api/slow', ask('/api/slow'));
+  const early = slow;
+  answer = 'CHF';
+  startOver();
+  assert.deepEqual(['/api/portfolio', '/api/market/hot-stocks', '/api/slow', 'widget#1'].map(peek), [undefined, undefined, undefined, undefined]);
+  assert.deepEqual([peek('/api/currency'), peek('/api/comparisons')], ['EUR', 'EUR'], 'no amounts in these');
+  early();                                    // the answer in the old currency arrives now
+  await new Promise((done) => { setTimeout(done, 5); });
+  assert.equal(peek('/api/slow'), undefined);
+  slow();
+  assert.equal(await waiting, 'CHF');
+  await prefetch('/api/portfolio');
+  assert.equal(peek('/api/portfolio'), 'CHF');
+});
+
+test('comparisons in another currency: a price follows its rates, interest stays that of the euro area', async () => {
+  disk.clear();
+  Object.assign(yahoo, { ms: 0, lag: 0, down: false, price: 10, split: null });
+  const rows = (...r) => ({ time: Date.now(), rows: r.map(([ago, rate]) => [iso(ago), rate]) });
+  disk.set('ecb:CHF', rows([40, 1], [35, 1], [30, 1], [25, 0.95], [17, 0.95], [9, 0.95], [1, 0.9]));
+  disk.set('ecb:USD', rows([40, 1], [30, 1], [21, 1], [12, 1], [1, 2]));
+  const { compareReturns } = await import('../../frontend/src/local/compare.js?currency');
+  const items = [{ type: 'price', symbol: 'AAA.DE' }, { type: 'price', symbol: 'USB', ccy: 'USD' }, { type: 'price', symbol: '^IDX' }, { type: 'rate', rate: 2 }].map((source) => ({ name: 'x', source }));
+  const returns = async (ccy, from = 30) => (await compareReturns(iso(from), iso(0), items, null, ccy)).map((r) => [Math.round(r.ret * 100) / 100, r.euro]);
+  const interest = (await returns())[3][0];
+  assert.deepEqual(await returns(), [[0, undefined], [0, undefined], [0, undefined], [interest, undefined]]);
+  assert.deepEqual(await returns('CHF'), [[-10, undefined], [-10, undefined], [0, undefined], [interest, true]]);
+  assert.deepEqual((await returns('USD')).slice(0, 2), [[100, undefined], [0, undefined]], 'quoted in the chosen currency: its own prices');
 });
