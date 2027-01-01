@@ -28,6 +28,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Scanner;
 import java.util.concurrent.atomic.AtomicReference;
@@ -36,8 +37,11 @@ import java.util.concurrent.atomic.AtomicReference;
 @RunWith(AndroidJUnit4.class)
 public class LayoutTest {
     private static final String BAR = "document.querySelectorAll('body > div nav.fixed button')";
+    /** What still changes on a page. An animation without an end counts as rest. */
+    private static final String STATE = "(() => { const m = document.querySelector('main'); return m.innerText.trim().length + ' letters, ' + m.querySelectorAll('.animate-spin').length + ' loading, '"
+            + " + document.getAnimations().filter((a) => a.playState === 'running' && Number.isFinite(a.effect.getComputedTiming().endTime)).length + ' moving, ' + document.documentElement.scrollHeight + ' high'; })()";
 
-    @Before public void fresh() { Phone.fresh(); }
+    @Before public void fresh() throws Exception { Phone.fresh(); }
 
     @Test
     public void nothingLiesUnderTheBarsOrOverlaps() throws Exception {
@@ -107,13 +111,13 @@ public class LayoutTest {
         app.onActivity(a -> web.requestFocus());
         Phone.js(web, "const f = document.querySelector('main input'); f.scrollIntoView({block: 'end'}); f.focus(); 0");
         app.onActivity(a -> a.getSystemService(InputMethodManager.class).showSoftInput(web, InputMethodManager.SHOW_IMPLICIT));
-        Phone.until("keyboard", () -> insets(app, WindowInsetsCompat.Type.ime()).bottom > 0);
+        Phone.until("the keyboard is open", () -> insets(app, WindowInsetsCompat.Type.ime()).bottom, height -> height > 0);
         // the page scrolls the field into view once it has its new height
-        Phone.until("field above the keyboard", () -> {
+        Phone.until("the field is above the keyboard (bottom of the field, top of the keyboard)", () -> {
             Rect window = window(app, web);
             double bottom = number(web, "document.activeElement.getBoundingClientRect().bottom") * density(web);
-            return window.top + bottom <= window.bottom - insets(app, WindowInsetsCompat.Type.ime()).bottom + 1;
-        });
+            return Arrays.asList(window.top + bottom, (double) window.bottom - insets(app, WindowInsetsCompat.Type.ime()).bottom);
+        }, at -> at.get(0) <= at.get(1) + 1);
     }
 
     /** The app with the invented depot of backend/demo.py brought in. */
@@ -135,9 +139,14 @@ public class LayoutTest {
 
     /** One page: a picture, the header below the status bar, the bottom bar above the navigation bar, no overlapping texts. */
     private static void look(ActivityScenario<MainActivity> app, WebView web, String name, List<String> found) throws Exception {
-        Phone.untilJs(web, "document.querySelector('main').innerText.trim().length > 0 && !document.querySelector('main .animate-spin')");
         Phone.js(web, "scrollTo(0, 0)");
-        Phone.async(web, "await document.fonts.ready; await new Promise((r) => setTimeout(r, 600));");
+        Phone.drawn(web);
+        String[] before = {""};
+        Phone.until("the page " + name + " is at rest", () -> Phone.js(web, STATE), now -> {
+            boolean same = now.equals(before[0]);
+            before[0] = now;
+            return same && !now.startsWith("\"0 letters") && now.contains(", 0 loading, 0 moving,");
+        });
         Insets bars = insets(app, WindowInsetsCompat.Type.systemBars() | WindowInsetsCompat.Type.displayCutout());
         Rect window = window(app, web);
         double top = number(web, "Math.min(...[...document.querySelectorAll('header button')].filter((b) => b.offsetParent).map((b) => b.getBoundingClientRect().top))");

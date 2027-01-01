@@ -28,6 +28,7 @@ import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.util.Collections;
+import java.util.List;
 
 /** Written in one process, read in the next: the orchestrator starts a new one for every test. The order of the names counts. */
 @RunWith(AndroidJUnit4.class)
@@ -42,7 +43,7 @@ public class RestartTest {
 
     private final Context ctx = Phone.ctx();
 
-    @Before public void fresh() { Phone.fresh(); }
+    @Before public void fresh() throws Exception { Phone.fresh(); }
 
     private SharedPreferences notes() { return ctx.getSharedPreferences("restart_test", Context.MODE_PRIVATE); }
 
@@ -116,7 +117,21 @@ public class RestartTest {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) ProfileStore.getInstance().getOrCreateProfile("broker-old").getCookieManager().setCookie(OLD, "login=old");
             return null;
         });
-        Thread.sleep(3000);      // WebView writes its storage in the background
+        Phone.until("WebView has written the storage of the page", () -> written(new File(ctx.getDataDir(), "app_webview")), files -> files > 0);
+    }
+
+    /** In how many files WebView has the old broker's localStorage; it writes them some time after the page. */
+    private static int written(File folder) {
+        int found = 0;
+        File[] in = folder.listFiles();
+        if (in != null) for (File f : in) {
+            if (f.isDirectory()) { found += written(f); continue; }
+            if (!f.getPath().contains("/Local Storage/")) continue;
+            try {
+                if (new String(DataKey.read(f), StandardCharsets.ISO_8859_1).contains("https://old.example")) found++;
+            } catch (java.io.IOException e) { /* WebView has just replaced it */ }
+        }
+        return found;
     }
 
     @Test
@@ -125,8 +140,8 @@ public class RestartTest {
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
             WebView web = Phone.page(app);
             Phone.untilJs(web, Phone.OPEN);
-            Phone.until("the shared storage is cleaned", () -> !ctx.getSharedPreferences("broker_data", 0).getBoolean("pending", true));
-            Phone.until("the folder is gone", () -> BrokerData.folders(ctx.getDataDir(), ctx.getCacheDir()).isEmpty());
+            Phone.until("the shared storage is cleaned", () -> ctx.getSharedPreferences("broker_data", 0).getAll(), left -> Boolean.FALSE.equals(left.get("pending")));
+            Phone.until("the folder is gone", () -> BrokerData.folders(ctx.getDataDir(), ctx.getCacheDir()), List::isEmpty);
             assertEquals("null", old("localStorage.getItem('login')"));
             Phone.onMain(() -> {
                 assertNull(CookieManager.getInstance().getCookie(OLD));

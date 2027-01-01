@@ -60,7 +60,7 @@ of the app. The texts below are the English ones.
 
 `./gradlew testDebugUnitTest` runs on the computer. The tests in `android/app/src/androidTest` need Android itself: start of the app,
 encryption with the real Android Keystore over a restart, password, widget, the window for the broker, and iroh. They use invented data.
-They have run on a computer with Android 14 (WebView 113) and Android 15 (WebView 124), the workflow on GitHub has not run yet.
+They run on Android 14 (WebView 113) and Android 15 (WebView 124).
 
 On GitHub, start the workflow "android emulator" by hand; it also runs when something in `android/` changes. It is not part of
 `all checks passed`.
@@ -79,6 +79,15 @@ Without a graphics card add `-Pandroid.testoptions.manageddevices.emulator.gpu=s
 `-Pandroid.testInstrumentationRunnerArguments.class=io.github.migl06.foliowarden.BrokerWindowTest` runs only one class. The https
 servers for the broker's window run in the test itself. The debug build trusts their certificate, for the names `broker.example`,
 `static.example` and `foreign.example` and for the phone itself; Gradle makes it anew, and the release build does not contain it.
+
+`Test instrumentation process crashed` means that Android ended the process in the middle of the test. Look for `TestPhone` in the
+logcat files under `app/build/outputs/androidTest-results/`: the next test notes there how the processes before it ended
+(`ended earlier`), and a main thread that does not answer for 2 seconds is listed with what it is doing. After 5 seconds Android ends the
+test.
+
+The tests switch off two things in the emulator. The Google Play services restart themselves while they are new, and Android then also
+ends every app that is fetching a font from them, which each WebView does when it starts. Without a network, no page waits for prices
+from foreign servers.
 
 **Do not use `connectedDebugAndroidTest` while your phone is connected.** Gradle installs the app on every connected device and
 removes it afterwards, with all its data. The tests refuse to run on a real phone, but that does not stop Gradle from removing the app.

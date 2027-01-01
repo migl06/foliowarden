@@ -52,7 +52,7 @@ public class PasswordTest {
             assertFalse(lock.on());
             assertEquals("200", post(web, "on", "{\"password\":\"" + RIGHT + "\"}"));
             assertTrue(lock.on());
-            Phone.until("no pictures of the screen", () -> secret(app));
+            Phone.until("the screen allows no pictures", () -> secret(app), on -> on);
 
             assertEquals("200", post(web, "now", "{}"));
             assertTrue(lock.locked());
@@ -72,7 +72,7 @@ public class PasswordTest {
 
     @Test
     public void b_asksAgainAfterARestart() throws Exception {
-        Phone.onlyEmulator();
+        Phone.prepare();
         AppLock lock = AppLock.of(Phone.ctx());
         assertTrue("run a_ first", lock.on());
         try (ActivityScenario<MainActivity> app = ActivityScenario.launch(MainActivity.class)) {
@@ -84,7 +84,7 @@ public class PasswordTest {
             Phone.untilJs(web, Phone.OPEN);
             assertEquals("200", post(web, "off", "{\"password\":\"" + RIGHT + "\"}"));
             assertFalse(lock.on());
-            Phone.until("pictures of the screen again", () -> !secret(app));
+            Phone.until("the screen allows pictures again", () -> secret(app), on -> !on);
         }
     }
 }
