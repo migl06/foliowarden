@@ -241,6 +241,27 @@ def get(kind, name, ttl, fetch, enough=None):
     return entry.value
 
 
+def renew_now(kind, name, fetch, enough):
+    """Renews a value that is known to be outdated and waits for it; a fetch under way will do if enough(value) says yes.
+    False if there was no good answer: then the old value stays."""
+    path, entries = _all()
+    key = f"{kind}:{name}"
+    began = time.time()
+    event, mine = _claim(path, key)
+    if not mine:
+        event.wait()
+        entry = entries.get(key)
+        if entry and entry.good and enough(entry.value):
+            return True
+        event, mine = _claim(path, key)
+    if mine:
+        _fetch(path, entries, key, fetch)
+    else:
+        event.wait()
+    entry = entries.get(key)
+    return bool(entry and entry.good and entry.failed < began)
+
+
 def peek(kind, name):
     entry = _all()[1].get(f"{kind}:{name}")
     return entry.value if entry and entry.good else None

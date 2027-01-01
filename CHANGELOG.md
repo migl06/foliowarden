@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Stock splits:** on the day of a split the 1D, 1W and 1M charts no longer mix old and new prices. The daily prices of that share are
+  renewed at once, on the phone and on the PC
 - **Smaller Android app:** the download shrinks from about 19 MB to 9 MB. Unused code is removed (R8) and the native libraries are
   compressed, which Android unpacks when it installs the app: installed, it takes about 3 MB more than before
 - **Region, apart from the language** (Settings → Language): how numbers, amounts, dates and times are written, as the device has it or

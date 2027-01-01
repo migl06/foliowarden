@@ -74,9 +74,37 @@ function parseChart(d) {
   return { meta: r.meta || {}, rows, dividends, splits };
 }
 
+/* A split rewrites a share's past prices. Every chart answer names the splits of its range, so noticing one takes no request: stored
+ * daily rows without it are stale at once, and again an hour later while Yahoo's daily rows do not list it yet. */
+const NEW_SPLIT = 45 * 864e5, AGAIN = 3600e3; // an older one is not looked for: it may lie before the stored rows
+async function noteSplits(symbol, splits) {
+  const recent = splits.filter((s) => Date.now() - Date.parse(s.date) < NEW_SPLIT);
+  if (!recent.length) return;
+  const key = `hist:${symbol}`, stored = await kvGet(key);
+  if (!stored?.data || stored.stale) return;
+  const missing = recent.map((s) => s.date).filter((d) => !stored.data.splits?.some((s) => s.date === d));
+  if (!missing.length || (Date.now() - stored.time < AGAIN && missing.every((d) => stored.asked?.includes(d)))) return;
+  await kvSet(key, { ...stored, stale: missing });
+  mem.delete(key);
+  for (const k of [...mem.keys()]) if (k.startsWith(`chart:${symbol}:`)) mem.delete(k); // also bars asked for just before
+  await kvUpdate('split_seen', {}, (m) => ({ ...m, [symbol]: Date.now() }));
+}
+
+/** When a split last made stored daily rows stale, of one symbol or of any: what was made from them before is outdated. */
+export async function splitSeen(symbol) {
+  const seen = await kvGet('split_seen', {});
+  return symbol ? seen[symbol] || 0 : Math.max(0, ...Object.values(seen));
+}
+
+const parseAndNote = async (symbol, answer) => {
+  const c = parseChart(answer);
+  await noteSplits(symbol, c.splits).catch(() => {}); // the prices count even if this cannot be kept
+  return c;
+};
+
 export function chart(symbol, range = '2y', interval = '1d') {
   return memo(`chart:${symbol}:${range}:${interval}`, interval === '1d' ? 10 * 60e3 : 2 * 60e3, async () =>
-    parseChart(await getJson(`${Q}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&events=div%2Csplits&includeAdjustedClose=true`)));
+    parseAndNote(symbol, await getJson(`${Q}/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=${interval}&events=div%2Csplits&includeAdjustedClose=true`)));
 }
 
 async function loadHistory(symbol, key, stored) {
@@ -85,7 +113,8 @@ async function loadHistory(symbol, key, stored) {
   // an empty answer or one with holes does not replace a whole series, unless that one has long ended
   if (c.rows.length < 0.9 * old.length && !(c.rows.length && Date.parse(c.rows.at(-1).date) - Date.parse(old.at(-1).date) > 7 * 864e5)) throw new Error(t('err.no_prices'));
   const data = { rows: c.rows.map(({ t, ...r }) => r), currency: c.meta.currency, dividends: c.dividends, splits: c.splits, name: c.meta.longName || c.meta.shortName };
-  const entry = { time: Date.now(), data };
+  const asked = (await kvGet(key))?.stale; // the splits this was fetched for
+  const entry = { time: Date.now(), data, ...(asked && { asked }) };
   mem.set(key, entry);
   await kvSet(key, entry);
   return data;
@@ -97,11 +126,13 @@ export async function history(symbol, maxAgeHours = 12, view = null, tally = nul
   const hit = mem.get(key);
   if (hit && Date.now() - hit.time < maxAgeHours * 3600e3) return hit.data;
   const stored = await kvGet(key);
-  if (stored && Date.now() - stored.time < maxAgeHours * 3600e3) {
+  const split = !!stored?.stale; // a split changed these prices: waited for, also by a display
+  if (!split && stored && Date.now() - stored.time < maxAgeHours * 3600e3) {
     mem.set(key, stored);
     return stored.data;
   }
-  if (view && (stored || await missed(key))) {
+  if (split && Date.now() - (failed.get(key) || 0) < RETRY) return stored.data;
+  if (!split && view && (stored || await missed(key))) {
     renew(key, view, () => loadHistory(symbol, key, stored));
     if (stored) return stored.data;
     throw new Error(t('err.no_prices'));
@@ -112,6 +143,7 @@ export async function history(symbol, maxAgeHours = 12, view = null, tally = nul
     return data;
   } catch (e) {
     if (tally && stored) tally.failed++;
+    if (split) failed.set(key, Date.now());
     if (stored) return stored.data; // stale beats nothing
     if (view) await miss(key);
     throw e;
@@ -121,7 +153,7 @@ export async function history(symbol, maxAgeHours = 12, view = null, tally = nul
 /** Live quote in the instrument's currency (price, previous close, meta). */
 export function quote(symbol) {
   return memo(`quote:${symbol}`, 30e3, async () => {
-    const c = parseChart(await getJson(`${Q}/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=15m`, { first: true }));
+    const c = await parseAndNote(symbol, await getJson(`${Q}/v8/finance/chart/${encodeURIComponent(symbol)}?range=1d&interval=15m&events=splits`, { first: true }));
     const m = c.meta;
     return {
       symbol: m.symbol || symbol, price: m.regularMarketPrice, previousClose: m.chartPreviousClose ?? m.previousClose,

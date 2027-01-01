@@ -14,10 +14,11 @@ yahoo.answer = async (url) => {
   await new Promise((done) => { setTimeout(done, yahoo.ms); });
   if (yahoo.down) throw new Error('no network');
   if (url.includes('/search')) return { quotes: [{ symbol: 'AAA.DE', quoteType: 'EQUITY' }] };
-  const fx = url.includes('EURUSD'), close = fx ? 1.25 : yahoo.price;
+  const fx = url.includes('EURUSD'), halved = yahoo.halved && url.includes(yahoo.split);
+  const close = fx ? 1.25 : halved ? yahoo.price / 2 : yahoo.price;
   const lag = url.includes('range=10y') ? yahoo.lag : 0; // daily rows that come late
   const timestamp = Array.from({ length: 60 - lag }, (_, i) => Math.floor((Date.now() - (59 - i) * DAY) / 1000));
-  const splits = url.includes('SPLIT') || (yahoo.split && url.includes(yahoo.split)) ? { x: { date: Math.floor((Date.now() - (yahoo.split ? 0 : 30 * DAY)) / 1000), numerator: 2, denominator: 1 } } : {};
+  const splits = !(yahoo.late && url.includes('range=10y')) && (url.includes('SPLIT') || (yahoo.split && url.includes(yahoo.split))) ? { x: { date: Math.floor((Date.now() - (yahoo.split ? 0 : 30 * DAY)) / 1000), numerator: 2, denominator: 1 } } : {};
   return { chart: { result: [{ timestamp, events: { splits }, meta: { currency: url.includes('USB') ? 'USD' : 'EUR', regularMarketPrice: close },
     indicators: { quote: [{ close: timestamp.map(() => close) }] } }] } };
 };
@@ -412,4 +413,70 @@ test('comparisons: inflation comes from the series that goes on after 2025, not 
   assert.deepEqual(await ask('2025-06-10', '2026-12-31'), [5, true]);
   assert.deepEqual(await ask('2025-06-10', '2026-01-20'), [2, true], 'a month without a value: the one before');
   assert.deepEqual([asked.length, asked[0].pathname.split('/').pop(), asked[0].searchParams.get('coicop18'), asked[0].searchParams.get('unit')], [1, 'prc_hicp_minr', 'TOTAL', 'I25']);
+});
+
+/** AAA splits 2:1 after its daily prices were stored: half the price, and the bookings count twice. */
+function splitToday(more) { Object.assign(yahoo, { split: 'AAA.DE', halved: true, asked: [], ...more }); }
+async function warmed() {
+  depot();
+  Object.assign(yahoo, { split: null, halved: false, late: false });
+  const { P } = await start();
+  const Y = await import(`../../frontend/src/local/yahoo.js?${starts}`);
+  for (const rng of ['1D', '1W', '1M']) await P.portfolioIntraday(rng);
+  return { P, Y };
+}
+const dailies = () => yahoo.asked.filter((u) => u.includes('range=10y') && !u.includes('=X') && !u.includes('%3DX')).length;
+const values = (r) => [...new Set(r.points.slice(0, -1).map((p) => p.value))]; // without the live point
+
+test('phone: a split renews the daily prices of its share at once, and nothing else is fetched more', async () => {
+  for (const rng of ['1D', '1W', '1M']) {
+    const { P } = await warmed();
+    yahoo.asked = [];
+    assert.deepEqual(values(await P.portfolioIntraday(rng)), [140], rng);
+    assert.equal(dailies(), 0, 'no split, no daily rows again');
+    splitToday();
+    const { P: later } = await start(); // the bars asked for just before are gone, the stored daily prices are not
+    assert.deepEqual(values(await later.portfolioIntraday(rng)), [140], rng);
+    assert.equal(dailies(), 1, rng);
+    yahoo.asked = [];
+    assert.deepEqual(values(await later.portfolioIntraday(rng)), [140], rng);
+    assert.equal(dailies(), 0, 'renewed once');
+  }
+});
+
+test('phone: a split seen by the live quote counts on the pages that answer from the device', async () => {
+  const { P, Y } = await warmed();
+  const { newView } = Y;
+  await P.portfolioIntraday('1W', newView());
+  splitToday();
+  await Y.quote('AAA.DE');
+  assert.deepEqual(values(await P.portfolioIntraday('1W', newView())), [140]);
+  assert.equal(dailies(), 1);
+});
+
+test('phone: daily rows that list a split late or not at all are not asked for on every call', async () => {
+  await warmed();
+  splitToday({ late: true });
+  const { P } = await start();
+  for (let i = 0; i < 3; i++) await P.portfolioIntraday('1W');
+  assert.equal(dailies(), 1);
+});
+
+test('phone: without an answer after a split the stored prices stay and are not hammered', async () => {
+  const { P, Y } = await warmed();
+  splitToday();
+  await Y.quote('AAA.DE');
+  yahoo.down = true;
+  for (let i = 0; i < 3; i++) assert.ok((await Y.history('AAA.DE')).rows.length);
+  assert.equal(dailies(), 1);
+});
+
+test('phone: filled recent days from before a split are not used after it', async () => {
+  depot();
+  Object.assign(yahoo, { split: null, halved: false, late: false, lag: 5 }); // the last days come from 15-minute bars
+  const { P } = await start();
+  assert.deepEqual(values(await P.portfolioHistory()), [140]);
+  splitToday({ lag: 5 });
+  await P.portfolioIntraday('1M');
+  assert.deepEqual(values(await P.portfolioHistory()), [140]);
 });
