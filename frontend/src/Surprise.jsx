@@ -5,7 +5,7 @@ import { Celebration } from './Celebration';
 import { EVENTS } from './surpriseEvents';
 import { Medal, Spark } from './SurpriseCard';
 import library from './sprueche.json';
-import { sayingsFor, isHidden } from './sayings';
+import { sayingsFor, isHidden, sourceOf } from './sayings';
 import { askFor, newState } from './bannerAsk';
 import { useData, put, load } from './cache';
 import { attempt, send } from './send';
@@ -159,7 +159,7 @@ export function Quote({ config, onHide }) {
   if (!list.length) return null;
   const q = list[(dayNumber() + n) % list.length];
   // who said it (own ones are the reader's)
-  const source = q.quelle.split(', https://')[0] || t('surprise.by_own');
+  const source = sourceOf(q.quelle, t) || t('surprise.by_own');
   return (
     // a fixed height, so that neither loading nor the next saying moves anything
     <figure className={`group relative mx-auto w-full max-w-2xl h-52 sm:h-44 overflow-hidden ${box}`}>
@@ -243,7 +243,7 @@ export function SurpriseSettings() {
         <div className="divide-y divide-slate-800">
           {SWITCHES.map((key) => (
             <div key={key} className="py-3">
-              <label className="flex items-start gap-3 cursor-pointer">
+              <label className="flex items-start gap-3 max-md:min-h-11 cursor-pointer">
                 <span className="mr-auto min-w-0">
                   <span className="block text-sm text-slate-200">{t(`surprise.${key}`)}</span>
                   <span className="block text-[11px] text-slate-500 leading-relaxed">{t(`surprise.${key}_desc`)}</span>
@@ -254,7 +254,7 @@ export function SurpriseSettings() {
                 <ul className="mt-2 grid gap-x-6 sm:grid-cols-2">
                   {EVENTS.filter((event) => event.startsWith(`${key}.`)).map((event) => (
                     <li key={event} className="flex items-center gap-2">
-                      <label className={`mr-auto flex min-w-0 items-center gap-2 py-1.5 text-[13px] cursor-pointer ${data[key] ? 'text-slate-300' : 'text-slate-600'}`}>
+                      <label className={`mr-auto flex min-w-0 items-center gap-2 py-1.5 max-md:min-h-11 text-[13px] cursor-pointer ${data[key] ? 'text-slate-300' : 'text-slate-600'}`}>
                         <input type="checkbox" className="w-3.5 h-3.5 shrink-0 accent-sky-500" disabled={!data[key]} checked={!data.off?.includes(event)}
                           onChange={(e) => store(data, { off: e.target.checked ? data.off.filter((x) => x !== event) : [...(data.off || []), event] })} />
                         {eventName(event)}
