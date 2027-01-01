@@ -191,6 +191,16 @@ def saxo_token_path(db):
     return _beside(db, "saxo_token")
 
 
+def alpaca_keys_path(db):
+    """Both keys of the paper account at Alpaca, a line each. Only the user writes this file, see broker_adapters/alpaca.py."""
+    return _beside(db, "alpaca_keys")
+
+
+def broker_lock_path(db):
+    """Empty; whoever holds its lock is sending an order to the broker, see broker_adapters/common.py."""
+    return _beside(db, "broker.lock")
+
+
 def mcp_access_path(db):
     """Which AIs may ask for what, and the log of their questions, see mcp_access.py."""
     return _beside(db, "mcp_access.db")
