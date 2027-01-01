@@ -218,6 +218,8 @@ class Saving(BuiltApp):
         chosen, refused = page.get_by_role("button", name="Only by hand"), page.get_by_role("button", name="Every 15 min")
         refused.click()
         page.locator("[data-save-notice]", has_text="Not on this computer.").wait_for()
+        # the notice comes first, then the app asks the server for the real setting
+        page.locator(r"button.bg-sky-500\/15", has_text="Only by hand").wait_for()
         self.assertIn("bg-sky-500/15", chosen.get_attribute("class"))
         self.assertNotIn("bg-sky-500/15", refused.get_attribute("class"))
 
