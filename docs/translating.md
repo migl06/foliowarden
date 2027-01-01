@@ -166,6 +166,7 @@ Finished examples: `Dashboard.jsx` and `Glance.jsx` (view), `Sync.jsx` and `Noti
 cd frontend && npm run build && cd ..
 .venv/bin/python tools/ui_check.py /tmp/pictures                  # folder for screenshots, optional
 .venv/bin/python tools/ui_check.py --phone --lang de              # only the phone sizes, only one language
+.venv/bin/python tools/ui_check.py --size 360@130 --currency CHF --region CH   # long amounts in large text
 .venv/bin/python tools/ui_check.py --lang fr --view 'real/trades' # only some views: a name, its beginning or a pattern with *
 ```
 

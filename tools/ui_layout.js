@@ -1,5 +1,5 @@
 // What tools/ui_check.py looks for in the phone layout. (edge) => [[kind, what, where]]
-// edge null: overlapping, cut off and tiny texts and small buttons; 'top'/'bottom': texts under the fixed bar there, with
+// edge null: overlapping, cut off, protruding and tiny texts and small buttons; 'top'/'bottom': texts under the fixed bar there, with
 // the page scrolled to that end; 'popup': the same at the bottom, only for what lies over the page.
 (edge) => {
   const vw = document.documentElement.clientWidth;
@@ -153,19 +153,36 @@
     }
   }
 
-  const amount = /\d[\d.,\s]*(€|%|\$|£|CHF\b|USD\b|EUR\b)|(€|\$|£|CHF|USD|EUR)\s*[-−+]?\d/;
-  const number = /^[\s\d.,:+\-−–%€$£'’/()]*\d[\s\d.,:+\-−–%€$£'’/()]*$/;
+  // the card, button or chip a text stands in: with a frame or round corners on a colour
+  const surface = (el) => {
+    for (let node = el; node && node !== document.body; node = node.parentElement) {
+      const s = css(node);
+      if (s.display === 'inline' || s.display === 'contents') continue;
+      if (/auto|scroll/.test(s.overflowX)) return null;   // pushed sideways
+      const frame = parseFloat(s.borderLeftWidth) > 0 && parseFloat(s.borderRightWidth) > 0 && alpha(s.borderLeftColor) > 0;
+      if (frame || (parseFloat(s.borderTopLeftRadius) > 0 && alpha(s.backgroundColor) > 0)) return boxOf(node);
+      if (s.position === 'absolute' || s.position === 'fixed') return null;   // placed on purpose
+    }
+    return null;
+  };
+
+  // every sign for money, and the codes the app writes where there is none
+  const code = '(?:EUR|USD|JPY|CZK|DKK|GBP|HUF|PLN|RON|SEK|CHF|ISK|NOK|TRY|AUD|BRL|CAD|CNY|HKD|IDR|ILS|INR|KRW|MXN|MYR|NZD|PHP|SGD|THB|ZAR|Ft|kr|zł)';
+  const amount = new RegExp(`\\d[\\d.,\\s'’]*(%|\\p{Sc}|${code}(?!\\p{L}))|(\\p{Sc}|(?<!\\p{L})${code})\\s*[-−+]?\\d`, 'u');
+  const number = /^[\s\d.,:+\-−–%\p{Sc}'’/()]*\d[\s\d.,:+\-−–%\p{Sc}'’/()]*$/u;
   const numeric = (s) => amount.test(s) || number.test(s.trim());
   for (const t of texts) {
     for (const { cut } of t.lines) {
       if (!cut) continue;
       const s = css(cut.node);
       // "…" says that something is missing; a number must not be missing anything
-      const dots = cut.x ? s.textOverflow === 'ellipsis' : s.webkitLineClamp !== 'none';
+      const dots = cut.x ? s.textOverflow === 'ellipsis' && !/flex|grid/.test(s.display) : s.webkitLineClamp !== 'none';
       if (!dots) found.push(['Cut off', `"${t.text}"`, where(t.el)]);
       else if (numeric(t.full)) found.push(['Shortened number', `"${t.text}"`, where(t.el)]);
       break;
     }
+    const box = t.svg ? null : surface(t.el);
+    if (box && t.lines.some(({ own: r }) => big(r) && (r.r > box.right + 1.5 || r.l < box.left - 1.5))) found.push(['Outside its box', `"${t.text}"`, where(t.el)]);
     let size = parseFloat(css(t.el).fontSize);
     if (t.svg) { const m = t.el.getScreenCTM?.(); if (m) size *= Math.hypot(m.a, m.b); }
     if (size < 10.95) found.push(['Small text', `"${t.text}" ${Math.round(size * 10) / 10}px`, where(t.el)]);
@@ -179,13 +196,15 @@
     const text = select ? el.selectedOptions[0]?.text : ['text', 'search', 'email', 'url', 'number', 'password', ''].includes(el.type) ? el.value || el.placeholder : '';
     if (!text) continue;
     pen.font = `${s.fontStyle} ${s.fontWeight} ${s.fontSize} ${s.fontFamily}`;
-    const room = el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - (select && s.appearance !== 'none' ? 18 : 0);
+    // Chrome's clientWidth of a text field is already without its padding, that of a select is not
+    const room = select ? el.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - (s.appearance !== 'none' ? 18 : 0) : el.clientWidth;
+    if (room < 40) { found.push(['Cut off', `field "${short(text)}"`, where(el)]); continue; }   // not one word to be seen
     // as for other text: "…" may end words, never a number
     if (pen.measureText(text).width > room + 2 && (numeric(text) || select || s.textOverflow !== 'ellipsis')) found.push([numeric(text) ? 'Shortened number' : 'Cut off', `field "${short(text)}"`, where(el)]);
   }
 
-  // buttons of their own, not words in a sentence
-  for (const el of (scope || document.body).querySelectorAll('button, [role=button], [role=tab], [role=switch], [role=radio], summary, input[type=button], input[type=submit]')) {
+  // buttons and links of their own, not words in a sentence
+  for (const el of (scope || document.body).querySelectorAll('button, a[href], [role=button], [role=tab], [role=switch], [role=radio], summary, input[type=button], input[type=submit]')) {
     if (!shown(el)) continue;
     const plain = css(el);   // a word in a sentence: in the line, without a surface or a frame of its own
     if (plain.display.startsWith('inline') && alpha(plain.backgroundColor) === 0 && parseFloat(plain.borderTopWidth) === 0
