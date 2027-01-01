@@ -471,7 +471,7 @@ def install(args):
         before = setup_common.save_old(link, backup) if os.path.lexists(link) else None
         entry = manifest["files"].setdefault(link, {"before": before})     # the first state is the one to return to
         written = write_shortcut(link, spec)
-        entry.update(sha=setup_common.sha(link), spec=spec)
+        entry.update(sha=setup_common.sha(link), spec=spec if written else None)      # a failed one is written again
         setup_common.save_manifest(manifest)
         if not written:
             print(t("win.shortcut_failed", path=link))
