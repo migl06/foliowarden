@@ -65,9 +65,27 @@ android {
         release {
             ndk { abiFilters "arm64-v8a" }
             if (releaseKeystore) signingConfig signingConfigs.release
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
+        // Only for the tests in the emulator, never handed out: shrunk by R8 like release, with what the tests need added.
+        shrunk {
+            initWith release
+            ndk.abiFilters.add("x86_64")       // on top of the release's, for the emulator
+            signingConfig signingConfigs.debug
+            matchingFallbacks = ['release']
+            proguardFile 'proguard-shrunk.pro'
+            testProguardFile 'proguard-shrunk-test.pro'
+        }
+    }
+    // -PtestBuildType=shrunk runs the tests in the emulator against that build
+    testBuildType = findProperty('testBuildType') ?: 'debug'
+    // what the tests need besides the app: BrokerTestNet and the trust in the certificate of the test servers
+    sourceSets.shrunk {
+        java.srcDir 'src/debug/java'
+        res.srcDir 'src/debug/res'
+        manifest.srcFile 'src/debug/AndroidManifest.xml'
     }
 }
 
@@ -92,9 +110,10 @@ abstract class TestCertificate extends DefaultTask {
 }
 def testCertificate = tasks.register("testCertificate", TestCertificate)
 androidComponents {
-    onVariants(selector().withBuildType("debug")) { variant ->
+    onVariants(selector().all()) { variant ->
+        if (variant.buildType == "release") return
         variant.sources.res.addGeneratedSourceDirectory(testCertificate) { it.res }
-        variant.androidTest.sources.assets.addGeneratedSourceDirectory(testCertificate) { it.assets }
+        variant.androidTest?.sources?.assets?.addGeneratedSourceDirectory(testCertificate) { it.assets }
     }
 }
 
