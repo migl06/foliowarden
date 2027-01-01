@@ -16,4 +16,5 @@ img { max-width: 100%; height: auto; }
 figure img, .shots img { display: block; border: 1px solid #1e293b; border-radius: 10px; }
 .cards figure img, .shots img { margin: 0 auto; }
 .shots img { margin-block: 1.25rem; }
+img.qr { display: block; image-rendering: pixelated; }
 pre { background: #0f172a; border: 1px solid #1e293b; border-radius: 10px; padding: 1rem; overflow-x: auto; font-size: 0.85rem; }

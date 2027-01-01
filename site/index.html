@@ -34,7 +34,7 @@
   <main>
     <h1>An open-source portfolio tracker for stocks and ETFs, on your own computer</h1>
     <p class="lead">FolioWarden is for private investors who want AI agents to help with their portfolio only within limits they set. Linux and Android.</p>
-    <p class="note">Early software. <a href="https://github.com/migl06/foliowarden/releases">Download the Android app</a>. Not investment advice. Not affiliated with any bank or broker.</p>
+    <p class="note">Early software. <a href="#android">Get the Android app</a>. Not investment advice. Not affiliated with any bank or broker.</p>
     <figure>
       <picture>
         <source media="(prefers-reduced-motion: reduce)" srcset="img/en-dashboard.png">
@@ -68,6 +68,15 @@ cd foliowarden
 ./foliowarden.sh install --dry-run   # shows everything, changes nothing
 ./foliowarden.sh install</code></pre>
     <p><a href="https://github.com/migl06/foliowarden#install-the-portfolio-tracker-on-linux">Try it with an invented portfolio, run it without services or build the Android app</a>.</p>
+    <h2 id="android">Install on Android</h2>
+    <p>For Android 8 or later (not yet tried on Android 8 itself). Then <a href="https://github.com/migl06/foliowarden/blob/main/docs/phone-sync.md">pair it with your PC</a>.</p>
+    <!-- F-Droid clients: tools/site_build.py -->
+    <h3>Obtainium</h3>
+    <p>With Obtainium on your phone, <a href="obtainium://add/https://github.com/migl06/foliowarden">add FolioWarden</a>, or add the address <code>https://github.com/migl06/foliowarden</code> there. It takes the app and its updates from GitHub.</p>
+    <h3>APK from GitHub</h3>
+    <p><a href="https://github.com/migl06/foliowarden/releases">Download the file</a> and <code>SHA256SUMS</code>, check it with <code>sha256sum -c SHA256SUMS</code> and install it. You look for updates yourself.</p>
+    <h3>Can I change from one way to another?</h3>
+    <p>Yes, without uninstalling: every way on this page gives you the same file with the same signature. An app you built yourself and debug builds have another one: save a backup in the app and uninstall it first.</p>
     <h2 id="portfolio">How do I track my portfolio?</h2>
     <p>Positions, transactions, history, allocation, dividends, taxes (German rules), watchlists and alarms. An adjustable dashboard, and comparisons with any stock, ETF, index or fixed rate. Notifications are off by default. The Android app computes on the phone and syncs with your PC. English, German, French and Spanish (the last two translated automatically), also in the terminal messages of install, start and checks. The Android app needs Android 8 or later (not yet tried on Android 8 itself).</p>
     <div class="shots">
